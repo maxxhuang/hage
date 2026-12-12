@@ -1,0 +1,33 @@
+{
+  "id": "session-node",
+  "name": "Session node",
+  "description": "The session node, card G: what you asked for, its slots (Now, Needs, Next), its + chips, and a footer with repo, ticket, branch and name",
+  "api": 82,
+  "page": "page.js",
+  "style": "page.css",
+  "daemon": "daemon.py",
+  "settings": [
+    {"key": "titleOrder", "label": "Title order", "kind": "choice",
+     "says": "The title is your Description, else the ≈ Subject. A different ≈ Session ask shows under it, at the same size in the Request colour. Only a model's Session ask shows, never your first message.",
+     "options": [["line", "Title first", "The Description or ≈ Subject, then the ≈ Session ask."],
+                 ["ask", "≈ Session ask first", "The model's line for what you asked for, then the Description or ≈ Subject."]]},
+    {"key": "trail", "label": "Trail", "kind": "switch", "default": true,
+     "says": "The card shows how the session's last turns ended (a model's line for each), the newest one or what runs now in the action colour, then a dotted Next, or the Needs line when it waits on you. Off: the Now, Needs and Next lines. A session with no finished turn hage has read keeps them."},
+    {"key": "fullText", "label": "Full ≈ text", "kind": "switch", "default": false,
+     "says": "A model's lines show in full and wrap: the ≈ Subject, the ≈ Session ask, the trail steps and Now from the ≈ Activity. Other lines wrap to three lines at most, then … : your Description, the agent's title, Needs, Next, Plan, the agent's last words, the child-of line, the + chips and the footer. Text length does not cut the title or Now. The card grows taller. Off: long lines are cut with …."},
+    {"key": "plan", "label": "+ Plan progress", "kind": "switch", "default": true,
+     "says": "The agent's plan, done of all and the current item (3/7 · Write the fix), where the agent writes a plan: a chip under the trail, else a Plan line under Next. Never 0/0. Dimmed when a turn started after the plan last changed."},
+    {"key": "youWrote", "label": "+ Last time you wrote", "kind": "switch", "default": true,
+     "says": "A chip with how long ago you last wrote to the session: a prompt or a slash command you typed, not one an agent or a schedule sent. None when hage has no turn of yours."},
+    {"key": "children", "label": "Children", "kind": "choice",
+     "says": "How a parent shows the sessions it spawned, in the Constellation, the Lanes and the Ledger. Its strip counts them: needs you, running, done.",
+     "options": [["expanded", "Expanded", "Each child is a card under its parent, indented, with elbow lines."],
+                 ["collapsed", "Collapsed", "The children fold into the parent's strip: a chip for each, crimson when it needs you. In the Lanes a child that needs you keeps its own card."]]},
+    {"key": "lean", "label": "Lean", "kind": "switch", "default": false,
+     "says": "Only what tells a card apart or says that it needs you: no Now label; one step of the trail; Next after an arrow; the state only when it is not running or waiting; the age only after an hour or while it waits; the branch only on hover."},
+    {"key": "pr", "label": "+ PR / CI", "kind": "switch", "default": false,
+     "says": "A chip with the pull request of the branch in the session's folder and its CI state, when it has one. On: hage asks GitHub through gh every few minutes, for live and recent sessions."},
+    {"key": "files", "label": "+ Files touched", "kind": "switch", "default": false,
+     "says": "A chip with how many files the session changed, and the last one."}
+  ]
+}

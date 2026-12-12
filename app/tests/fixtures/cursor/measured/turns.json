@@ -1,0 +1,87 @@
+{
+  "no_model_refusal": {
+    "updates": [
+      {
+        "sessionUpdate": "session_info_update",
+        "title": "OK Bot"
+      },
+      {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "\n\nUpgrade your plan to continue"
+        }
+      }
+    ],
+    "stopReason": "end_turn"
+  },
+  "auto_refusal": {
+    "updates": [
+      {
+        "sessionUpdate": "session_info_update",
+        "title": "OK Bot"
+      },
+      {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "\n\nUpgrade your plan to continue"
+        }
+      }
+    ],
+    "stopReason": "end_turn"
+  },
+  "sonnet_refusal": {
+    "updates": [
+      {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "\n\nUpgrade your plan to continue"
+        }
+      },
+      {
+        "sessionUpdate": "session_info_update",
+        "title": "OK Bot"
+      }
+    ],
+    "stopReason": "end_turn"
+  },
+  "composer_reply": {
+    "updates": [
+      {
+        "sessionUpdate": "session_info_update",
+        "title": "OK Bot"
+      },
+      {
+        "sessionUpdate": "agent_thought_chunk",
+        "content": {
+          "type": "text",
+          "text": "The"
+        }
+      },
+      {
+        "sessionUpdate": "agent_thought_chunk",
+        "content": {
+          "type": "text",
+          "text": " user"
+        }
+      },
+      {
+        "sessionUpdate": "agent_thought_chunk",
+        "content": {
+          "type": "text",
+          "text": " is asking me to reply with only the single word \"OK\" and nothing else."
+        }
+      },
+      {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "OK"
+        }
+      }
+    ],
+    "stopReason": "end_turn"
+  }
+}

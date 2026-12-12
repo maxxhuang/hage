@@ -1,0 +1,78 @@
+{
+  "now": 1800000000,
+  "windows": ["live", "24h", "7d", "all"],
+  "rows": [
+    {
+      "name": "archived and alive is not drawn",
+      "row": {"archived": true, "liveness": "alive", "waiting": false, "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1799000000, "lastActivityAt": 1800000000},
+      "waiting": false,
+      "want": {"live": false, "24h": false, "7d": false, "all": false}
+    },
+    {
+      "name": "alive and old is drawn in every window",
+      "row": {"archived": false, "liveness": "alive", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1700000000},
+      "waiting": false,
+      "want": {"live": true, "24h": true, "7d": true, "all": true}
+    },
+    {
+      "name": "waiting on you and old is drawn in every window",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1700000000},
+      "waiting": true,
+      "want": {"live": true, "24h": true, "7d": true, "all": true}
+    },
+    {
+      "name": "interrupted and old is drawn in every window",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": true, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1700000000},
+      "waiting": false,
+      "want": {"live": true, "24h": true, "7d": true, "all": true}
+    },
+    {
+      "name": "a pane session with no transcript, made an hour ago, is drawn in every window",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "pane", "transcript": false, "createdAt": 1799996400, "lastActivityAt": null},
+      "waiting": false,
+      "want": {"live": true, "24h": true, "7d": true, "all": true}
+    },
+    {
+      "name": "a pane session with no transcript, made 2 days ago, is drawn only in all",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "pane", "transcript": false, "createdAt": 1799827200, "lastActivityAt": null},
+      "waiting": false,
+      "want": {"live": false, "24h": false, "7d": false, "all": true}
+    },
+    {
+      "name": "a pane session with a transcript, active an hour ago, is drawn from 24h",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "pane", "transcript": true, "createdAt": 1799000000, "lastActivityAt": 1799996400},
+      "waiting": false,
+      "want": {"live": false, "24h": true, "7d": true, "all": true}
+    },
+    {
+      "name": "idle for 23 hours is drawn from 24h",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1799917200},
+      "waiting": false,
+      "want": {"live": false, "24h": true, "7d": true, "all": true}
+    },
+    {
+      "name": "idle for 2 days is drawn from 7d, not 24h",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1799827200},
+      "waiting": false,
+      "want": {"live": false, "24h": false, "7d": true, "all": true}
+    },
+    {
+      "name": "idle for exactly 7 days is drawn from 7d",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1799395200},
+      "waiting": false,
+      "want": {"live": false, "24h": false, "7d": true, "all": true}
+    },
+    {
+      "name": "idle for 7 days and a second is not drawn from 7d",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": 1799395199},
+      "waiting": false,
+      "want": {"live": false, "24h": false, "7d": false, "all": true}
+    },
+    {
+      "name": "no activity on record is drawn only in all",
+      "row": {"archived": false, "liveness": "unknown", "interrupted": false, "runsIn": "driven", "transcript": true, "createdAt": 1700000000, "lastActivityAt": null},
+      "waiting": false,
+      "want": {"live": false, "24h": false, "7d": false, "all": true}
+    }
+  ]
+}

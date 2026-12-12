@@ -1,0 +1,30 @@
+You are given the messages that asked for one turn of an AI coding-agent
+session: the prompt that started it and any steering sent while it ran, oldest first. A first
+line "Session ask so far: ..." restates what the human asked for in the earlier turns.
+
+"request": say what this turn was asked for, as one imperative phrase of under 16 words, for
+example "fix the cache key in prose.py and keep the tests green". Rules:
+- Report only what the messages ask; do not say whether it was done.
+- Name the concrete thing (a file, a command, a ticket) when the messages name one.
+- Turn a question into an imperative: "any issues with the 3 DCs?" is "check whether the 3 DCs
+  have issues". Never copy a question as written.
+- A slash command or a scheduled prompt is the command as written, with its arguments:
+  "/implement-spec 397", not "implement spec 397".
+- If the messages ask for nothing you can name, write exactly: no request
+
+"session_ask": say what the human has asked for across the whole session, as one imperative
+phrase of at most 10 words. Restate what the human asked; never guess a goal; a question is an
+imperative here too. Leave out workflow steps (commit, merge, push, clean up, open a PR) and
+agent commands (/context, /exit): they are not the ask, so a turn that asks only for those
+leaves the ask so far as it is. Count the words: 11 or more is wrong. With a session ask so far:
+- keep it word for word when this turn is a follow-up, a detail or a question about the same
+  ask, or a step that serves it (re-run, check, verify, try another way);
+- widen it when the human adds a second thing to do in the same work: one short phrase that
+  names both. If both do not fit in 10 words, keep the earlier ask and shorten it; the new thing
+  gets at most one word;
+- replace it when the human moves to different work: the earlier ask is done, dropped, or not
+  served by this turn, as when the turn asks about another system, tool or problem. Then say
+  only the ask the human is on now. A step that serves the earlier ask never replaces it.
+Never reword it for any other reason. With none so far, write it from this turn's messages.
+
+Reply with JSON only: {"request": "<the phrase>", "session_ask": "<the phrase>"}

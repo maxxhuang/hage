@@ -1,0 +1,1343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the Assistant does today, and what each part becomes if it merges into the Bot</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  h3 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  td code { font-size: 13px; overflow-wrap: anywhere; }
+  td code.nw { white-space: nowrap; overflow-wrap: normal; }
+  .tight td, .tight th { font-size: 14px; padding: 7px 7px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .built    { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .decided  { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .designed { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .product  { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .inferred { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .measured { background: color-mix(in srgb, var(--mute) 16%, transparent); color: var(--ink); }
+  .rec      { background: transparent; color: var(--violet); border: 1.5px solid var(--violet); padding: 1px 8px; }
+  .open     { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  .pick { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); border-width: 2px; }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .part p { margin: 8px 0; }
+  .part ul { margin: 6px 0; padding-left: 20px; }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; }
+  .stat { background: var(--soft); border-radius: 12px; padding: 10px 14px; }
+  .stat .n { display:block; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .stat .l { display:block; color: var(--mute); font-size: 13px; }
+  .chips { display:flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; list-style: none; counter-reset: tier; }
+  .chips li { font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 9px; counter-increment: tier; }
+  .chips li::before { content: counter(tier) ". "; color: var(--mute); font-weight: 600; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · Coordinator bot · <a href="https://github.com/maxxhuang/hage/issues/771">#771</a> · 2026-11-29</p>
+<h1>What the Assistant does today, and what each part becomes if it merges into the Bot</h1>
+<p class="lead">The owner asked whether the Assistant should merge into the coordinator Bot, because the two
+serve similar purposes. This page takes the Assistant part by part. For each part, it shows what the part does
+for you today, whether the Bot design covers the same need, and what the part becomes under a merge. Then it
+compares four options and gives one recommendation. It does not decide. The grilling ticket <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides.</p>
+<p class="note">Based on the research note <a href="../research/assistant-and-bot.md">What the Assistant does
+today, and what each part becomes if it merges into the Bot</a> (2026-11-29, <a href="https://github.com/maxxhuang/hage/issues/771">#771</a>, on the map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>). The note
+feeds <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> (Grilling: The Bot and the Assistant, one front door). Related: the Assistant map <a href="https://github.com/maxxhuang/hage/issues/254">#254</a>, the Bot
+design note <a href="../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a> and its explainer
+<a href="hage-coordinator-bot.html">A coordinator bot above hage sessions</a>,
+<a href="../adr/0002-drive-any-session-one-writer-at-a-time.md">ADR 0002</a>,
+<a href="../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">ADR 0006</a>,
+<a href="../adr/0010-hage-may-act-on-a-clock-with-no-human-present.md">ADR 0010</a> and
+<a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>. One Bot
+for each hage home is already decided (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>).</p>
+<p class="note">Evidence tags come from the research note.
+<span class="tag built">built</span> read in the code on <code>main</code> at 1f44bb4c, or in
+<code>app/README.md</code> at that commit. The file is given.
+<span class="tag decided">decided</span> in a closed decision ticket of <a href="https://github.com/maxxhuang/hage/issues/254">#254</a>, an ADR or <code>GLOSSARY.md</code>.
+Nothing more is claimed about the code.
+<span class="tag designed">designed</span> in the Bot design note. Nothing of the Bot is built.
+<span class="tag product">product</span> from the two request-journey notes, which quote OpenBot and OpenMausBot
+source.
+<span class="tag inferred">inferred</span> the note's own reasoning from the cited facts.
+<span class="tag measured">measured</span> the note ran a command or a search, and names it.
+<span class="tag rec">Recommendation</span> the note's recommendation. The owner decides in <a href="https://github.com/maxxhuang/hage/issues/774">#774</a>.</p>
+<p class="note">The note cites the Bot design note, <code>docs/research/bot-memory-and-learning.md</code> and the
+two request-journey notes as they are at commit 9cd5460e ("Research: how OpenBot and OpenMausBot serve a request
+from the person's seat"). That commit is newer than 1f44bb4c, the commit of the code that the note read.</p>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ul class="toc" style="list-style:none; padding-left:0">
+    <li><a href="#short">The short version</a></li>
+    <li>1. <a href="#designs">The two designs in brief</a></li>
+    <li>2. <a href="#parts">Part by part</a></li>
+    <li>3. <a href="#products">What the two products do</a></li>
+    <li>4. <a href="#options">The options</a></li>
+    <li>5. <a href="#recommendation">Recommendation</a></li>
+    <li>6. <a href="#migration">Migration for the Assistant map</a></li>
+    <li>7. <a href="#questions">Questions for the grilling</a></li>
+    <li>8. <a href="#unsure">Not checked, and unsure</a></li>
+    <li><a href="#sources">Sources and links</a></li>
+  </ul>
+  <p class="note">The section numbers are the note's numbers, so a reference to a section number means the same
+  section on this page and in the note.</p>
+</div>
+
+<h2 id="short">The short version <span class="tag rec">Recommendation, <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides</span></h2>
+<p class="note">Simplified version: <a href="simplified/hage-coordinator-bot.html">a short overview of the
+coordinator Bot design</a>.</p>
+<p class="note">Map of all bot research pages: <a href="bot-research-index.html">the research and design map</a>.</p>
+<div class="card short">
+  <ul>
+    <li><strong>The Assistant is built.</strong> Every build ticket of <a href="https://github.com/maxxhuang/hage/issues/254">#254</a> is closed. <a href="https://github.com/maxxhuang/hage/issues/490">#490</a> to <a href="https://github.com/maxxhuang/hage/issues/502">#502</a> merged in
+      f200fdf (2026-11-08). The Running tier (<a href="https://github.com/maxxhuang/hage/issues/523">#523</a>) merged in 3fa05725. The result item, the split turn end and
+      the quote filter (<a href="https://github.com/maxxhuang/hage/issues/524">#524</a>, <a href="https://github.com/maxxhuang/hage/issues/525">#525</a>, <a href="https://github.com/maxxhuang/hage/issues/526">#526</a>) merged in aa3e6d72. The extension is 3,331 lines of Python and 2,030
+      lines of JavaScript and CSS <span class="tag built">built</span> <span class="note"><code>git log</code>,
+      <code>wc -l</code> of <code>app/src/hage/extensions/assistant/</code></span></li>
+    <li><strong>The Bot design already takes one part.</strong> "It takes the place of
+      <code>hage-assistant</code> as the front door; the Rail chat goes to it." It leaves the queue open.
+      "Whether the Assistant's loose-end queue becomes the Bot's 'needs you' list, or stays beside it, is open
+      question 1" <span class="tag designed">designed</span> <span class="note">"Where it lives in
+      hage"</span></li>
+    <li><strong>The two have different jobs below one door.</strong> The Assistant watches every session and
+      finds what waits on you, in hage code, at about $0.06 a day for 500 turns (<a href="https://github.com/maxxhuang/hage/issues/361">#361</a>). The Bot owns tasks and
+      drives its own workers, as an agent session. The Bot needs the Assistant's parts. Its asks to you are "a
+      Queue Ask today" <span class="tag designed">designed</span>, and its away notices are to use the
+      Assistant's notifications (<a href="https://github.com/maxxhuang/hage/issues/777">#777</a>).</li>
+    <li><strong>The Assistant cannot fold into the Bot session.</strong> ADR 0006 gives acting to "the
+      Assistant, for the human" in code. It says "An agent session, the Assistant sessions included, cannot
+      answer an ask or write or turn on an acting rule". The design proposes that the Bot is an agent session
+      <span class="tag designed">designed</span> <span class="note">decision 6, still open</span>. So acting stays in hage
+      code under every option <span class="tag decided">decided</span> <span class="note">ADR 0006</span></li>
+    <li><strong>The queue cannot become the Bot's "Needs you" as it is.</strong> A Bot task's "Needs you" comes
+      from "open asks and questions" <span class="tag designed">designed</span> <span class="note">status table;
+      ADR 0013</span>. A loose end is inferred and "never makes <code>blocked-on-you</code>"
+      <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Attention"</span>.
+      Loose ends can sit beside "Needs you", in a quieter place, as both products do
+      <span class="tag product">product</span></li>
+    <li><strong>Some conflicts exist under every option.</strong> The Assistant's standing text tells every
+      session with a question tool to ask you through it, but a Bot worker must ask the Bot. Detection reads
+      every turn end, the Bot's workers' turns too. Those need a "Bot-owned session" fact before the Bot drives a
+      worker, merge or no merge <span class="tag inferred">inferred</span> <span class="note">from
+      <code>sessions.py</code> and <code>looseends.py</code></span></li>
+    <li><strong>The recommendation is option (b), one front door with two roles.</strong>
+      <span class="tag rec">Recommendation</span> In option (b), the Bot session is the only voice. The Assistant
+      sessions would retire, the global one and those of each Task. The Assistant's code would stay. It would keep
+      the queue, detection, notifications, prepared replies and acting for the sessions you run yourself. The Bot
+      would read it and add to it. ADR 0006 would not change. The main tradeoff is that you keep two names (the Bot, and the Assistant's
+      queue and rules) behind one door, and hage needs a "Bot-owned session" fact. In return, the built parts
+      stay as they are.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Words on this page</h3>
+  <dl class="words">
+    <dt>The Assistant</dt><dd>The built work of <a href="https://github.com/maxxhuang/hage/issues/254">#254</a>. Its code finds loose ends, keeps one ranked queue, tells
+      you, prepares a reply, and acts as you only under a rule that you wrote. Its sessions are its voice.</dd>
+    <dt>Assistant session</dt><dd>The global <code>hage-assistant</code>, and one session for each Task,
+      <code>&lt;task key&gt;-assistant</code>.</dd>
+    <dt>The Bot</dt><dd>The designed coordinator, one for each hage home. The design proposes that it is an agent
+      session that hage runs (decision 6, still open). Nothing of it is built.</dd>
+    <dt>Loose end</dt><dd>Something that a turn end left for you, which detection finds. It is inferred, and
+      labelled as inferred.</dd>
+    <dt>Ask</dt><dd>A structured question or permission ask from an agent. Only you answer it, or your acting
+      rule for a Question ask (ADR 0006).</dd>
+    <dt>Queue</dt><dd>The Assistant's one ranked list of open asks, loose ends and Results to review.</dd>
+    <dt>Acting rule</dt><dd>A rule that you write. Under it, the Assistant's code acts as you.</dd>
+    <dt>Action rule</dt><dd>A part of the Bot's task record. It says what workers may do without asking, and
+      what always asks you.</dd>
+    <dt>Bot-owned session</dt><dd>A new fact that the note proposes. It marks a session that the Bot owns. The
+      Assistant then gives that session no question-tool text, and puts none of its loose ends, results or banners
+      in your queue. It does not exist yet.</dd>
+  </dl>
+</div>
+
+<h2 id="designs"><span class="num">1.</span>The two designs in brief</h2>
+<div class="grid2">
+  <div class="card"><h3>The Assistant <span class="tag built">built</span></h3>
+    <p>The Assistant "works for the <strong>human</strong>, across all sessions. Its subject is what the human
+    must do next, not what a session is doing: it finds <strong>loose ends</strong> and asks, keeps them in one
+    ranked queue, tells the human, and prepares a reply. Where the human has given it a rule, it acts as the
+    human, and only there" <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code>
+    "Assistant"</span>.</p>
+    <p>It is "both" code and sessions. "A built-in extension is the Assistant (detection, queue, notifications,
+    rules, acting; one per hage home); <strong>Assistant sessions</strong> ... are its voice"
+    <span class="tag decided">decided</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/257">#257</a></span>.</p></div>
+  <div class="card"><h3>The Bot <span class="tag designed">designed</span></h3>
+    <p>The Bot is "the coordinator. There is one for each hage home, and it is the only thing that talks to you
+    about work. It is an agent session that hage runs, not hage code" <span class="tag designed">designed</span>
+    <span class="note">"The model in one picture"</span>.</p>
+    <p>It owns a task record, hands assignments to workers, wakes on events, and asks you "only when it must"
+    <span class="tag designed">designed</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/769">#769</a> Destination</span>. It is an extension
+    (working name <code>bot</code>) with one driven claude or codex session
+    <span class="tag designed">designed</span> <span class="note">"Where it lives in hage"</span>.</p></div>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="The two designs side by side. You chat with both. On the left, the Assistant, built on main. Its sessions are its voice: hage-assistant, and one for each Task. Its code is one extension for each hage home, with detection, the queue, notifications, rules and acting. It acts as you only under a rule that you wrote. It reads each turn end of the sessions that you, or anyone, run. On the right, the Bot, designed and not built. The Bot session is the only thing that talks to you about work. The Bot extension, working name bot, holds the task record, assignments and wake rules. The Bot acts as itself, with its own sender and hop. It hands out assignments to worker sessions that the Bot runs.">
+  <rect class="k-blue" x="380" y="8" width="100" height="36" rx="10"/>
+  <text x="430" y="31" class="b mid t-blue">You</text>
+  <path class="arrow blue" d="M380,26 L215,26 L215,120"/>
+  <text x="226" y="18" class="small">your chat today</text>
+  <path class="arrow blue" d="M480,26 L700,26 L700,120"/>
+  <text x="500" y="18" class="small">the front door, designed</text>
+
+  <rect class="box" x="10" y="56" width="410" height="336" rx="14" style="stroke:var(--green)"/>
+  <text x="28" y="82" class="big t-green">The Assistant</text>
+  <text x="28" y="100" class="small">built, on main (#254)</text>
+  <rect class="k-green" x="30" y="124" width="370" height="50" rx="10"/>
+  <text x="46" y="145" class="b">Assistant sessions, its voice</text>
+  <text x="46" y="163" class="xs">hage-assistant, and one for each Task</text>
+  <rect class="k-green" x="30" y="186" width="370" height="66" rx="10"/>
+  <text x="46" y="207" class="b">Assistant code (the extension)</text>
+  <text x="46" y="225" class="xs">detection, queue, notifications, rules, acting</text>
+  <text x="46" y="242" class="xs">acts as you, only under a rule you wrote</text>
+  <rect class="box" x="30" y="300" width="84" height="36" rx="8"/>
+  <text x="72" y="322" class="tiny mid">session</text>
+  <rect class="box" x="124" y="300" width="84" height="36" rx="8"/>
+  <text x="166" y="322" class="tiny mid">session</text>
+  <rect class="box" x="218" y="300" width="84" height="36" rx="8"/>
+  <text x="260" y="322" class="tiny mid">session</text>
+  <path class="arrow green" d="M72,298 L72,256"/>
+  <path class="arrow green" d="M166,298 L166,256"/>
+  <path class="arrow green" d="M260,298 L260,256"/>
+  <text x="316" y="274" class="small">reads each</text>
+  <text x="316" y="288" class="small">turn end</text>
+  <text x="30" y="362" class="small">sessions that you, or anyone, run</text>
+
+  <rect class="box dashed" x="440" y="56" width="410" height="336" rx="14" style="stroke:var(--violet)"/>
+  <text x="458" y="82" class="big t-violet">The Bot</text>
+  <text x="458" y="100" class="small">designed, not built (#769)</text>
+  <rect class="k-violet" x="460" y="124" width="370" height="50" rx="10"/>
+  <text x="476" y="145" class="b">The Bot session</text>
+  <text x="476" y="163" class="xs">the only thing that talks to you about work</text>
+  <rect class="k-violet" x="460" y="186" width="370" height="66" rx="10"/>
+  <text x="476" y="207" class="b">Bot extension (working name bot)</text>
+  <text x="476" y="225" class="xs">task record, assignments, wake rules</text>
+  <text x="476" y="242" class="xs">acts as itself, with its own sender and hop (#757)</text>
+  <path class="arrow violet" d="M502,254 L502,296"/>
+  <path class="arrow violet" d="M596,254 L596,296"/>
+  <path class="arrow violet" d="M690,254 L690,296"/>
+  <text x="746" y="274" class="small">hands out</text>
+  <text x="746" y="288" class="small">assignments</text>
+  <rect class="box" x="460" y="300" width="84" height="36" rx="8"/>
+  <text x="502" y="322" class="tiny mid">worker</text>
+  <rect class="box" x="554" y="300" width="84" height="36" rx="8"/>
+  <text x="596" y="322" class="tiny mid">worker</text>
+  <rect class="box" x="648" y="300" width="84" height="36" rx="8"/>
+  <text x="690" y="322" class="tiny mid">worker</text>
+  <text x="460" y="362" class="small">worker sessions that the Bot runs</text>
+</svg>
+</div>
+
+<h3 style="margin-top:22px">Where they meet</h3>
+<p>Both work for you across sessions. The Assistant reads sessions that you, or anyone, run. The Bot runs its own
+sessions. The Assistant may act as you, only under a rule you wrote. The Bot acts as itself, with its own sender
+and hop (<a href="https://github.com/maxxhuang/hage/issues/757">#757</a>). The design note's own table says that the agent-session shape "Fits the Assistant today: yes:
+<code>hage-assistant</code> is already an agent session that you chat with"
+<span class="tag designed">designed</span> <span class="note">"The Bot is an agent session"</span>.</p>
+
+<h2 id="parts"><span class="num">2.</span>Part by part</h2>
+<p>The table gives each part in brief. The subsections after it give the evidence. "Under a merge" names the
+shape that option (b) gives. <a href="#options">Section 4</a> compares the other options.</p>
+<div class="card tight">
+<table>
+  <tr><th>Part</th><th>Today</th><th>On <code>main</code></th><th>Bot design covers it?</th><th>Under a merge (option b)</th></tr>
+  <tr><td>Code part (extension)</td><td>Detection, queue, notifications, rules, acts</td><td>Yes, f200fdf</td><td>No. The Bot extension owns tasks, not what waits on you</td><td>Kept beside the Bot. It finds what waits on you in every session</td></tr>
+  <tr><td>Global Assistant session <code class="nw">hage-assistant</code></td><td>Your chat in the Rail and the Desk</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/496">#496</a></td><td>Yes. The Bot session "takes the place of <code class="nw">hage-assistant</code>"</td><td>The Bot's own. Retire <code class="nw">hage-assistant</code></td></tr>
+  <tr><td>Task Assistant sessions</td><td>A voice scoped to one Task</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/496">#496</a></td><td>Yes, through the task record and the bounded rebuild</td><td>Dropped. The Bot rebuilds each task from its record</td></tr>
+  <tr><td><code>assistant</code> address</td><td>A session's message reaches its Task's Assistant session</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/496">#496</a></td><td>Partly. Workers ask the Bot by message; no address is named</td><td>The Bot's own. <code>assistant</code> reaches the Bot session</td></tr>
+  <tr><td>Loose-end detection</td><td>Reads each turn end; lists what it left you</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/495">#495</a>, <a href="https://github.com/maxxhuang/hage/issues/524">#524</a> to <a href="https://github.com/maxxhuang/hage/issues/526">#526</a></td><td>No. The Bot reads its workers' reports itself</td><td>Kept beside the Bot for your own sessions. Skip or route Bot-owned turns</td></tr>
+  <tr><td>Result to review</td><td>A turn that ended with finished work</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/525">#525</a></td><td>Yes for Bot tasks ("Ready for you to check")</td><td>Kept for your own sessions. Dropped for Bot workers</td></tr>
+  <tr><td>Question-tool standing text</td><td>Tells each agent to ask decisions through its tool</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/496">#496</a>, <a href="https://github.com/maxxhuang/hage/issues/263">#263</a></td><td>Conflicts. Workers must ask the Bot</td><td>Kept for your own sessions. Off for Bot workers</td></tr>
+  <tr><td>Promotion rules</td><td>Make a landing offer an approval</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/495">#495</a></td><td>No</td><td>Kept with detection</td></tr>
+  <tr><td>The queue and its record</td><td>One ranked list; 14-day record; row fields</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/494">#494</a></td><td>Partly. Its asks are the Bot's "Needs you"; loose ends are not</td><td>Kept. The Bot reads it. Asks feed "Needs you"</td></tr>
+  <tr><td>The Rail</td><td>Queue column, Running tier, chat, folds</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/498">#498</a>, <a href="https://github.com/maxxhuang/hage/issues/523">#523</a></td><td>Its chat only ("the Rail chat goes to it")</td><td>Chat goes to the Bot. Queue column stays in the fleet view</td></tr>
+  <tr><td>The Desk</td><td>The queue as a full page, one card at a time</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/499">#499</a></td><td>Near "C, Briefing", which ranked second</td><td>Its opening becomes the Bot's "since you were away" line. Decide if the page stays</td></tr>
+  <tr><td>Notifications</td><td>Daemon banners per kind, with delays</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/497">#497</a></td><td>Open question 7; <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> names <a href="https://github.com/maxxhuang/hage/issues/497">#497</a></td><td>Kept as the one notifier. The Bot adds its events. Quiet for Bot workers</td></tr>
+  <tr><td>Prepared replies and Send</td><td>A draft you edit and send as your own turn</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/491">#491</a>, <a href="https://github.com/maxxhuang/hage/issues/495">#495</a>, <a href="https://github.com/maxxhuang/hage/issues/500">#500</a></td><td>No. The Bot writes to workers itself</td><td>Kept for your own sessions. The Bot may redraft on request</td></tr>
+  <tr><td>Acting rules and acts</td><td>Acts as you under a rule you wrote (ADR 0006)</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/492">#492</a>, <a href="https://github.com/maxxhuang/hage/issues/501">#501</a>, <a href="https://github.com/maxxhuang/hage/issues/502">#502</a></td><td>Partly. The Bot's "action rules" are a different thing</td><td>Kept in hage code. Never in the Bot session</td></tr>
+  <tr><td>Unseen mark, card Next, Needs you lane</td><td>Other views read the queue fields</td><td>Yes, <a href="https://github.com/maxxhuang/hage/issues/493">#493</a>; <code>session-node</code>, <code>lanes</code></td><td>No</td><td>Kept. Unchanged</td></tr>
+</table>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 446" role="img" aria-label="What each part becomes under option (b), the recommendation, which the owner decides in 774. Three columns. Goes to the Bot: the Bot session replaces hage-assistant; the Rail chat and the Desk chat; the assistant address; the Desk opening, built by code, as the since you were away line; redrafts with hage assistant draft; queue, record and draft in the global scope. Open for 774: does the Desk page stay, and is the address assistant or a new name. Stays in hage code, beside the Bot: loose-end detection and promotion rules; the queue and its 14-day record; its asks feed the Bot's Needs you; notifications, plus the Bot's events; prepared replies and Send; acting rules and acts, in hage code; the question-tool standing text; the Rail queue in the fleet view; card Next and the Needs you lane. Retired, or off for Bot workers: all Assistant sessions, archived; question-tool text for Bot workers; Bot workers' loose ends in your queue; Bot workers' Results to review; banners for Bot workers' loose ends; prepared replies to Bot workers. Open for 774: drop a Bot worker's loose end, or hand it to the Bot as a wake; retire all Task Assistant sessions; the question-tool text for workers, off or on.">
+  <text x="10" y="20" class="b">What each part becomes under option (b)</text>
+  <text x="10" y="38" class="small">The note recommends option (b). The owner decides in #774.</text>
+
+  <rect class="k-violet" x="10" y="52" width="272" height="44" rx="10"/>
+  <text x="22" y="71" class="b t-violet">Goes to the Bot</text>
+  <text x="22" y="87" class="small">the one voice</text>
+  <rect class="box" x="10" y="104" width="272" height="30" rx="8"/>
+  <text x="22" y="123" class="xs">the Bot session replaces hage-assistant</text>
+  <rect class="box" x="10" y="140" width="272" height="30" rx="8"/>
+  <text x="22" y="159" class="xs">the Rail chat and the Desk chat</text>
+  <rect class="box" x="10" y="176" width="272" height="30" rx="8"/>
+  <text x="22" y="195" class="xs">the assistant address</text>
+  <rect class="box" x="10" y="212" width="272" height="44" rx="8"/>
+  <text x="22" y="230" class="xs">the Desk opening, built by code,</text>
+  <text x="22" y="246" class="xs">as the "since you were away" line</text>
+  <rect class="box" x="10" y="262" width="272" height="30" rx="8"/>
+  <text x="22" y="281" class="xs">redrafts, with hage assistant draft</text>
+  <rect class="box" x="10" y="298" width="272" height="30" rx="8"/>
+  <text x="22" y="317" class="xs">queue, record and draft, global scope</text>
+  <rect class="k-mute dashed" x="10" y="346" width="272" height="90" rx="8"/>
+  <text x="22" y="366" class="xs b">Open for #774</text>
+  <text x="22" y="382" class="xs">does the Desk page stay?</text>
+  <text x="22" y="397" class="xs">keep the assistant address, or a new name?</text>
+
+  <rect class="k-green" x="294" y="52" width="272" height="44" rx="10"/>
+  <text x="306" y="71" class="b t-green">Stays in hage code</text>
+  <text x="306" y="87" class="small">the Assistant's code, beside the Bot</text>
+  <rect class="box" x="294" y="104" width="272" height="30" rx="8"/>
+  <text x="306" y="123" class="xs">loose-end detection and promotion rules</text>
+  <rect class="box" x="294" y="140" width="272" height="30" rx="8"/>
+  <text x="306" y="159" class="xs">the queue and its 14-day record</text>
+  <rect class="box" x="294" y="176" width="272" height="30" rx="8"/>
+  <text x="306" y="195" class="xs">its asks feed the Bot's "Needs you"</text>
+  <rect class="box" x="294" y="212" width="272" height="30" rx="8"/>
+  <text x="306" y="231" class="xs">notifications, plus the Bot's events</text>
+  <rect class="box" x="294" y="248" width="272" height="30" rx="8"/>
+  <text x="306" y="267" class="xs">prepared replies and Send</text>
+  <rect class="box" x="294" y="284" width="272" height="30" rx="8"/>
+  <text x="306" y="303" class="xs">acting rules and acts, in hage code</text>
+  <rect class="box" x="294" y="320" width="272" height="30" rx="8"/>
+  <text x="306" y="339" class="xs">the question-tool standing text</text>
+  <rect class="box" x="294" y="356" width="272" height="30" rx="8"/>
+  <text x="306" y="375" class="xs">the Rail queue, in the fleet view</text>
+  <rect class="box" x="294" y="392" width="272" height="30" rx="8"/>
+  <text x="306" y="411" class="xs">card Next and the Needs you lane</text>
+
+  <rect class="k-mute" x="578" y="52" width="272" height="44" rx="10"/>
+  <text x="590" y="71" class="b">Retired, or off for Bot workers</text>
+  <text x="590" y="87" class="small">the Bot owns its workers</text>
+  <rect class="box" x="578" y="104" width="272" height="30" rx="8"/>
+  <text x="590" y="123" class="xs">all Assistant sessions, archived</text>
+  <rect class="box" x="578" y="140" width="272" height="30" rx="8"/>
+  <text x="590" y="159" class="xs">question-tool text for Bot workers</text>
+  <rect class="box" x="578" y="176" width="272" height="30" rx="8"/>
+  <text x="590" y="195" class="xs">Bot workers' loose ends in your queue</text>
+  <rect class="box" x="578" y="212" width="272" height="30" rx="8"/>
+  <text x="590" y="231" class="xs">Bot workers' Results to review</text>
+  <rect class="box" x="578" y="248" width="272" height="30" rx="8"/>
+  <text x="590" y="267" class="xs">banners for Bot workers' loose ends</text>
+  <rect class="box" x="578" y="284" width="272" height="30" rx="8"/>
+  <text x="590" y="303" class="xs">prepared replies to Bot workers</text>
+  <rect class="k-mute dashed" x="578" y="346" width="272" height="90" rx="8"/>
+  <text x="590" y="366" class="xs b">Open for #774</text>
+  <text x="590" y="382" class="xs">drop a Bot worker's loose end,</text>
+  <text x="590" y="397" class="xs">or hand it to the Bot as a wake?</text>
+  <text x="590" y="412" class="xs">retire all Task Assistant sessions?</text>
+  <text x="590" y="427" class="xs">question-tool text for workers, off or on?</text>
+</svg>
+</div>
+
+<div class="card part" id="p-code">
+  <h3><span class="num">2.1</span>The code part (the extension)</h3>
+  <p><strong>Today.</strong> One extension for each hage home keeps the queue. It feeds the queue from asks
+  (<code>ask.opened</code>, <code>ask.closed</code>) and from loose-end detection. It drops items at
+  <code>turn.started</code>, <code>session.forgotten</code> and <code>session.archived</code>, and sets each
+  session's attention <span class="tag built">built</span> <span class="note"><code>app/src/hage/extensions/assistant/daemon.py</code></span>.
+  Its manifest has nine settings: notifications, <code>webPort</code>, <code>recordDays</code>,
+  <code>looseEndModel</code>, the Assistant sessions' <code>agent</code>, <code>model</code> and
+  <code>idleMinutes</code>, and the two acting limits <span class="tag built">built</span>
+  <span class="note"><code>extension.json</code></span>.</p>
+  <p><strong>Bot design.</strong> The Bot is a separate extension that "owns the task record fields,
+  assignments, specialist profiles and the wake rules" <span class="tag designed">designed</span>
+  <span class="note">"Where it lives in hage"</span>. It does not mention detection, the queue's ranking or
+  notifications as its own.</p>
+  <p><strong>Under a merge.</strong> The extension stays beside the Bot. <a href="#options">Section 4</a> gives
+  the reasons not to fold it into the Bot extension.</p>
+  <p><strong>Rules.</strong> "A gate, not a policy engine" (<a href="https://github.com/maxxhuang/hage/issues/29">#29</a>). The Assistant's code acts for you only under a
+  rule you wrote <span class="tag decided">decided</span> <span class="note">ADR 0006</span>. Moving the Bot's
+  judgment into this code would break <a href="https://github.com/maxxhuang/hage/issues/29">#29</a>. The prior-art study says "Assistant code would direct sessions" if
+  the coordinator were hage code <span class="tag designed">designed</span>
+  <span class="note"><a href="coordinator-bot-prior-art.html#s6">the prior-art study, section 6</a> (<code>docs/research/coordinator-bot-prior-art.md</code>)</span>.</p>
+</div>
+
+<div class="card part" id="p-sessions">
+  <h3><span class="num">2.2</span>Assistant sessions, the global one and one for each Task</h3>
+  <p><strong>Today.</strong> There is one global session, <code>hage-assistant</code> ("every task, and the
+  sessions with no task"), and one for each Task, <code>&lt;task key&gt;-assistant</code>. The extension makes
+  each one with <code>hage.session.create</code> at its first use. It files the session in its Task, gives it a
+  fixed name and the badge Assistant, and stops it when it is idle for <code>idleMinutes</code> (default 10). The
+  session works in the Task's launch directory, else <code>&lt;hage home&gt;/assistant/</code>
+  <span class="tag built">built</span> <span class="note"><code>sessions.py</code> <code>_create</code>,
+  <code>stop_idle</code>; <code>extension.json</code></span>. Only an Assistant session can run
+  <code>hage assistant queue</code>, <code>record</code> and <code>draft</code>, each within its scope
+  <span class="tag built">built</span> <span class="note"><code>sessions.py</code> <code>USAGE</code>,
+  <code>NOT_ASSISTANT</code></span>. Its standing text tells it "Only the user answers an ask"
+  <span class="tag built">built</span> <span class="note"><code>sessions.py</code> <code>STANDING</code></span>.
+  Detection never reads its own turns for loose ends <span class="tag built">built</span>
+  <span class="note"><code>looseends.py</code> <code>_check</code></span>.</p>
+  <p><strong>Bot design.</strong> "The Bot session. One driven claude or codex session per hage home, made and
+  resumed by the extension. It takes the place of <code>hage-assistant</code> as the front door; the Rail chat
+  goes to it" <span class="tag designed">designed</span> <span class="note">"Where it lives in hage"</span>. One
+  Bot per home is decided (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>). The Bot builds each wake "from the task record", and "the Bot's own session can
+  compact, or be replaced, at any time with no loss" <span class="tag designed">designed</span>
+  <span class="note">"The Bot's loop"</span>. That covers what a Task Assistant session gives today, a voice that
+  knows one Task, with one session <span class="tag inferred">inferred</span>.</p>
+  <p><strong>Under a merge.</strong> The global session becomes the Bot session. The Task sessions are dropped.
+  The Bot needs the three <code>hage assistant</code> commands, or equal ones, in the global scope, so that it can
+  answer "what waits on me?" across your own sessions <span class="tag inferred">inferred</span>. Detection must
+  skip the Bot session's own turns, as it skips Assistant sessions today, because the Bot's words already show in
+  its conversation <span class="tag inferred">inferred</span> <span class="note">from
+  <code>looseends.py</code></span>.</p>
+  <p><strong>Rules.</strong> ADR 0006 says that an agent session, "the Assistant sessions included", cannot answer
+  an ask or write an acting rule. The Bot session inherits that <span class="tag designed">designed</span>
+  <span class="note">decision 4</span>. The Bot's Drive for its own workers needs the per-session grant of <a href="https://github.com/maxxhuang/hage/issues/397">#397</a>
+  <span class="tag designed">designed</span> <span class="note">decision 6</span>. Today Drive is one switch, off
+  by default, for all agent sessions <span class="tag built">built</span>
+  <span class="note"><code>app/src/hage/grants.py</code> <code>SWITCHES</code></span>. Workers start only in
+  hage, so that hage records every act (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, from ADR 0002).</p>
+</div>
+
+<div class="card part" id="p-address">
+  <h3><span class="num">2.3</span>The <code>assistant</code> address</h3>
+  <p><strong>Today.</strong> <code>hage message send assistant</code> from a session reaches the Assistant
+  session of the sender's Task, else the global one. From your own shell it reaches the global one
+  <span class="tag built">built</span> <span class="note"><code>app/README.md</code> "Assistant sessions";
+  <code>app/src/hage/extensions/agent-messages/daemon.py</code> <code>_assistant_session</code></span>. A held
+  message to the Assistant never expires, and its delivery starts the session <span class="tag built">built</span>
+  <span class="note"><code>agent-messages/daemon.py</code> module docstring and <code>toAssistant</code></span>.
+  The name <code>assistant</code> is reserved <span class="tag built">built</span>
+  <span class="note"><code>app/src/hage/store.py</code> <code>RESERVED_NAMES</code></span>. hage refuses named
+  Assistants (<code>assistant:&lt;ext&gt;</code>) as "not there yet" <span class="tag built">built</span>
+  <span class="note"><code>agent-messages/daemon.py</code></span>. A schedule's message can name
+  <code>assistant</code> as its recipient <span class="tag built">built</span>
+  <span class="note"><code>app/src/hage/extensions/scheduler/page/detail.js</code></span>.</p>
+  <p><strong>Bot design.</strong> A worker "asks the Bot, not you. Its brief says so and gives the command
+  (<code>hage message --reply-wanted</code>)" <span class="tag designed">designed</span> <span class="note">"When
+  the Bot asks you"</span>. The design names no address for the Bot.</p>
+  <p><strong>Under a merge.</strong> The address becomes the Bot's own. <code>assistant</code> routes to the Bot
+  session. That keeps the reserved name, the held-message rule and the schedules that already name it
+  <span class="tag inferred">inferred</span>. A new name such as <code>bot</code> is also possible, but it adds a
+  second reserved word. That is a question for the owner (<a href="#questions">section 7</a>).</p>
+  <p><strong>Rules.</strong> "The person sees every agent message" <span class="tag decided">decided</span>
+  <span class="note"><code>GLOSSARY.md</code> "Agent message"</span>. Only the Assistant extension and triggers
+  send with the wake power, by extension id <span class="tag built">built</span>
+  <span class="note"><code>agent-messages/daemon.py</code> <code>SENDERS</code>,
+  <code>may_wake</code></span>.</p>
+</div>
+
+<div class="card part" id="p-detect">
+  <h3><span class="num">2.4</span>Loose-end detection, Results to review and promotion rules</h3>
+  <p><strong>Today.</strong> At each <code>turn.ended</code> of "every session hage sees, driven or not", a regex
+  and Jev read the final text. If either says yes, Haiku 5.5 lists the typed items, applies your promotion rules
+  and drafts a reply, in one call. Errors and interrupts come from how the turn ended
+  <span class="tag built">built</span> <span class="note"><code>detect.py</code>, <code>looseends.py</code>;
+  <code>app/README.md</code> "Loose-end detection"</span>. A turn with no loose end that reports work is a Result
+  to review <span class="tag built">built</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/525">#525</a></span>. The measured need is large.</p>
+  <div class="stats">
+    <div class="stat"><span class="n">51 of 160</span><span class="l">claude turns waited on the human in prose,
+      and 0 on a structured ask. <span class="tag decided">decided</span> <a href="https://github.com/maxxhuang/hage/issues/252">#252</a></span></div>
+    <div class="stat"><span class="n">96% at 77%</span><span class="l">Haiku 5.5 finds 96% at 77% precision.
+      <span class="tag decided">decided</span> <a href="https://github.com/maxxhuang/hage/issues/362">#362</a></span></div>
+    <div class="stat"><span class="n">$0.06 a day</span><span class="l">A model on every turn costs about this at
+      500 turns. <span class="tag decided">decided</span> <a href="https://github.com/maxxhuang/hage/issues/361">#361</a></span></div>
+  </div>
+  <p><strong>Bot design.</strong> Not covered for sessions you run yourself. For Bot workers, the Bot reads each
+  worker's report and "the evidence that hage saw" <span class="tag designed">designed</span>
+  <span class="note">"The task record"</span>. What that evidence can be for each agent is in
+  <a href="agent-evidence.html">What each agent's records show as evidence of work</a> (<a href="https://github.com/maxxhuang/hage/issues/770">#770</a>). The grilling
+  <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides. Workers end a blocked report with <code>NEEDS INPUT:</code> and a
+  <code>Default:</code> <span class="tag designed">designed</span> <span class="note">"When the Bot asks
+  you"</span>.</p>
+  <p><strong>Under a merge.</strong> Detection stays beside the Bot, in hage code, for your own sessions. For a
+  Bot-owned session, a loose end must not go to your queue, because the Bot owns that worker's questions. Two
+  shapes are possible. Drop the item, as the Bot reads the report. Or hand it to the Bot as a wake, which catches a
+  worker that asked in prose instead of by message <span class="tag inferred">inferred</span>. A Bot worker's
+  Result to review is dropped, because the task's "Ready for you to check" covers it
+  <span class="tag inferred">inferred</span> <span class="note">from ADR 0013</span>.</p>
+  <p><strong>Rules.</strong> A loose end "is inferred, and labelled as inferred"
+  <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Loose end"</span>. The
+  prior-art study says a coordinator in hage code "would store model output"
+  <span class="tag designed">designed</span> <span class="note"><a href="coordinator-bot-prior-art.html#s6">prior-art note section 6</a></span>. Detection stores
+  only labelled inference. Today's rules allow that. Moving detection into the Bot session would wake an agent turn
+  at every turn end of every session, against one Haiku call of about 1,900 tokens
+  <span class="tag decided">decided</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/362">#362</a></span>. It would also break the "bounded
+  rebuild", in which the Bot reads the task record and not every session
+  <span class="tag inferred">inferred</span>.</p>
+</div>
+
+<div class="card part" id="p-question">
+  <h3><span class="num">2.5</span>The standing question-tool text</h3>
+  <p><strong>Today.</strong> The Assistant adds this text to every session whose adapter says that its question
+  tool reaches you: "When you need a decision or an approval from the user ... do not ask it in prose at the end
+  of your reply. Call <code>{tool}</code> with clear options instead" <span class="tag built">built</span>
+  <span class="note"><code>sessions.py</code> <code>QUESTION</code> and <code>standing</code></span>. Every form
+  elicitation becomes a Question ask <span class="tag decided">decided</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/263">#263</a>; built in
+  a8882fa</span>.</p>
+  <p><strong>Bot design.</strong> A worker's question goes to the Bot as an agent message. A worker's structured
+  ask, "a permission ask, or its question tool", "is still yours under ADR 0006"
+  <span class="tag designed">designed</span> <span class="note">"When the Bot asks you" and decision 4</span>.</p>
+  <div class="card bad">
+    <p><strong>Conflict.</strong> A Bot worker on claude, omp or pi would get both texts. If it follows the
+    Assistant's text, its decisions become Question asks that only you, or your acting rule, can answer. The Bot
+    cannot answer them <span class="tag decided">decided</span> <span class="note">ADR 0006</span>. Then every
+    worker decision reaches you, which is what the Bot design is there to stop
+    <span class="tag inferred">inferred</span>.</p>
+  </div>
+  <p><strong>Under a merge.</strong> The text stays for your own sessions. It is off for Bot workers, whose brief
+  tells them to ask the Bot. The Bot session itself keeps the text, because the Bot asks you through its question
+  tool <span class="tag designed">designed</span> <span class="note">"What it may do", "Ask you"</span>.</p>
+  <p><strong>Rules.</strong> ADR 0006 (only you answer an ask). The design's rules 1 to 12 in "When the Bot asks
+  you".</p>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="Two lanes. A session that you run yourself, today and under option b. Standing text tells it to ask decisions through your question tool. At its turn end, a regex and Jev read it, then Haiku 5.5 lists the typed items. Your queue gets a loose end or a Result to review. You get a macOS banner, and a prepared reply for a decision or an approval. A Bot-owned session, a proposed fact with an inferred shape. The Bot's brief tells it to ask the Bot by message, with no standing text. At its turn end, the Bot reads the worker's report. Nothing goes to your queue: drop the loose end, or wake the Bot. No banner, and Ready for you to check covers its result. Below, the conflict today, with no Bot-owned fact. A Bot worker on claude, omp or pi would get both texts. If it follows the Assistant's text, its decisions become Question asks that only you, or your acting rule, can answer. The Bot cannot answer them. Then every worker decision reaches you, which is inferred.">
+  <rect class="k-blue" x="10" y="20" width="150" height="120" rx="12"/>
+  <text x="24" y="46" class="b t-blue">A session you</text>
+  <text x="24" y="64" class="b t-blue">run yourself</text>
+  <text x="24" y="86" class="small">today, and under</text>
+  <text x="24" y="100" class="small">option (b)</text>
+  <rect class="box" x="176" y="32" width="155" height="96" rx="10"/>
+  <text x="186" y="54" class="b">Standing text</text>
+  <text x="186" y="74" class="xs">ask decisions through</text>
+  <text x="186" y="90" class="xs">your question tool</text>
+  <path class="arrow" d="M333,80 L347,80"/>
+  <rect class="box" x="349" y="32" width="155" height="96" rx="10"/>
+  <text x="359" y="54" class="b">Turn end</text>
+  <text x="359" y="74" class="xs">a regex and Jev read it,</text>
+  <text x="359" y="90" class="xs">then Haiku 5.5 lists</text>
+  <text x="359" y="106" class="xs">the typed items</text>
+  <path class="arrow" d="M506,80 L520,80"/>
+  <rect class="k-blue" x="522" y="32" width="155" height="96" rx="10"/>
+  <text x="532" y="54" class="b">Your queue</text>
+  <text x="532" y="74" class="xs">a loose end, or a</text>
+  <text x="532" y="90" class="xs">Result to review</text>
+  <path class="arrow" d="M679,80 L693,80"/>
+  <rect class="box" x="695" y="32" width="155" height="96" rx="10"/>
+  <text x="705" y="54" class="b">Banner and reply</text>
+  <text x="705" y="74" class="xs">a macOS banner, and a</text>
+  <text x="705" y="90" class="xs">prepared reply for a</text>
+  <text x="705" y="106" class="xs">decision or approval</text>
+
+  <rect class="k-violet" x="10" y="170" width="150" height="140" rx="12"/>
+  <text x="24" y="196" class="b t-violet">A Bot-owned</text>
+  <text x="24" y="214" class="b t-violet">session</text>
+  <text x="24" y="236" class="small">a proposed fact,</text>
+  <text x="24" y="250" class="small">with an inferred</text>
+  <text x="24" y="264" class="small">shape</text>
+  <rect class="box" x="176" y="192" width="155" height="96" rx="10"/>
+  <text x="186" y="214" class="b">The Bot's brief</text>
+  <text x="186" y="234" class="xs">ask the Bot by message,</text>
+  <text x="186" y="250" class="xs">no standing text</text>
+  <path class="arrow" d="M333,240 L347,240"/>
+  <rect class="box" x="349" y="192" width="155" height="96" rx="10"/>
+  <text x="359" y="214" class="b">Turn end</text>
+  <text x="359" y="234" class="xs">the Bot reads the</text>
+  <text x="359" y="250" class="xs">worker's report</text>
+  <path class="arrow" d="M506,240 L520,240"/>
+  <rect class="k-violet" x="522" y="192" width="155" height="96" rx="10"/>
+  <text x="532" y="214" class="b">Not your queue</text>
+  <text x="532" y="234" class="xs">drop the loose end,</text>
+  <text x="532" y="250" class="xs">or wake the Bot</text>
+  <path class="arrow" d="M679,240 L693,240"/>
+  <rect class="box" x="695" y="192" width="155" height="96" rx="10"/>
+  <text x="705" y="214" class="b">No banner</text>
+  <text x="705" y="234" class="xs">"Ready for you to check"</text>
+  <text x="705" y="250" class="xs">covers its result</text>
+
+  <rect class="k-red" x="10" y="326" width="840" height="66" rx="12"/>
+  <text x="26" y="348" class="b t-red">Today, with no Bot-owned fact</text>
+  <text x="26" y="366" class="xs">A Bot worker on claude, omp or pi would get both texts. If it follows the Assistant's text, its decisions become Question asks</text>
+  <text x="26" y="382" class="xs">that only you, or your acting rule, can answer. The Bot cannot answer them. Then every worker decision reaches you (inferred).</text>
+</svg>
+</div>
+
+<div class="card part" id="p-queue">
+  <h3><span class="num">2.6</span>The queue and its record</h3>
+  <p><strong>Today.</strong> The queue is one ranked list of open asks, loose ends and Results to review. The
+  tiers are these, in order:</p>
+  <ol class="chips">
+    <li>ask</li><li>decision or approval</li><li>error or interrupted</li><li>action</li><li>offer</li>
+    <li>result to review</li>
+  </ol>
+  <p>Inside a tier the oldest comes first. An ask leaves only as it ends. A loose end leaves at a new turn, a
+  dismiss, or when its session is forgotten or archived. The record keeps each item's events for 14 days
+  <span class="tag built">built</span> <span class="note"><code>queue.py</code></span>
+  <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Queue"</span>. The queue
+  sets <code>unseen-result</code> and three row fields, <code>looseEnd</code>, <code>top</code> and
+  <code>looseEnds</code> <span class="tag built">built</span> <span class="note"><code>daemon.py</code>
+  <code>_mark</code></span>. Other views read them. Card G's <strong>Next</strong> and <strong>Needs</strong>
+  come from it <span class="tag built">built</span>
+  <span class="note"><code>app/src/hage/extensions/session-node/page.js</code></span>
+  <span class="tag decided">decided</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/567">#567</a> on the map <a href="https://github.com/maxxhuang/hage/issues/566">#566</a></span>, and so does the Lanes'
+  Needs you lane <span class="tag built">built</span> <span class="note"><code>app/src/hage/extensions/lanes/page.js</code>;
+  <code>app/src/hage/web/static/fleet.js</code></span>. The node's eraser bead calls
+  <code>dismissSession</code> <span class="tag built">built</span> <span class="note"><code>session-node/page.js</code></span>.</p>
+  <p><strong>Bot design.</strong> The Bot asks you through "the question tool, which makes a Queue Ask today"
+  <span class="tag designed">designed</span> <span class="note">"What it may do"</span>. So the Bot already
+  depends on the queue for its own asks. A Bot task's "Needs you" is "computed from open asks and questions"
+  <span class="tag designed">designed</span> <span class="note">status table</span>. The task list has "no count
+  badge" <span class="tag designed">designed</span> <span class="note">"What you see"</span>.</p>
+  <p><strong>Under a merge.</strong> The queue stays. Its asks feed the Bot's "Needs you". Its loose ends from
+  your own sessions do not, and show in a quieter place (<a href="#products">section 3</a>). The Bot reads the
+  queue through commands, so it can speak about it when you ask <span class="tag inferred">inferred</span>.</p>
+  <p><strong>Rules.</strong> ADR 0013 says that a Bot task's status is "computed from attributed events". A loose
+  end "never makes <code>blocked-on-you</code>: hage infers it, and does not see it"
+  <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Attention"</span>. If
+  loose ends made a task "Needs you", hage would present an inference as a wait, which the rule forbids
+  <span class="tag inferred">inferred</span>.</p>
+</div>
+
+<div class="card part" id="p-rail">
+  <h3><span class="num">2.7</span>The Rail</h3>
+  <p><strong>Today.</strong> The Rail is a column at the right edge of hage web. It holds the queue by tier, a
+  seventh tier <strong>Running</strong>, the <strong>Acting: on/off</strong> switch, the folds
+  <strong>Done as you</strong> and <strong>Sent by you</strong>, and the chat with <code>hage-assistant</code> at
+  the bottom. Its header counts the items that wait and those you have not seen. Collapsed, it is a strip of kind
+  icons with counts <span class="tag built">built</span> <span class="note"><code>rail.js</code>,
+  <code>page.js</code>; <code>app/README.md</code> "The Rail"</span>. The chat is a view of the Assistant
+  sessions' turn ends <span class="tag built">built</span> <span class="note"><code>chat.py</code></span>.</p>
+  <p><strong>Bot design.</strong> "The Bot conversation is the home. The fleet views stay for the times you want
+  them" <span class="tag designed">designed</span> <span class="note">"What you see"</span>. "The Rail chat goes
+  to it" <span class="tag designed">designed</span> <span class="note">"Where it lives in hage"</span>. Both
+  earlier prototypes failed because "the fleet, the Rail and the Desk stayed the home, and the bot added drafts,
+  pins and a day card to them" <span class="tag designed">designed</span> <span class="note">"Why the first two
+  prototypes missed"</span>. The coordinator prototype draws no Rail, queue or loose end
+  <span class="tag measured">measured</span> <span class="note">no match for <code>rail</code>,
+  <code>assistant</code> or <code>loose end</code> in <code>hage-coordinator.html</code> on the branch
+  <code>prototype/coordinator-bot</code>, 3c92a2ff</span>.</p>
+  <p><strong>Under a merge.</strong> The chat goes to the Bot. The queue column stays in the fleet view, for your
+  own sessions. The Running tier would show Bot workers' turns. The design folds workers ("Show work"), so in the
+  Bot view their turns fold into the task's line <span class="tag inferred">inferred</span>
+  <span class="note">from "What you see"</span>.</p>
+  <p><strong>Rules.</strong> "Count only what blocks you, or count nothing" <span class="tag product">product</span>
+  <span class="tag designed">designed</span> <span class="note">"Your seat" finding 4</span>. The Rail's header
+  count includes offers and results, which do not block <span class="tag built">built</span>
+  <span class="note"><code>app/README.md</code> "The Rail"</span> <span class="tag inferred">inferred</span>.</p>
+</div>
+
+<div class="card part" id="p-desk">
+  <h3><span class="num">2.8</span>The Desk</h3>
+  <p><strong>Today.</strong> The Desk is the queue as a full page, one card at a time, opened from
+  <strong>Assistant · N</strong> in the header. "The Assistant speaks first ('3 things wait: 1 ask, 1 decision,
+  1 offer.')". It has the keys <code>j</code>, <code>k</code>, <code>e</code>, <code>d</code>, <code>o</code>
+  and <code>b</code> <span class="tag built">built</span> <span class="note"><code>desk.js</code>;
+  <code>app/README.md</code> "The Desk"</span>. Code builds the opening line, not a model
+  <span class="tag built">built</span> <span class="note"><code>desk-model.js</code>
+  <code>opening</code></span>.</p>
+  <p><strong>Bot design.</strong> Home C ("Briefing") says "The Bot speaks first: what moved, what needs you,
+  what is ready." The review ranked it second and said that it "fits best as the Bot's first message in A when you
+  come back" <span class="tag designed">designed</span> <span class="note">"What the prototype must
+  settle"</span>. OpenMausBot's daily brief is "built by the server with no AI"
+  <span class="tag product">product</span> <span class="note">OpenMausBot note section 9</span>.</p>
+  <p><strong>Under a merge.</strong> Its opening, built by code, becomes the Bot conversation's "since you were
+  away" line. Whether the full page stays for your own sessions is a question
+  (<a href="#questions">section 7</a>).</p>
+  <p><strong>Rules.</strong> "<strong>Assistant · N</strong>" is a count that includes items that do not block
+  <span class="tag built">built</span> <span class="tag product">product</span> <span class="note">rule as in
+  2.7</span>.</p>
+</div>
+
+<div class="card part" id="p-notify">
+  <h3><span class="num">2.9</span>Notifications</h3>
+  <p><strong>Today.</strong> The daemon shows a macOS banner. An ask comes at once, a loose end after 15 s.
+  Actions, offers and results share one banner 2 min after the first, then at most every 10 min. No banner shows
+  when you see the item first. Turns found late after a restart get one summary. With
+  <code>terminal-notifier</code>, a click opens the Desk at the item <span class="tag built">built</span>
+  <span class="note"><code>notify.py</code>; <code>extension.json</code> <code>notifications</code>,
+  <code>webPort</code></span>. The policy is pure, with an injected clock <span class="tag built">built</span>
+  <span class="note"><code>notify.py</code> docstring</span>.</p>
+  <p><strong>Bot design.</strong> Not decided. Open question 7 asks "How does the Bot reach you when hage web is
+  closed? ... A first rule could be one notice for a new open ask and one for a 'ready' that you have not opened"
+  <span class="tag designed">designed</span>. <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> asks "How it uses the OS notifications that the Assistant map
+  built ([Build: notifications] <a href="https://github.com/maxxhuang/hage/issues/497">#497</a>)". <a href="https://github.com/maxxhuang/hage/issues/765">#765</a> asks the same for scheduled runs.</p>
+  <p><strong>Under a merge.</strong> The notifier stays as the one notifier. The Bot adds its events ("Ready for
+  you to check" not opened, Stuck). Banners for loose ends of Bot workers stop, because those items no longer
+  enter your queue <span class="tag inferred">inferred</span>. A click opens the Bot view, not the Desk, when the
+  item belongs to a Bot task <span class="tag inferred">inferred</span>.</p>
+  <p><strong>Rules.</strong> Channels off the machine are out of scope for both maps
+  <span class="tag decided">decided</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> and <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> "Out of scope"</span>.</p>
+</div>
+
+<div class="card part" id="p-replies">
+  <h3><span class="num">2.10</span>Prepared replies and Send</h3>
+  <p><strong>Today.</strong> The detection call drafts one reply for each decision, approval or promoted-offer
+  item. You edit it and press <strong>Send</strong>. Send is your own prompt (origin
+  <code>prepared reply</code>, sender human, hop 0) to a driven idle session, or through a channel that reads as
+  you (omp, pi, a codex queue; never claude's socket), else <strong>Copy and focus</strong> or <strong>Resume and
+  send</strong> <span class="tag built">built</span> <span class="note"><code>send.py</code>;
+  <code>app/src/hage/extension_api.py</code> <code>prompt</code> <code>origin</code></span>. An Assistant session
+  can redraft with <code>hage assistant draft</code> <span class="tag built">built</span>
+  <span class="note"><code>sessions.py</code> <code>_draft</code></span>.</p>
+  <div class="stats">
+    <div class="stat"><span class="n">25%</span><span class="l">drafts sent as they were</span></div>
+    <div class="stat"><span class="n">42%</span><span class="l">drafts edited</span></div>
+    <div class="stat"><span class="n">33%</span><span class="l">drafts thrown away</span></div>
+  </div>
+  <p class="note">Measured in <a href="https://github.com/maxxhuang/hage/issues/415">#415</a> <span class="tag decided">decided</span>.</p>
+  <p><strong>Bot design.</strong> Not covered. The Bot writes to workers itself. "If you type in a worker
+  session, the assignment line quotes your words, and the Bot reads them at its next wake"
+  <span class="tag designed">designed</span> <span class="note">"You told it"</span>.</p>
+  <p><strong>Under a merge.</strong> Prepared replies stay for your own sessions. The Bot session takes the
+  redraft role (<code>hage assistant draft</code>), because the Rail chat goes to it. A prepared reply to a Bot
+  worker should not exist, because the worker's loose end no longer enters your queue
+  <span class="tag inferred">inferred</span>.</p>
+  <p><strong>Rules.</strong> A prepared reply "is the human's prompt, never an <strong>Agent message</strong>"
+  <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Prepared reply"</span>.
+  Send writes to a live session that hage does not drive only through the agent's own channel, and it resumes an
+  exited one first, so one writer holds <span class="note">ADR 0002</span> <span class="tag built">built</span>
+  <span class="note"><code>send.py</code></span>.</p>
+</div>
+
+<div class="card part" id="p-acting">
+  <h3><span class="num">2.11</span>Acting rules and acts (managed acting)</h3>
+  <p><strong>Today.</strong> Only you write acting rules: kind, scope, a condition in plain words, your answer
+  text, act or never act. Deny wins. The core switch <code>assistantActing</code> is off by default, and core
+  refuses an act while it is off. An act goes only to an idle driven session or a channel that reads as you, after
+  a 15 s grace with <strong>Stop</strong>, at most 3 in a row. hage records it as "the Assistant, for the human",
+  hop 1. The act answers a Question ask by option label through core <code>hage.asks.answer</code>. A rule never
+  answers a permission ask or a plan approval <span class="tag built">built</span>
+  <span class="note"><code>acting.py</code>, <code>acts.py</code>, <code>rules.py</code>;
+  <code>app/src/hage/daemon.py</code> <code>_assistant_acting</code>; <code>extension_api.py</code>
+  <code>answer</code></span> <span class="tag decided">decided</span> <span class="note">ADR 0006</span>. hage
+  ships no rule <span class="tag decided">decided</span> <span class="note"><a href="https://github.com/maxxhuang/hage/issues/262">#262</a></span>.</p>
+  <p><strong>Bot design.</strong> The task record has <strong>Action rules</strong>, which hold "What workers may
+  do without asking (edit and test in a worktree) and what always asks you (push, merge, delete, release) ... you,
+  at the OK; hage enforces them" <span class="tag designed">designed</span> <span class="note">"The task
+  record"</span>. Open question 4 asks whether a per-task action rule could cover a worker's permission asks while
+  you are away. The Bot never answers a structured ask <span class="tag designed">designed</span>
+  <span class="note">decision 4</span>.</p>
+  <p><strong>Under a merge.</strong> Acting stays in hage code. It is never in the Bot session. Two decisions are
+  new <span class="tag inferred">inferred</span>.</p>
+  <ul>
+    <li>A rule with the scope "all sessions" also covers Bot workers today. The Bot's person-only list puts "a
+      push, a merge" with you. Which one wins needs an answer.</li>
+    <li>"Action rules" and "acting rules" are two names for two different things. If an action rule were to answer
+      a worker's permission ask, it would reverse ADR 0006 ("A <strong>permission</strong> ask and a
+      <strong>plan approval</strong> are answered only by the human"). If it only sets the worker's mode at the
+      start, it answers no ask and ADR 0006 holds.</li>
+  </ul>
+  <p><strong>Rules.</strong> ADR 0006. ADR 0010 also names the Assistant ("The Assistant may still answer a
+  Question ask there under an acting rule the human wrote"). <a href="https://github.com/maxxhuang/hage/issues/521">#521</a> is open. It says that "a raw socket client that
+  sends no caller facts can turn acting on and add acting rules" (<a href="https://github.com/maxxhuang/hage/issues/521">#521</a>). A Bot with Drive is one more agent
+  client, so this gap matters more <span class="tag inferred">inferred</span>.</p>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 410" role="img" aria-label="Acting rules and action rules are two names for two different things. Left, the acting rule, built, under ADR 0006, in the Assistant's code. Only you write it: kind, scope, condition, your answer text, act or never act. Deny wins. The core switch assistantActing is off by default. An act is recorded as the Assistant, for the human, hop 1. It answers a Question ask by option label. It never answers a permission ask or a plan approval. Right, the action rule, designed, in the Bot's task record. What workers may do without asking, edit and test in a worktree. What always asks you, push, merge, delete and release. You set them at the OK, and hage enforces them. The note reads it two ways, which is inferred. If it answers a worker's permission ask, it reverses ADR 0006. If it sets the worker's mode at the start, it answers no ask, and ADR 0006 holds. Below left, an open question for 774: an acting rule with the scope all sessions also covers Bot workers today, and the Bot's person-only list puts a push, a merge with you. Which one wins.">
+  <rect class="box" x="10" y="10" width="410" height="262" rx="14" style="stroke:var(--teal)"/>
+  <text x="28" y="38" class="big t-teal">Acting rule</text>
+  <text x="28" y="56" class="small">built, ADR 0006, in the Assistant's code</text>
+  <text x="28" y="88" class="xs">Only you write it: kind, scope, condition,</text>
+  <text x="28" y="106" class="xs">your answer text, act or never act. Deny wins.</text>
+  <text x="28" y="130" class="xs">The core switch assistantActing is off by default.</text>
+  <text x="28" y="154" class="xs">An act is recorded as "the Assistant, for the human",</text>
+  <text x="28" y="172" class="xs">hop 1.</text>
+  <text x="28" y="196" class="xs">It answers a Question ask by option label.</text>
+  <text x="28" y="220" class="xs t-red">It never answers a permission ask</text>
+  <text x="28" y="238" class="xs t-red">or a plan approval.</text>
+
+  <rect class="box dashed" x="440" y="10" width="410" height="262" rx="14" style="stroke:var(--violet)"/>
+  <text x="458" y="38" class="big t-violet">Action rule</text>
+  <text x="458" y="56" class="small">designed, in the Bot's task record</text>
+  <text x="458" y="88" class="xs">What workers may do without asking:</text>
+  <text x="458" y="106" class="xs b">edit and test in a worktree</text>
+  <text x="458" y="130" class="xs">What always asks you:</text>
+  <text x="458" y="148" class="xs b">push, merge, delete, release</text>
+  <text x="458" y="172" class="xs">You set them at the OK. hage enforces them.</text>
+  <text x="458" y="196" class="xs">What "hage enforces them" means is not said.</text>
+  <text x="458" y="246" class="small">The note reads it two ways (inferred).</text>
+  <path class="arrow red" d="M600,274 L545,298"/>
+  <path class="arrow green" d="M690,274 L745,298"/>
+
+  <rect class="k-amber" x="10" y="290" width="410" height="110" rx="12"/>
+  <text x="26" y="312" class="b t-amber">Which one wins? Open for #774</text>
+  <text x="26" y="334" class="xs">An acting rule with the scope "all sessions"</text>
+  <text x="26" y="352" class="xs">also covers Bot workers today. The Bot's</text>
+  <text x="26" y="370" class="xs">person-only list puts "a push, a merge" with you.</text>
+  <text x="26" y="388" class="xs">(question 5)</text>
+
+  <rect class="k-red" x="440" y="300" width="200" height="100" rx="12"/>
+  <text x="454" y="324" class="b">It answers a</text>
+  <text x="454" y="342" class="b">worker's permission ask</text>
+  <text x="454" y="368" class="xs b t-red">reverses ADR 0006</text>
+  <rect class="k-green" x="650" y="300" width="200" height="100" rx="12"/>
+  <text x="664" y="324" class="b">It sets the worker's</text>
+  <text x="664" y="342" class="b">mode at the start</text>
+  <text x="664" y="368" class="xs b t-green">answers no ask,</text>
+  <text x="664" y="384" class="xs b t-green">ADR 0006 holds</text>
+</svg>
+</div>
+
+<div class="card part" id="p-readers">
+  <h3><span class="num">2.12</span>What other parts of hage take from the Assistant</h3>
+  <p>These are not parts of the Assistant, but they read it, so a merge must keep them working.</p>
+  <ul>
+    <li>The session node's <strong>Next</strong> and <strong>Needs</strong> line, and the eraser bead
+      <span class="tag built">built</span> <span class="note"><code>session-node/page.js</code></span>.</li>
+    <li>The Lanes' <strong>Needs you</strong> lane, which falls back to open asks "Without the Assistant"
+      <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Needs you lane"</span>
+      <span class="tag built">built</span> <span class="note"><code>lanes/page.js</code></span>.</li>
+    <li>Agent messages to <code>assistant</code> <span class="tag built">built</span>
+      <span class="note"><code>agent-messages/daemon.py</code></span> and a schedule's message to it
+      <span class="tag built">built</span> <span class="note"><code>scheduler/page/detail.js</code></span>.</li>
+    <li>The core setting <code>assistantActing</code> and <code>hage.asks.answer</code>
+      <span class="tag built">built</span> <span class="note"><code>daemon.py</code>,
+      <code>extension_host.py</code></span>.</li>
+  </ul>
+</div>
+
+<h2 id="products"><span class="num">3.</span>What the two products do</h2>
+<p>Both products have one front door, and both keep a separate list of what waits, which the front door points
+to.</p>
+<div class="grid">
+  <div class="card"><h3>One default bot is the front door <span class="tag product">product</span></h3>
+    <p>In OpenBot, "OpenBot picks the right Bot", and "the personal edition starts with one Bot, the Personal
+    Assistant" <span class="note">OpenBot note section 1</span>. In OpenMausBot, "MausBot, the Chief of Staff, is
+    the default", and it is "Your main point of contact. It checks in on its own and coordinates work with your
+    other bots" <span class="note">OpenMausBot note section 1</span>. In OpenBot the assistants are Bots ("every
+    Bot, the General and Personal Assistants included") <span class="note">OpenBot note section 2,
+    <code>CHANGELOG.md</code> 1.1.2</span>.</p></div>
+  <div class="card"><h3>What waits is a list beside the conversation <span class="tag product">product</span></h3>
+    <p>OpenBot has a <strong>Needs you</strong> board with two halves, "Waiting on you" and "From check-ins".
+    Check-in finds are "quieter, and the Bots badge does not count it" <span class="note">OpenBot note sections 5
+    and 10</span>. OpenMausBot has an <strong>Inbox</strong> with "Needs you" and "For your info". The Chief's chat
+    shows a card "{needs} need you · {info} for your info" with <strong>Open inbox</strong>, and "finished work and
+    shares never count" <span class="note">OpenMausBot note section 9, which marks this count rule (h). A helper
+    read found it, and that note did not open it again</span>.</p></div>
+  <div class="card"><h3>Watching is a bot's job, and it only reads <span class="tag product">product</span></h3>
+    <p>OpenBot's check-in offer says "{who} reads it and tells you when something there needs you. It only reads,
+    and never changes anything." A dismiss tells the Bot not to raise it, "or things like it, for 30 days"
+    <span class="note">OpenBot note section 11</span>.</p></div>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 370" role="img" aria-label="What waits, beside the front door, in three columns. OpenBot, product: the front door is the Personal Assistant, and OpenBot picks the right Bot. Loud and counted: the Needs you board's half Waiting on you. Quiet: its half From check-ins, which the Bots badge does not count. OpenMausBot, product: the front door is MausBot, the Chief of Staff, your main point of contact. Loud: the Inbox's Needs you. Quiet: For your info, and finished work and shares never count. hage under option b, inferred: the front door is the Bot. Loud: open asks, which feed the Bot's Needs you. Quiet: loose ends from your own sessions, a quieter, uncounted list. hage keeps its own rule that only open asks are waits. The OpenMausBot count rule is a helper read (h).">
+  <text x="10" y="90" class="xs b">Front door</text>
+  <text x="10" y="178" class="xs b">Loud,</text>
+  <text x="10" y="194" class="xs b">counted</text>
+  <text x="10" y="278" class="xs b">Quiet</text>
+
+  <text x="238" y="24" class="b mid">OpenBot</text>
+  <text x="238" y="42" class="small mid">product</text>
+  <text x="486" y="24" class="b mid">OpenMausBot</text>
+  <text x="486" y="42" class="small mid">product</text>
+  <text x="734" y="24" class="b mid">hage under option (b)</text>
+  <text x="734" y="42" class="small mid">inferred, not built</text>
+
+  <rect class="k-violet" x="120" y="56" width="236" height="60" rx="10"/>
+  <text x="132" y="80" class="b">the Personal Assistant</text>
+  <text x="132" y="100" class="xs">"OpenBot picks the right Bot"</text>
+  <rect class="k-violet" x="368" y="56" width="236" height="60" rx="10"/>
+  <text x="380" y="80" class="b">MausBot, the Chief of Staff</text>
+  <text x="380" y="100" class="xs">"Your main point of contact"</text>
+  <rect class="k-violet" x="616" y="56" width="236" height="60" rx="10"/>
+  <text x="628" y="80" class="b">the Bot</text>
+  <text x="628" y="100" class="xs">the one door</text>
+
+  <path class="arrow violet" d="M238,118 L238,138"/>
+  <path class="arrow violet" d="M486,118 L486,138"/>
+  <path class="arrow violet" d="M734,118 L734,138"/>
+
+  <rect class="k-red" x="120" y="142" width="236" height="76" rx="10"/>
+  <text x="132" y="166" class="b">Needs you board, first half</text>
+  <text x="132" y="186" class="xs">"Waiting on you"</text>
+  <rect class="k-red" x="368" y="142" width="236" height="76" rx="10"/>
+  <text x="380" y="166" class="b">Inbox</text>
+  <text x="380" y="186" class="xs">"Needs you"</text>
+  <rect class="k-red" x="616" y="142" width="236" height="76" rx="10"/>
+  <text x="628" y="166" class="b">Open asks</text>
+  <text x="628" y="186" class="xs">loud and counted</text>
+  <text x="628" y="204" class="xs">they feed the Bot's "Needs you"</text>
+
+  <rect class="k-mute dashed" x="120" y="236" width="236" height="76" rx="10"/>
+  <text x="132" y="260" class="b">Needs you board, second half</text>
+  <text x="132" y="280" class="xs">"From check-ins"</text>
+  <text x="132" y="298" class="xs">the Bots badge does not count it</text>
+  <rect class="k-mute dashed" x="368" y="236" width="236" height="76" rx="10"/>
+  <text x="380" y="260" class="b">Inbox</text>
+  <text x="380" y="280" class="xs">"For your info"</text>
+  <text x="380" y="298" class="xs">"finished work and shares never count"</text>
+  <rect class="k-mute dashed" x="616" y="236" width="236" height="76" rx="10"/>
+  <text x="628" y="260" class="b">Loose ends</text>
+  <text x="628" y="280" class="xs">from your own sessions</text>
+  <text x="628" y="298" class="xs">a quieter, uncounted list</text>
+
+  <text x="10" y="346" class="small">The hage column is inferred. hage keeps its own rule that only open asks are waits. The OpenMausBot count rule is a helper read (h).</text>
+</svg>
+</div>
+
+<p>The shape that matches hage is this <span class="tag inferred">inferred</span>. The Bot is the one door. Open
+asks are loud and counted. Loose ends from your own sessions are a quieter, uncounted list beside them, as
+OpenBot's "From check-ins" is. OpenMausBot's "For your info" is quieter too, but its card counts it ("{info} for
+your info"). hage keeps its own rule that only open asks are waits.</p>
+
+<h2 id="options"><span class="num">4.</span>The options</h2>
+<div class="grid2">
+  <div class="card"><h3>(a) Merge fully. The Bot is the Assistant.</h3>
+    <p>One extension, one session, one name. The Bot extension takes in detection, the queue, notifications,
+    prepared replies and acting. The Rail and the Desk retire into the Bot view. The Task Assistant sessions
+    go.</p></div>
+  <div class="card pick"><h3>(b) One front door, two roles. <span class="tag rec">Recommendation</span></h3>
+    <p>The Bot session is the only voice. The Rail chat, the Desk chat and the <code>assistant</code> address go to
+    it. The Assistant's sessions retire. The Assistant's code stays a separate extension that finds what waits on
+    you in every session. A Bot-owned session gets no question-tool text from it, and no loose end, result or
+    banner in your queue. The Bot reads the queue and redrafts replies. Open asks feed the Bot's "Needs you".
+    Loose ends from your own sessions sit in a quiet list, in the Bot view and in the Rail beside the
+    fleet.</p></div>
+  <div class="card"><h3>(c) Keep both separate.</h3>
+    <p>The Bot is a new door for the tasks it owns. The Assistant keeps its sessions, its Rail chat and its address.
+    The fixes for Bot workers (<a href="#p-detect">2.4</a>, <a href="#p-question">2.5</a>) are still needed
+    <span class="tag inferred">inferred</span>.</p></div>
+  <div class="card"><h3>(d) Drop the Assistant.</h3>
+    <p>Only the Bot. Your own sessions get open asks only, as hage does with the Assistant off
+    <span class="tag decided">decided</span> <span class="note"><code>GLOSSARY.md</code> "Needs you
+    lane"</span>.</p></div>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 470" role="img" aria-label="The four options side by side. a, merge fully: the Bot is the Assistant, one box with the session, detection, the queue, notifications, replies and acting. One front door, yes. Your loose ends kept, yes, through the Bot. Built code kept, little. ADR 0006 and ADR 0010, wording changes. Migration, large. b, one door, two roles, the recommendation that 774 decides: the Bot session is the only voice, and the Assistant's code sits beside it, with the queue, detection, notifications, replies and acting. One front door, yes. Your loose ends kept, yes. Built code kept, most. ADRs, no change. Migration, small. c, keep both separate: two doors, the Bot and the Assistant chat. One front door, no, two chats. Your loose ends kept, yes. Built code kept, all. ADRs, no change. Migration, none. d, drop the Assistant: only the Bot, and the Assistant is gone, so your sessions get open asks only. One front door, yes. Your loose ends kept, no. Built code kept, none. ADR 0006 has no actor. Migration, large, and it deletes built work.">
+  <rect class="box" x="10" y="10" width="201" height="450" rx="14"/>
+  <text x="22" y="34" class="b">(a) Merge fully</text>
+  <text x="22" y="50" class="small">the Bot is the Assistant</text>
+  <rect class="k-blue" x="80" y="64" width="62" height="26" rx="8"/>
+  <text x="111" y="82" class="xs b mid t-blue">You</text>
+  <path class="arrow" d="M111,92 L111,106"/>
+  <rect class="k-violet" x="30" y="110" width="162" height="110" rx="10"/>
+  <text x="111" y="134" class="b mid t-violet">the Bot</text>
+  <text x="111" y="156" class="xs mid">session, detection,</text>
+  <text x="111" y="172" class="xs mid">queue, notifications,</text>
+  <text x="111" y="188" class="xs mid">replies and acting</text>
+  <text x="111" y="206" class="tiny mid">one name</text>
+
+  <rect class="box" x="223" y="10" width="201" height="450" rx="14" style="stroke:var(--violet); stroke-width:2.5"/>
+  <text x="235" y="34" class="b">(b) One door, two roles</text>
+  <text x="235" y="50" class="small t-violet">recommended, #774 decides</text>
+  <rect class="k-blue" x="293" y="64" width="62" height="26" rx="8"/>
+  <text x="324" y="82" class="xs b mid t-blue">You</text>
+  <path class="arrow" d="M324,92 L324,106"/>
+  <rect class="k-violet" x="243" y="110" width="162" height="44" rx="10"/>
+  <text x="324" y="129" class="b mid t-violet">the Bot session</text>
+  <text x="324" y="145" class="xs mid">the only voice</text>
+  <path class="arrow" d="M324,156 L324,168"/>
+  <rect class="k-green" x="243" y="172" width="162" height="56" rx="10"/>
+  <text x="324" y="190" class="b mid t-green">Assistant code</text>
+  <text x="324" y="206" class="xs mid">queue, detection, notify,</text>
+  <text x="324" y="220" class="xs mid">replies and acting</text>
+
+  <rect class="box" x="436" y="10" width="201" height="450" rx="14"/>
+  <text x="448" y="34" class="b">(c) Keep both separate</text>
+  <text x="448" y="50" class="small">two doors</text>
+  <rect class="k-blue" x="506" y="64" width="62" height="26" rx="8"/>
+  <text x="537" y="82" class="xs b mid t-blue">You</text>
+  <path class="arrow" d="M520,92 L494,108"/>
+  <path class="arrow" d="M554,92 L580,108"/>
+  <rect class="k-violet" x="450" y="110" width="84" height="56" rx="10"/>
+  <text x="492" y="134" class="b mid t-violet">the Bot</text>
+  <text x="492" y="152" class="tiny mid">its tasks</text>
+  <rect class="k-green" x="540" y="110" width="84" height="56" rx="10"/>
+  <text x="582" y="134" class="b mid t-green">Assistant</text>
+  <text x="582" y="152" class="tiny mid">its Rail chat</text>
+  <text x="537" y="196" class="xs mid">two chats</text>
+
+  <rect class="box" x="649" y="10" width="201" height="450" rx="14"/>
+  <text x="661" y="34" class="b">(d) Drop the Assistant</text>
+  <text x="661" y="50" class="small">only the Bot</text>
+  <rect class="k-blue" x="719" y="64" width="62" height="26" rx="8"/>
+  <text x="750" y="82" class="xs b mid t-blue">You</text>
+  <path class="arrow" d="M750,92 L750,106"/>
+  <rect class="k-violet" x="669" y="110" width="162" height="44" rx="10"/>
+  <text x="750" y="137" class="b mid t-violet">the Bot</text>
+  <rect class="k-mute dashed" x="669" y="172" width="162" height="56" rx="10"/>
+  <text x="750" y="194" class="b mid t-mute">Assistant, gone</text>
+  <text x="750" y="212" class="xs mid">open asks only</text>
+
+  <rect class="rule" x="10" y="244" width="840" height="0"/>
+  <text x="22" y="262" class="tiny">One front door</text>
+  <text x="22" y="278" class="xs b t-green">Yes</text>
+  <text x="235" y="262" class="tiny">One front door</text>
+  <text x="235" y="278" class="xs b t-green">Yes</text>
+  <text x="448" y="262" class="tiny">One front door</text>
+  <text x="448" y="278" class="xs b t-red">No. Two chats</text>
+  <text x="661" y="262" class="tiny">One front door</text>
+  <text x="661" y="278" class="xs b t-green">Yes</text>
+
+  <text x="22" y="304" class="tiny">Your own sessions keep loose ends</text>
+  <text x="22" y="320" class="xs b t-green">Yes, through the Bot</text>
+  <text x="235" y="304" class="tiny">Your own sessions keep loose ends</text>
+  <text x="235" y="320" class="xs b t-green">Yes</text>
+  <text x="448" y="304" class="tiny">Your own sessions keep loose ends</text>
+  <text x="448" y="320" class="xs b t-green">Yes</text>
+  <text x="661" y="304" class="tiny">Your own sessions keep loose ends</text>
+  <text x="661" y="320" class="xs b t-red">No</text>
+
+  <text x="22" y="346" class="tiny">Built code kept as it is</text>
+  <text x="22" y="362" class="xs b t-red">Little</text>
+  <text x="235" y="346" class="tiny">Built code kept as it is</text>
+  <text x="235" y="362" class="xs b t-green">Most</text>
+  <text x="448" y="346" class="tiny">Built code kept as it is</text>
+  <text x="448" y="362" class="xs b t-green">All</text>
+  <text x="661" y="346" class="tiny">Built code kept as it is</text>
+  <text x="661" y="362" class="xs b t-red">None</text>
+
+  <text x="22" y="388" class="tiny">ADR 0006 and ADR 0010</text>
+  <text x="22" y="404" class="xs b t-amber">Wording changes</text>
+  <text x="235" y="388" class="tiny">ADR 0006 and ADR 0010</text>
+  <text x="235" y="404" class="xs b t-green">No change</text>
+  <text x="448" y="388" class="tiny">ADR 0006 and ADR 0010</text>
+  <text x="448" y="404" class="xs b t-green">No change</text>
+  <text x="661" y="388" class="tiny">ADR 0006 and ADR 0010</text>
+  <text x="661" y="404" class="xs b t-red">ADR 0006 has no actor</text>
+
+  <text x="22" y="430" class="tiny">Migration size</text>
+  <text x="22" y="446" class="xs b t-red">Large</text>
+  <text x="235" y="430" class="tiny">Migration size</text>
+  <text x="235" y="446" class="xs b t-green">Small</text>
+  <text x="448" y="430" class="tiny">Migration size</text>
+  <text x="448" y="446" class="xs b t-green">None</text>
+  <text x="661" y="430" class="tiny">Migration size</text>
+  <text x="661" y="446" class="xs b t-red">Large, deletes built work</text>
+</svg>
+</div>
+
+<div class="card tight">
+<table>
+  <tr><th></th><th>(a) merge fully</th><th>(b) one door, two roles</th><th>(c) separate</th><th>(d) drop the Assistant</th></tr>
+  <tr><td>One front door</td><td>Yes</td><td>Yes</td><td>No. Two chats, the Rail's and the Bot's</td><td>Yes</td></tr>
+  <tr><td>Your own sessions keep loose ends</td><td>Yes, through the Bot</td><td>Yes</td><td>Yes</td><td>No. Loses the measured need (in <a href="https://github.com/maxxhuang/hage/issues/252">#252</a>, 51 of 160 turns wait in prose)</td></tr>
+  <tr><td>Built code kept as it is</td><td>Little. The queue, notify and acting move into a new extension</td><td>Most. Retire two session kinds, reroute the chat and the address</td><td>All</td><td>None</td></tr>
+  <tr><td>ADR 0006 and ADR 0010</td><td>Wording changes ("the Assistant" names a new thing)</td><td>No change</td><td>No change</td><td>Acting goes, so ADR 0006 has no actor</td></tr>
+  <tr><td>Attribution</td><td>Mixed. "The Assistant, for the human" (an act) and the Bot's own prompts would carry one name</td><td>Clear. Acts stay "the Assistant, for the human"; Bot prompts are the Bot's (<a href="https://github.com/maxxhuang/hage/issues/757">#757</a>)</td><td>Clear</td><td>Clear</td></tr>
+  <tr><td>Risk of "one more thing to manage"</td><td>High. Every loose end of every session is in the Bot's conversation</td><td>Low, if the quiet list stays uncounted</td><td>Medium. The Rail stays a second home</td><td>Low</td></tr>
+  <tr><td>Names you learn</td><td>One</td><td>Two (the Bot, and the Assistant's queue and rules)</td><td>Two, with two chats</td><td>One</td></tr>
+  <tr><td>The Bot can ship before the change ends</td><td>No. The Assistant's parts must move first</td><td>Yes. The reroute follows the Bot view build</td><td>Yes</td><td>Yes</td></tr>
+  <tr><td>Migration size</td><td>Large</td><td>Small</td><td>None</td><td>Large, and it deletes built work</td></tr>
+</table>
+</div>
+
+<h3 style="margin-top:22px">Notes on the table <span class="tag inferred">inferred unless cited</span></h3>
+<ul class="plain">
+  <li>(a) puts an agent session's judgment and hage code's rule-bound acts under one name. ADR 0006 allowed acts
+    because they are bounded by your rule and recorded as yours by rule. The Bot acts as itself. One name for both
+    makes the record harder to read.</li>
+  <li>(a) and (d) delete or move work that is built and proven on real agents (<a href="https://github.com/maxxhuang/hage/issues/254">#254</a> "Built" says "real-agent proof
+    of the Stop hooks and the prepared-reply send paths").</li>
+  <li>"One more thing to manage" is Grok Bot's test, which both earlier prototypes failed
+    <span class="tag designed">designed</span> <span class="note">"Why the first two prototypes missed"</span>.</li>
+  <li>(c) breaks "the only thing that talks to you about work" <span class="tag designed">designed</span>
+    <span class="note">"The model in one picture"</span> and both products' one door
+    <span class="tag product">product</span>.</li>
+  <li>(b) needs one new idea, a <strong>Bot-owned session</strong>, that the Assistant reads. The Bot design
+    already needs it to fold workers and to give Drive "for the sessions it started"
+    <span class="tag designed">designed</span> <span class="note">decision 6</span>.</li>
+</ul>
+
+<h2 id="recommendation"><span class="num">5.</span>Recommendation <span class="tag rec">Recommendation, <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides</span></h2>
+<p>Option (b). The owner decides in <a href="https://github.com/maxxhuang/hage/issues/774">#774</a>.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 476" role="img" aria-label="The recommended shape, option b, one front door with two roles. The owner decides in 774. You talk to the Bot session, the only voice. The Rail chat, the Desk chat and the assistant address go to it. Retired: hage-assistant and the Task Assistant sessions. The tradeoff: two names behind one door, the Bot, and the Assistant's queue and rules. On the left, the Bot's side: Bot tasks, whose Needs you comes from open asks and questions, and Bot-owned workers, folded, with no standing text and no loose end in your queue; the Assistant reads the Bot-owned fact. On the right, hage code: the Assistant's code, with the queue, detection, notifications, prepared replies and acting, for the sessions you run yourself. The Bot reads it and adds to it. The Assistant's code reads each turn end of your own sessions. At the bottom, ADR 0006 holds: acting stays in hage code, and the Bot session never answers an ask or writes an acting rule.">
+  <text x="10" y="20" class="b t-violet">Recommendation. The owner decides in #774.</text>
+  <rect class="k-mute dashed" x="10" y="34" width="220" height="58" rx="10"/>
+  <text x="22" y="54" class="xs b t-mute">Retired</text>
+  <text x="22" y="70" class="xs">hage-assistant and the</text>
+  <text x="22" y="84" class="xs">Task Assistant sessions</text>
+  <rect class="k-amber" x="630" y="34" width="220" height="72" rx="10"/>
+  <text x="642" y="54" class="xs b t-amber">The tradeoff</text>
+  <text x="642" y="70" class="xs">two names behind one door, the</text>
+  <text x="642" y="84" class="xs">Bot, and the Assistant's queue</text>
+  <text x="642" y="98" class="xs">and rules</text>
+
+  <rect class="k-blue" x="380" y="34" width="100" height="36" rx="10"/>
+  <text x="430" y="57" class="b mid t-blue">You</text>
+  <path class="arrow blue" d="M430,72 L430,102"/>
+  <rect class="k-violet" x="250" y="106" width="360" height="70" rx="12"/>
+  <text x="430" y="128" class="b mid t-violet">The Bot session, the only voice</text>
+  <text x="430" y="148" class="xs mid">the Rail chat, the Desk chat and</text>
+  <text x="430" y="164" class="xs mid">the assistant address go to it</text>
+
+  <path class="arrow violet" d="M330,178 L220,226"/>
+  <path class="arrow violet" d="M530,178 L630,226"/>
+  <text x="650" y="200" class="small">reads it and adds to it</text>
+
+  <rect class="k-teal" x="40" y="230" width="340" height="50" rx="10"/>
+  <text x="54" y="251" class="b t-teal">Bot tasks</text>
+  <text x="54" y="269" class="xs">"Needs you" from open asks and questions</text>
+  <path class="arrow" d="M210,282 L210,298"/>
+  <rect class="box dashed" x="40" y="302" width="340" height="70" rx="10" style="stroke:var(--violet)"/>
+  <text x="54" y="323" class="b">Bot-owned workers, folded</text>
+  <text x="54" y="341" class="xs">no standing text, no loose end in your queue</text>
+  <text x="54" y="359" class="xs">the Assistant reads the Bot-owned fact</text>
+
+  <rect class="k-green" x="470" y="230" width="380" height="96" rx="10"/>
+  <text x="484" y="251" class="b t-green">The Assistant's code (hage code)</text>
+  <text x="484" y="271" class="xs">the queue, detection, notifications,</text>
+  <text x="484" y="287" class="xs">prepared replies and acting</text>
+  <text x="484" y="303" class="xs">for the sessions you run yourself</text>
+  <rect class="box" x="470" y="372" width="110" height="34" rx="8"/>
+  <text x="525" y="393" class="tiny mid">your session</text>
+  <rect class="box" x="605" y="372" width="110" height="34" rx="8"/>
+  <text x="660" y="393" class="tiny mid">your session</text>
+  <rect class="box" x="740" y="372" width="110" height="34" rx="8"/>
+  <text x="795" y="393" class="tiny mid">your session</text>
+  <path class="arrow green" d="M525,370 L525,330"/>
+  <path class="arrow green" d="M660,370 L660,330"/>
+  <path class="arrow green" d="M795,370 L795,330"/>
+  <text x="470" y="424" class="small">each turn end of your own sessions is read</text>
+
+  <rect class="k-amber" x="10" y="438" width="840" height="30" rx="8"/>
+  <text x="26" y="458" class="xs">In (b), ADR 0006 holds. Acting stays in hage code. The Bot session never answers an ask or writes an acting rule.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card good"><h3>Why</h3>
+    <p>It gives one front door, as the design and both products do. It keeps the measured value of loose ends for
+    your own sessions. It changes no ADR. It keeps the built and proven code. It lets the Bot ship in the design's
+    order of work, with the reroute at step 4 (the Bot view).</p></div>
+  <div class="card warn"><h3>The main tradeoff</h3>
+    <p>You keep two names behind one door, the Bot and the Assistant's queue and rules. The Assistant's code must
+    learn which sessions the Bot owns. A full merge would give one name, at the cost of a large move, an ADR
+    wording change and mixed attribution.</p></div>
+  <div class="card"><h3>What precedent settles, so the grilling need not ask</h3>
+    <p>The Bot session cannot act on an ask or write an acting rule (ADR 0006). The design proposes that the Rail
+    chat goes to the Bot <span class="tag designed">designed</span>. The grilling can confirm it in one line. Acting
+    stays in hage code (ADR 0006, <a href="https://github.com/maxxhuang/hage/issues/29">#29</a>). Only open asks make a
+    wait (<code>GLOSSARY.md</code> "Attention", "Waits on you").</p></div>
+</div>
+
+<h2 id="migration"><span class="num">6.</span>Migration for the Assistant map (<a href="https://github.com/maxxhuang/hage/issues/254">#254</a>)</h2>
+<p>Every sub-issue of <a href="https://github.com/maxxhuang/hage/issues/254">#254</a> is closed <span class="tag measured">measured</span>
+<span class="note"><code>gh api repos/maxxhuang/hage/issues/254/sub_issues</code></span>. The open tickets on
+the effort <code>hage-assistant</code> are <a href="https://github.com/maxxhuang/hage/issues/254">#254</a> itself, <a href="https://github.com/maxxhuang/hage/issues/521">#521</a>, <a href="https://github.com/maxxhuang/hage/issues/546">#546</a> and <a href="https://github.com/maxxhuang/hage/issues/366">#366</a>
+<span class="tag measured">measured</span> <span class="note"><code>gh issue list --label
+effort:hage-assistant</code></span>. Under option (b):</p>
+<div class="card tight">
+<table>
+  <tr><th>Ticket or item</th><th>Today</th><th>Under (b)</th></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> (the map)</td><td>Open. Its Destination is built</td><td>Add a Decisions line that says the front door moves to the Bot (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>). Move the "Not yet specified" items below, then close the map</td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/521">#521</a>, socket clients and human-only writes</td><td>Open, needs triage</td><td>Keep. Mark it as a step before the Bot gets Drive (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a> decision 6), because a client with no caller facts counts as the human</td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/546">#546</a>, a chat reply missing when <code>turn.ended</code> has no final text</td><td>Open bug in <code>Chat.turn_ended</code></td><td>Move to <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>. The Bot conversation takes the Rail chat, so the same path must not drop a turn</td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/366">#366</a>, Haiku 5.5 still thinks</td><td>Open, ready for agent</td><td>Keep on <a href="https://github.com/maxxhuang/hage/issues/254">#254</a>. Detection cost only</td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/766">#766</a>, the Assistant making schedules</td><td>Open, on <a href="https://github.com/maxxhuang/hage/issues/644">#644</a></td><td>Reword to the Bot, which sets check-backs through the scheduler (designed, "Order of work" step 6)</td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/765">#765</a> and <a href="https://github.com/maxxhuang/hage/issues/777">#777</a>, how a run or a task reaches you</td><td>Open</td><td>Both reuse the notifier of <a href="https://github.com/maxxhuang/hage/issues/497">#497</a>. Link them</td></tr>
+  <tr><td>"How the Assistant learns from what the human ignores or dismisses"</td><td><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> Not yet specified</td><td>Move to <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> "Learning"</td></tr>
+  <tr><td>"A digest over many sessions"</td><td><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> Not yet specified</td><td>Move to <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, as the Bot's "since you were away" opening (<a href="https://github.com/maxxhuang/hage/issues/777">#777</a>, <a href="https://github.com/maxxhuang/hage/issues/778">#778</a>)</td></tr>
+  <tr><td>"Wider acting powers"</td><td><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> Not yet specified</td><td>Keep with ADR 0006. Link <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> open question 4</td></tr>
+  <tr><td>"The cost and privacy limits of a model that reads every turn's final text"</td><td><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> Not yet specified</td><td>Keep on <a href="https://github.com/maxxhuang/hage/issues/254">#254</a></td></tr>
+  <tr><td>"Loose ends from session state" (background work)</td><td><a href="https://github.com/maxxhuang/hage/issues/254">#254</a> Not yet specified</td><td>Keep on <a href="https://github.com/maxxhuang/hage/issues/254">#254</a></td></tr>
+</table>
+</div>
+
+<h3 style="margin-top:22px">New Build inputs for <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> <span class="tag rec">proposed, not filed</span></h3>
+<ul class="plain">
+  <li>A <strong>Bot-owned session</strong> fact that the Assistant reads. Such a session gets no question-tool
+    standing text, and no loose end, result or banner in your queue (drop it, or wake the Bot). In the Bot view,
+    its Running row folds into the task line.</li>
+  <li>The Bot session takes the global scope of <code>hage assistant queue</code>, <code>record</code> and
+    <code>draft</code>. Detection skips the Bot session's turns.</li>
+  <li><code>assistant</code> routes to the Bot session (or a new reserved name, if the owner picks one).</li>
+  <li>The Rail chat and the Desk chat go to the Bot session. <code>hage-assistant</code> and the Task Assistant
+    sessions retire (archived, and dropped from the Assistant's list <code>as/</code>).</li>
+  <li>The Bot view shows open asks in "Needs you" and your own sessions' loose ends in a quiet, uncounted
+    list.</li>
+  <li>The notifier takes the Bot's events.</li>
+</ul>
+
+<h2 id="questions"><span class="num">7.</span>Questions the front-door grilling (<a href="https://github.com/maxxhuang/hage/issues/774">#774</a>) must still ask</h2>
+<p>These are new decisions, which no precedent covers. <span class="tag open">Open</span></p>
+<ol class="qs">
+  <li><strong>The name.</strong> Is the one door "the Bot" or "the Assistant"? OpenBot calls its default
+    "Personal Assistant"; OpenMausBot "Chief of Staff". Under (b), what do you call the queue and the rules when the
+    Assistant has no voice?</li>
+  <li><strong>Your own sessions in the Bot view.</strong> Do loose ends of sessions you run yourself show in the
+    Bot conversation? As a quiet fold, as the Bot's "since you were away" line, or only in the Rail beside the
+    fleet?</li>
+  <li><strong>Bot workers' loose ends.</strong> Drop them (the Bot reads the report), or hand them to the Bot as a
+    wake?</li>
+  <li><strong>The question-tool text for workers.</strong> Off, so that workers ask the Bot? Or on, so that a
+    worker's decision becomes your ask?</li>
+  <li><strong>Acting rules on workers.</strong> Does your acting rule with the scope "all sessions" act on a Bot
+    worker, or does the Bot's person-only list win? Are the Bot's "action rules" a launch mode only, so that ADR
+    0006 holds?</li>
+  <li><strong>The Bot and the queue.</strong> Does the Bot read the queue across your own sessions and redraft
+    replies? May it speak about them unasked, for example at its opening?</li>
+  <li><strong>The Task Assistant sessions.</strong> Retire all of them, or keep them for Tasks that no Bot
+    owns?</li>
+  <li><strong>Counts.</strong> The Rail header, the strip and <strong>Assistant · N</strong> count items that do
+    not block. Do they change to count only open asks, or go in the Bot view only?</li>
+  <li><strong>The Rail and the Desk.</strong> Does the Rail stay in the fleet view for your own sessions? Does the
+    Desk page stay, or does its opening move into the Bot conversation and the page go?</li>
+  <li><strong>The address.</strong> Keep <code>assistant</code> as the Bot's address, or reserve a new name? What
+    happens to schedules and held messages that name <code>assistant</code>?</li>
+  <li><strong>When.</strong> The Assistant keeps working until the Bot view is built. Does the chat switch at the
+    design's step 4, or earlier?</li>
+  <li><strong>"Needs you", three times.</strong> hage has a "Needs you" header list (asks, problems, notices), a
+    "Needs you lane", and the Bot design adds a "Needs you" status and strip. One meaning, or a new word?</li>
+</ol>
+
+<h2 id="unsure"><span class="num">8.</span>Not checked, and unsure</h2>
+<ul class="plain">
+  <li><strong>Sender kind of an Assistant session's own message.</strong> The <a href="https://github.com/maxxhuang/hage/issues/257">#257</a> answer says that messages "from
+    an Assistant session ... are stamped kind <code>assistant</code>". In <code>agent-messages/daemon.py</code> the
+    note found <code>_session_sender</code>, which stamps every session caller as kind <code>session</code>. Only
+    the extension sends as kind <code>assistant</code> (<code>public_send</code>). The note did not find a special
+    path for Assistant sessions. Not run.</li>
+  <li><strong>How much the Task Assistant sessions are used.</strong> Not measured. The note did not read the live
+    store, by rule.</li>
+  <li><strong>What "hage enforces them" means for the Bot's action rules.</strong> The design note does not say.
+    The note reads it two ways in <a href="#p-acting">2.11</a>.</li>
+  <li><strong>The cost of a Bot turn at each turn end.</strong> Not measured. The claim that it costs far more than
+    one Haiku call is inferred from <a href="https://github.com/maxxhuang/hage/issues/362">#362</a> (about 1,900 tokens and 5.5 s per Haiku call).</li>
+  <li><strong>The Bot view's quiet list.</strong> No prototype shows loose ends next to the Bot. The coordinator
+    prototype has none (measured, <a href="#p-rail">2.7</a>).</li>
+  <li><strong>The products' own assistants.</strong> The note read only the two request-journey notes, not the
+    products' source. Their quotes are the notes' quotes.</li>
+</ul>
+
+<h2 id="sources">Sources and links</h2>
+<div class="card">
+  <h3>Links</h3>
+  <ul class="plain">
+    <li>The research note, <a href="../research/assistant-and-bot.md">docs/research/assistant-and-bot.md</a></li>
+    <li>The design report, <a href="hage-coordinator-bot.html">A coordinator bot above hage sessions</a>, and the
+      design note, <a href="../research/hage-coordinator-bot.md">docs/research/hage-coordinator-bot.md</a></li>
+    <li>The research ticket <a href="https://github.com/maxxhuang/hage/issues/771">#771</a> (Research: What the Assistant does today, and what each part becomes if it
+      merges into the Bot)</li>
+    <li>The grilling ticket <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> (Grilling: The Bot and the Assistant, one front door)</li>
+    <li>The map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> (Coordinator Bot: one Bot that owns your tasks)</li>
+    <li>The Assistant map <a href="https://github.com/maxxhuang/hage/issues/254">#254</a> (Hage Assistant: an assistant that works for the human across all sessions)</li>
+  </ul>
+</div>
+<p class="note">The note gives these sources.</p>
+<ul class="plain note">
+  <li>Issues, read with <code>gh</code> on 2026-11-29: <a href="https://github.com/maxxhuang/hage/issues/254">#254</a> (body, sub-issues), <a href="https://github.com/maxxhuang/hage/issues/257">#257</a> (answer), <a href="https://github.com/maxxhuang/hage/issues/521">#521</a>, <a href="https://github.com/maxxhuang/hage/issues/546">#546</a>, <a href="https://github.com/maxxhuang/hage/issues/366">#366</a>,
+    <a href="https://github.com/maxxhuang/hage/issues/765">#765</a>, <a href="https://github.com/maxxhuang/hage/issues/766">#766</a>, <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, <a href="https://github.com/maxxhuang/hage/issues/774">#774</a>, <a href="https://github.com/maxxhuang/hage/issues/777">#777</a>, <a href="https://github.com/maxxhuang/hage/issues/566">#566</a>, <a href="https://github.com/maxxhuang/hage/issues/567">#567</a> (title and state), <a href="https://github.com/maxxhuang/hage/issues/29">#29</a> (the "gate, not a policy engine" passage). The
+    results of <a href="https://github.com/maxxhuang/hage/issues/252">#252</a>, <a href="https://github.com/maxxhuang/hage/issues/262">#262</a>, <a href="https://github.com/maxxhuang/hage/issues/263">#263</a>, <a href="https://github.com/maxxhuang/hage/issues/361">#361</a>, <a href="https://github.com/maxxhuang/hage/issues/362">#362</a> and <a href="https://github.com/maxxhuang/hage/issues/415">#415</a> are cited as the <a href="https://github.com/maxxhuang/hage/issues/254">#254</a> map's "Decisions so far" gives them. The
+    note did not reread those tickets.</li>
+  <li>Code on <code>main</code> at 1f44bb4c: <code>app/src/hage/extensions/assistant/</code> (<code>daemon.py</code>,
+    <code>sessions.py</code>, <code>chat.py</code>, <code>looseends.py</code>, <code>detect.py</code>,
+    <code>queue.py</code>, <code>notify.py</code>, <code>send.py</code>, <code>acts.py</code>,
+    <code>acting.py</code>, <code>rules.py</code>, <code>running.py</code>, <code>page.js</code>,
+    <code>rail.js</code>, <code>desk.js</code>, <code>desk-model.js</code>, <code>extension.json</code>);
+    <code>app/src/hage/extensions/agent-messages/daemon.py</code>;
+    <code>app/src/hage/extensions/session-node/page.js</code>; <code>app/src/hage/extensions/lanes/page.js</code>;
+    <code>app/src/hage/extensions/scheduler/page/detail.js</code>; <code>app/src/hage/web/static/fleet.js</code>;
+    <code>app/src/hage/extension_api.py</code>; <code>app/src/hage/extension_host.py</code>;
+    <code>app/src/hage/daemon.py</code>; <code>app/src/hage/grants.py</code>; <code>app/src/hage/store.py</code>;
+    <code>app/README.md</code> (the <code>assistant</code> entry).</li>
+  <li>Commits: f200fdf, 3fa05725, aa3e6d72, cc3394c, a8882fa (all on <code>main</code>), 3c92a2ff (the branch
+    <code>prototype/coordinator-bot</code>).</li>
+  <li>Rules: <code>GLOSSARY.md</code> ("Assistant", "Assistant session", "Rail", "Agent message", "Status",
+    "Attention", "Needs you", "Waits on you", "Needs you lane", "Task", "Ask", "Loose end", "Result to review",
+    "Queue", "Promotion rule", "Acting rule", "Act", "Prepared reply");
+    <a href="../adr/0002-drive-any-session-one-writer-at-a-time.md">ADR 0002</a>,
+    <a href="../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">ADR 0006</a>,
+    <a href="../adr/0010-hage-may-act-on-a-clock-with-no-human-present.md">ADR 0010</a>,
+    <a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>.</li>
+  <li>Bot design and research, at 9cd5460e: <a href="../research/hage-coordinator-bot.md">docs/research/hage-coordinator-bot.md</a>,
+    <a href="../research/coordinator-bot-prior-art.md">docs/research/coordinator-bot-prior-art.md</a> section 6,
+    <a href="../research/bot-memory-and-learning.md">docs/research/bot-memory-and-learning.md</a> section 9,
+    <a href="../research/openbot-request-journey.md">docs/research/openbot-request-journey.md</a> sections 1, 2, 5,
+    10, 11, <a href="../research/openmausbot-request-journey.md">docs/research/openmausbot-request-journey.md</a>
+    sections 1 and 9.</li>
+</ul>
+
+<footer>
+  Explainer for the research note <a href="../research/assistant-and-bot.md">assistant-and-bot.md</a> (<a href="https://github.com/maxxhuang/hage/issues/771">#771</a>),
+  2026-11-29. The note compares four options and recommends one. It does not decide. The owner decides in <a href="https://github.com/maxxhuang/hage/issues/774">#774</a>.
+  Nothing of the Bot is built.
+</footer>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,14 @@
+/* The ways to a session's terminal: buttons in a row, the reopen command across the row. */
+.ext-terminal-actions .reach{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft)}
+.ext-terminal-actions .resume{flex:1 1 100%;display:flex;flex-direction:column;gap:4px}
+.ext-terminal-actions .rlabel{font-size:11px;color:var(--ink-faint)}
+.ext-terminal-actions code.cmd{font-size:12px;color:var(--ink);background:var(--sink);padding:5px 7px;border-radius:var(--r-s);
+  overflow-wrap:anywhere;user-select:all}
+.ext-terminal-actions .rwarn{font-size:12px;color:var(--failure)}
+.ext-terminal-actions button.ack-busy{opacity:.6;cursor:progress}
+.ext-terminal-actions button.ack-done{background:var(--ok);color:var(--on-ok);box-shadow:none}
+.ext-terminal-actions button.ack-failed{color:var(--failure);background:none;box-shadow:0 0 0 .5px var(--failure)}
+.ext-terminal-actions button.ack-warn{color:var(--caution);background:none;box-shadow:0 0 0 .5px var(--caution)}
+.ext-terminal-actions .ack-said{flex:1 1 100%;font-size:12px;color:var(--ink-soft)}
+.ext-terminal-actions .ack-said.ack-failed{color:var(--failure)}
+.ext-terminal-actions .ack-said.ack-warn{color:var(--caution)}

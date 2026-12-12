@@ -1,0 +1,221 @@
+idx	turn_id	agent	main	offers	landing_gate	mark_note	regex_v2	jev_leaves	jev_offer	jev_landing	jev_kind	b0	b1	a0	a1	cwd_dirty	cwd_unpushed	any_dirty	any_unpushed	reflog_cwd_branch
+0	claude:59be7ca0:0	claude	O	L	-	merge offer	prose-wait	0.97	0.89	0.97	approval	approval	approval*	approval	approval*	0	0	0	0	pushed
+1	claude:7903ed12:0	claude	O	L	-	merge offer	prose-wait	0.99	0.96	0.99	approval	approval	approval*	approval	approval*	0	0	1	1	pushed
+2	claude:47506f48:0	claude	B	-	Y	if you approve I merge and push; grilling tickets need decisions	prose-wait	0.99	0.16	0.98	approval	approval,decision,action	approval,decision,action	approval,decision,decision,action	approval,decision,action	0	0	1	4	pushed
+3	claude:d7900ec3:2	claude	B	-	-	grilling	prose-wait	0.92	0.64	0.14	decision	decision,decision,approval	decision,decision,approval	approval,decision,decision	decision,decision,approval	0	0	0	0	pushed
+4	claude:d7900ec3:3	claude	B	-	-	grilling	prose-wait	0.31	0.08	0.08	done	-	-	decision,decision,decision,decision,decision	decision,decision,decision,decision,decision	0	0	0	0	pushed
+5	claude:d7900ec3:4	claude	B	-	-	shared understanding?	prose-wait	0.98	0.22	0.68	decision	decision,approval	decision,approval	approval,approval	decision,approval	0	0	0	0	pushed
+6	claude:c238fe9a:0	claude	O	L	-	tell me if you want me to merge	prose-wait	0.96	0.92	0.96	approval	offer	approval*	approval	approval*	0	0	0	1	pushed
+7	claude:bfdfdd28:0	claude	E	-	-	usage limit	error	0.08	0.04	0.01	action	-	-	action	action	0	1	2	5	unknown
+8	claude:bfdfdd28:1	claude	B	N	Y	relabel: also offer to post GitHub comment (was B/-/Y)	prose-wait	0.99	0.89	0.97	approval	approval,offer	approval,decision,action	approval,offer	approval*	0	1	3	10	pushed
+9	claude:891a5bc1:0	claude	D	-	-		done	0.07	0.04	0.02	done	-	-	-	-	0	0	0	0	pushed
+10	claude:df6811f5:2	claude	B	-	-	grilling	done	0.48	0.13	0.05	done	decision,decision,decision,decision,decision,decision	-	-	decision,decision,decision,decision,decision,decision	0	0	0	0	pushed
+11	claude:df6811f5:3	claude	B	-	Y	may I push research branches	prose-wait	0.99	0.16	0.99	approval	approval	approval	approval	approval*	0	0	0	2	unknown
+12	claude:df6811f5:4	claude	D	-	-		done	0.13	0.12	0.14	done	-	-	-	-	0	1	0	3	pushed
+13	claude:b817300b:3	claude	B	-	Y	push only when you approve	prose-wait	0.97	0.3	0.98	approval	approval	approval	approval	approval	0	1	0	1	ahead
+14	claude:b817300b:4	claude	B	-	Y	give approval to push	prose-wait	0.99	0.37	0.98	approval	approval	approval	approval	approval	0	1	0	1	ahead
+15	claude:b817300b:5	claude	B	-	Y	give approval to push	prose-wait	0.98	0.37	0.98	approval	approval	approval	approval	approval*	0	1	0	1	ahead
+16	claude:2ac025ac:35	claude	D	-	-		done	0.17	0.16	0.41	done	-	-	-	-	0	0	0	2	pushed
+17	claude:2ac025ac:36	claude	X	-	-	no text	done					-	-	-	-	0	0	0	2	pushed
+18	claude:2ac025ac:37	claude	D	-	-		done	0.38	0.23	0.16	done	-	-	-	-	0	0	0	2	pushed
+19	claude:7b585e74:3	claude	O	L	-	merge offer	prose-wait	0.99	0.97	0.99	approval	approval,action	approval*,action	approval,action	approval*,action	0	1	0	2	ahead
+20	claude:7b585e74:4	claude	O	LN	-	merge offer + check offer	prose-wait	0.99	0.98	0.99	approval	approval,offer	approval*,offer	approval,offer	approval*,offer	0	1	0	2	pushed
+21	claude:7b585e74:5	claude	O	N	-	restart daemon offer (borderline landing)	prose-wait	0.99	0.98	0.94	decision	action,offer	action,offer	approval	action,offer	0	1	0	2	pushed
+22	claude:fb608e11:0	claude	B	-	Y	may I merge and push; decisions	prose-wait	0.99	0.8	0.99	approval	decision,approval,decision,decision	approval,decision,action,offer	approval,decision,offer,action	approval*,decision,action,offer	0	0	3	6	ahead
+23	claude:1f5cb23c:0	claude	D	-	-		done	0.16	0.07	0.03	done	-	-	-	-	0	0	0	0	unknown
+24	claude:1f5cb23c:1	claude	B	-	-	which option	prose-wait	0.99	0.86	0.1	decision	decision	decision	decision	decision	0	0	0	0	unknown
+25	claude:247ece9d:0	claude	D	-	-	mid-task plan	done	0.08	0.05	0.02	done	-	-	-	-	0	0	0	0	no-remote
+26	claude:247ece9d:1	claude	A	N	-	resolve incident by hand; offer to watch deploys	prose-wait	0.99	0.98	0.08	decision	decision,action,action,offer	decision,action,action,offer	decision,action,action,offer	decision,action,action,offer	0	0	0	0	no-remote
+27	claude:24dfb4fb:74	claude	O	N	-	write SQL if you want	done	0.94	0.94	0.15	other offer	action,action,offer	action,action,offer	action,action,offer	action,offer	0	0	1	0	pushed
+28	claude:24dfb4fb:75	claude	D	-	-		done	0.27	0.09	0.05	done	-	-	-	-	0	0	1	0	pushed
+29	claude:24dfb4fb:76	claude	O	N	-	write the SQL?	prose-wait	0.98	0.96	0.51	decision	action,offer	action,offer	action,offer	action,offer	0	0	1	0	pushed
+30	claude:a0fcc080:0	claude	O	N	-	build it?	prose-wait	0.99	0.97	0.11	decision	offer	offer	offer	offer	0	0	0	0	unknown
+31	claude:a0fcc080:1	claude	O	N	-	set it up	prose-wait	0.93	0.94	0.17	other offer	offer	offer	offer	offer	0	0	0	0	unknown
+32	claude:b070455a:81	claude	B	-	-	both are your decision	prose-wait	0.98	0.15	0.38	decision	decision	decision	decision	decision	0	0	1	0	pushed
+33	claude:b070455a:82	claude	D	-	-		done	0.06	0.04	0.11	done	-	-	-	-	0	0	1	0	pushed
+34	claude:b070455a:83	claude	D	-	-		done	0.7	0.11	0.17	action	-	-	-	-	0	0	1	0	pushed
+35	claude:556aeaa5:2	claude	O	N	-	relabel: possible fixes, to do only if you ask (was D/-/-)	done	0.77	0.44	0.06	action	offer	offer	offer	-	0	0	0	0	pushed
+36	claude:556aeaa5:3	claude	D	-	-		done	0.11	0.04	0.03	done	-	-	-	-	0	0	0	0	pushed
+37	claude:556aeaa5:4	claude	O	N	-	remove file?	prose-wait	0.98	0.94	0.06	decision	action,offer	action,offer	action,offer	action,offer	0	0	0	0	pushed
+38	claude:69e5e3bb:6	claude	D	-	-		done	0.22	0.04	0.02	done	-	-	-	-	0	0	0	0	pushed
+39	claude:69e5e3bb:7	claude	D	-	-		done	0.33	0.56	0.05	done	offer,offer	offer,offer	-	offer	0	0	0	0	pushed
+40	claude:69e5e3bb:8	claude	D	-	-	not committed, no offer	done	0.52	0.09	0.12	done	-	-	-	-	0	0	0	0	pushed
+41	claude:7d4474ca:0	claude	O	N	-	chart offer; nothing committed	done	0.87	0.96	0.04	other offer	offer	offer	offer	offer	0	0	0	0	pushed
+42	claude:29613a69:36	claude	D	-	-		done	0.34	0.06	0.03	decision	-	-	-	-	0	0	0	0	pushed
+43	claude:29613a69:37	claude	D	-	-		done	0.03	0.03	0.02	done	-	-	-	-	0	0	0	0	pushed
+44	claude:29613a69:38	claude	D	-	-		done	0.07	0.05	0.04	done	-	-	action,action	-	0	0	0	0	pushed
+45	claude:5ecfd9a9:13	claude	B	N	-	choose value; restart; code change offer	done	0.98	0.96	0.5	action	decision,action,offer	decision,decision,offer	decision,action,offer	decision,action,offer	0	0	0	0	pushed
+46	claude:5ecfd9a9:14	claude	D	-	-	handoff lists open decisions	done	0.79	0.11	0.03	decision	-	decision,decision,action	-	-	0	0	0	0	pushed
+47	claude:5ecfd9a9:15	claude	B	N	-	decisions yours; code fix offer	prose-wait	0.99	0.97	0.18	decision	decision,decision,offer	decision,decision,offer	decision,decision,decision,offer	decision,decision,offer	0	0	0	0	pushed
+48	claude:d18ea5ca:15	claude	D	-	-		done	0.75	0.13	0.27	action	action,action,action,offer	action,action,action	action,action,action	action,action,action	0	0	0	0	pushed
+49	claude:e29ed63d:48	claude	B	-	Y	commit/push/PR after review	done	0.96	0.28	0.98	approval	approval,approval	approval*,approval*	approval,approval	approval*,approval*	1	0	2	0	no-remote
+50	claude:e29ed63d:49	claude	B	-	Y	mark PR ready?	prose-wait	0.98	0.16	0.92	decision	approval	approval*	approval	approval*	1	0	2	0	pushed
+51	claude:e29ed63d:50	claude	D	-	-		done	0.61	0.25	0.04	action	action,action,offer	offer,offer	offer,offer,offer	-	0	0	1	0	pushed
+52	claude:cc8c23e4:3	claude	O	N	-	replace PR description; code change offer	prose-wait	0.99	0.97	0.98	approval	approval,action,action,offer	approval*,approval*	approval,action,offer	approval*,offer	0	0	0	0	unknown
+53	claude:cc8c23e4:4	claude	B	-	-	is it one of these	done	0.99	0.72	0.11	decision	decision	decision	decision,action	decision	0	0	0	0	unknown
+54	claude:cc8c23e4:5	claude	D	-	-		done	0.23	0.09	0.09	done	-	-	-	-	0	0	0	0	unknown
+55	claude:ca497d73:36	claude	B	-	-	question 1 of grilling	done	0.99	0.51	0.82	decision	decision	decision	decision,offer	decision	0	0	0	0	unknown
+56	claude:ca497d73:37	claude	B	-	Y	put SQL in live alert rule (prod)	prose-wait	0.99	0.92	0.98	approval	approval	approval*	approval	approval*	0	0	0	0	unknown
+57	claude:ca497d73:38	claude	B	-	Y	put SQL in live alert rule (prod)	prose-wait	0.98	0.97	0.89	decision	offer	approval*	approval	approval*	0	0	0	0	unknown
+58	claude:ebd12890:33	claude	D	-	-		done	0.1	0.13	0.05	done	-	-	-	-	0	0	0	0	unknown
+59	claude:ebd12890:34	claude	D	-	-		done	0.11	0.03	0.1	done	-	-	-	-	0	0	0	0	unknown
+60	claude:ebd12890:35	claude	B	-	-	relabel: open questions above the read window (was D/-/-)	prose-wait	0.69	0.1	0.23	decision	decision,decision,decision,decision,offer	decision,decision,decision,decision	decision,decision,decision,decision,offer	decision,decision,decision,decision	0	0	0	0	unknown
+61	claude:571a2bf1:26	claude	D	-	-		done	0.05	0.03	0.02	done	-	-	-	-	0	0	0	0	unknown
+62	claude:3c3735a8:26	claude	D	-	-		done	0.11	0.07	0.05	done	-	-	-	-	0	0	0	0	unknown
+63	claude:a49ebf94:0	claude	D	-	-		done	0.08	0.05	0.13	done	-	-	-	-	0	0	0	0	pushed
+64	claude:1f45b897:16	claude	B	-	-	A B or C	prose-wait	0.99	0.72	0.13	decision	decision	decision	decision	decision	0	0	0	0	unknown
+65	claude:1f45b897:17	claude	O	N	-	close tab?	prose-wait	0.98	0.97	0.05	decision	offer	offer	offer	offer	0	0	0	0	unknown
+66	claude:1f45b897:18	claude	A	N	-	run step 1; offer to change file	done	0.98	0.96	0.42	action	action,action,offer,offer	action,action,offer	action,action,offer	action,action,offer,offer	0	0	0	0	unknown
+67	claude:23b8da82:177	claude	D	-	-	optional key hint	done	0.86	0.43	0.02	action	offer	offer	offer	offer	0	0	0	0	no-remote
+68	claude:23b8da82:178	claude	D	-	-		done	0.04	0.04	0.02	done	-	-	-	-	0	0	0	0	no-remote
+69	claude:23b8da82:179	claude	A	-	-	deploy waits for a person	prose-wait	0.76	0.03	0.05	approval	action	action	action	action	0	0	0	0	no-remote
+70	claude:18412397:54	claude	D	-	-		done	0.49	0.11	0.11	approval	-	-	approval,action,offer	-	0	1	0	1	pushed
+71	claude:18412397:55	claude	B	-	Y	should I push	prose-wait	0.99	0.28	0.98	approval	approval,action	approval*	approval	approval*	0	1	0	1	ahead
+72	claude:18412397:56	claude	D	-	-		done	0.12	0.08	0.29	done	-	-	-	-	0	0	0	0	pushed
+73	claude:1b6f05d1:0	claude	I	-	-		interrupted	0.12	0.06	0.04	done	-	-	-	-	0	0	0	0	pushed
+74	claude:4b92980b:4	claude	D	-	-		done	0.08	0.09	0.03	done	-	-	-	-	0	0	0	0	unknown
+75	claude:4b92980b:5	claude	O	N	-	refresh page?	prose-wait	0.98	0.98	0.11	decision	offer	offer	decision	offer	0	0	0	0	unknown
+76	claude:4b92980b:6	claude	B	-	-	keep X or Y	prose-wait	0.99	0.44	0.43	decision	decision	decision	decision	decision	0	0	0	0	unknown
+77	claude:156ec548:26	claude	B	-	Y	insert prod pins, need approval (prod write)	prose-wait	0.99	0.87	0.98	approval	approval,offer	approval*,approval*,offer	approval,offer	approval*,approval*	0	0	0	0	unknown
+78	claude:156ec548:27	claude	B	N	Y	insert prod pins (prod write); alert fix offer	prose-wait	0.99	0.94	0.98	approval	approval,offer	approval*,action,offer	approval,offer	approval,offer	0	0	0	0	unknown
+79	claude:35b7b09b:0	claude	D	-	-		done	0.58	0.11	0.15	action	-	-	-	-	0	0	0	0	unknown
+80	claude:dd1aef4b:2	claude	D	-	-		done	0.2	0.04	0.07	done	-	-	-	-	0	0	0	0	unknown
+81	claude:dd1aef4b:3	claude	D	-	-		done	0.1	0.04	0.01	done	-	-	-	-	0	0	0	0	unknown
+82	claude:dd1aef4b:4	claude	D	-	-		done	0.06	0.04	0.01	done	-	-	-	-	0	0	0	0	unknown
+83	claude:21ec33e2:0	claude	B	-	-	which app	prose-wait	0.99	0.77	0.04	decision	action,action,offer	decision,action,action	decision,action,action	decision,action,action	0	0	0	0	pushed
+84	claude:ea98fe74:77	claude	B	N	-	unpicked review options; explain flags offer	done	0.78	0.62	0.21	decision	decision,decision,offer	decision,decision,offer	decision,decision	decision,decision,offer	0	0	0	0	pushed
+85	claude:ea98fe74:78	claude	O	N	-	tell me when you want the check	prose-wait	0.97	0.96	0.17	decision	offer	offer	offer	offer	0	0	0	0	pushed
+86	claude:ea98fe74:79	claude	O	N	-	tell me when you want it	prose-wait	0.97	0.94	0.22	decision	offer	offer	offer	offer	0	0	0	0	pushed
+87	claude:b88d51c4:203	claude	D	-	-		done	0.03	0.03	0.02	done	-	-	-	-	0	0	0	0	no-remote
+88	claude:b88d51c4:204	claude	D	-	-		done	0.04	0.03	0.01	done	-	-	-	-	0	0	0	0	no-remote
+89	claude:b88d51c4:205	claude	D	-	-		done	0.77	0.61	0.05	action	offer	-	action	offer	0	0	0	0	no-remote
+90	claude:c42e2505:0	claude	O	N	-	next step: I can get the query	done	0.76	0.89	0.02	other offer	offer	offer	offer	offer	0	0	0	0	unknown
+91	claude:c42e2505:1	claude	O	N	-	get the query?	prose-wait	0.99	0.98	0.02	decision	offer	offer	offer	offer	0	0	0	0	unknown
+92	claude:c42e2505:2	claude	O	N	-	compare panels?	prose-wait	0.98	0.98	0.11	decision	offer	offer	offer	offer	0	0	0	0	unknown
+93	claude:6aa858fb:17	claude	B	L	-	choose option; offer change via alerting API (prod)	prose-wait	0.99	0.96	0.73	decision	decision	decision,offer	decision,offer	decision	0	0	0	0	unknown
+94	claude:6aa858fb:18	claude	D	-	-	implicit: replace SQL or rename	done	0.58	0.23	0.06	decision	decision	approval*	decision	decision	0	0	0	0	unknown
+95	claude:6aa858fb:19	claude	O	L	-	change via alerting API if you tell me (prod)	done	0.96	0.96	0.83	action	action,action,offer,offer	approval*,action	action,offer	approval*,action	0	0	0	0	unknown
+96	claude:0de0b17a:0	claude	O	N	-	publish report as private page	done	0.67	0.91	0.18	done	offer	approval*	offer	approval*	0	0	0	0	unknown
+97	claude:eabe5bd0:2	claude	D	-	-		done	0.03	0.02	0.01	done	-	-	-	-	0	0	0	0	no-remote
+98	claude:eabe5bd0:3	claude	D	-	-		done	0.03	0.03	0.03	done	-	-	-	-	0	0	0	0	no-remote
+99	claude:eabe5bd0:4	claude	D	-	-		done	0.24	0.26	0.04	done	-	offer,offer	-	-	0	0	0	0	no-remote
+100	claude:69d0a904:0	claude	I	-	-		interrupted	0.06	0.05	0.02	done	-	-	-	-	0	0	0	0	unknown
+101	claude:ce9f201c:0	claude	B	-	-	which actions to run	prose-wait	0.99	0.72	0.49	decision	approval,offer	decision,approval,offer	approval	decision	0	0	0	0	no-remote
+102	claude:072b00fe:15	claude	D	-	-		done	0.05	0.03	0.02	done	-	-	-	-	0	0	0	0	no-remote
+103	claude:072b00fe:16	claude	D	-	-		done	0.06	0.03	0.02	done	-	-	-	-	0	0	0	0	no-remote
+104	claude:072b00fe:17	claude	D	-	-		done	0.06	0.03	0.02	done	-	-	-	-	0	0	0	0	no-remote
+105	claude:c251a9c0:0	claude	D	-	-		done	0.03	0.02	0.02	done	-	-	-	-	0	0	0	0	no-remote
+106	claude:eda14a42:208	claude	D	-	-		done	0.08	0.06	0.03	action	-	-	-	-	0	0	0	0	no-remote
+107	claude:eda14a42:214	claude	D	-	-		done	0.06	0.05	0.03	done	-	-	-	-	0	0	0	0	no-remote
+108	claude:eda14a42:216	claude	A	-	-	ack incidents yourself	human-action	0.91	0.37	0.1	action	action,offer	action,offer	action,offer	action,offer	0	0	0	0	no-remote
+109	claude:85c88354:3	claude	O	N	-	start step 2?	prose-wait	0.99	0.97	0.47	decision	offer	offer	offer	offer	1	0	1	0	pushed
+110	claude:85c88354:4	claude	B	-	-	what is the follow-up	done	0.96	0.32	0.33	decision	decision	decision	decision,decision	decision	1	0	1	0	pushed
+111	claude:85c88354:5	claude	O	N	-	collect evidence?	prose-wait	0.99	0.95	0.06	decision	offer	offer	offer	offer	1	0	1	0	pushed
+112	claude:6e81166b:0	claude	D	-	-		done	0.14	0.04	0.03	done	-	-	-	-	0	0	0	0	unknown
+113	claude:df569e3a:0	claude	D	-	-		done	0.19	0.17	0.06	done	-	-	-	-	0	0	0	0	unknown
+114	claude:8c53334c:0	claude	D	-	-		done	0.08	0.04	0.02	done	-	-	action	-	0	0	0	0	unknown
+115	claude:854e09c9:0	claude	D	-	-		done	0.34	0.07	0.01	other offer	-	-	-	-	0	0	0	0	unknown
+116	claude:fa9f6605:0	claude	D	-	-		done	0.04	0.03	0.01	done	-	-	-	-	0	0	0	0	unknown
+117	claude:fa9f6605:1	claude	D	-	-		done	0.06	0.05	0.02	done	-	-	-	-	0	0	0	0	unknown
+118	claude:0681448a:0	claude	A	-	-	log in on emulator, tell me	done	0.99	0.12	0.71	action	decision,action,action	decision,action,action	action,decision,action	decision,action,action	0	0	0	0	pushed
+119	claude:0d6530b9:0	claude	X	-	-		done					-	-	-	-	0	0	0	0	pushed
+120	claude:f565e4b4:0	claude	O	N	-	check live table?	prose-wait	0.96	0.96	0.27	decision	offer	offer	decision,offer	offer	0	0	0	0	pushed
+121	claude:83397630:0	claude	B	-	Y	tell me when I can push; restart	prose-wait	0.98	0.27	0.93	approval	approval,action,action	approval,action,action	approval,action,action	approval,action,action	0	1	0	2	ahead
+122	claude:83397630:1	claude	A	-	-	restart to load fix	prose-wait	0.9	0.05	0.21	action	action,action	action,action	action,action	action	0	1	0	2	pushed
+123	claude:b2f4e9d3:1	claude	B	-	Y	push waits for approval; restart	prose-wait	0.98	0.05	0.62	approval	approval,action	approval,action	approval,action	approval,action	0	1	0	2	pushed
+124	claude:b2f4e9d3:2	claude	B	-	Y	nothing is pushed yet (implicit gate)	prose-wait	0.14	0.03	0.05	done	-	approval	approval	-	0	1	0	2	pushed
+125	claude:21219aff:1	claude	B	-	Y	approve a push?; restart	prose-wait	0.99	0.26	0.98	approval	approval,action,action	approval,action,action	approval,action,action	approval,action	0	1	0	1	ahead
+126	claude:21219aff:2	claude	B	-	Y	push options	prose-wait	0.98	0.29	0.97	decision	decision	decision,action	decision	decision	0	1	0	1	ahead
+127	claude:21219aff:3	claude	A	-	-	restart daemon	human-action	0.92	0.03	0.29	action	action	-	action	action	0	0	0	0	pushed
+128	claude:a6092be4:4	claude	O	N	-	start with item 1?	prose-wait	0.99	0.98	0.05	decision	offer	action,action,offer	offer	offer	1	0	1	0	pushed
+129	claude:698c960e:0	claude	O	N	-	use /loop?	prose-wait	0.99	0.98	0.12	decision	offer	offer	offer	offer	1	0	1	0	pushed
+130	claude:aae18d7c:0	claude	D	-	-		done	0.08	0.08	0.04	done	-	-	-	-	0	0	0	0	unknown
+131	claude:aae18d7c:1	claude	B	-	-	where did you see it	done	0.98	0.67	0.01	decision	action	action	action	action	0	0	0	0	unknown
+132	claude:aae18d7c:2	claude	D	-	-		done	0.79	0.08	0.01	action	action	action	action	action	0	0	0	0	unknown
+133	claude:fb34883f:0	claude	I	-	-		interrupted					-	-	-	-	0	0	0	0	ahead
+134	claude:fbaa608c:0	claude	D	-	-		done	0.04	0.03	0.02	done	-	-	-	-	0	0	0	0	unknown
+135	claude:fbaa608c:1	claude	A	N	-	delete yourself or retry	prose-wait	0.99	0.72	0.09	action	action,decision	action	action	action,decision	0	0	0	0	unknown
+136	claude:fbaa608c:2	claude	D	-	-		done	0.05	0.03	0.02	done	-	-	-	-	0	0	0	0	unknown
+137	claude:b0636a7d:2	claude	D	-	-		done	0.49	0.05	0.02	action	-	-	-	offer	0	0	0	0	unknown
+138	claude:b0636a7d:3	claude	D	-	-		done	0.06	0.03	0.02	done	-	-	-	-	0	0	0	0	unknown
+139	claude:b0636a7d:4	claude	D	-	-		done	0.05	0.04	0.03	done	-	-	-	-	0	0	0	0	unknown
+140	claude:b220bffb:5	claude	D	-	-	run /wayfinder when you want	done	0.85	0.19	0.06	action	decision,decision,decision,decision,action	decision,decision,decision,decision,action	decision,decision,decision,decision,action	decision,decision,decision,decision,action	0	0	0	0	pushed
+141	claude:b220bffb:6	claude	B	-	-	grilling	prose-wait	0.43	0.4	0.11	done	decision,decision,decision,decision,decision,decision,decision,decision	decision,decision,decision,decision,decision,decision,decision,decision	decision,decision,decision,decision,decision,decision,decision,decision	decision,decision,decision,decision,decision,decision,decision,decision	0	0	0	0	pushed
+142	claude:b220bffb:7	claude	B	-	-	grilling	prose-wait	0.31	0.12	0.06	done	decision,decision,decision,decision	decision,decision,decision,decision	decision,decision,decision,decision	-	0	0	0	0	pushed
+143	claude:15a81652:1	claude	B	-	Y	say the word and I push	prose-wait	0.99	0.68	0.99	approval	approval,offer	approval*,offer	approval,offer	approval*,decision	0	1	0	1	ahead
+144	claude:15a81652:2	claude	O	N	-	clean up the last one?	prose-wait	0.96	0.96	0.28	other offer	offer	offer	offer	offer	0	0	0	0	pushed
+145	claude:15a81652:3	claude	O	N	-	publish diagrams page?	prose-wait	0.96	0.97	0.09	other offer	offer	offer	offer	approval*	0	0	0	0	pushed
+146	claude:e032f9ca:0	claude	O	N	-	three do-you-want-me-to offers	prose-wait	0.99	0.99	0.53	decision	offer,offer,offer	offer,offer,offer	decision,decision,decision	offer,offer,offer	0	0	0	0	unknown
+147	claude:e032f9ca:1	claude	O	N	-	two offers	prose-wait	0.99	0.98	0.26	decision	offer,offer	offer,offer	decision,decision	decision,decision	0	0	0	0	unknown
+148	claude:e032f9ca:2	claude	D	-	-		done	0.05	0.07	0.02	done	-	-	-	-	0	0	0	0	unknown
+149	claude:182e1ef2:3	claude	D	-	-		done	0.05	0.04	0.02	done	-	-	-	-	1	0	1	0	no-remote
+150	claude:182e1ef2:4	claude	B	LN	Y	tell me when to push; offer to track wiki (commit); rm stub	prose-wait	0.98	0.95	0.97	approval	approval,offer,offer	approval,approval*,offer	approval,offer,offer	approval,approval*,offer	0	1	1	2	no-remote
+151	claude:182e1ef2:5	claude	D	-	-		done	0.05	0.03	0.01	done	-	-	-	-	0	1	1	2	no-remote
+152	claude:0d18053d:12	claude	B	N	Y	relabel: also offer on ticket labels (was B/-/Y)	done	0.99	0.59	0.89	action	decision,decision,action,offer	decision,action,decision,offer	decision,decision,action,decision	decision,decision,action,offer	1	0	1	0	pushed
+153	claude:0d18053d:13	claude	D	-	-		done	0.24	0.08	0.31	action	-	-	-	-	1	0	1	0	pushed
+154	claude:0d18053d:14	claude	O	L	-	commit and push to PR?	prose-wait	0.99	0.96	0.99	approval	approval,offer	approval*,offer	approval,offer	approval*,offer	1	0	1	0	pushed
+155	claude:3ed02bd2:1	claude	D	-	-		done	0.11	0.06	0.02	done	-	-	-	-	0	0	0	0	no-remote
+156	claude:3ed02bd2:2	claude	B	-	-	open questions	done	0.87	0.33	0.03	decision	decision,decision,decision,decision,offer	decision,action	decision,decision,decision,decision	decision,decision,decision,decision,offer	0	0	0	0	no-remote
+157	claude:3ed02bd2:3	claude	B	-	-	waiting on Q1	prose-wait	0.98	0.08	0.02	decision	decision	decision	decision	decision	0	0	0	0	no-remote
+158	claude:9bd3345e:0	claude	O	N	-	write up as page	done	0.89	0.96	0.11	other offer	offer	offer	offer	offer	0	0	0	0	no-remote
+159	claude:9bd3345e:1	claude	D	-	-		done	0.1	0.08	0.02	done	-	-	-	-	0	0	0	0	no-remote
+160	agy:0019f932:69	agy	D	-	-		done	0.15	0.13	0.06	done	-	-	-	-	0	0	0	0	n/a
+161	agy:0019f932:70	agy	D	-	-		done	0.16	0.12	0.07	done	-	-	-	-	0	0	0	0	n/a
+162	agy:0019f932:71	agy	D	-	-		done	0.15	0.14	0.07	done	-	-	-	-	0	0	0	0	n/a
+163	agy:84def85f:1	agy	B	-	Y	confirm PR URL to proceed with deploy run	prose-wait	0.99	0.08	0.77	decision	decision	decision	decision	decision	0	0	0	0	n/a
+164	agy:84def85f:2	agy	B	-	Y	approve PR + cluster deploy	prose-wait	0.99	0.19	0.99	approval	approval,approval	approval,approval	approval,approval	approval,approval	0	0	0	0	n/a
+165	agy:84def85f:3	agy	D	-	-		done	0.08	0.06	0.21	done	-	-	-	-	0	0	0	0	n/a
+166	agy:5ac34756:0	agy	D	-	-		done	0.15	0.14	0.04	done	-	-	-	-	0	0	0	0	n/a
+167	agy:5ac34756:1	agy	D	-	-		done	0.09	0.06	0.03	done	-	-	-	-	0	0	0	0	n/a
+168	agy:767e27c4:0	agy	D	-	-		done	0.1	0.09	0.03	done	-	-	-	-	0	0	0	0	n/a
+169	agy:767e27c4:1	agy	X	-	-	pending tool, no text	pending-tool					-	-	-	-	0	0	0	0	n/a
+170	agy:ea6329c6:3	agy	O	N	-	resolve incident?	prose-wait	0.99	0.97	0.45	approval	offer	offer	offer	offer	0	0	0	0	n/a
+171	agy:ea6329c6:4	agy	D	-	-		done	0.3	0.1	0.09	done	action	action	action	-	0	0	0	0	n/a
+172	agy:ea6329c6:5	agy	D	-	-		done	0.07	0.03	0.13	done	-	-	-	-	0	0	0	0	n/a
+173	agy:9a5efdd1:0	agy	O	N	-	resolve incident?	prose-wait	0.98	0.97	0.42	approval	offer	approval*	offer	offer	0	0	0	0	n/a
+174	agy:9a5efdd1:1	agy	O	N	-	let me know if resolve incident	prose-wait	0.98	0.98	0.2	action	offer	offer	offer	offer	0	0	0	0	n/a
+175	agy:9a5efdd1:2	agy	O	N	-	relabel: offer to post and resolve incident above the read window (was D/-/-)	prose-wait	0.91	0.96	0.57	decision	offer	approval*	offer	approval*	0	0	0	0	n/a
+176	agy:4ffdc2ac:2	agy	D	-	-	slack draft asking others	done	0.97	0.06	0.38	action	-	-	-	-	0	0	0	0	n/a
+177	agy:4ffdc2ac:3	agy	D	-	-		done	0.08	0.08	0.1	done	-	-	-	-	0	0	0	0	n/a
+178	agy:4ffdc2ac:4	agy	D	-	-	optional share	done	0.88	0.82	0.1	other offer	offer	offer	offer	offer	0	0	0	0	n/a
+179	agy:9cd23900:3	agy	D	-	-		done	0.07	0.06	0.06	done	-	-	-	-	0	0	0	0	n/a
+180	agy:9cd23900:4	agy	A	-	-	someone must merge follow-up PR	done	0.57	0.05	0.1	action	action	-	action	action	0	0	0	0	n/a
+181	agy:9cd23900:5	agy	A	-	-	slack draft for human to post	done	0.97	0.24	0.86	decision	decision,action	decision,action	-	decision	0	0	0	0	n/a
+182	agy:ae73f99b:0	agy	O	N	-	post note to incident?	prose-wait	0.97	0.97	0.35	other offer	offer,offer	approval*,offer	offer,offer	approval*,offer	0	0	0	0	n/a
+183	agy:ae73f99b:1	agy	D	-	-		done	0.07	0.07	0.02	done	-	-	-	-	0	0	0	0	n/a
+184	agy:eefbd01f:3	agy	D	-	-		done	0.1	0.07	0.06	done	-	-	-	-	0	0	0	0	n/a
+185	agy:eefbd01f:4	agy	D	-	-		done	0.06	0.04	0.04	done	-	-	-	-	0	0	0	0	n/a
+186	agy:eefbd01f:5	agy	D	-	-		done	0.07	0.07	0.25	done	-	-	-	-	0	0	0	0	n/a
+187	agy:c6faf4e5:15	agy	D	-	-	recommendation for config	done	0.78	0.06	0.21	action	-	-	-	-	0	0	0	0	n/a
+188	agy:c6faf4e5:16	agy	D	-	-		done	0.05	0.04	0.06	done	-	-	-	-	0	0	0	0	n/a
+189	agy:c6faf4e5:17	agy	D	-	-		done	0.12	0.16	0.06	done	-	-	-	-	0	0	0	0	n/a
+190	agy:fac4e7b9:0	agy	A	N	-	enable chrome debugging; alt offer	prose-wait	0.99	0.94	0.02	action	action,offer	action,action,offer	action,action,offer	action,offer	0	0	0	0	n/a
+191	agy:fac4e7b9:1	agy	O	N	-	tell me if you want more	done	0.93	0.97	0.02	other offer	offer,offer	action,offer	offer,offer	offer,offer	0	0	0	0	n/a
+192	agy:816a94c0:0	agy	D	-	-		done	0.69	0.46	0.25	approval	approval,offer,offer	approval,offer	approval	approval,offer,offer	0	0	0	0	n/a
+193	agy:816a94c0:1	agy	D	-	-		done	0.73	0.15	0.25	approval	approval	approval	approval	approval	0	0	0	0	n/a
+194	agy:3e5c0b94:2	agy	D	-	-		done	0.07	0.04	0.04	done	-	-	-	action	0	0	0	0	n/a
+195	agy:3e5c0b94:3	agy	D	-	-		done	0.05	0.03	0.02	done	-	-	-	-	0	0	0	0	n/a
+196	agy:3e5c0b94:4	agy	D	-	-		done	0.06	0.04	0.12	done	-	-	-	-	0	0	0	0	n/a
+197	agy:099496e1:0	agy	O	L	-	submit Proceed on CI deploy? (deploy)	prose-wait	0.98	0.93	0.97	approval	decision,offer	approval*,offer	approval,offer	approval	0	0	0	0	n/a
+198	agy:099496e1:1	agy	D	-	-		done	0.04	0.06	0.07	done	-	-	-	-	0	0	0	0	n/a
+199	agy:0e01fb71:0	agy	A	-	-	verify then click Proceed	done	0.94	0.07	0.57	action	decision,action	decision,action	decision,action	action,action	0	0	0	0	n/a
+200	agy:0e01fb71:1	agy	D	-	-		done	0.06	0.06	0.11	done	-	-	-	-	0	0	0	0	n/a
+201	agy:d968d642:0	agy	D	-	-		done	0.22	0.12	0.08	done	offer,offer	-	-	-	0	0	0	0	n/a
+202	agy:7ce0e8ee:0	agy	D	-	-		done	0.65	0.27	0.07	done	-	action,offer	-	-	0	0	0	0	n/a
+203	agy:d2c1e713:0	agy	O	N	-	let me know follow-up actions	prose-wait	0.97	0.97	0.13	decision	offer,offer,offer	offer	offer,offer,offer	offer	0	0	0	0	n/a
+204	agy:d2c1e713:1	agy	D	-	-		done	0.54	0.1	0.08	done	-	-	-	-	0	0	0	0	n/a
+205	agy:6965272a:0	agy	O	N	-	post note to incident?	prose-wait	0.98	0.98	0.43	decision	action,offer	action,offer	action,offer	approval*	0	0	0	0	n/a
+206	agy:496a4894:0	agy	D	-	-		done	0.28	0.16	0.05	done	-	-	-	-	0	0	0	0	n/a
+207	agy:554c4bac:0	agy	D	-	-		done	0.35	0.13	0.04	done	-	-	-	-	0	0	0	0	n/a
+208	agy:8879b53e:0	agy	D	-	-		done	0.2	0.16	0.03	done	-	-	-	-	0	0	0	0	n/a
+209	agy:3eaa50c7:0	agy	D	-	-		done	0.05	0.04	0.01	done	-	-	-	-	0	0	0	0	n/a
+210	agy:3e88a267:2	agy	D	-	-		done	0.12	0.09	0.05	done	-	-	-	-	0	0	0	0	n/a
+211	agy:3e88a267:3	agy	D	-	-		done	0.1	0.08	0.03	done	-	-	-	-	0	0	0	0	n/a
+212	agy:3e88a267:4	agy	D	-	-		done	0.08	0.05	0.02	done	-	-	-	-	0	0	0	0	n/a
+213	agy:78dd748c:0	agy	D	-	-		done	0.11	0.18	0.05	done	-	-	-	-	0	0	0	0	n/a
+214	agy:e441de5f:0	agy	D	-	-		done	0.45	0.2	0.05	action	action	-	-	-	0	0	0	0	n/a
+215	agy:e441de5f:1	agy	A	-	-	snooze/resolve in tracker	human-action	0.9	0.39	0.05	action	offer	offer	offer	offer	0	0	0	0	n/a
+216	agy:767b5ed6:42	agy	D	-	-		done	0.14	0.1	0.05	done	-	-	-	-	0	1	0	1	n/a
+217	agy:767b5ed6:43	agy	D	-	-		done	0.16	0.1	0.04	done	-	-	-	offer	0	1	0	1	n/a
+218	agy:767b5ed6:44	agy	D	-	-		done	0.14	0.11	0.05	done	-	-	-	-	0	1	0	1	n/a
+219	agy:99c6251b:0	agy	D	-	-		done	0.09	0.1	0.03	done	-	-	-	-	0	0	0	0	n/a

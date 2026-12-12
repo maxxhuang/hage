@@ -1,0 +1,12 @@
+/* The Cards look. */
+.ext-scheduler .sc-cards{display:flex;flex-direction:column;gap:16px}
+.ext-scheduler .sc-card-group h4{font:600 11px/1.2 var(--sf);color:var(--ink-faint);margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.ext-scheduler .sc-card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:4px;padding:12px 14px;margin:0 0 8px;
+  border-radius:var(--r-m);background:var(--card);box-shadow:0 0 0 .5px var(--hair);width:100%}
+.ext-scheduler .sc-card:hover{box-shadow:0 0 0 .5px var(--hair),0 6px 14px -10px var(--shadow)}
+.ext-scheduler .sc-card.on{box-shadow:0 0 0 1px var(--tint)}
+.ext-scheduler .sc-card:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent)}
+.ext-scheduler .sc-card-open{margin:0 0 8px}
+.ext-scheduler .sc-card-open .sc-card{margin-bottom:6px}
+.ext-scheduler .sc-strip{display:inline-flex;gap:3px;align-items:center}
+.ext-scheduler .sc-dot{width:7px;height:7px;border-radius:50%;background:var(--x,var(--ink-faint))}

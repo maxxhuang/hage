@@ -1,0 +1,158 @@
+"""The built-in `search` extension's Resume from the Palette: `check` says what a Resume needs,
+and `resume` refuses with the reason, or starts the session with the model and effort the
+person chose (extension API level 95)."""
+
+from __future__ import annotations
+
+import os
+import time
+
+import pytest
+from conftest import FakeAdapter, call, running_daemon
+from test_message_feed import FeedAdapter
+from test_search_on_disk import Disk, method, scanned
+
+from hage import extension_host
+from hage.client import RemoteError
+from hage.extension_host import BUILTINS
+from hage.web import PAGE_CORE
+
+ID = "search"
+CATALOG = {
+    "source": "test",
+    "models": [
+        {"id": "opus", "default": False, "efforts": ["low", "high"], "defaultEffort": "high"},
+        {"id": "sonnet", "default": True, "efforts": ["low", "medium"], "defaultEffort": "medium"},
+    ],
+}
+
+
+@pytest.fixture(autouse=True)
+def only_this_builtin(tmp_path, monkeypatch):
+    builtins = tmp_path / "builtins"
+    import shutil
+
+    shutil.copytree(BUILTINS / ID, builtins / ID)
+    monkeypatch.setattr(extension_host, "BUILTINS", builtins)
+
+
+def at_rest(path) -> None:
+    old = time.time() - 3600
+    os.utime(path, (old, old))
+
+
+async def config_of(paths, session_id: str) -> dict:
+    listed = await call(paths, "session.list", {"tempCwd": "show"})
+    return next(r for r in listed["sessions"] if r["sessionId"] == session_id)["config"]
+
+
+def test_the_resume_sheet_may_read_the_agents_model_catalog():
+    assert "agent.models" in PAGE_CORE
+
+
+async def test_check_passes_a_transcript_at_rest_in_an_existing_folder(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    at_rest(disk.add("d-1", cwd=str(tmp_path)))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert out["ok"] is True
+    assert [(c["name"], c["ok"], c["reason"]) for c in out["checks"]] == [
+        ("folder", True, None),
+        ("transcript", True, None),
+        ("writer", True, None),
+    ]
+
+
+async def test_check_names_the_gone_folder_and_the_writer_with_a_next_step(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", cwd=str(tmp_path / "gone"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+        with pytest.raises(RemoteError, match="the working folder .* is gone"):
+            await method(paths, "resume", {"key": "fake/d-1"})
+    assert out["ok"] is False
+    folder, transcript, writer = out["checks"]
+    assert (folder["name"], folder["ok"], folder["next"]) == (
+        "folder",
+        False,
+        "Check again once it is back",
+    )
+    assert transcript["ok"] is True
+    assert (writer["ok"], writer["reason"]) == (False, "a process writes the conversation now")
+
+
+async def test_resume_starts_the_session_with_the_model_and_effort_chosen(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    at_rest(disk.add("d-1", cwd=str(tmp_path)))
+    async with running_daemon(paths, adapter) as daemon:
+        daemon.store.save_model_catalog("fake", CATALOG, 1.0)
+        await scanned(paths)
+        out = await method(paths, "resume", {"key": "fake/d-1", "model": "opus", "effort": "high"})
+        config = await config_of(paths, out["sessionId"])
+    assert out["resumed"] is True
+    assert config == {"model": "opus", "effort": "high"}
+
+
+class HeldAdapter(FeedAdapter):
+    """An agent that takes a model or effort at its next prompt, not at resume (codex, agy)."""
+
+    config_at_next_prompt = True
+
+
+async def test_a_held_agent_keeps_the_model_and_effort_chosen_in_the_palette(paths, tmp_path):
+    adapter = HeldAdapter()
+    disk = Disk(adapter, tmp_path)
+    at_rest(disk.add("d-1", cwd=str(tmp_path)))
+    async with running_daemon(paths, adapter) as daemon:
+        daemon.store.save_model_catalog("fake", CATALOG, 1.0)
+        await scanned(paths)
+        out = await method(paths, "resume", {"key": "fake/d-1", "model": "opus", "effort": "high"})
+        listed = await call(paths, "session.list", {"tempCwd": "show"})
+    (row,) = [r for r in listed["sessions"] if r["sessionId"] == out["sessionId"]]
+    assert out["resumed"] is True
+    assert row["config"] == {"model": "opus", "effort": "high"}
+    assert row["heldConfig"] == {"model": "opus", "effort": "high"}
+
+
+async def test_a_held_agent_keeps_an_effort_with_a_model_the_catalog_does_not_list(paths, tmp_path):
+    adapter = HeldAdapter()
+    disk = Disk(adapter, tmp_path)
+    at_rest(disk.add("d-1", cwd=str(tmp_path)))
+    async with running_daemon(paths, adapter) as daemon:
+        daemon.store.save_model_catalog("fake", CATALOG, 1.0)
+        await scanned(paths)
+        out = await method(
+            paths, "resume", {"key": "fake/d-1", "model": "gpt-fake", "effort": "high"}
+        )
+        listed = await call(paths, "session.list", {"tempCwd": "show"})
+    (row,) = [r for r in listed["sessions"] if r["sessionId"] == out["sessionId"]]
+    assert out["resumed"] is True
+    assert out["warning"] == "fake has no model 'gpt-fake' in its catalog; sent as typed"
+    assert row["config"] == {"model": "gpt-fake", "effort": "high"}
+    assert row["heldConfig"] == {"model": "gpt-fake", "effort": "high"}
+
+
+class HeldExitedAdapter(FakeAdapter):
+    config_at_next_prompt = True
+
+
+async def test_resume_of_an_exited_session_hage_holds_keeps_the_model_and_effort(paths):
+    adapter = HeldExitedAdapter()
+    async with running_daemon(paths, adapter) as daemon:
+        daemon.store.save_model_catalog("fake", CATALOG, 1.0)
+        created = await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+        sid = created["sessionId"]
+        await call(paths, "session.stop", {"sessionId": sid})
+        key = f"fake/{daemon.store.get(sid).agent_session_id}"
+        out = await method(paths, "resume", {"key": key, "model": "gpt-fake", "effort": "high"})
+        listed = await call(paths, "session.list", {"tempCwd": "show"})
+    (row,) = [r for r in listed["sessions"] if r["sessionId"] == sid]
+    assert (out["resumed"], out["sessionId"]) == (True, sid)
+    assert out["warning"] == "fake has no model 'gpt-fake' in its catalog; sent as typed"
+    assert row["config"] == {"model": "gpt-fake", "effort": "high"}
+    assert row["heldConfig"] == {"model": "gpt-fake", "effort": "high"}

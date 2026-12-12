@@ -1,0 +1,19 @@
+{
+  "id": "handoff",
+  "name": "Hand-off",
+  "description": "The text that seeds a child with its parent's context, when the child cannot be a fork",
+  "api": 30,
+  "daemon": "daemon.py",
+  "settings": [
+    {"key": "via", "label": "Handoff", "kind": "choice",
+     "says": "A seeded child (not a fork) starts with its parent's context as text: the parent's latest summary, then the turns after it.",
+     "options": [["file", "File", "hage writes the parent's context to a file; the first prompt names it."],
+                 ["prompt", "Prompt", "The parent's context goes inside the first prompt."]]},
+    {"key": "fileBudget", "label": "File budget", "kind": "number", "min": 0, "max": 10000000,
+     "default": 0, "says": "In File mode, the newest turns that fit in this many tokens. 0 = the whole history after the latest summary."},
+    {"key": "promptBudget", "label": "Prompt budget", "kind": "number", "min": 0, "max": 10000000,
+     "default": 20000, "says": "In Prompt mode, the newest turns that fit in this many tokens. 0 = the whole history after the latest summary."},
+    {"key": "toolResultChars", "label": "Tool result cut", "kind": "number", "min": 0, "max": 10000000,
+     "default": 2000, "says": "Each tool result is cut to this many characters. 0 = no cut."}
+  ]
+}

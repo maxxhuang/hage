@@ -1,0 +1,13 @@
+# The daemon's state: session paths, verbatim permission payloads, the socket.
+*.db
+*.db-wal
+*.db-shm
+*.sock
+daemon.log
+.hage/
+
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/

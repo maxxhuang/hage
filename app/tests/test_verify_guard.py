@@ -1,0 +1,355 @@
+"""The verify skill's `vh` guard runs each check on its own files, so parallel calls do not race (#802)."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shlex import quote
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+VH = REPO / ".agents" / "skills" / "verify" / "scripts" / "vh"
+TOKEN = "vh-test-token"
+PARALLEL_CALLS = 6
+
+
+def _fake_web(session_list_delay: float) -> ThreadingHTTPServer:
+    class Rpc(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if body["method"] == "session.list":
+                time.sleep(session_list_delay)
+                result: dict = {"sessions": []}
+            else:
+                result = {"asks": []}
+            payload = json.dumps({"result": result}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Rpc)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture
+def vh_instance(tmp_path: Path):
+    server = _fake_web(session_list_delay=0.2)
+    hv_root = tmp_path / "hv"
+    _write_instance(hv_root, server.server_port)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "HV_ROOT": str(hv_root)}
+    try:
+        yield env, hv_root
+    finally:
+        server.shutdown()
+
+
+def _write_instance(hv_root: Path, port: int) -> None:
+    (hv_root / "h").mkdir(parents=True, exist_ok=True)
+    (hv_root / "instance.env").write_text(
+        f"REPO={quote(str(REPO))}\n"
+        f"HAGE_HOME_DIR={quote(str(hv_root / 'h'))}\n"
+        f"PORT={port}\n"
+        f"TOKEN={TOKEN}\n"
+    )
+
+
+def test_failing_web_leaves_no_guard_files(vh_instance) -> None:
+    env, hv_root = vh_instance
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        _write_instance(hv_root, probe.getsockname()[1])
+
+    result = subprocess.run(
+        [str(VH), "rpc", "session.list", "{}"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode != 0
+    assert not list(hv_root.glob("guard-*")), "a failed guard check left its temp files behind"
+
+
+def test_parallel_guard_checks_do_not_read_each_others_files(vh_instance) -> None:
+    env, hv_root = vh_instance
+    procs = []
+    for _ in range(PARALLEL_CALLS):
+        procs.append(
+            subprocess.Popen(
+                [str(VH), "rpc", "session.list", "{}"],
+                cwd=REPO,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+        )
+        time.sleep(0.05)
+
+    outputs = [p.communicate(timeout=60) for p in procs]
+
+    for proc, (out, err) in zip(procs, outputs, strict=True):
+        assert proc.returncode == 0, err
+        assert "Traceback" not in err
+        assert json.loads(out)["result"] == {"sessions": []}
+    assert not list(hv_root.glob("guard-*")), "a guard check left its temp files behind"
+
+
+GUARD = REPO / ".agents" / "skills" / "verify" / "scripts" / "vh_guard.py"
+MOVE = "session.moveToHerdr"
+
+
+def _guard_rpc(
+    tmp_path: Path,
+    sessions: list[dict],
+    method: str,
+    params: dict,
+    instance_home: Path | None,
+    daemon_pid: int | None = None,
+) -> subprocess.CompletedProcess:
+    sessions_file = tmp_path / "sessions.json"
+    asks_file = tmp_path / "asks.json"
+    sessions_file.write_text(json.dumps({"result": {"sessions": sessions}}))
+    asks_file.write_text(json.dumps({"result": {"asks": []}}))
+    env = {"PATH": os.environ["PATH"]}
+    if instance_home is not None:
+        env["HV_HOME"] = str(instance_home)
+    if daemon_pid is not None:
+        env["HV_DAEMON_PID"] = str(daemon_pid)
+    return subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(GUARD),
+            "rpc",
+            str(sessions_file),
+            str(asks_file),
+            method,
+            json.dumps(params),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def _sleeper(*argv: str) -> subprocess.Popen:
+    return subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _sleeper_with_home(home: Path) -> subprocess.Popen:
+    # ps eww hides the environment of Apple platform binaries such as /bin/sleep.
+    return _sleeper("env", f"HOME={home}", sys.executable, "-c", "import time; time.sleep(60)")
+
+
+def _row(session_id: str, pid: int | None, origin: str = "foreign", **extra) -> dict:
+    row = {"sessionId": session_id, "origin": origin, "agent": "cursor", "pid": pid, **extra}
+    return row
+
+
+@pytest.fixture
+def instance_home(tmp_path: Path) -> Path:
+    home = tmp_path / "hv" / "home"
+    home.mkdir(parents=True)
+    return home
+
+
+def test_move_to_herdr_allowed_for_own_foreign_chat(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(instance_home)
+    try:
+        result = _guard_rpc(
+            tmp_path, [_row("s_own", proc.pid)], MOVE, {"sessionId": "s_own"}, instance_home
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 0, result.stderr
+
+
+def test_move_to_herdr_allowed_for_own_created_session(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(instance_home)
+    try:
+        row = _row("s_made", proc.pid, origin="created")
+        result = _guard_rpc(tmp_path, [row], MOVE, {"sessionId": "s_made"}, instance_home)
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 0, result.stderr
+
+
+def test_move_to_herdr_refused_for_process_of_another_home(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(tmp_path / "real-home")
+    try:
+        result = _guard_rpc(
+            tmp_path, [_row("s_real", proc.pid)], MOVE, {"sessionId": "s_real"}, instance_home
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+    assert "refused" in result.stderr
+
+
+def test_move_to_herdr_refused_when_home_is_a_prefix_of_instance_home(
+    tmp_path, instance_home
+) -> None:
+    proc = _sleeper_with_home(Path(str(instance_home) + "2"))
+    try:
+        result = _guard_rpc(
+            tmp_path, [_row("s_pre", proc.pid)], MOVE, {"sessionId": "s_pre"}, instance_home
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_refused_when_home_appears_only_in_argv(tmp_path, instance_home) -> None:
+    proc = _sleeper(
+        "env",
+        f"HOME={tmp_path / 'real-home'}",
+        sys.executable,
+        "-c",
+        "import time; time.sleep(60)",
+        f"HOME={instance_home}",
+    )
+    try:
+        result = _guard_rpc(
+            tmp_path, [_row("s_argv", proc.pid)], MOVE, {"sessionId": "s_argv"}, instance_home
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_refused_when_pid_is_not_running(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(instance_home)
+    proc.kill()
+    proc.wait()
+    result = _guard_rpc(
+        tmp_path, [_row("s_dead", proc.pid)], MOVE, {"sessionId": "s_dead"}, instance_home
+    )
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_refused_without_pid(tmp_path, instance_home) -> None:
+    result = _guard_rpc(
+        tmp_path, [_row("s_nopid", None)], MOVE, {"sessionId": "s_nopid"}, instance_home
+    )
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_refused_for_unlisted_session(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(instance_home)
+    try:
+        result = _guard_rpc(
+            tmp_path, [_row("s_other", proc.pid)], MOVE, {"sessionId": "s_missing"}, instance_home
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_refused_without_instance_home(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(instance_home)
+    try:
+        result = _guard_rpc(
+            tmp_path, [_row("s_nohome", proc.pid)], MOVE, {"sessionId": "s_nohome"}, None
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_judged_by_writer_pid_not_viewer(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(tmp_path / "real-home")
+    try:
+        row = _row("s_view", proc.pid, terminalPid=os.getpid())
+        result = _guard_rpc(tmp_path, [row], MOVE, {"sessionId": "s_view"}, instance_home)
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+
+
+def test_take_over_refused_even_for_own_process(tmp_path, instance_home) -> None:
+    proc = _sleeper_with_home(instance_home)
+    try:
+        result = _guard_rpc(
+            tmp_path,
+            [_row("s_take", proc.pid)],
+            "session.takeOver",
+            {"sessionId": "s_take"},
+            instance_home,
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert result.returncode == 3
+
+
+def _driven_row(session_id: str) -> dict:
+    return _row(session_id, None, origin="created", drives=True)
+
+
+def test_move_to_herdr_allowed_for_chat_hage_drives(tmp_path, instance_home) -> None:
+    daemon = _sleeper_with_home(instance_home)
+    try:
+        result = _guard_rpc(
+            tmp_path,
+            [_driven_row("s_drv")],
+            MOVE,
+            {"sessionId": "s_drv"},
+            instance_home,
+            daemon_pid=daemon.pid,
+        )
+    finally:
+        daemon.kill()
+        daemon.wait()
+    assert result.returncode == 0, result.stderr
+
+
+def test_move_to_herdr_refused_for_chat_of_another_daemon(tmp_path, instance_home) -> None:
+    daemon = _sleeper_with_home(tmp_path / "real-home")
+    try:
+        result = _guard_rpc(
+            tmp_path,
+            [_driven_row("s_drv")],
+            MOVE,
+            {"sessionId": "s_drv"},
+            instance_home,
+            daemon_pid=daemon.pid,
+        )
+    finally:
+        daemon.kill()
+        daemon.wait()
+    assert result.returncode == 3
+
+
+def test_move_to_herdr_refused_for_chat_hage_drives_without_daemon(tmp_path, instance_home) -> None:
+    result = _guard_rpc(
+        tmp_path, [_driven_row("s_drv")], MOVE, {"sessionId": "s_drv"}, instance_home
+    )
+    assert result.returncode == 3

@@ -1,0 +1,9 @@
+{
+  "id": "artifact-notes",
+  "name": "Artifact notes",
+  "description": "One sentence from the model about each kept artifact, and Describe for a row or a selection",
+  "api": 32,
+  "wants": ["artifacts"],
+  "daemon": "daemon.py",
+  "page": "page.js"
+}

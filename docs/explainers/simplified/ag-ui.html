@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AG-UI, and what it can do for hage (simplified)</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .pull { font-size: 20px; font-weight: 600; text-align: center; margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .pull span { color: var(--mute); font-weight: 500; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .documented { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .insource   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .inferred   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unverified { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .who-you    { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .who-bot    { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .who-worker { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .who-hage   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; }
+  .legend span { white-space: nowrap; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  .ba { display:grid; grid-template-columns: 1fr 34px 1fr; align-items: stretch; margin: 14px 0; }
+  .ba .card { margin: 0; }
+  .ba .to { display:flex; align-items:center; justify-content:center; color: var(--mute); font-size: 22px; }
+  .ba .before { border-style: dashed; }
+  .ba .after { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); }
+  .ba .k { color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+  @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } .ba .to { transform: rotate(90deg); height: 34px; } }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .f-blue { fill: color-mix(in srgb, var(--blue) 35%, var(--card)); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+
+  .sv-nav { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; font-size:14px;
+            padding:10px 14px; margin:0 0 28px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .sv-nav .sv-label { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .sv-nav a { color:var(--blue); text-decoration:none; }
+  .sv-nav a[aria-current="page"] { color:var(--ink); font-weight:600; }
+  .sv-nav .sv-full { margin-left:auto; color:var(--mute); }
+  .more { font-size:14px; color:var(--mute); margin-top:14px; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<nav class="sv-nav" aria-label="Simplified pages">
+  <span class="sv-label">Simplified</span>
+  <a href="hage-coordinator-bot.html">The coordinator Bot</a>
+  <a href="openbot.html">OpenBot</a>
+  <a href="openmausbot.html">OpenMausBot</a>
+  <a href="ag-ui.html" aria-current="page">AG-UI</a>
+  <span class="sv-full">Full version: <a href="../ag-ui.html">the AG-UI explainer</a></span>
+</nav>
+
+<p class="eyebrow">Simplified overview</p>
+<h1>AG-UI, and what it can do for hage <span class="tag proposal">Research, nothing built</span></h1>
+<p class="lead">AG-UI is an open protocol that tells a screen what an agent does. This page gives the main ideas
+of the research note on it: what AG-UI is, where it can plug into hage, the five options in order, and what
+AG-UI cannot do for hage.</p>
+<p class="note">Reading time about 6 minutes.</p>
+<p class="note">Built from the note <a href="../../research/ag-ui.md">AG-UI and the hage UX</a> (2026-11-28). The
+note read AG-UI at commit <code>ed94ca4a</code> and hage at <code>b3228484</code>. Nobody built, ran or measured
+anything for it. <span class="tag inferred">We think</span> marks a judgment, not a fact.
+<span class="tag unverified">Not confirmed</span> marks a claim that nobody checked.</p>
+
+<h2 id="what"><span class="num">1.</span>AG-UI is a wire from an agent to a screen</h2>
+<p>AG-UI (the Agent-User Interaction protocol) is an open wire format between an agent and a screen. The screen
+sends one request, and the agent side sends back one ordered stream of small typed messages, called events, such
+as "a reply starts", "a tool call starts" and "the run is done". CopilotKit made AG-UI, it has an MIT license,
+and its spec 1.0 is frozen since 2026-09-17.</p>
+
+<div class="card short">
+  <h3>The verdict for hage <span class="tag inferred">We think</span></h3>
+  <ul>
+    <li><strong>Use AG-UI 1.0 as the wire</strong> between hage's journal and a new native conversation view in
+      hage web.</li>
+    <li><strong>Keep it a view.</strong> hage stays the one writer. Toad stays for driving at first.</li>
+    <li><strong>Do not use AG-UI for the fleet.</strong> Do not take in CopilotKit or the AG-UI client
+      libraries.</li>
+  </ul>
+</div>
+
+<div class="grid3">
+  <div class="card"><h3>One message the other way</h3>
+    <p>The screen sends one request at the start of a run. "The protocol has no mid-run channel from the
+    consumer", so each answer from you crosses a run boundary.</p></div>
+  <div class="card"><h3>Strict writer</h3>
+    <p>A producer must send only what the schema defines. A consumer drops unknown events. So hage must not
+    invent event types. Its own kinds go in <code>CUSTOM</code> or <code>metadata</code>.
+    <span class="tag inferred">We think</span></p></div>
+  <div class="card"><h3>No resumption</h3>
+    <p>The HTTP and SSE binding does not resume a broken stream: "a broken stream cannot be re-entered". The
+    screen must not invent an end for the run.</p></div>
+</div>
+<p class="more">Detail: <a href="../ag-ui.html#minute">the one-minute version</a>,
+<a href="../ag-ui.html#what">what AG-UI is</a>, <a href="../ag-ui.html#run">one run, event by event</a>.</p>
+
+<h2 id="plug"><span class="num">2.</span>One translator, one native view</h2>
+<p>hage already has the input. Each adapter turns its agent's records into the same ACP-shaped items. The daemon
+journal serves them for a session that hage drives, and <code>session.read</code> serves them for any other
+session with a transcript on disk. The change is one new part, a translator, that turns those items into AG-UI
+events for a native view.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 340" role="img">
+  <title>Where AG-UI plugs into hage. Coding agents, such as claude, omp, pi, agy and others, keep records on disk. hage, which stays the one writer, has adapters that make the same ACP-shaped items for every agent, a journal for the sessions that hage drives, and session.read with peek for all other sessions. A new AG-UI translator turns the items into AG-UI events with one mapping table, and names no agent. A new native view in hage web draws the events with plain JavaScript and no build step. Every session opens there, driven or not. The view starts no agent process. What you send goes back to hage as hage calls beside the stream: prompt, steer, stop and ask.answer, which only the human uses. Toad stays beside the view, for driving, at first.</title>
+  <text x="20" y="24" class="small b">CODING AGENTS</text>
+  <text x="180" y="24" class="small b">HAGE</text>
+  <text x="460" y="24" class="small b t-violet">NEW: TRANSLATOR</text>
+  <text x="670" y="24" class="small b t-teal">NEW: HAGE WEB VIEW</text>
+
+  <rect class="k-green" x="20" y="40" width="130" height="200" rx="10"/>
+  <text x="85" y="70" class="b mid">Coding agents</text>
+  <text x="85" y="96" class="small mid t-ink">claude, omp, pi,</text>
+  <text x="85" y="112" class="small mid t-ink">agy and others</text>
+  <text x="85" y="140" class="small mid t-ink">records on disk,</text>
+  <text x="85" y="156" class="small mid t-ink">one format</text>
+  <text x="85" y="172" class="small mid t-ink">for each agent</text>
+  <path class="arrow" d="M151,140 L178,140"/>
+
+  <rect class="k-blue" x="180" y="40" width="240" height="200" rx="10"/>
+  <text x="300" y="64" class="b mid t-blue">hage, the one writer</text>
+  <rect class="box" x="194" y="78" width="212" height="44" rx="7"/>
+  <text x="300" y="96" class="small mid t-ink">Adapters: the same ACP-shaped</text>
+  <text x="300" y="112" class="small mid t-ink">items for every agent (ADR 0004)</text>
+  <rect class="box" x="194" y="130" width="212" height="44" rx="7"/>
+  <text x="300" y="148" class="small mid t-ink">Journal, <tspan class="mono">session.watch</tspan>:</text>
+  <text x="300" y="164" class="small mid t-ink">sessions that hage drives</text>
+  <rect class="box" x="194" y="182" width="212" height="44" rx="7"/>
+  <text x="300" y="200" class="small mid t-ink"><tspan class="mono">session.read</tspan>, with peek:</text>
+  <text x="300" y="216" class="small mid t-ink">all other sessions</text>
+  <path class="arrow violet" d="M421,140 L458,140"/>
+
+  <rect class="k-violet" x="460" y="70" width="160" height="140" rx="10"/>
+  <text x="540" y="100" class="b mid t-violet">AG-UI translator</text>
+  <text x="540" y="124" class="small mid t-ink">reads the items,</text>
+  <text x="540" y="140" class="small mid t-ink">writes AG-UI events</text>
+  <text x="540" y="156" class="small mid t-ink">from one mapping table</text>
+  <text x="540" y="184" class="small b mid t-violet">names no agent</text>
+  <path class="arrow violet" d="M621,140 L668,140"/>
+  <text x="645" y="130" class="tiny b mid">AG-UI</text>
+
+  <rect class="k-teal" x="670" y="40" width="170" height="200" rx="10"/>
+  <text x="755" y="64" class="b mid t-teal">Native view</text>
+  <text x="755" y="84" class="small mid t-ink">plain JS, no build step</text>
+  <text x="755" y="110" class="small mid t-ink">every session opens,</text>
+  <text x="755" y="126" class="small mid t-ink">driven or not</text>
+  <text x="755" y="150" class="small mid t-ink">text, tool cards,</text>
+  <text x="755" y="166" class="small mid t-ink">diffs, plan, subagents</text>
+  <text x="755" y="196" class="small b mid t-teal">a view: it starts</text>
+  <text x="755" y="212" class="small b mid t-teal">no agent process</text>
+
+  <path class="arrow blue dash" d="M755,241 L755,264 L300,264 L300,243"/>
+  <text x="470" y="284" class="small mid t-blue">What you send stays hage calls, beside the stream:</text>
+  <text x="470" y="300" class="small mid t-blue">prompt, steer, stop, and <tspan class="mono">ask.answer</tspan> (the human only)</text>
+
+  <rect class="k-amber dashed" x="640" y="300" width="200" height="30" rx="7"/>
+  <text x="740" y="320" class="small mid t-ink">Toad stays for driving, at first</text>
+
+  <rect class="k-violet" x="20" y="304" width="22" height="12" rx="3"/>
+  <text x="50" y="314" class="small">New</text>
+  <rect class="k-blue" x="90" y="304" width="22" height="12" rx="3"/>
+  <text x="120" y="314" class="small">hage today, no change</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>No per-agent code.</strong> The translator reads only the ACP-shaped items, so one translator
+    serves every session of every agent, with no branch on an agent name (ADR 0004).</li>
+  <li><strong>No second writer.</strong> A view is never a second agent process. A prompt from the view goes
+    through <code>session.prompt</code>, and an answer goes through <code>ask.answer</code>, as
+    <code>hage acp-proxy</code> does today. ADR 0002 does not change.</li>
+  <li><strong>One AG-UI run is one hage turn</strong> <span class="tag inferred">We think</span>. A view attaches
+    with a request that has no new message. hage replays the closed turns as snapshots and streams the running
+    turn. This is valid on hage's own page. An outside client that expects its own request to start agent work
+    will not understand it.</li>
+</ul>
+<p class="more">Detail: <a href="../ag-ui.html#hage">how hage works today, and where AG-UI plugs in</a>, and
+<a href="../ag-ui.html#neighbours">AG-UI next to ACP, MCP and A2A</a>.</p>
+
+<h2 id="options"><span class="num">3.</span>The five options, in order</h2>
+<p>Each option has a prototype variant. Variant 0 shows hage today. The verdicts are judgments
+<span class="tag inferred">We think</span>.</p>
+<table>
+  <tr><th>#</th><th>Option</th><th>What you get</th><th>Verdict</th><th>Prototype</th></tr>
+  <tr><td>1</td><td><strong>A native read-only view</strong></td><td>Every session opens at once, also one that hage
+    does not drive. No Toad process.</td><td>Do first</td><td>variant 1</td></tr>
+  <tr><td>2</td><td><strong>Asks as AG-UI interrupts</strong></td><td>The decision card sits at the tool call that
+    it is about.</td><td>Do with 1</td><td>variant 2</td></tr>
+  <tr><td>3</td><td><strong>Drive from the native view</strong></td><td>One view to read and to write. Toad
+    becomes optional.</td><td>Second step</td><td>variant 3</td></tr>
+  <tr><td>4</td><td><strong>AG-UI shared state</strong></td><td>Status, mode, model and context fill, live. A
+    small gain.</td><td>When 1 needs it</td><td>variant 4</td></tr>
+  <tr><td>5</td><td><strong>An endpoint for outside clients</strong></td><td>A phone, Slack or terminal view of
+    one session.</td><td>Defer: open question</td><td>variant 5</td></tr>
+</table>
+<p>The prototype is on the branch <code>prototype/ag-ui-ux</code>. Open
+<code>docs/research/ag-ui-prototypes/index.html</code> on that branch, with <code>?variant=0</code> up to
+<code>?variant=5</code>. It uses made-up data. All six variants load with no script errors, and its event names
+match the 1.0 schema. Some of its details are its own choices, not the spec's
+<span class="tag inferred">We think</span>.</p>
+
+<ul class="plain">
+  <li><strong>Why this order</strong> <span class="tag inferred">We think</span>. Option 1 gives the most for its
+    cost, and every other option needs it. Option 2 costs little after option 1. Option 3 needs parity work with
+    Toad, so it comes second. Option 4 adds little, because the fleet polls already carry most of the data.
+    Option 5 adds little for a one-person local tool, and it has the highest risk. Nothing in the order is
+    measured.</li>
+  <li><strong>How an ask would work in option 2</strong> <span class="tag inferred">We think</span>. AG-UI cannot
+    wait in the middle of a run. So hage closes the run, and the agent keeps waiting. Your answer goes in the next
+    request and opens the next run. AG-UI's own
+    Antigravity integration does the same <span class="tag documented">Documented</span>.</li>
+</ul>
+
+<div class="card bad">
+  <h3>What the note rejects <span class="tag inferred">We think</span></h3>
+  <ul class="plain">
+    <li><strong>CopilotKit or <code>@ag-ui/client</code> inside hage web.</strong> They need a bundler and a build
+      step. hage web is plain JS with no build step.</li>
+    <li><strong>The fleet as one AG-UI agent.</strong> AG-UI has no words for a fleet. All of it would be
+      <code>CUSTOM</code>.</li>
+    <li><strong>AG-UI framework adapters to run hage's agents.</strong> They start and own the agent process. That
+      makes a second writer (ADR 0002) and puts per-agent code outside the adapter extensions (ADR 0004).</li>
+  </ul>
+</div>
+<p class="more">Detail: <a href="../ag-ui.html#options">the five options, one by one</a>.</p>
+
+<h2 id="limit"><span class="num">4.</span>The honest limit</h2>
+<p>The main gain does not need AG-UI. hage web already streams ACP-shaped NDJSON, and a native view can draw that
+stream as it is.</p>
+
+<div class="grid2">
+  <div class="card"><h3>Without AG-UI</h3>
+    <p>A native view on hage's own stream gives the main gain: a fast conversation view for every session, with
+    no Toad process.</p></div>
+  <div class="card good"><h3>What AG-UI adds on top</h3>
+    <ul class="plain">
+      <li>A defined run model (success, interrupt, cancelled), with token usage.</li>
+      <li>Subagent attribution, activity messages and state messages.</li>
+      <li>Replay rules, and a schema with fixtures for tests.</li>
+      <li>An open door to outside clients.</li>
+    </ul></div>
+</div>
+<p>The extra cost of AG-UI over hage's own stream is one mapping table <span class="tag inferred">We think</span>.</p>
+<div class="card warn">
+  <h3>So the choice turns on one question</h3>
+  <p>Do you want any outside AG-UI client, such as a phone, Slack or a terminal client? If not, the native view
+  can draw hage's own NDJSON, and AG-UI is optional. This is open question 1 in the note.</p>
+</div>
+<p class="more">Detail: <a href="../ag-ui.html#limit">the honest limit</a>.</p>
+
+<h2 id="gaps"><span class="num">5.</span>The main gaps</h2>
+<p>AG-UI 1.0 describes one thread, seen by one screen. hage needs more. AG-UI 1.0 has:</p>
+<ul class="plain">
+  <li><strong>No session list.</strong> Each stream carries one thread, so the fleet stays with hage's own
+    <code>session.list</code>.</li>
+  <li><strong>No attach</strong> to a run that another consumer started. SSE does not resume a stream.</li>
+  <li><strong>No input in the middle of a run:</strong> no steer, no stop, no answer.</li>
+  <li><strong>No "ask ended elsewhere".</strong> No event takes back an interrupt. In OpenBot a stale one
+  blocked the person's next message, so its browser now drops it first.</li>
+  <li><strong>No fork lineage.</strong> <code>parentRunId</code> links runs, not threads.</li>
+  <li><strong>No message from one agent to another.</strong></li>
+  <li><strong>No progress or title for a tool call.</strong></li>
+</ul>
+<p><code>CUSTOM</code>, <code>ACTIVITY_*</code>, <code>metadata</code> and <code>forwardedProps</code> can carry
+each of these. But only hage's own page will read them <span class="tag inferred">We think</span>. An outside client
+drops <code>CUSTOM</code> events and activity types that it does not know, and the spec lets it
+<span class="tag documented">Documented</span>.</p>
+
+<div class="card warn">
+  <h3>Open, and not checked</h3>
+  <ul class="plain">
+    <li>No cost is measured: the translator time, the page render time and the page memory, against Toad's numbers
+      in ADR 0012. <span class="tag unverified">Not measured</span></li>
+    <li>Can a page-half extension reach <code>session.read</code> with <code>peek</code>?
+      <span class="tag unverified">Not checked</span></li>
+    <li>The claim that Google, Microsoft, Amazon and Oracle adopted AG-UI. Their own docs were not read.
+      <span class="tag unverified">Not confirmed</span></li>
+  </ul>
+</div>
+<p class="more">Detail: <a href="../ag-ui.html#gaps">what AG-UI cannot do for hage</a>,
+<a href="../ag-ui.html#unconfirmed">not confirmed</a>.</p>
+
+<h2 id="full"><span class="num">6.</span>Read the full explainer</h2>
+<div class="card">
+  <ol class="toc">
+    <li><a href="../ag-ui.html#minute">The one-minute version</a></li>
+    <li><a href="../ag-ui.html#what">What AG-UI is</a></li>
+    <li><a href="../ag-ui.html#run">One run, event by event</a></li>
+    <li><a href="../ag-ui.html#neighbours">AG-UI next to ACP, MCP and A2A</a></li>
+    <li><a href="../ag-ui.html#hage">How hage works today, and where AG-UI plugs in</a></li>
+    <li><a href="../ag-ui.html#options">The five options, one by one</a></li>
+    <li><a href="../ag-ui.html#limit">The honest limit</a></li>
+    <li><a href="../ag-ui.html#gaps">What AG-UI cannot do for hage</a></li>
+    <li><a href="../ag-ui.html#unconfirmed">Not confirmed</a></li>
+    <li><a href="../ag-ui.html#glossary">Glossary</a></li>
+  </ol>
+</div>
+
+<footer>
+  <p>Simplified overview of the AG-UI research, 2026-11-30. Built from the note
+  <a href="../../research/ag-ui.md">ag-ui.md</a> and the full explainer
+  <a href="../ag-ui.html">AG-UI, and what it can do for hage</a>. The ADRs:
+  <a href="../../adr/0002-drive-any-session-one-writer-at-a-time.md">0002</a>,
+  <a href="../../adr/0004-agent-adapters-are-extensions.md">0004</a> and
+  <a href="../../adr/0012-hage-web-owns-toad-views-and-may-start-them-before-a-click.md">0012</a>.</p>
+  <p>Back to the main simplified page, <a href="hage-coordinator-bot.html">the coordinator Bot</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

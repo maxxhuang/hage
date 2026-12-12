@@ -1,0 +1,14 @@
+/* The clear bead on the node's bottom edge: an eraser over a baseline. */
+.ext-session-node .clear-under{fill:var(--card)}
+.ext-session-node .clear-seat{fill:var(--card);stroke:var(--rule);stroke-width:.75}
+.ext-session-node .clear-body{fill:none;stroke:var(--ink-soft);stroke-width:.9}
+.ext-session-node .clear-tip{fill:var(--ink-soft);stroke:var(--ink-soft);stroke-width:.9}
+.ext-session-node .clear-line{stroke:var(--ink-faint);stroke-width:.9;stroke-linecap:round}
+.ext-session-node .clear-bead:hover .clear-seat{stroke:var(--ink-soft)}
+.ext-session-node .clear-bead:hover .clear-body{stroke:var(--ink)}
+.ext-session-node .clear-bead:hover .clear-tip{fill:var(--ink);stroke:var(--ink)}
+@keyframes clear-scrub{
+  0%,100%{transform:translateX(0)}20%{transform:translateX(calc(var(--reach) * -1))}
+  40%{transform:translateX(var(--reach))}60%{transform:translateX(calc(var(--reach) * -.7))}
+  80%{transform:translateX(calc(var(--reach) * .7))}}
+@media (prefers-reduced-motion:reduce){.ext-session-node .clear-scrub{animation:none !important}}

@@ -1,0 +1,15 @@
+/* The open turn under activity: the history's request teal and line violet, one line each. */
+dl.facts dt.xsection-dt[data-ext="open-turn"]{color:var(--caution)}
+.ext-open-turn{word-break:normal;font-size:12px;border-left:2px solid var(--act-rule);padding:2px 0 4px 8px;margin-bottom:6px}
+.ext-open-turn .live-h{font-size:11px;color:var(--ink-faint);margin-bottom:2px}
+.ext-open-turn .live-list{list-style:none;margin:0;padding:0}
+.ext-open-turn .live-l{display:flex;gap:8px;min-width:0}
+.ext-open-turn .live-l .who{flex:none;width:5ch;color:var(--ink-faint);font-family:var(--mono);font-size:10.5px;padding-top:1px}
+.ext-open-turn .live-l .said{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-open-turn .live-you .said{color:var(--req-ink)}
+.ext-open-turn .live-agent .said{color:var(--act-ink);white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.ext-open-turn .live-tool .said{color:var(--ink-soft)}
+.ext-open-turn .live-tool.failed .said{color:var(--failure)}
+.ext-open-turn .live-ask.open .said{color:var(--signal);font-weight:500}
+.ext-open-turn .live-ask .said{color:var(--ink-soft)}
+.ext-open-turn .live-err{font-size:11px;color:var(--caution);padding-top:2px}

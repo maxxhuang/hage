@@ -1,0 +1,63 @@
+# Agent messages
+
+A session sends another session a message with `hage message send <to> <text>`. In hage web the
+built-in `agent-messages` extension draws a wire from the sender's node to the recipient's, with a
+count bead. A press on the bead opens a card with the pair's messages.
+
+## Sub-features
+
+- `am-send`: `hage message send` as a session prints the new message id.
+- `am-wire`: the Constellation has one wire for the pair, with the count on its bead.
+- `am-wire-lanes`: the Lanes view has the same wire over the cards, from the sender's first card to
+  the recipient's, with the count; a card scrolled out of view or in a collapsed group has none, and
+  the toolbar's Message wires: Hide hides them.
+- `am-card-scroll`: the card (`.am-card`) is the only scroller; the popover and the message bodies do not scroll.
+- `am-card-size`: A− and A+ in the card's head change `--am-size` (13px at first) and keep it in
+  `localStorage` `hage.agent-messages.cardSize`.
+- `am-card-fold`: a message longer than 4 lines shows 4 lines and More; More shows it whole and becomes Less.
+- `am-card-resize`: the card resizes from its corner; the size and the scroll stay across the poll's redraws.
+- `am-terminal-standing` (#531): a session hage did not start gets the agent-messages standing
+  text through hage's hook (claude and agy `SessionStart`, omp and pi `hage.ts`).
+
+## How to get to it (user POV)
+
+- CLI: `hage message send <to> <text>` from inside a session.
+- Page: the Constellation; press the bead of a wire. Or the Lanes view: `"$VH" shot am-wire-lanes "/?view=lanes.lanes" 6000`.
+
+## Driving it with vh
+
+Preconditions: the baseline in `README.md`.
+
+- Make two codex sessions: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name am-from`, then the
+  same with `--name am-to`.
+- Send as `am-from`: take its `agentSessionId` from `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`
+  and append `CODEX_THREAD_ID=<that id>` to `$HV_ROOT/extra.env` (as in `assistant.md`). Then
+  `"$VH" record am-send "$VH" hage message send am-to "echo:short one"`. Send 3 or more, one of 10 or more lines.
+- Drive the card: `. "$HV_ROOT/instance.env"; timeout 120 node .agents/skills/verify/scripts/agent_messages_card_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE"`.
+  It prints the scroll, size, fold and resize facts as JSON and writes `card-1-open.png` to `card-4-resized.png`.
+- `am-wire-lanes`: put the recipient in a task (`"$VH" hage task new "wire demo"`, `"$VH" hage assign am-to wire-demo`),
+  send to it, then `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/lanes_wires_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" lw`.
+  In Swimlanes it shoots 1600 px (a wire), 1000 px (a card out of its row: no wire), the row scrolled the
+  other way, and Message wires: Hide, and writes `lw-report.json` with each card's middle and its row's edges.
+  `hage new` prints the `agentSessionId` line on stderr.
+
+- `am-terminal-standing`: `"$VH" hage hook install --agent <agent>` for claude, agy, omp and pi
+  (the instance's scratch `HOME` gets the entries; under `record`, write `"$VH" hage`, never a
+  bare `hage`). Run the installed `SessionStart` command from
+  `$HV_ROOT/home/.claude/settings.json` (and from the `hage …` group of
+  `$HV_ROOT/home/.gemini/config/hooks.json`) with `sh -c`, the agent's stdin JSON
+  (`session_id` / `conversationId`) and `env -i PATH=… HOME=$HV_ROOT/home`: it prints the reply
+  with the text. With `HAGE_STARTED=1` the claude one prints nothing. For omp and pi, load
+  `$HV_ROOT/home/.<agent>/agent/extensions/hage-*.ts` with `bun app/tests/fake_omp_host.ts` and
+  send one `before_agent_start` line; bun does not exit, as the extension keeps its daemon
+  connection, so put `timeout 10` before it. Put `/usr/bin` first in `PATH` once, so the shim
+  also runs on macOS's own `python3` (3.9). `"$VH" hage doctor` shows "Standing text in <agent>
+  sessions hage did not start" as ok. A real agent in the scratch `HOME` is not logged in
+  (claude 2.1.311: "Not logged in"), so the model side is not proven there.
+
+## Gotchas
+
+- The scroll check after a resize proves something only when the card overflows at that size; the
+  script sets 700×250px first.
+- A card dragged larger than the room under it runs past the window's edge: hage places a popover
+  only at open.

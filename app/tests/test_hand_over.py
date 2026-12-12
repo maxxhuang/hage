@@ -1,0 +1,385 @@
+"""Hand over a live session (#156): end the terminal's process, see it exit, then resume the
+conversation in hage or in a Herdr pane. One writer at every moment."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import subprocess
+import sys
+import time
+
+import pytest
+from conftest import FakeAdapter, call, running_daemon
+
+from hage.adapters.base import Discovered, ProcessHandle
+from hage.cli import RemoteError, _main
+from hage.extensions.agy.adapter import AgyAdapter
+from hage.extensions.claude.adapter import ClaudeAdapter
+from hage.extensions.codex.adapter import CodexAdapter
+from hage.extensions.omp.adapter import OmpAdapter
+from hage.extensions.pi.adapter import PiAdapter
+from hage.paths import Paths
+
+
+def _found(pid: int, session_id: str = "a-1", cwd: str = "/work") -> Discovered:
+    return Discovered(
+        agent_session_id=session_id,
+        path="/t/a.jsonl",
+        cwd=cwd,
+        last_activity_at=time.time(),
+        pid=pid,
+    )
+
+
+def _running(pid: int) -> bool:
+    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return bool(out.stdout.strip()) and not out.stdout.strip().startswith("Z")
+
+
+class Table:
+    """The process table: the handles whose process still runs."""
+
+    def __init__(self) -> None:
+        self.handles: list[ProcessHandle] = []
+
+    def __call__(self) -> list[ProcessHandle]:
+        return [h for h in self.handles if _running(h.pid)]
+
+
+async def _row(paths: Paths, session_id: str | None = None) -> dict:
+    rows = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
+    return rows[0] if session_id is None else next(r for r in rows if r["sessionId"] == session_id)
+
+
+async def _terminal(paths: Paths, adapter: FakeAdapter, table: Table, pid: int, *argv: str) -> dict:
+    adapter.processes[pid] = _found(pid)
+    table.handles.append(ProcessHandle(pid=pid, argv=("fake", *argv)))
+    await call(paths, "session.discover")
+    row = await _row(paths)
+    assert row["resumable"] is False, "live in a terminal"
+    return row
+
+
+@pytest.fixture
+async def stubborn_pid():
+    """A process that ignores SIGTERM."""
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print(1, flush=True); time.sleep(60)",
+        stdout=asyncio.subprocess.PIPE,
+    )
+    await process.stdout.readline()
+    yield process.pid
+    with contextlib.suppress(ProcessLookupError):
+        process.kill()
+    await process.wait()
+
+
+async def test_take_over_ends_the_terminal_then_resumes_in_hage_with_its_mode(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid, "--mode", "plan")
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["pid"], plan["mode"], plan["modeFrom"]) == (live_pid, "plan", "terminal")
+        assert plan["turnRunning"] is False
+
+        took = await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+
+        assert (took["ended"], took["pid"], took["mode"]) == (True, live_pid, "plan")
+        assert not _running(live_pid)
+        assert [s.agent_session_id for s in adapter.resumed] == ["a-1"]
+        row = await _row(paths)
+        assert (row["drives"], row["origin"], row["mode"]) == (True, "foreign", "plan")
+
+
+async def test_with_no_mode_on_argv_the_new_place_takes_the_agents_default(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["mode"], plan["modeFrom"]) == ("bypassPermissions", "default")
+
+
+async def test_no_exit_in_time_resumes_nothing_and_a_force_end_kills_it(paths, stubborn_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table) as daemon:
+        daemon.end_wait = 0.5
+        row = await _terminal(paths, adapter, table, stubborn_pid)
+
+        took = await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        assert (took["ended"], took["pid"]) == (False, stubborn_pid)
+        assert _running(stubborn_pid)
+        assert adapter.resumed == []
+
+        took = await call(paths, "session.takeOver", {"sessionId": row["sessionId"], "force": True})
+        assert took["ended"] is True
+        assert not _running(stubborn_pid)
+        assert len(adapter.resumed) == 1
+
+
+async def test_a_failed_resume_after_the_end_leaves_the_session_exited_with_why(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        adapter.unavailable = "the agent would not start"
+        with pytest.raises(RemoteError, match="would not start"):
+            await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        row = await _row(paths)
+        assert row["resumable"] is True, "Resume and send stays"
+        assert "the resume failed: the agent would not start" in row["livenessReason"]
+        assert row["drives"] is False
+
+
+async def test_a_hand_over_with_nothing_to_resume_refuses_before_it_ends_the_terminal(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.no_conversation.add("a-1")
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        for method in ("session.takeOver", "session.moveToHerdr"):
+            with pytest.raises(RemoteError, match="has nothing to resume"):
+                await call(paths, method, {"sessionId": row["sessionId"]})
+        assert _running(live_pid)
+        assert adapter.resumed == []
+
+
+async def test_take_over_is_only_for_a_session_live_in_a_terminal(paths):
+    adapter = FakeAdapter()
+    adapter.on_disk = [_found(pid=None)]
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        with pytest.raises(RemoteError, match="not live in a terminal: Resume and send"):
+            await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+        with pytest.raises(RemoteError, match="drives session .* already"):
+            await call(paths, "session.takeOver", {"sessionId": made["sessionId"]})
+
+
+async def test_take_over_of_a_pane_session_makes_hage_its_place(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        adapter.processes[live_pid] = _found(live_pid, session_id="pane-1", cwd="/w")
+        table.handles.append(ProcessHandle(pid=live_pid, argv=("fake",)))
+        await call(paths, "session.discover")
+
+        await call(paths, "session.takeOver", {"sessionId": made["sessionId"]})
+
+        row = await _row(paths, made["sessionId"])
+        assert (row["origin"], row["runsIn"], row["drives"]) == ("created", "hage", True)
+
+
+async def test_move_to_herdr_ends_the_terminal_and_gives_the_pane_its_argv(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid, "--mode", "plan")
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+        assert not _running(live_pid)
+        assert moved["runsIn"] == "pane"
+        assert moved["pane"] == {
+            "argv": ["fake", "--resume", "a-1", "--mode", "plan"],
+            "kind": "fake",
+            "cwd": "/work",
+        }
+        row = await _row(paths)
+        assert (row["runsIn"], row["resumable"], row["drives"]) == ("pane", False, False)
+        assert row["livenessReason"] == "moved to a Herdr pane"
+        assert adapter.resumed == []
+
+
+async def test_move_to_herdr_ends_hages_own_process_only_between_turns(paths):
+    adapter = FakeAdapter()
+    adapter.first_turn = adapter_turn = asyncio.get_running_loop().create_future()
+    async with running_daemon(paths, adapter):
+        made = await call(
+            paths, "session.new", {"agent": "fake", "cwd": "/w", "mode": "plan", "prompt": "work"}
+        )
+        with pytest.raises(RemoteError, match="busy"):
+            await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+        adapter_turn.set_result("end_turn")
+        await asyncio.sleep(0.05)
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+
+        assert adapter.created[0].stopped
+        assert moved["pane"]["argv"] == ["fake", "--resume", "agent-1", "--mode", "plan"]
+        row = await _row(paths)
+        assert (row["runsIn"], row["drives"], row["resumable"]) == ("pane", False, False)
+
+
+async def test_move_to_herdr_is_refused_before_anything_ends(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        adapter.pane = False
+        with pytest.raises(RemoteError, match="cannot run in a Herdr pane"):
+            await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        assert _running(live_pid)
+
+
+async def test_a_moved_session_whose_pane_did_not_start_is_exited_with_why(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+        said = await call(
+            paths,
+            "session.paneStarted",
+            {"sessionId": row["sessionId"], "error": "herdr is not running"},
+        )
+
+        assert said["removed"] is False
+        row = await _row(paths)
+        assert row["resumable"] is True
+        assert row["livenessReason"] == "its pane did not start: herdr is not running"
+
+
+def _daemon_thread(pid: int, session_id: str, cwd: str = "/work") -> Discovered:
+    return Discovered(
+        agent_session_id=session_id,
+        path=f"/t/{session_id}.jsonl",
+        cwd=cwd,
+        last_activity_at=time.time(),
+        pid=pid,
+        terminal="none",
+    )
+
+
+async def test_a_shared_daemon_makes_each_of_its_threads_live_with_no_known_terminal(
+    paths, live_pid, capsys
+):
+    """codex's daemon holds a lock per thread (#385)."""
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        adapter.held[live_pid] = [_daemon_thread(live_pid, "t-1"), _daemon_thread(live_pid, "t-2")]
+        table.handles.append(ProcessHandle(pid=live_pid, argv=("fake", "app-server")))
+        await call(paths, "session.discover")
+        rows = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
+        assert sorted(
+            (r["agentSessionId"], r["pid"], r["noTerminal"], r["terminalPid"]) for r in rows
+        ) == [("t-1", live_pid, True, None), ("t-2", live_pid, True, None)]
+        assert await _main(["--home", str(paths.home), "ls"]) == 0
+        listed = [line for line in capsys.readouterr().out.splitlines() if " t-" in line]
+        assert len(listed) == 2 and all("live, no terminal" in line for line in listed)
+
+
+async def test_a_terminal_that_shows_a_daemon_thread_is_its_terminal_not_its_writer(
+    paths, live_pid
+):
+    """A `codex resume <id>` TUI on the daemon: exact link, but the daemon stays the writer."""
+    adapter, table = FakeAdapter(), Table()
+    viewer = 999_999
+    tui = ProcessHandle(pid=viewer, argv=("fake", "resume", "t-1"))
+    async with running_daemon(paths, adapter, scan=lambda: [*table(), tui]):
+        adapter.held[live_pid] = [_daemon_thread(live_pid, "t-1")]
+        adapter.held[viewer] = [
+            Discovered(
+                agent_session_id="t-1",
+                path="/t/t-1.jsonl",
+                cwd="/work",
+                last_activity_at=time.time(),
+                pid=viewer,
+                terminal="view",
+            )
+        ]
+        table.handles.append(ProcessHandle(pid=live_pid, argv=("fake", "app-server")))
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        assert (row["pid"], row["noTerminal"], row["terminalPid"], row["sharedWriter"]) == (
+            live_pid,
+            False,
+            viewer,
+            True,
+        )
+
+
+async def test_hage_never_ends_a_shared_daemon_to_take_over_or_move_a_thread(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        adapter.held[live_pid] = [_daemon_thread(live_pid, "t-1")]
+        table.handles.append(ProcessHandle(pid=live_pid, argv=("fake", "app-server")))
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        for method in ("session.takeOver", "session.moveToHerdr"):
+            with pytest.raises(RemoteError, match="no known terminal"):
+                await call(paths, method, {"sessionId": row["sessionId"]})
+        assert _running(live_pid)
+
+
+def test_each_agent_reads_the_mode_its_terminal_states():
+    claude = ClaudeAdapter()
+    assert claude.terminal_mode(["claude", "--permission-mode", "plan"]) == "plan"
+    assert claude.terminal_mode(["claude", "--permission-mode=acceptEdits"]) == "acceptEdits"
+    assert claude.terminal_mode(["claude", "--dangerously-skip-permissions"]) == "auto"
+    assert claude.terminal_mode(["claude", "--resume", "x"]) is None
+    assert OmpAdapter().terminal_mode(["bun", "omp", "--approval-mode", "always-ask"]) == "default"
+    assert OmpAdapter().terminal_mode(["bun", "omp", "--approval-mode", "yolo"]) == "auto"
+    assert AgyAdapter().terminal_mode(["agy", "--mode", "plan"]) == "plan"
+    assert AgyAdapter().terminal_mode(["agy", "--mode", "nope"]) is None
+    assert PiAdapter().terminal_mode(["pi"]) is None
+    assert CodexAdapter().terminal_mode(["codex", "-a", "never", "-s", "danger-full-access"]) == (
+        "bypassPermissions"
+    )
+
+
+async def test_agent_list_says_which_hand_overs_each_agent_offers(paths):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter):
+        (fake,) = (await call(paths, "agent.list"))["agents"]
+        assert (fake["takeOver"], fake["moveToHerdr"]) == (True, True)
+        adapter.pane = False
+        (fake,) = (await call(paths, "agent.list"))["agents"]
+        assert fake["moveToHerdr"] is False
+
+
+def test_pi_has_no_move_to_herdr_and_the_others_do():
+    from conftest import every_adapter
+
+    from hage.daemon import Daemon
+
+    offers = {k: Daemon._move_offer(a) for k, a in every_adapter().items()}
+    assert offers == {
+        "claude": True,
+        "omp": True,
+        "agy": True,
+        "pi": False,
+        "codex": True,
+        "cursor": True,
+    }
+
+
+async def test_a_session_live_in_a_terminal_has_no_journal_to_watch(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        with pytest.raises(RemoteError, match="runs in a terminal hage does not drive: Take over"):
+            await call(paths, "session.watch", {"sessionId": row["sessionId"], "follow": False})
+
+
+async def test_move_to_herdr_restates_the_stored_config_on_the_panes_argv(paths):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter):
+        made = await call(
+            paths,
+            "session.new",
+            {"agent": "fake", "cwd": "/w", "mode": "plan", "config": {"model": "opus"}},
+        )
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+
+        assert moved["pane"]["argv"] == [
+            "fake",
+            "--resume",
+            "agent-1",
+            "--mode",
+            "plan",
+            "--model",
+            "opus",
+        ]

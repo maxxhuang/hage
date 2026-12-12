@@ -1,0 +1,63 @@
+/* Activity history in the panel. Request teal over line violet, both at the Subject's 12.5 px. */
+.ext-history{word-break:normal;margin-bottom:6px}
+/* The toggle keeps the panel's button size and colour; only an open one has a violet rule. */
+.ext-history .hist-hb{white-space:nowrap}
+.ext-history .hist-hb.on{border-color:var(--act-rule)}
+
+.ext-history .hist{font-size:12.5px;margin-top:4px}
+.ext-history .hist-list{list-style:none;margin:0;padding:0}
+.ext-history .hist-hit{all:unset;box-sizing:border-box;display:flex;gap:10px;width:100%;cursor:pointer;padding:6px 6px;border-radius:var(--r-s)}
+.ext-history .hist-hit:hover{background:var(--sink)}
+.ext-history .hist-e.focus>.hist-hit{background:var(--pick);box-shadow:inset 3px 0 0 var(--pick-edge)}
+.ext-history .hist-hit:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:1px}
+.ext-history .hist-t{flex:none;width:3.4em;color:var(--ink-faint);font-variant-numeric:tabular-nums;padding-top:1px;line-height:1.25}
+.ext-history .hist-t .d{display:block}
+.ext-history .hist-txt{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere}
+.ext-history .hist-req{color:var(--req-ink)}
+.ext-history .hist-line{color:var(--act-ink)}
+.ext-history .hist-req.pending,.ext-history .hist-line.pending{color:var(--ink-faint);font-style:italic}
+.ext-history .hist-ph{font-size:11px;color:var(--ink-faint)}
+.ext-history .hist-ph.open{color:var(--caution)}
+.ext-history .hist-more{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 6px}
+.ext-history .hist-more .act{font-size:11px;padding:2px 8px}
+.ext-history .hist-start{color:var(--ink-faint);font-size:11.5px}
+.ext-history .hist-busy{color:var(--ink-soft);font-style:italic}
+.ext-history .hist-est{color:var(--ink-soft);font-size:11.5px}
+.ext-history .hist-foot{color:var(--ink-faint);font-size:11px;padding-top:4px}
+.ext-history .hist-ev{margin:0 6px 6px 3.4em;padding:6px 8px;border-left:2px solid var(--act-rule);border-radius:0 var(--r-s) var(--r-s) 0;background:var(--sink);
+  font-size:11.5px;color:var(--ink-soft)}
+.ext-history .hist-evh{color:var(--ink-faint);margin-bottom:3px}
+.ext-history .hist-rec{display:flex;gap:8px;min-width:0}
+.ext-history .hist-rec .who{flex:none;width:15ch;color:var(--ink-faint);font-family:var(--mono);font-size:10.5px;padding-top:1px}
+.ext-history .hist-rec .said{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-history .hist-all{font-size:11px;padding:1px 8px;margin-top:4px}
+.ext-history .hist-marks{display:flex;flex-wrap:wrap;gap:4px;margin:-2px 6px 4px calc(3.4em + 16px)}
+.ext-history .hist-mark{font-size:11px;color:var(--x);border-radius:6px;padding:0 6px;box-shadow:inset 0 0 0 .8px var(--x)}
+.ext-history .hist-mark.xpress{cursor:pointer}
+.ext-history .hist-mark.xpress:hover,.ext-history .hist-mark.xpress:focus-visible{background:var(--wash)}
+.ext-history .hist-C .hist-marks{margin-left:10px}
+
+/* A: a plain list, rules between turns. */
+.ext-history .hist-A .hist-e + .hist-e{border-top:.5px solid var(--rule-soft)}
+
+/* B: a rail; a hollow amber dot is a turn still open, the newest dot is filled and sits last. */
+.ext-history .hist-B .hist-e:not(.last) .hist-txt::after{content:"";position:absolute;left:-1px;top:14px;bottom:-22px;
+  width:2px;background:var(--act-rule)}
+.ext-history .hist-B .hist-txt{position:relative;padding-left:14px}
+.ext-history .hist-B .hist-txt::before{content:"";position:absolute;left:-6px;top:5px;width:8px;height:8px;border-radius:50%;
+  background:var(--panel);border:2px solid var(--act-rule);z-index:1}
+.ext-history .hist-B .hist-e.last .hist-txt::before{background:var(--act-ink);border-color:var(--act-ink)}
+.ext-history .hist-B .hist-e.open .hist-txt::before{background:var(--panel);border-color:var(--caution)}
+.ext-history .hist-B .hist-ev{margin-left:calc(3.4em + 24px)}
+
+/* C: each turn read as a pair: the human's request, then what the agent did. */
+.ext-history .hist-C .hist-hit{flex-direction:column;gap:3px;padding:7px 8px}
+.ext-history .hist-C .hist-e + .hist-e{margin-top:4px}
+.ext-history .hist-C .hist-ask{display:flex;gap:8px;align-items:baseline;padding-left:8px;border-left:2px solid var(--subject-ink)}
+.ext-history .hist-C .hist-ask .hist-req{flex:1}
+.ext-history .hist-C .hist-ask .hist-t{width:auto}
+.ext-history .hist-C .hist-ans{padding-left:10px;border-left:2px solid var(--act-ink)}
+.ext-history .hist-C .hist-e.last .hist-hit{background:var(--act-soft)}
+.ext-history .hist-C .hist-ev{margin-left:10px}
+
+@media (prefers-reduced-motion:no-preference){.ext-history .hist-hit{transition:background .12s}}

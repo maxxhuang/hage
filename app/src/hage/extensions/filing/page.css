@@ -1,0 +1,7 @@
+/* Filing and Describe: a row each, as the panel's other operations. */
+.ext-filing .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft)}
+.ext-filing label{display:flex;align-items:center;gap:6px}
+.ext-filing select.pick{max-width:22ch}
+.ext-filing .hint{font-size:11.5px;color:var(--ink-soft)}
+.ext-filing textarea.describe{flex:1 1 100%;font:400 13px/1.4 var(--sf);color:var(--ink);
+  border:0;border-radius:var(--r-s);padding:6px 8px;background:var(--panel);box-shadow:0 0 0 .5px var(--rule)}

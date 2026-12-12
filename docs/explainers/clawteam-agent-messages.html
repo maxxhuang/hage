@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How ClawTeam agents talk to each other</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff;
+          --blue:#0a84ff; --green:#30a46c; --amber:#d97706; --red:#d4353b; --violet:#7c3aed; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; letter-spacing: -0.02em; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; letter-spacing: -0.01em; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 8px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  pre { font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 30%, transparent);
+        padding: 12px 14px; border-radius: 10px; overflow-x: auto; margin: 8px 0; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 12px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .grid .card { margin: 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; }
+  .use   { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .avoid { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .opt   { background: color-mix(in srgb, var(--mute) 18%, transparent); color: var(--mute); }
+  svg { width:100%; height:auto; display:block; }
+  svg text { fill: var(--ink); font: 13px -apple-system, system-ui, sans-serif; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .agent { stroke: var(--blue); }
+  svg .file { fill: color-mix(in srgb, var(--amber) 10%, var(--card)); stroke: var(--amber); }
+  svg .log { fill: color-mix(in srgb, var(--green) 10%, var(--card)); stroke: var(--green); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .bad { stroke: var(--red); }
+  ol.steps li { margin: 6px 0; }
+  a { color: var(--blue); }
+  .note { color: var(--mute); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<p class="eyebrow">Explainer · Agent messages · 2026-10-22</p>
+<h1>How ClawTeam agents talk to each other</h1>
+<p class="lead">In ClawTeam, a message is a small file in a folder. The other agent sees it only
+when it runs a command to look, or when a helper types a note into its terminal. There is no
+server in the middle.</p>
+<p class="note">Map: <a href="https://github.com/maxxhuang/hage/issues/269">Agent messages: sessions and the
+Assistant talk to each other through hage</a>. Research ticket:
+<a href="https://github.com/maxxhuang/hage/issues/270">#270</a>. <span class="tag use">Use</span> marks an
+idea that hage can take. <span class="tag avoid">Avoid</span> marks a thing that hage must not do.</p>
+
+<h2>1. The words</h2>
+<table>
+  <tr><th>Word</th><th>Means</th></tr>
+  <tr><td><strong>Team</strong></td><td>A group of agents that work on one job. One agent is the <strong>leader</strong>. The others are <strong>workers</strong>.</td></tr>
+  <tr><td><strong>Inbox</strong></td><td>A folder for each agent: <code>~/.clawteam/teams/&lt;team&gt;/inboxes/&lt;agent&gt;/</code>. Each message is one JSON file in it.</td></tr>
+  <tr><td><strong>Events log</strong></td><td>A second folder with a copy of each message. Nothing deletes it. It is the history.</td></tr>
+  <tr><td><strong>Watcher</strong></td><td>A loop that looks at the inboxes and types a note into an agent's terminal.</td></tr>
+  <tr><td><strong>Doorbell</strong></td><td>A short signal that says "look now". It does not carry the message.</td></tr>
+</table>
+
+<h2>2. The big picture</h2>
+<div class="card">
+<svg viewBox="0 0 800 295" role="img" aria-label="Diagram: worker writes a file into the leader's inbox; a copy goes to the events log; the leader reads it with a command, or the watcher pastes a note into the leader's terminal">
+  <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--mute)"/></marker></defs>
+
+  <rect class="box agent" x="10" y="30" width="170" height="90" rx="12"/>
+  <text x="24" y="56" font-weight="600">Worker agent</text>
+  <text class="small" x="24" y="76">runs a shell command:</text>
+  <text class="small" x="24" y="94">clawteam inbox send</text>
+  <text class="small" x="24" y="110">team leader "done"</text>
+
+  <rect class="box file" x="280" y="20" width="230" height="110" rx="12"/>
+  <text x="294" y="46" font-weight="600">Leader's inbox folder</text>
+  <text class="small" x="294" y="68">msg-1729…-a1b2.json</text>
+  <text class="small" x="294" y="86">one file for each message</text>
+  <text class="small" x="294" y="104">a read deletes the file</text>
+
+  <rect class="box log" x="280" y="200" width="230" height="80" rx="12"/>
+  <text x="294" y="226" font-weight="600">Events log</text>
+  <text class="small" x="294" y="246">a copy of each message</text>
+  <text class="small" x="294" y="264">never deleted: the history</text>
+
+  <rect class="box agent" x="610" y="30" width="180" height="90" rx="12"/>
+  <text x="624" y="56" font-weight="600">Leader agent</text>
+  <text class="small" x="624" y="76">must run, by itself:</text>
+  <text class="small" x="624" y="94">clawteam inbox receive</text>
+
+  <rect class="box" x="610" y="200" width="180" height="80" rx="12"/>
+  <text x="624" y="226" font-weight="600">Watcher (optional)</text>
+  <text class="small" x="624" y="246">reads the inbox, then</text>
+  <text class="small" x="624" y="264">pastes a note in tmux</text>
+
+  <path class="arrow" d="M180,75 L278,75"/>
+  <text class="small" x="196" y="66">1 write</text>
+  <path class="arrow" d="M395,130 L395,198"/>
+  <text class="small" x="402" y="170">2 copy</text>
+  <path class="arrow dash" d="M608,75 L512,75"/>
+  <text class="small" x="526" y="66">3a poll</text>
+  <path class="arrow" d="M512,110 L608,220"/>
+  <text class="small" x="540" y="160" text-anchor="end">3b watcher reads</text>
+  <path class="arrow bad" d="M700,198 L700,122"/>
+  <text class="small" x="708" y="170">paste + Enter</text>
+</svg>
+</div>
+<ol class="steps">
+  <li>The worker runs <code>clawteam inbox send</code>. ClawTeam writes one JSON file into the leader's inbox folder.</li>
+  <li>ClawTeam also writes a copy into the events log, for history.</li>
+  <li>The leader learns about the message in one of two ways:
+    <ul>
+      <li><strong>3a.</strong> The leader runs <code>clawteam inbox receive</code> because its prompt tells it to. The read deletes the file.</li>
+      <li><strong>3b.</strong> A watcher reads the inbox and pastes a note into the leader's tmux pane, then presses Enter.</li>
+    </ul>
+  </li>
+</ol>
+<p><strong>The files are the real path.</strong> ClawTeam has two optional fast paths (ZeroMQ and Redis,
+see part 5). If they fail, the message goes to the files.</p>
+
+<h2>3. What a message looks like</h2>
+<p>One flat JSON shape for all kinds of message:</p>
+<pre>{
+  "type": "message",
+  "from": "worker-1",
+  "to": "leader",
+  "content": "Task 3 is done. Tests pass.",
+  "requestId": "a1b2c3d4e5f6",
+  "timestamp": "2026-10-22T09:14:00Z"
+}</pre>
+<ul>
+  <li>There are 12 types: <code>message</code>, <code>broadcast</code>, <code>idle</code>, and a request / approve / reject set for "join", "plan approval" and "shutdown".</li>
+  <li>A reply copies the <code>requestId</code> of the message it answers. This makes request and reply simple.</li>
+  <li><strong>The sender writes its own name</strong> in <code>from</code>. Nothing checks it. Any process can say "I am the leader" (upstream issue #76).</li>
+</ul>
+
+<h2>4. How the note in the terminal works</h2>
+<p>The watcher wraps the message in a tagged block, so the agent can see it is not from a human:</p>
+<pre>&lt;clawteam_notification version="1" source="worker-1" target="leader" priority="medium"&gt;
+  &lt;summary&gt;Task 3 is done. Tests pass.&lt;/summary&gt;
+  &lt;recommended_next_action&gt;Run clawteam inbox receive&lt;/recommended_next_action&gt;
+&lt;/clawteam_notification&gt;</pre>
+<p>Then it pastes the block into the tmux pane, waits 0.5 s, presses <strong>Enter</strong>, waits 0.3 s,
+and presses <strong>Enter</strong> again.</p>
+<div class="grid">
+  <div class="card"><h3>No turn check</h3>It does not ask if the agent is busy. If the agent is in a turn, the result depends on the agent's screen.</div>
+  <div class="card"><h3>No input-box check</h3>If the human typed half a line, the paste joins it. Enter sends both as one prompt.</div>
+  <div class="card"><h3>Two Enters</h3>The second Enter can send an empty line, or say "yes" to a permission dialog.</div>
+  <div class="card"><h3>No error check</h3>It ignores the tmux return codes. It reports "Injected" when the paste failed.</div>
+</div>
+<p><strong>Too many notes?</strong> A throttle allows one note for each sender → recipient pair every 30 s.
+Notes in that window are combined into one: "N queued updates from X", with the first 5 summaries.</p>
+
+<h2>5. The two optional fast paths</h2>
+<table>
+  <tr><th>Path</th><th>What it does</th><th>The problem</th></tr>
+  <tr><td><strong>ZeroMQ</strong> <span class="tag opt">opt-in</span></td>
+      <td>Each process opens a socket for its agent and writes its port in a file. A sender sends straight to that socket.</td>
+      <td>Every short CLI call opens a socket for its agent. A message can go to a process that exits a second later, and the message is lost. "Sent" does not mean "received".</td></tr>
+  <tr><td><strong>Redis</strong> <span class="tag opt">opt-in</span></td>
+      <td>A doorbell. It publishes only "from, to, type, id", with no message text. Only the leader's watcher listens.</td>
+      <td>A doorbell with no listener is lost. This is safe only because the files stay the truth and the watcher also polls.</td></tr>
+</table>
+
+<h2>6. The weakest point: the agent must remember to look</h2>
+<div class="card">
+<p style="margin:0">The worker's start prompt says: <em>"After each task, run <code>clawteam inbox receive</code>.
+Repeat this loop until the leader says stop."</em> Agents do not always obey. Upstream bugs #99 (Codex),
+#107 and #148 (Claude): workers stop after the first task and never look again. Each fix added
+<strong>more prompt text</strong>. No fix makes delivery work without the model's help.</p>
+</div>
+
+<h2>7. What hage takes, and what it does not</h2>
+<p>hage is in a better place than ClawTeam. hage <strong>drives</strong> sessions through a protocol
+(ACP, stream-json, the omp extension). So hage can push a message in: as a new turn when the session is
+idle, or as a steer or a queued message when a turn is in progress. ClawTeam has only a terminal pane.</p>
+<table>
+  <tr><th>ClawTeam part</th><th>For hage</th><th>How</th></tr>
+  <tr><td>Events log that nothing deletes</td><td><span class="tag use">Use</span></td><td>Keep a record of every agent message. The human sees every one.</td></tr>
+  <tr><td>Small envelope with a reply id</td><td><span class="tag use">Use</span></td><td>id, sender, recipient, time, text, and <code>inReplyTo</code>.</td></tr>
+  <tr><td>Doorbell with no body</td><td><span class="tag use">Use</span></td><td>An event with ids only. The text stays in the record.</td></tr>
+  <tr><td>Throttle and combine</td><td><span class="tag use">Use</span></td><td>For notifications in hage web only. The agent still gets the full text of each message.</td></tr>
+  <tr><td>Tagged notification block</td><td><span class="tag use">Use</span></td><td>Frame each message so the agent and the transcript can tell it from the human.</td></tr>
+  <tr><td>Paste into a terminal</td><td><span class="tag avoid">Avoid</span></td><td>Deliver only to a driven session, through its protocol, by its turn state.</td></tr>
+  <tr><td>A read that deletes</td><td><span class="tag avoid">Avoid</span></td><td>The record stays. Delivery is a state on the record: pending, delivered, failed.</td></tr>
+  <tr><td>Sender writes its own name</td><td><span class="tag avoid">Avoid</span></td><td>hage sets the sender from the session that made the call.</td></tr>
+  <tr><td>Agent must poll its inbox</td><td><span class="tag avoid">Avoid</span></td><td>hage pushes the message. A send tool is fine; a receive tool must not be needed.</td></tr>
+  <tr><td>Errors swallowed, "Injected" on failure</td><td><span class="tag avoid">Avoid</span></td><td>"Delivered" only when the agent accepts it. A failure is recorded and shown.</td></tr>
+</table>
+
+<p class="note">Source: the research note <code>docs/research/clawteam-agent-messages.md</code> on the local
+branch <code>research/clawteam-agent-messages</code>, from HKUDS/ClawTeam at commit <code>0119833</code>
+(the code was read, not run). The glossary term <strong>Agent message</strong> is in <code>GLOSSARY.md</code>.</p>
+
+</main>
+</body>
+</html>

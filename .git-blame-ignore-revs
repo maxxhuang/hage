@@ -1,0 +1,4 @@
+# Whole-tree format passes. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# ruff format, the first pass (#456)
+eb42af444d2047bd1eb05f71a68f3c8fde107ff8

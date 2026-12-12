@@ -1,0 +1,183 @@
+[
+  {
+    "name": "nothing known",
+    "row": {"config": {}},
+    "want": {"model": null, "effort": null, "mark": null, "target": {}, "text": "-"}
+  },
+  {
+    "name": "before any report the config shows",
+    "row": {"config": {"model": "opus", "effort": "high"}},
+    "want": {"model": "opus", "effort": "high", "mark": null, "target": {}, "text": "opus/high"}
+  },
+  {
+    "name": "the reported model wins",
+    "row": {
+      "config": {"model": "opus"},
+      "reported": {"model": "claude-opus-5-5", "effort": "high", "at": 20}
+    },
+    "want": {"model": "claude-opus-5-5", "effort": "high", "mark": null, "target": {}, "text": "claude-opus-5-5/high"}
+  },
+  {
+    "name": "a full id against its alias is no difference",
+    "row": {
+      "config": {"model": "gpt-6.1-sol"},
+      "configAt": 10,
+      "reported": {"model": "gpt-6.1-sol-2026-10-01", "effort": "medium", "at": 20}
+    },
+    "want": {"model": "gpt-6.1-sol-2026-10-01", "effort": "medium", "mark": null, "target": {}, "text": "gpt-6.1-sol-2026-10-01/medium"}
+  },
+  {
+    "name": "a suffixed agy id against its base and effort is no difference",
+    "row": {
+      "config": {"model": "gemini-4-argon-high"},
+      "reported": {"model": "gemini-4-argon", "effort": "high", "at": 20}
+    },
+    "want": {"model": "gemini-4-argon", "effort": "high", "mark": null, "target": {}, "text": "gemini-4-argon/high"}
+  },
+  {
+    "name": "a longer version of the stated id is another model",
+    "row": {
+      "config": {"model": "claude-sonnet-5"},
+      "reported": {"model": "claude-sonnet-5-5", "effort": "high", "at": 40}
+    },
+    "want": {"model": "claude-sonnet-5-5", "effort": "high", "mark": "stated", "target": {"model": "claude-sonnet-5"}, "text": "claude-sonnet-5-5/high*"}
+  },
+  {
+    "name": "a variant of the stated id is another model",
+    "row": {
+      "config": {"model": "gpt-6"},
+      "reported": {"model": "gpt-6-mini", "effort": "high", "at": 40}
+    },
+    "want": {"model": "gpt-6-mini", "effort": "high", "mark": "stated", "target": {"model": "gpt-6"}, "text": "gpt-6-mini/high*"}
+  },
+  {
+    "name": "a reported id inside the stated id is another model",
+    "row": {
+      "config": {"model": "claude-opus-5-5"},
+      "reported": {"model": "opus", "effort": "high", "at": 40}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": "stated", "target": {"model": "claude-opus-5-5"}, "text": "opus/high*"}
+  },
+  {
+    "name": "an alias is part of the reported id",
+    "row": {
+      "config": {"model": "opus"},
+      "reported": {"model": "claude-opus-5-5", "effort": "high", "at": 40}
+    },
+    "want": {"model": "claude-opus-5-5", "effort": "high", "mark": null, "target": {}, "text": "claude-opus-5-5/high"}
+  },
+  {
+    "name": "a dated snapshot of the stated id is no difference",
+    "row": {
+      "config": {"model": "claude-x-1"},
+      "reported": {"model": "claude-x-1-20250514", "effort": "high", "at": 40}
+    },
+    "want": {"model": "claude-x-1-20250514", "effort": "high", "mark": null, "target": {}, "text": "claude-x-1-20250514/high"}
+  },
+  {
+    "name": "case is no difference",
+    "row": {
+      "config": {"model": "Opus", "effort": "HIGH"},
+      "reported": {"model": "opus", "effort": "high", "at": 20}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": null, "target": {}, "text": "opus/high"}
+  },
+  {
+    "name": "a change after the last report is applying",
+    "row": {
+      "config": {"model": "sonnet", "effort": "high"},
+      "configAt": 30,
+      "reported": {"model": "opus", "effort": "high", "at": 20}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": "applying", "target": {"model": "sonnet"}, "text": "opus/high>"}
+  },
+  {
+    "name": "a change after the last report that the agent already runs is no mark",
+    "row": {
+      "config": {"model": "opus"},
+      "configAt": 30,
+      "reported": {"model": "opus", "effort": "low", "at": 20}
+    },
+    "want": {"model": "opus", "effort": "low", "mark": null, "target": {}, "text": "opus/low"}
+  },
+  {
+    "name": "a held change is next turn",
+    "row": {
+      "config": {"model": "sonnet", "effort": "low"},
+      "configAt": 30,
+      "heldConfig": {"model": "sonnet", "effort": null},
+      "reported": {"model": "opus", "effort": "high", "at": 20}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": "next turn", "target": {"model": "sonnet", "effort": null}, "text": "opus/high>"}
+  },
+  {
+    "name": "a held change before any report shows the config",
+    "row": {
+      "config": {"model": "sonnet"},
+      "configAt": 30,
+      "heldConfig": {"model": "sonnet"}
+    },
+    "want": {"model": "sonnet", "effort": null, "mark": "next turn", "target": {"model": "sonnet"}, "text": "sonnet>"}
+  },
+  {
+    "name": "a report after the change that still differs is stated",
+    "row": {
+      "config": {"model": "fable", "effort": "max"},
+      "configAt": 30,
+      "reported": {"model": "opus", "effort": "high", "at": 40}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": "stated", "target": {"model": "fable", "effort": "max"}, "text": "opus/high*"}
+  },
+  {
+    "name": "a spawn config the agent did not take is stated",
+    "row": {
+      "config": {"effort": "max"},
+      "reported": {"model": "gpt-6.1-sol", "effort": "high", "at": 40}
+    },
+    "want": {"model": "gpt-6.1-sol", "effort": "high", "mark": "stated", "target": {"effort": "max"}, "text": "gpt-6.1-sol/high*"}
+  },
+  {
+    "name": "no reported effort shows the stated effort",
+    "row": {
+      "config": {"model": "opus", "effort": "high"},
+      "reported": {"model": "opus", "effort": null, "at": 40}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": null, "target": {}, "text": "opus/high"}
+  },
+  {
+    "name": "no effort anywhere shows none",
+    "row": {
+      "config": {"model": "opus"},
+      "reported": {"model": "opus", "at": 40}
+    },
+    "want": {"model": "opus", "effort": null, "mark": null, "target": {}, "text": "opus"}
+  },
+  {
+    "name": "a pane session shows the reported model with no mark",
+    "row": {
+      "runsIn": "pane",
+      "config": {"model": "fable"},
+      "configAt": 50,
+      "reported": {"model": "opus", "effort": "high", "at": 40}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": null, "target": {}, "text": "opus/high"}
+  },
+  {
+    "name": "a pane session with no report shows nothing",
+    "row": {"runsIn": "pane", "config": {"model": "fable"}},
+    "want": {"model": null, "effort": null, "mark": null, "target": {}, "text": "-"}
+  },
+  {
+    "name": "an effort-only report keeps the stated model",
+    "row": {
+      "config": {"model": "opus", "effort": "low"},
+      "reported": {"model": null, "effort": "high", "at": 40}
+    },
+    "want": {"model": "opus", "effort": "high", "mark": "stated", "target": {"effort": "low"}, "text": "opus/high*"}
+  },
+  {
+    "name": "a pane session with an effort-only report shows only the effort",
+    "row": {"runsIn": "pane", "config": {"model": "fable"}, "reported": {"model": null, "effort": "high", "at": 40}},
+    "want": {"model": null, "effort": "high", "mark": null, "target": {}, "text": "high"}
+  }
+]

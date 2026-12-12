@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-cutting concerns for agents: Hermes Agent, Orca and hage</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  a { color: var(--blue); }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  td code { overflow-wrap: anywhere; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .good { border-left: 4px solid var(--green); }
+  .warn { border-left: 4px solid var(--amber); }
+  ol.steps li { margin: 8px 0; }
+  .src { color: var(--mute); font-size: 13px; }
+  footer { margin-top: 56px; color: var(--mute); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">Research explainer · 2026-12-05</p>
+<h1>Cross-cutting concerns for agents: Hermes Agent, Orca and hage</h1>
+<p class="lead">Do other agent projects keep a list of the rules that every change must respect? How does hage do it, and what can hage take from them?</p>
+<p class="src">Full note with every citation: <a href="../research/cross-cutting-concerns-hermes-orca.md">docs/research/cross-cutting-concerns-hermes-orca.md</a>.
+Sources: <code>NousResearch/hermes-agent</code> at <code>2e446270</code>, <code>stablyai/orca</code> at <code>02981979</code>, hage at <code>fec4056f</code>.</p>
+
+<div class="card short">
+  <h3>In short</h3>
+  <ul>
+    <li><b>No other repo has a concern list with a trigger and an action.</b> Hermes and Orca put their rules in a short root <code>AGENTS.md</code> and route to area docs.</li>
+    <li><b>Hermes enforces the most.</b> Most rules have a lint id (<code>HX001</code> to <code>HX018</code>). CI caps the size of every <code>AGENTS.md</code>.</li>
+    <li><b>Orca has 4 "First Class Citizens"</b> that every change must consider: cross-platform, remote hosts, mobile, folder workspaces. A CI check makes the PR answer the Performance question.</li>
+    <li><b>hage is ahead on the list</b> (42 concerns, trigger plus action, a recheck at handoff) <b>and behind on enforcement</b> (nothing checks that an agent used it).</li>
+  </ul>
+</div>
+
+<h2><span class="num">1</span>What each repo keeps</h2>
+<div class="grid">
+  <div class="card">
+    <h3>Hermes Agent</h3>
+    <p>A hub <code>AGENTS.md</code>: two invariants (prompt cache is sacred; the core is a narrow waist), "Rules that apply everywhere", and a routing table to 15 area <code>AGENTS.md</code> files.</p>
+    <p>Long form: about 70 files in <code>website/docs/developer-guide/</code>, with an architecture page and a Design Principles table.</p>
+    <p>Hermes itself loads an area's <code>AGENTS.md</code> when the agent enters that folder.</p>
+  </div>
+  <div class="card">
+    <h3>Orca</h3>
+    <p>A 61-line <code>AGENTS.md</code>: checks, repo rules, design system, Electron UI rules, "First Class Citizens", "Footguns".</p>
+    <p>Each item can point to a file in <code>docs/agents-md-refs/</code> (cross-platform, git workflow, test anti-patterns).</p>
+    <p>A nested <code>src/main/daemon/AGENTS.md</code> states two invariants and "Traps That Already Cost Us".</p>
+  </div>
+  <div class="card">
+    <h3>hage</h3>
+    <p><code>docs/agents/cross-cutting-concerns.md</code>: 42 concerns. Each has a <b>Trigger</b> and an <b>Action</b>.</p>
+    <p>Big concerns hand off to their own checklists: adding a coding agent (concern 1), adding an extension (concern 12).</p>
+    <p>Plus 15 ADRs, a glossary and the <code>verify</code> skill.</p>
+  </div>
+</div>
+
+<h2><span class="num">2</span>How hage uses its list</h2>
+<ol class="steps">
+  <li><b>Start.</b> Read the triggers. Write each match and its action in the issue or work notes.</li>
+  <li><b>Implement and verify.</b> Do each matching action in the same change. If one does not apply, write why.</li>
+  <li><b>Recheck at handoff.</b> Check the diff against the triggers. Name the evidence or gap for each concern in the PR or handoff. Add a missing concern, or fix a stale one, in the same change.</li>
+</ol>
+<p>The list started on 2026-10-17 with 10 concerns. It had 42 on 2026-12-05, after 117 commits. Most edits come with a feature commit, as step 3 asks.</p>
+
+<h2><span class="num">3</span>What enforces the rules</h2>
+<table>
+  <tr><th>Check</th><th>hage</th><th>Hermes</th><th>Orca</th></tr>
+  <tr><td>Concern list with trigger and action</td><td><span class="tag shipped">yes, 42</span></td><td><span class="tag missing">no</span></td><td><span class="tag partial">4 items, 2 with a trigger</span></td></tr>
+  <tr><td>Recheck at handoff</td><td><span class="tag shipped">written rule</span></td><td><span class="tag missing">no</span></td><td><span class="tag partial">PR checkboxes</span></td></tr>
+  <tr><td>Lint id per rule</td><td><span class="tag missing">no</span></td><td><span class="tag shipped">HX001 to HX018</span></td><td><span class="tag partial">34 ratchet scripts</span></td></tr>
+  <tr><td>Size cap on agent docs</td><td><span class="tag missing">no</span></td><td><span class="tag shipped">CI script</span></td><td><span class="tag missing">no</span></td></tr>
+  <tr><td>Checks picked by changed paths</td><td><span class="tag missing">no</span></td><td><span class="tag shipped">pre-push</span></td><td><span class="tag shipped">check:changed</span></td></tr>
+  <tr><td>PR template names the concerns</td><td><span class="tag missing">no</span></td><td><span class="tag partial">partly</span></td><td><span class="tag shipped">yes</span></td></tr>
+  <tr><td>CI reads the PR text</td><td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td><td><span class="tag shipped">Performance answer</span></td></tr>
+  <tr><td>Guard tests for some concerns</td><td><span class="tag shipped">agent guards, extension imports, leak scan</span></td><td><span class="tag shipped">boundary lint, docs drift</span></td><td><span class="tag shipped">ratchets</span></td></tr>
+</table>
+
+<h2><span class="num">4</span>Ideas for hage</h2>
+<div class="card good">
+  <h3><span class="tag proposal">1</span> An "Enforced by" line on each concern</h3>
+  <p>Name the test or script, or write "manual". Then you see which concerns rely only on memory. From Hermes' rule ids.</p>
+</div>
+<div class="card good">
+  <h3><span class="tag proposal">2</span> A size and shape test for the agent docs</h3>
+  <p>Cap <code>AGENTS.md</code>, and check that every concern has a Trigger and an Action. From Hermes' <code>check_agents_md_size.py</code>.</p>
+</div>
+<div class="card good">
+  <h3><span class="tag proposal">3</span> A "Concerns" section in the PR template</h3>
+  <p>Step 3 asks for it, but the template has no place for it. A small CI check can refuse an empty section. From Orca's Performance check.</p>
+</div>
+<div class="card good">
+  <h3><span class="tag proposal">4</span> A <code>just concerns</code> recipe</h3>
+  <p>Map path globs to concern numbers, and print the matching triggers for the current diff. From Orca's <code>check:changed</code> and Hermes' pre-push.</p>
+</div>
+<div class="card good">
+  <h3><span class="tag proposal">5</span> An advisory diff lint for hazards</h3>
+  <p>Print, never fail, on added lines that match a known hazard: sync work on the daemon loop (30), a literal <code>~/.hage</code> (6), a Herdr call in core (3). From Hermes' profile-scope lint.</p>
+</div>
+<div class="card good">
+  <h3><span class="tag proposal">6</span> "Traps that already cost us"</h3>
+  <p>For the hardest concerns (5 daemon restart, 36 one writer), link a short list of past incidents. From Orca's daemon <code>AGENTS.md</code>.</p>
+</div>
+<div class="card warn">
+  <h3>Do not copy</h3>
+  <p>Orca's one-line items with no trigger. Hermes' advice to split checklists into one file per concern: hage would lose the single read at the start.</p>
+</div>
+
+<h2><span class="num">5</span>Not verified</h2>
+<ul>
+  <li>Orca's total count of commits on <code>AGENTS.md</code>: the API count stopped at 100.</li>
+  <li>Hermes' private <code>hermes-agent-dev</code> skill is "not shipped here", so I could not read it.</li>
+</ul>
+
+<footer>Simplified explainer for <a href="../research/cross-cutting-concerns-hermes-orca.md">the research note</a>. Same facts; the note has the line-level citations.</footer>
+</main>
+</body>
+</html>

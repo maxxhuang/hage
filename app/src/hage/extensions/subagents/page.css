@@ -1,0 +1,96 @@
+/* A session's subagents after "now": name and state on one line, the last step under it. */
+.ext-subagents{word-break:normal;font-size:12px;margin-bottom:6px}
+.ext-subagents .sub-list{list-style:none;margin:0;padding:0}
+.ext-subagents .sub-l{min-width:0;padding:1px 0 3px}
+.ext-subagents .sub-top,.ext-subagents .sub-bottom{display:flex;gap:8px;min-width:0;align-items:baseline}
+.ext-subagents .sub-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.ext-subagents .sub-type,.ext-subagents .sub-bg,.ext-subagents .sub-age{flex:none;font-size:10.5px;color:var(--ink-faint)}
+.ext-subagents .sub-type:empty,.ext-subagents .sub-bg:empty,.ext-subagents .sub-age:empty{display:none}
+.ext-subagents .sub-state{flex:none;font-size:11px;color:var(--ink-soft)}
+.ext-subagents .sub-age{margin-left:auto}
+.ext-subagents .sub-running .sub-state{color:var(--act-ink)}
+.ext-subagents .sub-failed .sub-state{color:var(--ink);font-weight:600}
+/* a subagent's own subagents: indented one step per level, tied to the row above */
+.ext-subagents .sub-l.sub-kid{padding-left:calc((var(--lv) - 1) * 12px + 4px)}
+.ext-subagents .sub-l.sub-kid .sub-bottom{padding-left:14px}
+.ext-subagents .sub-tie{flex:none;color:var(--ink-faint);font-size:11px;margin-right:-3px}
+.ext-subagents span.sub-step{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft);font-size:11.5px}
+.ext-subagents .sub-note{font-size:12px;color:var(--ink-faint)}
+.ext-subagents .sub-err{font-size:11px;color:var(--caution);padding-top:2px}
+/* the row a press on a subagent node went to */
+.ext-subagents .sub-l.sub-focus{background:var(--pick);box-shadow:inset 3px 0 0 var(--pick-edge);padding-left:6px;margin-left:-6px;border-radius:4px}
+/* the marks: violet runs; grey for done and stopped; ink with a cut for failed; a ring when nothing recorded the end */
+.ext-subagents .sm-icon{flex:none;vertical-align:-1px;overflow:visible;margin-right:1px}
+.ext-subagents .sm-running{fill:var(--act-ink)}
+.ext-subagents .sm-done,.ext-subagents .sm-stopped{fill:var(--ink-faint)}
+.ext-subagents .sm-failed{fill:var(--ink)}
+.ext-subagents .sm-cut{stroke:var(--card);fill:none;stroke-linecap:round}
+.ext-subagents .sm-ended{fill:var(--card);stroke:var(--ink-faint);stroke-width:1.2}
+@media (prefers-contrast:more){.ext-subagents .sm-done,.ext-subagents .sm-stopped{fill:var(--ink-soft)}}
+
+/* ---- the marks on a session node's edge (#341). The host grows each part on hover. ---- */
+.ext-subagents .subs .under{fill:var(--card);stroke:none}
+.ext-subagents .sub-hit{fill:transparent}
+.ext-subagents g.subn:hover .sm{stroke:var(--tint);stroke-width:1.4}
+.ext-subagents g.subn-focus .sm{stroke:var(--pick-edge);stroke-width:2}
+.ext-subagents g.subn:active,.ext-subagents g.subx:active{opacity:.7}
+.ext-subagents text.sub-name{fill:var(--ink);font-weight:500}
+.ext-subagents text.sub-step,.ext-subagents text.sub-more,.ext-subagents text.sub-chev{fill:var(--ink-soft)}
+.ext-subagents text.tab-n{fill:var(--ink-soft);font-weight:500}
+.ext-subagents text.tab-n.ct-running{fill:var(--act-ink)}
+.ext-subagents g.subx:hover text{fill:var(--ink)}
+.ext-subagents g.subx:hover text.ct-running{fill:var(--act-ink)}
+/* Beads: set into the node's bottom border; a ring round one runs in the background */
+.ext-subagents .bead-seat{fill:var(--card);stroke:var(--rule);stroke-width:.75}
+.plate-obs .ext-subagents .bead-seat{stroke:var(--ink-faint)}
+.plate-picked .ext-subagents .bead-seat{fill:color-mix(in srgb,var(--pick) 100%,var(--card));stroke:var(--pick-edge)}
+.ext-subagents .bead-bg{fill:none;stroke:var(--ink-soft);stroke-width:.9}
+.ext-subagents .bead-more{fill:var(--card);stroke:var(--ink-faint);stroke-width:1}
+.ext-subagents text.bead-more-n{fill:var(--ink-soft);font-weight:600}
+/* Rail: pills on a double hairline that ends in a bar, in the space under the face */
+.ext-subagents .rail{fill:none;stroke:var(--ink-faint);stroke-width:3.2}
+.ext-subagents .rail-in{fill:none;stroke:var(--card);stroke-width:1.4}
+.ext-subagents .rail-stub{fill:none;stroke:var(--ink-faint);stroke-width:.9}
+.ext-subagents .rail-end{fill:none;stroke:var(--ink-faint);stroke-width:1.6;stroke-linecap:round}
+.ext-subagents .pill{fill:var(--card);stroke:var(--rule);stroke-width:.9}
+.ext-subagents .pill-running{stroke:var(--act-rule)}
+.ext-subagents g.subn:hover .pill{stroke:var(--ink-soft)}
+.ext-subagents g.subn-focus .pill{fill:color-mix(in srgb,var(--pick) 100%,var(--card));stroke:var(--pick-edge);stroke-width:1.5}
+.ext-subagents text.pill-bg{fill:var(--ink-faint)}
+/* Tab: joined to the node's bottom-right border; a violet bar while one runs */
+.ext-subagents .tab{fill:var(--card);stroke:var(--rule);stroke-width:.75;filter:drop-shadow(0 1px 1px var(--shadow-soft))}
+.plate-obs .ext-subagents .tab{stroke:var(--ink-faint)}
+.ext-subagents .tab-bar{stroke:var(--act-ink);stroke-width:2.2}
+.ext-subagents g.subx:hover .tab{stroke:var(--ink-soft)}
+.ext-subagents g.subx-open .tab{stroke:var(--tint)}
+
+/* the hover card of a mark, in core's hover card */
+.subcard-h{display:flex;align-items:center;gap:6px}
+.subcard-m{color:var(--ink-soft);font-size:11.5px;margin-top:2px}
+.subcard-s{margin:6px 0 4px;color:var(--ink-soft);word-break:break-word}
+
+/* the list a Tab or a "+N" opens, in the host's popover */
+.xlayer-popover .ext-subagents{width:316px;max-width:100%;font-size:12px}
+.ext-subagents .subpop-h{font-size:11px;color:var(--ink-faint);padding:0 8px 6px}
+.ext-subagents .subpop-list{list-style:none;margin:0;padding:0}
+.ext-subagents .subpop-list li.sub-kid .subpop-row{padding-left:calc(var(--lv) * 12px)}
+.ext-subagents .subpop-row{all:unset;box-sizing:border-box;display:flex;align-items:baseline;gap:7px;width:100%;padding:5px 8px;border-radius:var(--r-s);
+  cursor:pointer;font-size:12px;min-width:0;transition:background-color .12s,transform .12s}
+.ext-subagents .subpop-row.sub-lit{background:var(--pick)}
+.ext-subagents .subpop-row:hover{background:color-mix(in srgb,var(--sink) 70%,transparent)}
+.ext-subagents .subpop-row:active{transform:scale(.98);background:var(--sink)}
+.ext-subagents .subpop-row:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+.ext-subagents .subpop-row .sub-name{flex:0 1 auto}
+.ext-subagents .subpop-row .sub-step{flex:1 1 0}
+@media (prefers-contrast:more){.ext-subagents .rail,.ext-subagents .rail-stub,.ext-subagents .rail-end{stroke:var(--ink-soft)}}
+@media (prefers-reduced-motion:reduce){
+  .ext-subagents .subpop-row,.ext-subagents .subpop-row:active{transition:none;transform:none}
+  .ext-subagents g.subn:active,.ext-subagents g.subx:active{opacity:1}
+}
+/* the rows under a session in a list view (the Ledger draws them in its table) */
+.ext-subagents .sst{font-size:11.5px;color:var(--ink-soft)}
+.ext-subagents .sst-running{color:var(--act-ink)}
+.ext-subagents .sst-failed{color:var(--ink);font-weight:600}
+.ext-subagents .sst-ended{color:var(--ink-faint)}
+.ext-subagents .sub-moretext{color:var(--ink-soft);font-size:11.5px}
+.ext-subagents.xpress:hover .sub-moretext{color:var(--ink)}

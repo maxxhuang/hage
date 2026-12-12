@@ -1,0 +1,3 @@
+# Tracked files that held private data when the leak guard was built (#460).
+# The scrub (#451) removes entries; do not add one. scripts/check-private-paths.sh
+# fails on a stale entry, so remove an entry when its file is clean.

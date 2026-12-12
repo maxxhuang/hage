@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can AG-UI carry the coordinator Bot?</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  td code { overflow-wrap: anywhere; }
+  table.dense { font-size: 13.5px; }
+  table.dense code { font-size: 12.5px; }
+  table.dense th, table.dense td { padding: 7px 6px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .ev-d { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .ev-m { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .ev-s { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .ev-r { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .ev-i { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .tag.ev { font-size: 11px; padding: 1px 6px; vertical-align: 1px; }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  ol.lines { margin: 6px 0; padding-left: 22px; font-size: 15px; }
+  ol.lines li { margin: 4px 0; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · Coordinator bot, AG-UI · 2026-11-30</p>
+<h1>Can AG-UI carry the coordinator Bot?</h1>
+<p class="lead">AG-UI is an open protocol that streams an agent's events to a user interface. CopilotKit makes it,
+and CopilotKit also makes OpenBot. This page asks whether the hage Bot view can use it, where it would sit, and
+whether it keeps hage's rules.</p>
+<p class="note">Based on the research note <a href="../research/ag-ui-and-the-bot.md">Research: can AG-UI carry the
+coordinator Bot?</a>, on map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> (Coordinator Bot). It
+builds on the AG-UI note of 2026-11-28, "AG-UI and the hage UX" (<a href="../research/ag-ui.md">ag-ui.md</a>, with
+<a href="ag-ui.html">its report</a>), which
+read the AG-UI spec at <code>ed94ca4a</code> (1.0, frozen on 2026-09-17). It also uses that session's reply about
+the Bot, the OpenBot repo at <code>8b185ee1</code> and hage at <code>5b729a5a</code>. Nothing of hage was built or
+measured. A throwaway prototype simulates the events (<a href="#prototype">section 10</a>). The owner
+decided on 2026-11-30 not to adopt AG-UI now (<a href="#recommendation">section 8</a>). Each fact has a tag, as in the note.
+<span class="tag ev ev-d">[D]</span> documented in a spec or docs page.
+<span class="tag ev ev-s">[S]</span> read in source.
+<span class="tag ev ev-r">[R]</span> registry or release data.
+<span class="tag ev ev-i">[I]</span> inferred, a judgment.</p>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#short">The short version</a></li>
+    <li><a href="#question">The question</a></li>
+    <li><a href="#gives">What AG-UI gives</a></li>
+    <li><a href="#openbot">How OpenBot uses AG-UI</a></li>
+    <li><a href="#where">Where AG-UI could sit in hage</a></li>
+    <li><a href="#fit">Fit, need by need</a></li>
+    <li><a href="#rules">hage's rules</a></li>
+    <li><a href="#cost">Cost and risk</a></li>
+    <li><a href="#recommendation">Decision</a></li>
+    <li><a href="#open">Open questions, and what was not verified</a></li>
+    <li><a href="#prototype">What the prototype showed</a></li>
+    <li><a href="#sources">Sources and links</a></li>
+  </ol>
+</div>
+
+<h2 id="short">The short version <span class="tag shipped">Decided 2026-11-30: not now</span></h2>
+<p class="note">Simplified version: <a href="simplified/hage-coordinator-bot.html">a short overview of the
+coordinator Bot design</a>.</p>
+<p class="note">Map of all bot research pages: <a href="bot-research-index.html">the research and design map</a>.</p>
+<div class="card short">
+  <ul>
+    <li><strong>Decision: not now.</strong> hage does not adopt AG-UI now. hage shapes its own Bot-view messages like
+      AG-UI's (a turn's start and end, streamed text, tool calls, a change to a card), so a later switch needs only a
+      translator. Questions stay hage cards. Look again when the Bot should appear on a screen that hage does not
+      build, or when AG-UI standardizes attach and resumable streams.</li>
+    <li><strong>What the research found.</strong> AG-UI could carry the Bot view, in one place only. It can be the wire between hage and the Bot
+      view in hage web, with one AG-UI thread for the Bot session and one for each worker. hage stays the only
+      writer and the record <span class="tag ev ev-i">[I]</span>.</li>
+    <li><strong>It does not belong between the Bot session and hage.</strong> In the design (decision 6, still open),
+      the Bot is an agent session that writes the task record with hage commands. Asks, the task list, the queue and Stop stay in hage's own API
+      <span class="tag ev ev-i">[I]</span>.</li>
+    <li><strong>What fits.</strong> One run for each Bot turn with its token usage, streamed text and reasoning, tool
+      calls for the Bot's hage commands, and activity messages for cards that change in place (a task card, an
+      assignment line, the plan) <span class="tag ev ev-d">[D]</span> <span class="tag ev ev-i">[I]</span>.</li>
+    <li><strong>What does not fit.</strong> Any new input on a thread with an open interrupt must carry a
+      <code>resume</code>, and the concepts page says "Pending interrupts block new input" <span class="tag ev ev-d">[D]</span>. So asks as AG-UI
+      interrupts would tie every message to the open asks <span class="tag ev ev-i">[I]</span>. OpenBot met the same blocking. Its server answers its
+      approvals, and the browser drops those interrupts <span class="tag ev ev-s">[S]</span>.</li>
+    <li><strong>The honest limit.</strong> The Bot view does not need AG-UI. hage already streams journal lines to
+      the page <span class="tag ev ev-s">[S]</span>. AG-UI adds a defined run model, a usage format, activity
+      messages and test fixtures, for the cost of a translator and a renderer
+      <span class="tag ev ev-i">[I]</span>.</li>
+    <li><strong>Why not now.</strong> The gain is small. The screen looks the same, and most of the Bot's working
+      parts would be hage's own additions that only hage's page reads. The hard parts stay hage's work either way,
+      and the prototype found three more places where hage would have to work around AG-UI. The asks grilling
+      (<a href="https://github.com/maxxhuang/hage/issues/776">#776</a>) should still keep asks out of
+      interrupts.</li>
+  </ul>
+</div>
+
+<h2 id="question"><span class="num">1.</span>The question</h2>
+<p>The design gives you one conversation with the Bot. Task cards and folded workers sit in that conversation, and
+the Bot asks you only by policy (<a href="hage-coordinator-bot.html#model">the design</a>). The design does not say
+how the Bot view gets its updates. AG-UI is an open protocol for exactly that. So the question has three parts. What
+does AG-UI give? Where could it sit in hage? Does it keep hage's rules?</p>
+
+<h2 id="gives"><span class="num">2.</span>What AG-UI gives</h2>
+<p>One request opens each exchange, and events flow back. "The protocol has no mid-run channel from the consumer, so
+the run does not wait: it ends" <span class="tag ev ev-d">[D]</span>. Each answer crosses a run boundary. Version 1.0
+is frozen and normative, with one JSON Schema of 31 event types in 8 families. A producer must emit only what the
+schema defines, so hage's own kinds go in <code>CUSTOM</code> or in <code>metadata</code>
+<span class="tag ev ev-d">[D]</span> <span class="tag ev ev-i">[I]</span>.</p>
+<table>
+  <tr><th>Family</th><th>Events</th><th>What it means for the Bot</th></tr>
+  <tr><td>Runs</td><td><code>RUN_STARTED</code>, <code>RUN_FINISHED</code> (outcome <code>success</code>,
+    <code>interrupt</code> or <code>cancelled</code>, with <code>usage</code>), <code>RUN_ERROR</code></td><td>One run
+    is one Bot turn. <code>usage</code> gives its token use. Counting runs does not give the turn count, because hage
+    opens runs of its own (<a href="#prototype">section 10</a>).</td></tr>
+  <tr><td>Text and reasoning</td><td><code>TEXT_MESSAGE_*</code>, <code>REASONING_*</code></td><td>The Bot's replies
+    and its "Thinking" line. Roles are <code>developer</code>, <code>system</code>, <code>assistant</code> and
+    <code>user</code>. A message and <code>TEXT_MESSAGE_START</code> may carry <code>name</code>, "An optional
+    display name for the author" <span class="tag ev ev-s">[S]</span>.</td></tr>
+  <tr><td>Tool calls</td><td><code>TOOL_CALL_START</code>, <code>_ARGS</code>, <code>_END</code>,
+    <code>_RESULT</code></td><td>The Bot's own hage commands as tool cards. A call has no title or kind
+    field.</td></tr>
+  <tr><td>State</td><td><code>STATE_SNAPSHOT</code>, <code>STATE_DELTA</code>, <code>MESSAGES_SNAPSHOT</code></td>
+    <td>State is scoped to one run and goes back on the next input.</td></tr>
+  <tr><td>Activity</td><td><code>ACTIVITY_SNAPSHOT</code>, <code>ACTIVITY_DELTA</code></td><td>A message with role
+    <code>activity</code> that changes in place by JSON Patch, with an open <code>activityType</code>.</td></tr>
+  <tr><td>Subagents</td><td><code>SUBAGENT_STARTED</code>, <code>_FINISHED</code>, <code>_ERROR</code></td>
+    <td>Subagents inside one run. A separate run links back only by <code>parentRunId</code>.</td></tr>
+  <tr><td>Passthrough</td><td><code>CUSTOM</code>, <code>RAW</code></td><td><code>CUSTOM {name, value}</code> is the
+    open extension point. Every event also has <code>metadata</code>.</td></tr>
+</table>
+<div class="grid2">
+  <div class="card warn"><h3>Interrupts tie up input</h3>
+    <p>A run that needs outside input ends with outcome <code>interrupt</code>. The next input answers it with
+    <code>resume</code>, which must cover every interrupt, as resolved or cancelled. The concepts page says "Pending
+    interrupts block new input". The normative spec says only that the producer MAY reject an input with no
+    <code>resume</code> <span class="tag ev ev-d">[D]</span>.</p></div>
+  <div class="card"><h3>Transports and SDKs</h3>
+    <p>HTTP with SSE is required for an HTTP implementation. It has no resumption, and "a broken stream cannot be
+    re-entered" <span class="tag ev ev-d">[D]</span>. Attach to a running thread has no standard wire. A pull request that adds <code>connect</code>
+    for thread history is open (#2837 in the AG-UI repo) <span class="tag ev ev-r">[R]</span>. <code>@ag-ui/core</code> 1.0.5 is on npm and <code>ag-ui-protocol</code>
+    1.0.0 is on PyPI <span class="tag ev ev-r">[R]</span>. The events are plain JSON, so a page needs no client
+    library <span class="tag ev ev-i">[I]</span>.</p></div>
+</div>
+
+<h2 id="openbot"><span class="num">3.</span>How OpenBot uses AG-UI</h2>
+<p>OpenBot is the CopilotKit bot product that the other notes of this effort study. Its app depends on
+<code>@ag-ui/core</code> 1.0.2 and <code>@copilotkit/react-core</code> 1.88.0. Its agent uses
+<code>@ag-ui/client</code>, <code>@ag-ui/core</code> and <code>@ag-ui/encoder</code> 1.0.5. Its extension has
+<code>@ag-ui/client</code>, <code>@ag-ui/core</code> and <code>@ag-ui/proto</code> 1.0.2 as dev dependencies
+<span class="tag ev ev-s">[S]</span>. Its README says "From CopilotKit, creators of AG-UI" <span class="tag ev ev-s">[S]</span>.</p>
+
+<svg viewBox="0 0 860 338" role="img" aria-label="How OpenBot splits the work. On the left, the AG-UI stream of one conversation carries runs, text, tool calls, an encrypted reasoning value and message snapshots. On the right, OpenBot's own server API keeps tasks, approvals, and the audit of who started each run. In the middle, an approval is an interrupt that the server owns: the person answers it on its card, the server carries the conversation on, and the app lets go of the interrupt so that the person's next message is sent. Before that fix, a message typed after Allow once went nowhere, refused with Thread has 1 pending interrupt not addressed by resume.">
+  <title>How OpenBot splits the work between AG-UI and its own server</title>
+  <rect class="k-blue" x="10" y="20" width="250" height="200" rx="12"/>
+  <text x="26" y="46" class="b t-blue">AG-UI stream, per conversation</text>
+  <text x="26" y="76" class="sm">runs: started, finished, error</text>
+  <text x="26" y="100" class="sm">text messages</text>
+  <text x="26" y="124" class="sm">tool calls</text>
+  <text x="26" y="148" class="sm">an encrypted reasoning value</text>
+  <text x="26" y="172" class="sm">message snapshots</text>
+  <text x="26" y="200" class="small">state: used little</text>
+
+  <rect class="k-green" x="600" y="20" width="250" height="200" rx="12"/>
+  <text x="616" y="46" class="b t-green">OpenBot's own server API</text>
+  <text x="616" y="76" class="sm">tasks</text>
+  <text x="616" y="100" class="sm">approvals, questions, sign-ins</text>
+  <text x="616" y="124" class="sm">audit: who started each run</text>
+  <text x="616" y="148" class="sm">("A Bot cannot relabel</text>
+  <text x="616" y="166" class="sm">its own run")</text>
+
+  <rect class="k-violet" x="280" y="20" width="300" height="200" rx="12"/>
+  <text x="296" y="46" class="b t-violet">An approval: a server-owned</text>
+  <text x="296" y="64" class="b t-violet">interrupt</text>
+  <text x="296" y="92" class="sm">1. The run ends on an interrupt.</text>
+  <text x="296" y="114" class="sm">2. The card comes from the server.</text>
+  <text x="296" y="136" class="sm">3. The person answers on the card.</text>
+  <text x="296" y="158" class="sm">4. The server carries the</text>
+  <text x="313" y="176" class="sm">conversation on.</text>
+  <text x="296" y="200" class="sm">5. At the next message, the app lets go.</text>
+  <path class="arrow" d="M262,120 L278,120"/>
+  <path class="arrow" d="M582,120 L598,120"/>
+
+  <rect class="k-red" x="10" y="240" width="840" height="84" rx="12"/>
+  <text x="26" y="266" class="b t-red">The failure that made OpenBot let go of these interrupts</text>
+  <text x="26" y="288" class="sm">A message typed after Allow once was refused before it left the browser: "Thread has 1 pending</text>
+  <text x="26" y="306" class="sm">interrupt(s) not addressed by resume". The person's message went nowhere.</text>
+</svg>
+<ul class="plain">
+  <li><strong>The stream.</strong> In <code>app/src</code> and <code>agent-langgraph-ts/src</code>, the event names in
+    use are the run events, the text events, the tool-call events, <code>REASONING_ENCRYPTED_VALUE</code> and
+    <code>MESSAGES_SNAPSHOT</code> <span class="tag ev ev-s">[S]</span>. Shared state is used little. There is one
+    <code>STATE_SNAPSHOT</code> at query start in the Claude SDK adapter (<code>agent-claude-sdk/src/replay.py</code>),
+    and <code>agent.state</code> in an approval snapshot <span class="tag ev ev-s">[S]</span>. Tasks and approvals live in the server's REST API, as
+    <a href="openbot-memory-and-learning.html">the OpenBot report</a> (7.3) says.</li>
+  <li><strong>Server-owned interrupts.</strong> An approval, a question or a sign-in "carries what it waits on under
+    <code>OPENBOT_WAITING_METADATA</code>. The person answers it on its card and the server carries the conversation
+    on; nothing in this app resumes it" (<code>app/src/lib/copilot/server-owned-interrupts.ts</code>)
+    <span class="tag ev ev-s">[S]</span>.</li>
+  <li><strong>The failure and the fix.</strong> The same file says that the next run "is refused before it leaves the
+    browser", and "the person's message went nowhere". <code>releaseServerOwnedInterrupts</code> drops those
+    interrupts so that "the person's next message is sent". The app calls it when the person sends the next message
+    <span class="tag ev ev-s">[S]</span>.</li>
+  <li><strong>The lesson.</strong> OpenBot uses AG-UI for the conversation stream. It keeps what outlives a run
+    (tasks, approvals, who started what) in its own server API. That is the split that hage would keep
+    <span class="tag ev ev-i">[I]</span>.</li>
+</ul>
+
+<h2 id="where"><span class="num">4.</span>Where AG-UI could sit in hage</h2>
+<p>hage already has the input. Every adapter turns its agent's records into ACP-shaped <code>session/update</code>
+items (<code>app/src/hage/adapters/transcripts.py</code>). hage web streams a session's journal to the page as NDJSON
+(<code>follow_journal</code> in <code>app/src/hage/web/__init__.py</code>), and an extension page gets it as
+<code>session.journal</code> (<code>followJournal</code> in <code>ext-host.js</code>). One place holds every open ask
+(<code>app/src/hage/asks.py</code>), and <code>ask.answer</code> is <code>NEVER</code> for an agent caller
+(<code>app/src/hage/grants.py</code>) <span class="tag ev ev-s">[S]</span>.</p>
+
+<svg viewBox="0 0 860 310" role="img" aria-label="Where AG-UI could sit. The Bot session, an agent, writes the task record with hage commands. The hage daemon holds the task record, the journal and the asks. Option a, not adopted now: AG-UI events from hage to the Bot view in hage web. Option d, chosen for now: hage's own messages, shaped like AG-UI's, to the same view. Option b, rejected while decision 6 stands, the Bot session as an AG-UI producer. Option c, deferred: outside AG-UI clients.">
+  <title>The four options for where AG-UI could sit</title>
+  <rect class="k-amber" x="10" y="40" width="200" height="110" rx="12"/>
+  <text x="26" y="66" class="b t-amber">The Bot session</text>
+  <text x="26" y="88" class="sm">an agent session</text>
+  <text x="26" y="108" class="sm">that hage drives</text>
+  <text x="26" y="134" class="small">writes with hage commands</text>
+
+  <rect class="k-teal" x="320" y="40" width="220" height="110" rx="12"/>
+  <text x="336" y="66" class="b t-teal">The hage daemon</text>
+  <text x="336" y="88" class="sm">task record, journal,</text>
+  <text x="336" y="108" class="sm">asks, grants</text>
+  <text x="336" y="134" class="small">the only writer, the record</text>
+
+  <rect class="k-blue" x="650" y="40" width="200" height="110" rx="12"/>
+  <text x="666" y="66" class="b t-blue">The Bot view</text>
+  <text x="666" y="88" class="sm">in hage web</text>
+  <text x="666" y="108" class="sm">one thread per session</text>
+
+  <path class="arrow" d="M212,95 L318,95"/>
+  <text x="222" y="86" class="xs t-mute">hage commands</text>
+
+  <path class="arrow green" d="M542,80 L648,80"/>
+  <text x="549" y="72" class="xs b t-green">(a) AG-UI events</text>
+  <path class="arrow" d="M542,118 L648,118"/>
+  <text x="552" y="138" class="xs t-mute">(d) journal lines</text>
+
+  <rect class="k-red dashed" x="10" y="190" width="380" height="100" rx="12"/>
+  <text x="26" y="214" class="b t-red">(b) Rejected, while decision 6 stands</text>
+  <text x="26" y="236" class="sm">The Bot session as an AG-UI producer.</text>
+  <text x="26" y="256" class="sm">In the design (decision 6, open), the</text>
+  <text x="26" y="274" class="sm">Bot writes with hage commands.</text>
+
+  <rect class="k-mute dashed" x="470" y="190" width="380" height="100" rx="12"/>
+  <text x="486" y="214" class="b t-mute">(c) Deferred</text>
+  <text x="486" y="236" class="sm">Outside AG-UI clients (CopilotKit, a phone).</text>
+  <text x="486" y="256" class="sm">Any client on hage web's token counts</text>
+  <text x="486" y="274" class="sm">as the person and could answer an ask.</text>
+</svg>
+
+<table>
+  <tr><th>Option</th><th>What hage builds</th><th>Verdict <span class="tag ev ev-i">[I]</span></th></tr>
+  <tr><td>(a) The wire between hage and the Bot view</td><td>A translator from journal items to AG-UI events, a hage
+    attach POST, the activity types <code>hage:task</code>, <code>hage:assignment</code> and <code>hage:plan</code>,
+    <code>CUSTOM hage:ask_ended</code>, <code>metadata.hage.sender</code>, and a renderer with no build step</td>
+    <td><span class="tag partial">Not now (decided 2026-11-30)</span></td></tr>
+  <tr><td>(b) The wire between the Bot session and hage</td><td>An AG-UI producer inside the Bot session</td>
+    <td><span class="tag missing">Reject, while decision 6 stands</span></td></tr>
+  <tr><td>(c) An adapter for outside AG-UI clients</td><td>Auth, a custom attach, CopilotKit's own routes</td>
+    <td><span class="tag partial">Defer</span></td></tr>
+  <tr><td>(d) No AG-UI</td><td>A renderer of the raw journal lines</td><td><span class="tag shipped">Chosen for now, with
+    messages shaped like AG-UI's</span></td></tr>
+</table>
+
+<h2 id="fit"><span class="num">5.</span>Fit, need by need</h2>
+<svg viewBox="0 0 860 300" role="img" aria-label="How each need of the Bot view fits AG-UI. Good fit: the streamed conversation, the Thinking line, the quiet hand-off lines, a task card as an activity message, an assignment card, a worker's report and evidence. Partial: folded workers as one thread each, You told it, and the sender of each line. No fit or a gap: asks, an open ask that never folds, Stop that reaches workers, the busy-Bot queue, notices when hage web is closed, and the task list.">
+  <title>The Bot view's needs, grouped by how well AG-UI fits</title>
+  <rect class="k-green" x="10" y="20" width="270" height="264" rx="12"/>
+  <text x="26" y="46" class="b t-green">Good fit</text>
+  <text x="26" y="76" class="sm">the conversation, streamed</text>
+  <text x="26" y="100" class="sm">the "Thinking" line</text>
+  <text x="26" y="124" class="sm">three quiet hand-off lines</text>
+  <text x="26" y="148" class="sm">a task card (activity)</text>
+  <text x="26" y="172" class="sm">an assignment card (activity)</text>
+  <text x="26" y="196" class="sm">a report and its evidence</text>
+  <text x="26" y="230" class="small">hage makes each card from</text>
+  <text x="26" y="246" class="small">the record when it is read</text>
+
+  <rect class="k-amber" x="295" y="20" width="270" height="264" rx="12"/>
+  <text x="311" y="46" class="b t-amber">Partial</text>
+  <text x="311" y="76" class="sm">folded workers: one thread</text>
+  <text x="311" y="94" class="sm">each, linked from the card</text>
+  <text x="311" y="122" class="sm">"You told it"</text>
+  <text x="311" y="150" class="sm">who said each line</text>
+  <text x="311" y="168" class="sm">(name, metadata.hage)</text>
+  <text x="311" y="230" class="small">only hage's own page</text>
+  <text x="311" y="246" class="small">reads the extensions</text>
+
+  <rect class="k-red" x="580" y="20" width="270" height="264" rx="12"/>
+  <text x="596" y="46" class="b t-red">No fit, or a gap</text>
+  <text x="596" y="76" class="sm">asks (interrupts tie up input)</text>
+  <text x="596" y="100" class="sm">an open ask never folds</text>
+  <text x="596" y="124" class="sm">Stop that reaches workers</text>
+  <text x="596" y="148" class="sm">the busy-Bot queue</text>
+  <text x="596" y="172" class="sm">notices when hage web is closed</text>
+  <text x="596" y="196" class="sm">the task list</text>
+  <text x="596" y="230" class="small">these stay in hage's API</text>
+  <text x="596" y="246" class="small">or in the page</text>
+</svg>
+
+<table>
+  <tr><th>The Bot's need</th><th>AG-UI part</th><th>Fit</th><th>What is missing <span class="tag ev ev-i">[I]</span></th></tr>
+  <tr><td>The Bot conversation, streamed</td><td><code>TEXT_MESSAGE_*</code></td><td><span class="tag shipped">Good</span></td><td>Nothing</td></tr>
+  <tr><td>The "Thinking" line in the first second</td><td><code>RUN_STARTED</code>, <code>REASONING_*</code></td><td><span class="tag shipped">Good</span></td><td>hage draws the line itself, before the agent writes</td></tr>
+  <tr><td>Three quiet hand-off lines</td><td>Tool calls, or <code>ACTIVITY_*</code></td><td><span class="tag shipped">Good</span></td><td>The "never counts as unread" rule is hage's</td></tr>
+  <tr><td>A task card, with status from attributed events</td><td><code>ACTIVITY_*</code>, <code>hage:task</code></td><td><span class="tag shipped">Good</span></td><td>hage would compute the card from attributed events when it is read. <code>STATE_*</code> lives for one run.</td></tr>
+  <tr><td>Assignments with A2A states</td><td><code>ACTIVITY_*</code>, <code>hage:assignment</code></td><td><span class="tag shipped">Good</span></td><td><code>SUBAGENT_*</code> is a weak fit. Workers live across many Bot turns.</td></tr>
+  <tr><td>A worker's report and evidence</td><td><code>ACTIVITY_DELTA</code></td><td><span class="tag shipped">Good</span></td><td><a href="agent-evidence.html">#770</a> recommends evidence from hage's own checks, and #772 decides</td></tr>
+  <tr><td>Folded workers behind "Show work"</td><td>One thread for each worker</td><td><span class="tag partial">Partial</span></td><td><code>parentRunId</code> links runs, not threads</td></tr>
+  <tr><td>Asks (Question, permission, plan approval)</td><td>Interrupts</td><td><span class="tag missing">No fit</span></td><td>An open interrupt ties every new input to a <code>resume</code>. Asks would stay activity cards, answered through hage.</td></tr>
+  <tr><td>An open ask never folds</td><td>None</td><td><span class="tag missing">Gap</span></td><td>The design's rule 10 would render an open ask above any fold (#776)</td></tr>
+  <tr><td>Stop that reaches workers</td><td>None</td><td><span class="tag missing">Gap</span></td><td>No cancel request. Stop would stay a hage call.</td></tr>
+  <tr><td>The busy-Bot queue</td><td>None</td><td><span class="tag missing">Gap</span></td><td>No input during a run. The design keeps the queue in the daemon.</td></tr>
+  <tr><td>"You told it"</td><td>A user message with <code>name</code> and <code>metadata.hage.sender</code></td><td><span class="tag partial">Partial</span></td><td><code>name</code> is standard. The kind of sender is hage's own metadata.</td></tr>
+  <tr><td>Notices when hage web is closed</td><td>None</td><td><span class="tag missing">Gap</span></td><td>No post-run channel. Open question 7 of the design, and #777.</td></tr>
+  <tr><td>The task list</td><td>None</td><td><span class="tag missing">Gap</span></td><td>No thread list. hage's own API gives it.</td></tr>
+  <tr><td>Who said each line</td><td><code>name</code>, plus <code>metadata.hage.sender</code></td><td><span class="tag partial">Partial</span></td><td>An outside client may show <code>name</code>, but it drops <code>metadata.hage</code></td></tr>
+</table>
+
+<h2 id="rules"><span class="num">6.</span>hage's rules</h2>
+<svg viewBox="0 0 860 270" role="img" aria-label="Why an ask is not an AG-UI interrupt. Top lane, the AG-UI interrupt: the run ends on an interrupt, any new input must then carry a resume for each open interrupt, so each message must settle the asks first. This breaks rule 7 of the design, a question parks only the part it blocks, and the busy-Bot queue. Bottom lane, hage's own ask: the ask waits in the ask store, the Bot view shows it as a card above any fold, you answer through ask.answer, and you can write to the Bot the whole time.">
+  <title>Why an ask stays in hage's ask store, not in an AG-UI interrupt</title>
+  <text x="10" y="24" class="b t-red">An AG-UI interrupt</text>
+  <rect class="k-red" x="10" y="36" width="250" height="80" rx="10"/>
+  <text x="24" y="60" class="sm">The run ends on an</text>
+  <text x="24" y="78" class="sm">interrupt</text>
+  <rect class="k-red" x="300" y="36" width="250" height="80" rx="10"/>
+  <text x="314" y="60" class="sm">New input must carry a resume</text>
+  <text x="314" y="78" class="sm">for each open interrupt</text>
+  <rect class="k-red" x="590" y="36" width="260" height="80" rx="10"/>
+  <text x="604" y="60" class="sm">Each message must settle the asks.</text>
+  <text x="604" y="78" class="sm">Breaks rule 7 (a question parks</text>
+  <text x="604" y="96" class="sm">only what it blocks) and the queue.</text>
+  <path class="arrow red" d="M262,76 L298,76"/>
+  <path class="arrow red" d="M552,76 L588,76"/>
+
+  <text x="10" y="158" class="b t-green">hage's own ask</text>
+  <rect class="k-green" x="10" y="170" width="250" height="80" rx="10"/>
+  <text x="24" y="194" class="sm">The ask waits in the ask</text>
+  <text x="24" y="212" class="sm">store (asks.py)</text>
+  <rect class="k-green" x="300" y="170" width="250" height="80" rx="10"/>
+  <text x="314" y="194" class="sm">The Bot view shows a card,</text>
+  <text x="314" y="212" class="sm">above any fold</text>
+  <rect class="k-green" x="590" y="170" width="260" height="80" rx="10"/>
+  <text x="604" y="194" class="sm">You answer through ask.answer.</text>
+  <text x="604" y="212" class="sm">You can write to the Bot</text>
+  <text x="604" y="230" class="sm">the whole time.</text>
+  <path class="arrow green" d="M262,210 L298,210"/>
+  <path class="arrow green" d="M552,210 L588,210"/>
+</svg>
+<ul class="plain">
+  <li><strong>Only the person answers an ask, with one exception (<a href="../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">ADR 0006</a>).</strong>
+    The Assistant, for the person, may answer a Question ask under an acting rule that the person wrote. A permission
+    ask and a plan approval are the person's only, and an agent session never answers an ask. If asks were AG-UI
+    interrupts, any client that resumes them would answer as the person, because hage web skips the grant check. Keep
+    asks in <code>asks.py</code>. Send the person's answers through <code>ask.answer</code>, and the acting-rule case
+    through the narrow <code>hage.asks.answer</code> path that ADR 0006 names. Never give the Bot a resume path
+    <span class="tag ev ev-s">[S]</span> <span class="tag ev ev-i">[I]</span>.</li>
+  <li><strong>Only the person closes a task (<a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>).</strong>
+    hage computes the status of a Bot-owned task at read time from attributed events, and never stores it. The Bot
+    may claim "ready for you to check", as its own attributed claim. Only the person closes or drops a task. Nothing of
+    this is built yet. A wire would carry the computed status, and AG-UI is a wire, not a store <span class="tag ev ev-i">[I]</span>.</li>
+  <li><strong>Attribution.</strong> An AG-UI message has a role and an optional author <code>name</code>, and its
+    <code>metadata</code> may carry more <span class="tag ev ev-s">[S]</span>. A Drive prompt from the Bot in a worker's thread has role
+    <code>user</code>. With <code>name</code> set to the Bot, a client that shows <code>name</code> sees the Bot. A
+    client that shows only the role would read it as your words <span class="tag ev ev-i">[I]</span>. The open ticket <a href="https://github.com/maxxhuang/hage/issues/757">#757</a> would record the sender and
+    hop of a Drive prompt, and <a href="https://github.com/maxxhuang/hage/issues/758">#758</a> would file a session
+    that an agent creates as the agent's. Until #757 is done, a Drive prompt from an agent has no sender, so a
+    translator could not fill <code>name</code> or <code>metadata.hage.sender</code> for it <span class="tag ev ev-i">[I]</span>.</li>
+  <li><strong>The daemon is the record.</strong> SSE has no resumption, and a replay must be restated as snapshots
+    <span class="tag ev ev-d">[D]</span>. Derive every replay from the journal. CopilotKit's runner keeps its own
+    replay buffer for each thread, which would be a second record, so hage takes in no CopilotKit runtime
+    <span class="tag ev ev-s">[S]</span> <span class="tag ev ev-i">[I]</span>.</li>
+  <li><strong>No private data leaves the machine.</strong> Option (a) stays between the local daemon and the local
+    page. Option (c) would open a door, and it is deferred <span class="tag ev ev-i">[I]</span>.</li>
+</ul>
+
+<h2 id="cost"><span class="num">7.</span>Cost and risk</h2>
+<div class="grid2">
+  <div class="card"><h3>Cost</h3>
+    <p>One translator (the AG-UI note maps every hage update to an AG-UI event) and one renderer with no build step
+    <span class="tag ev ev-i">[I]</span>. Neither was measured.</p></div>
+  <div class="card"><h3>Spec risk</h3>
+    <p>1.0 is frozen, so the core events are stable <span class="tag ev ev-d">[D]</span>. Attach (#2837) and a WebSocket
+    transport (#2085) are open pull requests, and the design of resumable streams is an open issue (#2105)
+    <span class="tag ev ev-r">[R]</span>. hage needs none of them on
+    its own page <span class="tag ev ev-i">[I]</span>.</p></div>
+  <div class="card"><h3>Library risk</h3>
+    <p>CopilotKit is large and fast-moving: <code>@copilotkit/core</code> 5.6 MB and
+    <code>@copilotkit/react-core</code> 11.3 MB unpacked, version 1.90.x <span class="tag ev ev-r">[R]</span>. hage
+    web has no build step. So hage takes in no CopilotKit and no AG-UI client library
+    <span class="tag ev ev-i">[I]</span>.</p></div>
+  <div class="card"><h3>What OpenBot shows</h3>
+    <p>A product built on AG-UI still ends a run on an interrupt for an approval. Its server answers it, and the
+    browser drops that interrupt. It keeps tasks and approvals in its own API <span class="tag ev ev-s">[S]</span>. hage would start from that split
+    <span class="tag ev ev-i">[I]</span>.</p></div>
+</div>
+
+<h2 id="recommendation"><span class="num">8.</span>Decision <span class="tag shipped">The owner, 2026-11-30</span></h2>
+<p>The research first recommended AG-UI as a candidate wire for the Bot view, to decide in the Bot view build. After
+the prototype (<a href="#prototype">section 10</a>), the owner decided this.</p>
+<ol class="qs">
+  <li><strong>Do not adopt AG-UI now.</strong> The Bot view reads hage's own messages (option d, the baseline).</li>
+  <li><strong>Shape those messages like AG-UI's.</strong> A turn's start and end, streamed text, tool calls and a change
+    to a card each map one to one onto an AG-UI 1.0 event. Then a later switch to AG-UI needs only a translator, with no
+    redesign. This is a Build input on map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>.</li>
+  <li><strong>Questions stay hage cards</strong> in every case, answered through hage. The asks grilling
+    (<a href="https://github.com/maxxhuang/hage/issues/776">#776</a>) should record that an ask is never an AG-UI
+    interrupt that blocks input.</li>
+  <li><strong>Take in no CopilotKit and no AG-UI client library,</strong> and open no outside AG-UI endpoint.</li>
+  <li><strong>Look again</strong> when the Bot should appear on a screen that hage does not build (a phone, Slack, a
+    CopilotKit app), or when AG-UI standardizes attach and resumable streams (#2837 and #2105 in the AG-UI repo). Then
+    settle the three points of <a href="#prototype">section 10</a> first. The <code>hage:task</code> card carries the
+    turn and token totals. The end of an ask is one <code>ACTIVITY_DELTA</code> on its card. On a replay, the activity
+    messages go inside <code>MESSAGES_SNAPSHOT</code>.</li>
+</ol>
+
+<h2 id="open"><span class="num">9.</span>Open questions, and what was not verified</h2>
+<ul class="plain">
+  <li>Does a long-lived activity message (a task card across many runs) survive <code>MESSAGES_SNAPSHOT</code>
+    reconciliation in practice? The spec says that the snapshot keeps activity messages
+    <span class="tag ev ev-d">[D]</span>. Nobody tested it.</li>
+  <li>What do the translator and the renderer cost? Not measured.</li>
+  <li>Will attach be standardized (AG-UI pull request #2837)? Open <span class="tag ev ev-r">[R]</span>.</li>
+  <li>Can a page read a session that hage does not drive (<code>session.read</code> with <code>peek</code>)? It
+    matters for workers that hage did not start. It is an open question of the AG-UI note.</li>
+  <li>The AG-UI session's reply about the Bot is its judgment from the two notes, not checked in code. This page
+    checked the hage paths and the OpenBot code that it cites, at the commits above.</li>
+  <li>The facts of the AG-UI note (<a href="../research/ag-ui.md">ag-ui.md</a>, <a href="ag-ui.html">its report</a>)
+    about the AG-UI spec were not read again at the source, except the schema points in section 10.</li>
+  <li>Checked after the prototype: a message in <code>MESSAGES_SNAPSHOT</code> may carry the sender, because
+    <code>BaseMessage</code> has <code>name</code> and <code>metadata</code> in the 1.0 schema <span class="tag ev ev-s">[S]</span>.</li>
+</ul>
+
+<h2 id="prototype"><span class="num">10.</span>What the prototype showed</h2>
+<p>A throwaway logic prototype drives the recommended split and the interrupt variant through five walkthroughs. It
+is <a href="https://github.com/maxxhuang/hage/blob/prototype/bot-ag-ui/docs/research/bot-prototypes/hage-bot-ag-ui.html"><code>hage-bot-ag-ui.html</code></a>
+on the branch <code>prototype/bot-ag-ui</code>. A plain-story demo of the interrupt problem,
+<a href="https://github.com/maxxhuang/hage/blob/prototype/bot-ag-ui/docs/research/bot-prototypes/hage-bot-ag-ui-story.html"><code>hage-bot-ag-ui-story.html</code></a>,
+is on the same branch. The logic prototype simulates the events and uses no AG-UI library. Its driver ran the five walkthroughs and 2,700 seeded random replay
+checks with 0 mismatches between the live view and a view rebuilt from the record. Two faults put in on purpose gave
+96 and 613 mismatches, so the check can fail. These findings come from the simulation <span class="tag ev ev-i">[I]</span>, and the schema points were
+read in <code>spec/1.0/schema.json</code> at <code>ed94ca4a</code> <span class="tag ev ev-s">[S]</span>.</p>
+<div class="grid2">
+  <div class="card warn"><h3>The turn count</h3>
+    <p>AG-UI 1.0 has no events outside a run. So when the Bot is idle, hage must open runs of its own to carry worker
+    progress, an answered ask or your close. In the happy path, the view saw 5 runs for 3 Bot turns. The turn count
+    and the token totals must come from hage, for example as fields of the <code>hage:task</code> card.</p></div>
+  <div class="card"><h3>Two more names</h3>
+    <p>The ask card needs its own activity type (the prototype uses <code>hage:ask</code>). The "queued" line in the
+    composer needs a second source beside the stream, or a <code>CUSTOM hage:queue</code> event.</p></div>
+  <div class="card"><h3>The end of an ask</h3>
+    <p>One <code>ACTIVITY_DELTA</code> on the ask card can carry the end of an ask, live and on a replay. Then
+    <code>CUSTOM hage:ask_ended</code> is not needed.</p></div>
+  <div class="card bad"><h3>Interrupts do more harm</h3>
+    <p>A pending interrupt parks the whole Bot thread, because AG-UI starts no run without an input. Stop withdraws
+    the ask in hage, but the view keeps the stale interrupt and refuses every message until a reload, which is
+    OpenBot's failure again. A reload must replay a finished run with outcome <code>interrupt</code> to bring the
+    interrupt back, because <code>MESSAGES_SNAPSHOT</code> carries no interrupts.</p></div>
+  <div class="card"><h3>A replay moves the cards</h3>
+    <p>Cards sent as <code>ACTIVITY_SNAPSHOT</code> after <code>MESSAGES_SNAPSHOT</code> land at the end of the
+    conversation. The <code>Message</code> union includes <code>ActivityMessage</code> <span class="tag ev ev-s">[S]</span>, so the activity messages
+    can go inside <code>MESSAGES_SNAPSHOT</code> and keep their place.</p></div>
+  <div class="card good"><h3>The sender survives a reload</h3>
+    <p>A message may carry <code>name</code> and <code>metadata</code> <span class="tag ev ev-s">[S]</span>. The first prompt from
+    <code>hage assign</code> has the same role-<code>user</code> problem as a Drive prompt, so
+    <a href="https://github.com/maxxhuang/hage/issues/757">#757</a> should name it too.</p></div>
+</div>
+<p>Two smaller points. <code>TOOL_CALL_RESULT</code> has no error field in 1.0 <span class="tag ev ev-s">[S]</span> (the 1.1 draft adds one), so a
+refused hage command is only text. The status words have no word for a task that you stopped (the prototype shows
+Stuck). The task record grilling (<a href="https://github.com/maxxhuang/hage/issues/772">#772</a>) should decide
+it.</p>
+
+<h2 id="sources">Sources and links</h2>
+<ul class="plain">
+  <li>The research note: <a href="../research/ag-ui-and-the-bot.md">ag-ui-and-the-bot.md</a>.</li>
+  <li>The coordinator Bot design: <a href="hage-coordinator-bot.html">the design report</a> and
+    <a href="../research/hage-coordinator-bot.md">the design note</a>. Map
+    <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>.</li>
+  <li>Related reports: <a href="openbot-memory-and-learning.html">OpenBot, memory and learning</a> (7.3, 7.4),
+    <a href="agent-evidence.html">what each agent's records show as evidence</a> (#770),
+    <a href="assistant-and-bot.html">the Assistant and the Bot</a> (#771).</li>
+  <li>The AG-UI note of 2026-11-28, "AG-UI and the hage UX" (<a href="../research/ag-ui.md">ag-ui.md</a>, with
+    <a href="ag-ui.html">its report</a> and <a href="simplified/ag-ui.html">the simplified page</a>), sections 2, 4, 5
+    and 6. Its verdict, AG-UI 1.0 as the wire to a new native conversation view, came before the decision in
+    <a href="#recommendation">section 8</a>. Its sources are <code>ag-ui-protocol/ag-ui</code> at <code>ed94ca4a</code>, CopilotKit at <code>c17ce2d4</code>, and npm and
+    PyPI.</li>
+  <li>OpenBot at <code>8b185ee1</code>: <code>app/package.json</code>, <code>agent-langgraph-ts/package.json</code>,
+    <code>extension/package.json</code>, <code>README.md</code>, <code>agent-claude-sdk/src/replay.py</code>,
+    <code>app/src/lib/copilot/server-owned-interrupts.ts</code>,
+    <code>app/src/lib/copilot/approval-context.ts</code>, <code>app/src/components/channels/channel-chat.tsx</code>.</li>
+  <li>hage at <code>5b729a5a</code>: <code>app/src/hage/web/__init__.py</code>,
+    <code>app/src/hage/web/static/ext-host.js</code>, <code>app/src/hage/adapters/transcripts.py</code>,
+    <code>app/src/hage/acp_proxy.py</code>, <code>app/src/hage/asks.py</code>, <code>app/src/hage/grants.py</code>.</li>
+  <li>Simplified version: <a href="simplified/hage-coordinator-bot.html">the coordinator Bot overview</a>.</li>
+</ul>
+
+<footer>
+  Report for the research note <a href="../research/ag-ui-and-the-bot.md">ag-ui-and-the-bot.md</a>, 2026-11-30.
+  Nothing of hage was built or measured. A throwaway prototype simulates the events. The owner decided on 2026-11-30
+  not to adopt AG-UI now.
+</footer>
+
+</main>
+</body>
+</html>

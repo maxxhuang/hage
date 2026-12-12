@@ -1,0 +1,874 @@
+"""`hage doctor`: every external thing hage needs, checked on the machine, with a fix.
+
+No real binary runs here: each test puts fake scripts on a temp PATH.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sqlite3
+import stat
+import tempfile
+import time
+from pathlib import Path
+
+import pytest
+from conftest import FakeAdapter, call, running_daemon
+
+from hage import discovery, preflight, version_check
+from hage.adapters.base import OperationUnavailable
+from hage.cli import _main
+from hage.extensions.agy import hook as agy_hook
+from hage.extensions.agy.adapter import AgyAdapter
+from hage.extensions.claude import hook as claude_hook
+from hage.extensions.claude.adapter import ClaudeAdapter
+from hage.extensions.omp import hook as omp_hook
+from hage.extensions.omp.adapter import OmpAdapter
+from hage.extensions.pi import hook as pi_hook
+from hage.install import InstallChannel
+from hage.paths import Paths
+from hage.store import SCHEMA_VERSION
+
+REQUIRED_BINARIES = (
+    "claude-agent-acp",
+    "omp",
+    "pi-acp",
+    "pi",
+    "agy",
+    "codex",
+    "cursor-agent",
+    "ps",
+    "lsof",
+)
+
+
+def script(
+    folder: Path,
+    name: str,
+    body: str = """case "$1" in status) echo '{"isAuthenticated": true}';; *) echo "fake 1.2.3";; esac""",
+) -> Path:
+    path = folder / name
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return path
+
+
+@pytest.fixture
+def bin_dir(tmp_path, monkeypatch) -> Path:
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    monkeypatch.setenv("PATH", str(folder))
+    for name in ("HAGE_CLAUDE_ACP", "HAGE_OMP", "HAGE_AGY", "HAGE_PI_ACP", "HAGE_PI", "HAGE_CODEX"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(claude_hook.SETTINGS_ENV, str(tmp_path / "settings.json"))
+    monkeypatch.setenv(claude_hook.MANAGED_ENV, str(tmp_path / "managed.json"))
+    monkeypatch.setenv(agy_hook.HOOKS_ENV, str(tmp_path / "hooks.json"))
+    return folder
+
+
+@pytest.fixture
+def home() -> Path:
+    root = tempfile.mkdtemp(prefix="hage-d", dir="/tmp")
+    yield Path(root)
+    import shutil
+
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def feature(diagnosis: preflight.Diagnosis, feature_id: str) -> preflight.Diagnosed:
+    return next(d for d in diagnosis.features if d.feature.id == feature_id)
+
+
+def unmet(diagnosed: preflight.Diagnosed, check_id: str) -> preflight.Unmet:
+    return next(u for u in diagnosed.unmet if u.check.id == check_id)
+
+
+def herdr(folder: Path, version: str = "0.9.3", running: bool = True) -> Path:
+    status = json.dumps({"server": {"running": running, "version": version}})
+    return script(folder, "herdr", f"echo '{status}'")
+
+
+def test_a_binary_that_answers_passes_and_says_where_it_is(bin_dir, home):
+    script(bin_dir, "omp")
+    omp = preflight.diagnose(Paths(home)).found["omp"]
+    assert omp.state == "ok" and omp.version == "1.2.3"
+    assert str(bin_dir / "omp") in omp.found
+
+
+def test_a_missing_binary_says_what_you_lose_and_what_to_install(bin_dir, home):
+    create = feature(preflight.diagnose(Paths(home)), "claude-create")
+    assert create.state == "unavailable" and create.feature.level == "required"
+    assert create.feature.impact == "you cannot create or resume claude sessions"
+    acp = unmet(create, "claude-agent-acp")
+    assert acp.state == "missing"
+    assert "npm install -g @agentclientprotocol/claude-agent-acp" in acp.check.fix.commands
+    assert "HAGE_CLAUDE_ACP" in acp.found.looked_for
+
+
+def test_a_binary_on_path_that_fails_its_probe_is_broken(bin_dir, home):
+    script(bin_dir, "omp", 'echo "no such flag" >&2; exit 3')
+    omp = preflight.diagnose(Paths(home)).found["omp"]
+    assert omp.state == "broken"
+    assert "exited 3" in omp.reason and "no such flag" in omp.reason
+
+
+def test_a_binary_that_hangs_is_unknown_instead_of_blocking(bin_dir, home, monkeypatch):
+    """Its child holds the output pipe too, as a node wrapper's would."""
+    monkeypatch.setattr(preflight, "PROBE_TIMEOUT", 0.3)
+    script(bin_dir, "omp", "/bin/sleep 30 & wait")
+    started = time.monotonic()
+    diagnosis = preflight.diagnose(Paths(home))
+    assert time.monotonic() - started < 5
+    assert diagnosis.found["omp"].state == "unknown"
+    assert "did not answer" in diagnosis.found["omp"].reason
+    assert feature(diagnosis, "omp-create").state == "unknown"
+
+
+def test_the_probe_reads_no_stdin(bin_dir, home):
+    """An ACP agent serves on stdin; with stdin closed it exits rather than waits."""
+    script(bin_dir, "omp", "cat; echo done")
+    assert preflight.diagnose(Paths(home)).found["omp"].state == "ok"
+
+
+def test_the_override_variable_is_what_gets_checked(bin_dir, home, tmp_path, monkeypatch):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setenv("HAGE_CLAUDE_ACP", str(script(elsewhere, "acp")))
+    acp = preflight.diagnose(Paths(home)).found["claude-agent-acp"]
+    assert acp.state == "ok"
+    assert str(elsewhere / "acp") in acp.found
+
+
+def test_each_check_is_probed_one_time_however_many_features_need_it(bin_dir, home, tmp_path):
+    calls = tmp_path / "calls"
+    status = json.dumps({"server": {"running": True, "version": "0.9.3"}})
+    script(bin_dir, "herdr", f"[ \"$1\" = status ] && echo x >> {calls}; echo '{status}'")
+    diagnosis = preflight.diagnose(Paths(home))
+    assert {
+        feature(diagnosis, f).state
+        for f in ("focus-pane", "run-in-pane", "watch-in-herdr", "move-to-herdr")
+    } == {"available"}
+    assert calls.read_text().count("x") == 1
+
+
+def test_a_version_is_decided_per_requirement(bin_dir, home):
+    """Herdr 0.9.0 cannot move your view on Focus, and runs a pane as well as any."""
+    herdr(bin_dir, "0.9.0")
+    diagnosis = preflight.diagnose(Paths(home))
+    focus = feature(diagnosis, "focus-pane")
+    assert focus.state == "unavailable"
+    assert unmet(focus, "herdr").state == "too old"
+    assert "0.9.1" in unmet(focus, "herdr").reason
+    assert diagnosis.found["herdr"].state == "ok"
+    assert feature(diagnosis, "run-in-pane").state == "available"
+
+
+def test_a_herdr_pane_names_its_session_only_where_herdr_sets_a_pane_environment(bin_dir, home):
+    status = json.dumps({"server": {"running": True, "version": "0.9.3"}})
+    help_ = "  --label <TEXT>\n  --env <KEY=VALUE>\n  --focus"
+    script(bin_dir, "herdr", f'[ "$1" = status ] && echo \'{status}\' || printf "{help_}"')
+    assert feature(preflight.diagnose(Paths(home)), "pane-session-id").state == "available"
+    herdr(bin_dir)
+    named = feature(preflight.diagnose(Paths(home)), "pane-session-id")
+    assert named.state == "unavailable"
+    assert unmet(named, "herdr-pane-env").found.state == "missing"
+    assert "parent processes" in named.feature.impact
+
+
+def test_a_herdr_whose_server_does_not_run_is_broken(bin_dir, home):
+    herdr(bin_dir, running=False)
+    found = preflight.diagnose(Paths(home)).found["herdr"]
+    assert found.state == "broken" and "not running" in found.reason
+
+
+def test_a_pi_older_than_pi_acp_needs_cannot_create(bin_dir, home):
+    script(bin_dir, "pi-acp")
+    script(bin_dir, "pi", 'echo "0.80.2"')
+    create = feature(preflight.diagnose(Paths(home)), "pi-create")
+    assert create.state == "unavailable"
+    assert unmet(create, "pi").state == "too old"
+
+
+def test_toad_on_path_is_what_watch_in_herdr_runs(bin_dir, home):
+    script(bin_dir, "toad", 'echo "toad 0.6.20"')
+    herdr(bin_dir)
+    diagnosis = preflight.diagnose(Paths(home))
+    assert diagnosis.found["toad"].found == f"{bin_dir / 'toad'} (toad 0.6.20)"
+    toad = feature(diagnosis, "watch-opens-toad")
+    assert toad.state == "available" and toad.feature.level == "optional"
+
+
+def test_without_toad_uvx_is_enough(bin_dir, home):
+    script(bin_dir, "uvx", 'echo "uv 0.9.0"')
+    herdr(bin_dir)
+    assert feature(preflight.diagnose(Paths(home)), "watch-opens-toad").state == "available"
+
+
+def test_without_toad_or_uvx_watch_in_herdr_opens_hage_watch(bin_dir, home):
+    herdr(bin_dir)
+    toad = feature(preflight.diagnose(Paths(home)), "watch-opens-toad")
+    assert toad.state == "unavailable" and toad.feature.level == "optional"
+    assert toad.feature.impact == "Watch in Herdr opens hage watch instead of Toad"
+    assert {u.check.id for u in toad.unmet} == {"toad", "uvx"}
+    assert "uv tool install batrachian-toad==0.6.20" in unmet(toad, "toad").check.fix.commands
+
+
+def test_a_check_on_another_os_is_not_applicable_and_does_not_probe(bin_dir, home, monkeypatch):
+    monkeypatch.setattr(preflight.sys, "platform", "linux")
+    diagnosis = preflight.diagnose(Paths(home))
+    assert diagnosis.found["iterm2"].state == "not applicable"
+    assert feature(diagnosis, "raise-window").state == "not applicable"
+
+
+def test_a_home_too_long_for_the_socket_fails_and_names_the_variable(bin_dir):
+    socket = feature(preflight.diagnose(Paths(Path("/tmp/" + "h" * 120))), "daemon-socket")
+    assert socket.state == "unavailable" and socket.feature.level == "required"
+    assert unmet(socket, "hage-home").check.fix.override == "HAGE_HOME"
+
+
+def test_an_uninstalled_hook_is_a_degradation_not_a_failure(bin_dir, home):
+    diagnosis = preflight.diagnose(Paths(home))
+    for agent in ("claude", "agy"):
+        asks = feature(diagnosis, f"{agent}-asks")
+        assert asks.state == "unavailable" and asks.feature.level == "optional"
+        assert unmet(asks, f"{agent}-hook").check.fix.commands == (
+            f"hage hook install --agent {agent}",
+        )
+
+
+def test_a_hook_entry_whose_shim_is_gone_is_flagged_with_the_prune_fix(bin_dir, home, tmp_path):
+    clean = preflight.diagnose(Paths(home))
+    for agent in ("claude", "agy"):
+        assert feature(clean, f"{agent}-no-dead-hooks").state == "available"
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    claude_hook.install(gone, gone / "d.sock")
+    agy_hook.install(gone, gone / "d.sock")
+    assert feature(preflight.diagnose(Paths(home)), "claude-no-dead-hooks").state == "available"
+    claude_hook.shim_path(gone).unlink()
+    agy_hook.shim_path(gone).unlink()
+    diagnosis = preflight.diagnose(Paths(home))
+    for agent in ("claude", "agy"):
+        dead = feature(diagnosis, f"{agent}-no-dead-hooks")
+        assert dead.state == "unavailable" and dead.feature.level == "optional"
+        row = unmet(dead, f"{agent}-dead-hooks")
+        assert row.state == "broken" and str(gone) in row.found.found
+        assert row.check.fix.commands == (f"hage hook prune --agent {agent}",)
+
+
+@pytest.mark.parametrize(
+    ("agent", "hook", "env"),
+    [("omp", omp_hook.HOOK, "HAGE_OMP_EXTENSIONS"), ("pi", pi_hook.HOOK, "HAGE_PI_EXTENSIONS")],
+)
+def test_an_extension_from_an_older_hage_loses_only_live_delivery(
+    bin_dir, home, tmp_path, monkeypatch, agent, hook, env
+):
+    monkeypatch.setenv(env, str(tmp_path / f"{agent}-extensions"))
+    target = Path(hook.install(home, home / "d.sock")["shim"])
+    target.write_text(target.read_text().replace('"session.prompt"', ""))
+    diagnosis = preflight.diagnose(Paths(home))
+    assert diagnosis.found[f"{agent}-extension"].state == "ok"
+    assert feature(diagnosis, f"{agent}-standing").state == "available"
+    live = feature(diagnosis, f"{agent}-live-delivery")
+    assert live.state == "unavailable"
+    old = unmet(live, f"{agent}-channel")
+    assert (old.state, old.reason) == ("too old", "hage extension out of date; reinstall")
+    assert old.check.fix.commands == (f"hage hook install --agent {agent}",)
+    hook.install(home, home / "d.sock")
+    assert preflight.diagnose(Paths(home)).found[f"{agent}-channel"].state == "ok"
+
+
+@pytest.fixture
+def claude_registry(tmp_path, monkeypatch) -> Path:
+    from hage.extensions.claude import channel as claude_channel
+
+    registry = tmp_path / "claude-sessions"
+    registry.mkdir()
+    monkeypatch.setenv(claude_channel.REGISTRY_ENV, str(registry))
+    return registry
+
+
+def claude_session(registry: Path, pid: int, socket_path: Path) -> None:
+    (registry / f"{pid}.json").write_text(
+        json.dumps(
+            {
+                "pid": pid,
+                "version": "2.1.285",
+                "peerProtocol": 1,
+                "messagingSocketPath": str(socket_path),
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "state"),
+    [("2.1.285", "ok"), ("2.1.293", "ok"), ("2.1.284", "too old"), ("2.1.317", "broken")],
+)
+def test_claude_live_delivery_needs_a_claude_in_the_measured_range(
+    bin_dir, home, claude_registry, version, state
+):
+    script(bin_dir, "claude", f'echo "{version} (Claude Code)"')
+    live = feature(preflight.diagnose(Paths(home)), "claude-live-delivery")
+    if state == "ok":
+        assert live.state == "available"
+    else:
+        claude = unmet(live, "claude")
+        assert live.state == "unavailable" and claude.state == state
+        assert (
+            "older than 2.1.285" if state == "too old" else "newer than 2.1.316"
+        ) in claude.reason
+
+
+def test_the_claude_channel_warns_when_no_running_session_has_a_usable_socket(
+    bin_dir, home, claude_registry
+):
+    import socket
+
+    script(bin_dir, "claude", 'echo "2.1.285 (Claude Code)"')
+    claude_session(claude_registry, 4241, claude_registry / "gone.sock")
+    gone = preflight.diagnose(Paths(home))
+    folder = Path(tempfile.mkdtemp(prefix="hcd", dir="/tmp"))
+    try:
+        with socket.socket(socket.AF_UNIX) as listening:
+            listening.bind(str(folder / "4242.sock"))
+            claude_session(claude_registry, 4242, folder / "4242.sock")
+            one = preflight.diagnose(Paths(home))
+    finally:
+        import shutil
+
+        shutil.rmtree(folder, ignore_errors=True)
+    assert gone.found["claude-channel"].state == "broken"
+    assert "0 of 1 claude sessions have a usable socket" in gone.found["claude-channel"].found
+    assert feature(gone, "claude-live-delivery").state == "unavailable"
+    assert one.found["claude-channel"].state == "ok"
+    assert feature(one, "claude-live-delivery").state == "available"
+
+
+def test_a_test_home_without_the_registry_override_reaches_no_claude_session(
+    bin_dir, home, monkeypatch
+):
+    from hage.extensions.claude import channel as claude_channel
+
+    monkeypatch.delenv(claude_channel.REGISTRY_ENV)
+    found = preflight.diagnose(Paths(home)).found["claude-channel"]
+    assert found.state == "not applicable" and claude_channel.REGISTRY_ENV in found.reason
+
+
+def test_a_hook_switched_off_is_off_says_by_what_and_is_not_probed(bin_dir, home, tmp_path):
+    (tmp_path / "settings.json").write_text('{"disableAllHooks": true}')
+    diagnosis = preflight.diagnose(Paths(home))
+    asks = feature(diagnosis, "claude-asks")
+    assert asks.state == "off" and "disableAllHooks" in asks.off_by
+    assert "claude-hook" not in diagnosis.found
+
+
+MODEL_FEATURES = ["history-text", "inferred.lines", "inferred.names", "artifact-notes.describe"]
+
+
+@pytest.mark.parametrize("feature_id", MODEL_FEATURES)
+def test_the_model_switched_off_turns_off_each_feature_that_needs_it_unprobed(
+    bin_dir,
+    home,
+    monkeypatch,
+    feature_id,
+):
+    monkeypatch.setenv("HAGE_INFERENCE", "off")
+    diagnosis = preflight.diagnose(Paths(home))
+    off = feature(diagnosis, feature_id)
+    assert off.state == "off" and off.off_by == "HAGE_INFERENCE=off"
+    assert "model" not in diagnosis.found
+
+
+@pytest.mark.parametrize("feature_id", MODEL_FEATURES)
+def test_the_model_on_needs_claude(bin_dir, home, monkeypatch, feature_id):
+    monkeypatch.setenv("HAGE_INFERENCE", "on")
+    assert feature(preflight.diagnose(Paths(home)), feature_id).state == "unavailable"
+    script(bin_dir, "claude")
+    diagnosis = preflight.diagnose(Paths(home))
+    assert feature(diagnosis, feature_id).state == "available"
+    assert diagnosis.found["model"].state == "ok"
+
+
+def test_core_declares_no_feature_that_inferred_owns():
+    _, features = preflight.declared({})
+    assert {f.id for f in features if f.group == "inference"} == {"history-text"}
+    assert not [f for f in features if "Subject" in f.words or "titles" in f.words.lower()]
+
+
+def test_standing_text_is_off_for_an_agent_with_no_route_and_needs_the_route_else(bin_dir, home):
+    diagnosis = preflight.diagnose(Paths(home))
+    agy = feature(diagnosis, "agy-standing")
+    assert agy.state == "off" and "no route" in agy.off_by
+    assert unmet(feature(diagnosis, "claude-standing"), "claude-agent-acp")
+    for agent in ("omp", "pi"):
+        needs = feature(diagnosis, f"{agent}-standing")
+        assert needs.state == "unavailable" and unmet(needs, f"{agent}-extension")
+
+
+def test_every_agent_declares_its_session_folder_and_pi_its_adapter(bin_dir, home):
+    found = preflight.diagnose(Paths(home)).found
+    assert {"claude-sessions", "omp-sessions", "pi-sessions", "agy-sessions"} <= set(found)
+    assert {"pi", "pi-acp", "agy-summaries-db"} <= set(found)
+
+
+def test_two_checks_with_one_id_are_refused():
+    with pytest.raises(ValueError, match="'ps'"):
+        preflight.declared({}, ([preflight.binary("ps", preflight.Fix("x"))], []))
+
+
+def test_the_create_error_names_the_package_and_points_to_doctor(bin_dir):
+    from hage.extensions.claude import adapter as claude
+    from hage.extensions.omp import adapter as omp
+
+    with pytest.raises(OperationUnavailable) as exc:
+        ClaudeAdapter().probe()
+    assert claude.ACP.fix.commands[0] in exc.value.reason
+    assert "hage doctor" in exc.value.reason and "HAGE_CLAUDE_ACP" in exc.value.reason
+    with pytest.raises(OperationUnavailable) as exc:
+        OmpAdapter().probe()
+    assert omp.OMP.fix.commands[0] in exc.value.reason
+    with pytest.raises(OperationUnavailable) as exc:
+        AgyAdapter().probe()
+    assert "Install the Antigravity CLI" in exc.value.reason
+
+
+async def test_doctor_exits_non_zero_when_a_required_feature_is_unavailable(bin_dir, home, capsys):
+    for name in REQUIRED_BINARIES[1:]:
+        script(bin_dir, name)
+    assert await _main(["--home", str(home), "doctor"]) == 1
+    out = capsys.readouterr().out
+    assert "without it, you cannot create or resume claude sessions" in out
+    assert "npm install -g @agentclientprotocol/claude-agent-acp" in out
+    assert not (home / "daemon.sock").exists()
+
+
+async def test_doctor_lists_features_by_group(bin_dir, home, capsys):
+    for name in REQUIRED_BINARIES:
+        script(bin_dir, name)
+    assert await _main(["--home", str(home), "doctor"]) == 0
+    out = capsys.readouterr().out
+    assert "FAIL" not in out
+    headers = [line for line in out.splitlines() if line and not line.startswith(" ")]
+    assert headers[:5] == ["core", "claude", "omp", "pi", "agy"]
+
+
+async def test_doctor_names_the_file_the_daemon_logs_to(bin_dir, home, capsys):
+    for name in REQUIRED_BINARIES:
+        script(bin_dir, name)
+    await _main(["--home", str(home), "doctor"])
+    assert f"daemon log: {home / 'daemon.log'}" in capsys.readouterr().out
+
+
+async def test_doctor_says_that_a_caller_hage_cannot_identify_counts_as_the_human(
+    bin_dir, home, capsys
+):
+    for name in REQUIRED_BINARIES:
+        script(bin_dir, name)
+    await _main(["--home", str(home), "doctor"])
+    lines = capsys.readouterr().out.splitlines()
+    row = next(i for i, line in enumerate(lines) if "an agent session" in line)
+    assert lines[row].split()[0] == "ok"
+    assert lines[row + 1].strip().startswith("gap: a caller hage cannot identify counts as")
+
+
+def test_without_ps_an_agent_is_found_only_by_its_session_variable(bin_dir, home):
+    ban = feature(preflight.diagnose(Paths(home)), "agent-grant-check")
+    assert ban.state == "unavailable" and unmet(ban, "ps")
+    assert "session variable" in ban.feature.impact
+
+
+async def test_a_daemon_without_claude_agent_acp_starts_serves_and_says_why(bin_dir, paths, caplog):
+    adapters = {"fake": FakeAdapter(), "claude": ClaudeAdapter()}
+    with caplog.at_level(logging.WARNING, logger="hage.daemon"):
+        async with running_daemon(paths, FakeAdapter(), adapters=adapters):
+            listed = await call(paths, "session.list")
+    assert "sessions" in listed
+    warning = " ".join(r.getMessage() for r in caplog.records)
+    assert "@agentclientprotocol/claude-agent-acp" in warning
+
+
+def test_codex_queue_requires_the_measured_codex_version(bin_dir, home):
+    script(bin_dir, "codex", 'echo "codex-cli 0.163.0"')
+    old = feature(preflight.diagnose(Paths(home)), "codex-queue")
+    script(bin_dir, "codex", 'echo "codex-cli 0.164.0"')
+    supported = feature(preflight.diagnose(Paths(home)), "codex-queue")
+    assert old.state == "unavailable" and unmet(old, "codex").state == "too old"
+    assert supported.state == "available"
+
+
+def _catalog(models: int) -> dict:
+    return {
+        "source": "codex model/list",
+        "efforts": [],
+        "models": [{"id": f"m{i}", "label": f"m{i}"} for i in range(models)],
+    }
+
+
+async def _doctor_models(bin_dir, home, capsys) -> list[str]:
+    for name in REQUIRED_BINARIES:
+        if not (bin_dir / name).exists():
+            script(bin_dir, name)
+    await _main(["--home", str(home), "doctor"])
+    lines = capsys.readouterr().out.splitlines()
+    start = lines.index("models")
+    end = next((i for i in range(start + 1, len(lines)) if not lines[i].startswith(" ")), None)
+    return [line.strip() for line in lines[start + 1 : end]]
+
+
+async def test_doctor_says_how_many_models_hage_knows_and_how_old_they_are(bin_dir, home, capsys):
+    from hage.store import Store
+
+    store = Store.open(Paths(home).db)
+    store.save_model_catalog("codex", _catalog(40), time.time() - 2 * 3600)
+    store.close()
+    lines = await _doctor_models(bin_dir, home, capsys)
+    assert "ok    models known for codex: 40, refreshed 2h ago" in lines
+
+
+async def test_doctor_has_one_models_line_for_each_agent_that_is_on(bin_dir, home, capsys):
+    lines = await _doctor_models(bin_dir, home, capsys)
+    agents = [line.split("models known for ")[1].split(":")[0] for line in lines if "for " in line]
+    assert agents == ["claude", "omp", "pi", "agy", "codex", "cursor"]
+    claude = next(line for line in lines if "for claude:" in line)
+    assert "it fills from driven sessions" in claude
+
+
+async def test_doctor_shows_the_last_refresh_error_with_its_time(bin_dir, home, capsys):
+    from hage.store import Store
+
+    store = Store.open(Paths(home).db)
+    store.save_model_catalog("codex", _catalog(3), time.time() - 3 * 86400)
+    store.model_catalog_failed("codex", "codex exited 1", time.time() - 5 * 60)
+    store.close()
+    lines = await _doctor_models(bin_dir, home, capsys)
+    row = next(i for i, line in enumerate(lines) if "for codex:" in line)
+    assert lines[row].startswith("warn") and "3, refreshed 3d ago" in lines[row]
+    assert lines[row + 1] == "last refresh failed 5m ago: codex exited 1"
+
+
+async def test_doctor_starts_no_refresh_and_writes_no_store(bin_dir, home, capsys):
+    log = home / "codex.log"
+    script(bin_dir, "codex", f'echo "$@" >> {log}; echo "codex-cli 0.164.0"')
+    lines = await _doctor_models(bin_dir, home, capsys)
+    assert not (Paths(home).db).exists()
+    assert "app-server" not in (log.read_text() if log.exists() else "")
+    assert any("for codex:" in line for line in lines)
+
+
+async def test_doctor_problems_lists_no_ok_row(bin_dir, home, capsys):
+    for name in REQUIRED_BINARIES:
+        script(bin_dir, name)
+    assert await _main(["--home", str(home), "doctor", "--problems"]) == 0
+    out = capsys.readouterr().out
+    assert "warn" in out and "models" not in out
+    assert not [line for line in out.splitlines() if line.split()[:1] == ["ok"]]
+
+
+async def test_doctor_problems_says_all_checks_pass_when_no_row_is_a_problem(
+    home, capsys, monkeypatch
+):
+    features = [preflight.Diagnosed(f, "available") for f in preflight.CORE]
+    diagnosis = preflight.Diagnosis(found={}, features=features)
+    monkeypatch.setattr(preflight, "diagnose", lambda paths, adapters=None: diagnosis)
+    assert await _main(["--home", str(home), "doctor", "--problems"]) == 0
+    assert capsys.readouterr().out.strip() == "all checks pass"
+
+
+@pytest.mark.parametrize(
+    ("version", "state"),
+    [("0.6.20", "ok"), ("0.6.19", "too old"), ("0.6.21", "broken")],
+)
+def test_toad_is_checked_against_its_pin(bin_dir, home, version, state):
+    script(bin_dir, "toad", f'echo "toad {version}"')
+    pin = feature(preflight.diagnose(Paths(home)), "toad-pin")
+    assert pin.feature.level == "optional" and pin.feature.group == "toad"
+    if state == "ok":
+        assert pin.state == "available"
+    else:
+        assert pin.state == "unavailable" and unmet(pin, "toad").state == state
+        assert "0.6.20" in unmet(pin, "toad").reason
+
+
+def test_a_missing_toad_is_reported_once_by_the_pin_feature(bin_dir, home):
+    pin = feature(preflight.diagnose(Paths(home)), "toad-pin")
+    assert pin.state == "unavailable" and unmet(pin, "toad").state == "missing"
+
+
+def npm_pi_acp(bin_dir: Path, root: Path, version: str | None) -> Path:
+    """What `npm i -g pi-acp` leaves: a symlink on PATH to a file in the package."""
+    entry = root / "lib" / "node_modules" / "pi-acp" / "dist" / "index.js"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("#!/bin/sh\n")
+    entry.chmod(entry.stat().st_mode | stat.S_IXUSR)
+    if version is not None:
+        manifest = entry.parents[1] / "package.json"
+        manifest.write_text(json.dumps({"name": "pi-acp", "version": version}))
+    link = bin_dir / "pi-acp"
+    link.symlink_to(entry)
+    return link
+
+
+@pytest.mark.parametrize(
+    ("version", "state"),
+    [("0.0.34", "ok"), ("0.0.33", "too old"), ("0.0.35", "broken")],
+)
+def test_pi_acp_is_checked_against_its_pin(bin_dir, home, tmp_path, version, state):
+    npm_pi_acp(bin_dir, tmp_path, version)
+    pin = feature(preflight.diagnose(Paths(home)), "pi-acp-pin")
+    assert pin.feature.level == "optional" and pin.feature.group == "pi"
+    if state == "ok":
+        assert pin.state == "available"
+    else:
+        assert pin.state == "unavailable" and unmet(pin, "pi-acp").state == state
+        assert "0.0.34" in unmet(pin, "pi-acp").reason
+
+
+def test_a_pi_acp_whose_version_cannot_be_read_is_unknown(bin_dir, home, tmp_path):
+    npm_pi_acp(bin_dir, tmp_path, None)
+    pin = feature(preflight.diagnose(Paths(home)), "pi-acp-pin")
+    assert pin.state == "unknown"
+    assert unmet(pin, "pi-acp").reason == "could not read its version; 0.0.34 is needed"
+
+
+def test_a_claude_hook_that_lost_an_observed_event_is_partial(bin_dir, home, tmp_path):
+    claude_hook.install(home, home / "d.sock")
+    diagnosis = preflight.diagnose(Paths(home))
+    assert feature(diagnosis, "claude-dialog-answers").state == "available"
+    settings = tmp_path / "settings.json"
+    data = json.loads(settings.read_text())
+    data["hooks"].pop("PreToolUse")
+    settings.write_text(json.dumps(data))
+    partial = feature(preflight.diagnose(Paths(home)), "claude-dialog-answers")
+    assert partial.state == "unavailable" and partial.feature.level == "optional"
+    dialog = unmet(partial, "claude-dialog")
+    assert dialog.state == "too old" and dialog.reason.startswith("PARTIAL")
+    assert dialog.check.fix.commands == ("hage hook install --agent claude",)
+
+
+def test_a_claude_shim_from_before_the_cursor_guard_is_flagged_with_the_reinstall_fix(
+    bin_dir, home
+):
+    claude_hook.install(home, home / "d.sock")
+    assert preflight.diagnose(Paths(home)).found["claude-hook"].state == "ok"
+    claude_hook.shim_path(home).write_text("# an older shim\n")
+    row = preflight.diagnose(Paths(home)).found["claude-hook"]
+    assert (row.state, row.reason) == ("too old", "hage's shim is out of date; reinstall")
+    assert unmet(
+        feature(preflight.diagnose(Paths(home)), "claude-asks"), "claude-hook"
+    ).check.fix.commands == ("hage hook install --agent claude",)
+
+
+def test_a_claude_hook_not_installed_is_not_applicable_to_dialog_answers(bin_dir, home):
+    dialog = feature(preflight.diagnose(Paths(home)), "claude-dialog-answers")
+    assert dialog.state == "not applicable"
+
+
+HOUR = 3600
+WATCH = ("/usr/bin/python3", "-m", "hage", "--home", "/h", "watch", "sid")
+PROXY = ("/usr/bin/python3", "-m", "hage", "--home", "/h", "acp-proxy", "sid", "/cwd")
+TOAD = ("/usr/bin/python3", "/x/bin/toad", "acp", "env", "PYTHONPATH=p", "-m", "hage", "acp-proxy")
+
+
+@pytest.fixture
+def code_changed_an_hour_ago(monkeypatch):
+    monkeypatch.setattr(version_check, "code_changed_at", lambda: time.time() - HOUR)
+
+
+def live(monkeypatch, *rows: tuple[int, float, tuple[str, ...]]) -> None:
+    table = [discovery.Process(pid, 1, age, argv) for pid, age, argv in rows]
+    monkeypatch.setattr(discovery, "table", lambda: table)
+
+
+def watch_views(home: Path) -> tuple[preflight.Diagnosed, preflight.Unmet | None]:
+    diagnosis = preflight.diagnose(Paths(home))
+    current = feature(diagnosis, "watch-views-current")
+    return current, (unmet(current, "watch-views") if current.unmet else None)
+
+
+def test_a_watch_started_before_the_code_changed_is_old(
+    bin_dir, home, monkeypatch, code_changed_an_hour_ago
+):
+    live(monkeypatch, (4321, 2 * HOUR, WATCH))
+    current, old = watch_views(home)
+    assert current.state == "unavailable" and current.feature.level == "optional"
+    assert (old.state, old.check.fix.commands) == ("too old", ())
+    assert "watch (pid 4321)" in old.reason and "close each old" in old.check.fix.text
+
+
+def test_a_watch_started_after_the_code_changed_is_current(
+    bin_dir, home, monkeypatch, code_changed_an_hour_ago
+):
+    live(monkeypatch, (4321, 60, WATCH), (4322, 60, PROXY))
+    current, _ = watch_views(home)
+    assert current.state == "available"
+    assert preflight.diagnose(Paths(home)).found["watch-views"].found == "2 running"
+
+
+def test_toad_is_not_a_view_its_proxy_is(bin_dir, home, monkeypatch, code_changed_an_hour_ago):
+    live(monkeypatch, (10, 2 * HOUR, TOAD), (11, 2 * HOUR, PROXY))
+    found = preflight.diagnose(Paths(home)).found["watch-views"]
+    assert found.found == "1 running" and "acp-proxy (pid 11)" in found.reason
+    assert "toad" not in found.reason
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [("vim", "/x/hage"), ("/x/bin/hage", "daemon"), ("python3", "/x/hage.py", "watch")],
+)
+def test_a_process_that_only_names_hage_is_no_view(bin_dir, home, monkeypatch, argv):
+    live(monkeypatch, (10, 2 * HOUR, argv))
+    assert preflight.diagnose(Paths(home)).found["watch-views"].found == "none running"
+
+
+def test_a_watch_run_by_the_console_script_is_a_view(bin_dir, home, monkeypatch):
+    monkeypatch.setattr(version_check, "code_changed_at", lambda: time.time() - HOUR)
+    live(monkeypatch, (10, 2 * HOUR, ("/x/bin/hage", "--home", "/h", "watch", "sid")))
+    assert watch_views(home)[0].state == "unavailable"
+
+
+def test_a_watch_run_by_macos_python_app_is_a_view(bin_dir, home, monkeypatch):
+    monkeypatch.setattr(version_check, "code_changed_at", lambda: time.time() - HOUR)
+    framework = "/opt/python/Python.app/Contents/MacOS/Python"
+    live(monkeypatch, (10, 2 * HOUR, (framework, "-m", "hage", "watch", "sid")))
+    assert watch_views(home)[0].state == "unavailable"
+
+
+def test_watch_views_say_unknown_when_ps_or_the_code_time_cannot_be_read(
+    bin_dir, home, monkeypatch
+):
+    monkeypatch.setattr(discovery, "table", lambda: None)
+    assert preflight.diagnose(Paths(home)).found["watch-views"].state == "unknown"
+    live(monkeypatch, (4321, 2 * HOUR, WATCH))
+    monkeypatch.setattr(version_check, "code_changed_at", lambda: None)
+    assert preflight.diagnose(Paths(home)).found["watch-views"].state == "unknown"
+
+
+def test_a_uv_older_than_0_9_13_or_missing_is_what_hage_update_lacks(bin_dir, home):
+    update = feature(preflight.diagnose(Paths(home)), "hage-update")
+    assert update.state == "unavailable" and unmet(update, "uv").state == "missing"
+    script(bin_dir, "uv", 'echo "uv 0.9.12 (abc 2026-01-01)"')
+    update = feature(preflight.diagnose(Paths(home)), "hage-update")
+    assert unmet(update, "uv").state == "too old"
+    script(bin_dir, "uv", 'echo "uv 0.9.13 (abc 2026-01-01)"')
+    assert feature(preflight.diagnose(Paths(home)), "hage-update").state == "available"
+
+
+def test_git_is_needed_only_by_a_source_install(bin_dir, home, monkeypatch):
+    release = InstallChannel("release", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: release)
+    assert feature(preflight.diagnose(Paths(home)), "source-update").state == "not applicable"
+    source = InstallChannel("source", "0.1.0", checkout=home, branch="main", commit="abc1234")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: source)
+    diagnosis = preflight.diagnose(Paths(home))
+    assert unmet(feature(diagnosis, "source-update"), "git").state == "missing"
+
+
+def test_npm_is_needed_only_where_npm_installed_pi_acp(bin_dir, home, tmp_path):
+    upgrade = feature(preflight.diagnose(Paths(home)), "pi-acp-upgrade")
+    assert upgrade.state == "not applicable"
+    npm_pi_acp(bin_dir, tmp_path, "0.0.33")
+    upgrade = feature(preflight.diagnose(Paths(home)), "pi-acp-upgrade")
+    assert upgrade.state == "unavailable" and unmet(upgrade, "npm").state == "missing"
+    script(bin_dir, "npm", 'echo "10.9.0"')
+    assert feature(preflight.diagnose(Paths(home)), "pi-acp-upgrade").state == "available"
+
+
+def test_a_store_from_a_newer_hage_stops_the_daemon_and_doctor_says_why(bin_dir, home):
+    assert feature(preflight.diagnose(Paths(home)), "store-version").state == "available"
+    conn = sqlite3.connect(Paths(home).db)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+    conn.close()
+    store = feature(preflight.diagnose(Paths(home)), "store-version")
+    assert store.state == "unavailable" and store.feature.level == "required"
+    assert f"version {SCHEMA_VERSION + 1}" in unmet(store, "store").reason
+    assert "Install a newer hage" in unmet(store, "store").reason
+
+
+@pytest.mark.parametrize(
+    ("agent", "argv", "agent_hook"),
+    [("omp", ("bun", "/x/bin/omp", "acp"), omp_hook), ("pi", ("node", "/x/bin/pi"), pi_hook)],
+)
+def test_an_agent_process_older_than_its_extension_is_too_old(
+    bin_dir, home, tmp_path, monkeypatch, agent, argv, agent_hook
+):
+    folder = tmp_path / "extensions"
+    folder.mkdir()
+    monkeypatch.setenv(agent_hook.EXTENSIONS_ENV, str(folder))
+    extension = agent_hook.HOOK.path(home)
+    extension.write_text("// hage")
+    changed = time.time() - HOUR
+    os.utime(extension, (changed, changed))
+    live(monkeypatch, (10, 2 * HOUR, argv), (11, 60, argv))
+
+    current = feature(preflight.diagnose(Paths(home)), f"{agent}-extension-current")
+    assert current.state == "unavailable"
+    reason = unmet(current, f"{agent}-extension-loaded").reason
+    assert "pid 10" in reason and "pid 11" not in reason
+
+
+def test_the_install_row_is_ok_for_a_release_and_for_a_clean_main(bin_dir, home, monkeypatch):
+    release = InstallChannel("release", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: release)
+    assert feature(preflight.diagnose(Paths(home)), "hage-install").state == "available"
+    clean = InstallChannel("source", "0.1.0", checkout=home, branch="main", commit="abc1234")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: clean)
+    assert feature(preflight.diagnose(Paths(home)), "hage-install").state == "available"
+
+
+def test_a_dirty_or_off_main_checkout_warns_that_update_will_not_pull_it(
+    bin_dir, home, monkeypatch
+):
+    dirty = InstallChannel(
+        "source", "0.1.0", checkout=home, branch="main", commit="abc1234", dirty=True
+    )
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: dirty)
+    install_row = unmet(feature(preflight.diagnose(Paths(home)), "hage-install"), "install")
+    assert install_row.state == "broken"
+    assert install_row.reason == (
+        "hage update will not pull this checkout: the checkout has tracked changes"
+    )
+    assert install_row.found.found == "0.1.0 (source, main@abc1234, dirty)"
+    off_main = InstallChannel("source", "0.1.0", checkout=home, branch="feature", commit="abc1234")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: off_main)
+    assert feature(preflight.diagnose(Paths(home)), "hage-install").state == "unavailable"
+
+
+def test_an_unmanaged_copy_warns_that_hage_update_cannot_update_it(bin_dir, home, monkeypatch):
+    unmanaged = InstallChannel("unmanaged", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: unmanaged)
+    diagnosed = feature(preflight.diagnose(Paths(home)), "hage-install")
+    assert diagnosed.state == "unavailable"
+    assert diagnosed.feature.level == "optional"
+    assert unmet(diagnosed, "install").reason == (
+        "hage was not installed by uv, so `hage update` cannot update it"
+    )
+
+
+INSTALL_SH = "curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh"
+
+
+def test_the_install_row_names_its_label_when_ok(bin_dir, home, monkeypatch):
+    release = InstallChannel("release", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: release)
+    shown = feature(preflight.diagnose(Paths(home)), "hage-install")
+    assert shown.state == "available"
+    assert [(m.check.id, m.found.found) for m in shown.met] == [("install", "0.1.0 (release)")]
+
+
+async def test_doctor_prints_the_install_label_on_the_ok_line(bin_dir, home, monkeypatch, capsys):
+    release = InstallChannel("release", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: release)
+    await _main(["--home", str(home), "doctor"])
+    assert "install: ok; looked for the install channel, found 0.1.0 (release)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_an_unmanaged_copy_is_fixed_by_the_install_sh_one_liner(bin_dir, home, monkeypatch):
+    unmanaged = InstallChannel("unmanaged", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: unmanaged)
+    fix = unmet(feature(preflight.diagnose(Paths(home)), "hage-install"), "install").check.fix
+    assert INSTALL_SH in fix.text

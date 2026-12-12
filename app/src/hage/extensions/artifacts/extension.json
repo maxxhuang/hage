@@ -1,0 +1,40 @@
+{
+  "id": "artifacts",
+  "name": "Artifacts",
+  "description": "Each session's files and URLs in one place: the Artifacts view, a window from the badge, the panel, the task panel or the task hub, and badges with the counts of kept and new ones",
+  "api": 85,
+  "daemon": "daemon.py",
+  "page": "page.js",
+  "style": "page.css",
+  "access": {
+    "methods": {"open": "never", "opener": "read"}
+  },
+  "settings": [
+    {"key": "file", "label": "Files", "kind": "switch", "default": true,
+     "says": "Find the files the agent names in what it says, made full paths. Not the files of its tool calls: those are mostly its own scripts. A file is kept only if it is there when found. Never an agent's own files (its dot-folders in your home, such as ~/.claude and ~/.config), a temp folder, a test file, a KNOWLEDGE.md or GLOSSARY.md, or a scripts/ helper. A file in the same folder as files you kept is offered with no other test. A file in the same folder as files you dismissed is hidden: it is not offered, and the window says how many are hidden, lists them on request and lets you Keep one. It follows your majority, by the same folder and extension, then the same folder, then the same parent folder and extension. Only files you kept or dismissed count, never a hidden one. With a Jev key, only the files Jev judges as results for you, among the files your marks do not decide. A file with a full path that Jev rejects is hidden too, with its score, so you can still Keep it."},
+    {"key": "fileJudge", "label": "Keep a file at this Jev score", "kind": "number", "min": 0, "max": 100, "default": 50, "unit": "%",
+     "says": "Jev scores each file the agent names: how likely it is a result you want to open again. A file at this score or above is kept. Higher keeps fewer files and hides more of the ones you want (you can still Keep a hidden file). Needs JEV_API_KEY; without it every file is kept."},
+    {"key": "fileModel", "label": "Ask the model for full paths", "kind": "switch", "default": true,
+     "says": "When the agent names a file by its name only and no plain rule finds it, ask the model where it is, from the session's recent tool calls. One call per batch at most, only for files Jev kept (or all, without a Jev key), and only with model summaries on."},
+    {"key": "url", "label": "URLs", "kind": "switch", "default": true,
+     "says": "Find the http and https URLs in what you and the agent say. Not the URLs of tool calls or their results. With a Jev key, only the agent's links that Jev judges as results for you, and every link you gave."},
+    {"key": "urlJudge", "label": "Keep a link at this Jev score", "kind": "number", "min": 0, "max": 100, "default": 50, "unit": "%",
+     "says": "Jev scores each link the agent names: how likely it is a result you want to open again, such as a pull request or a page it made. A link at this score or above is kept. A link you gave is always kept. Needs JEV_API_KEY; without it every link is kept."},
+    {"key": "shortRefs", "label": "Make #n references into links", "kind": "switch", "default": false,
+     "says": "Also find #12 and owner/repo#12 in what you and the agent say, made full by the GitHub remote of the session's folder. Full URLs are found with this switch off too."},
+    {"key": "editorCommand", "label": "Editor command", "kind": "text", "default": "",
+     "placeholder": {"darwin": "open", "linux": "xdg-open", "win32": "as a double-click"},
+     "says": "What Open on a file row runs, such as code or subl -n. hage splits it into words as a shell does, adds the file's path as the last word, and runs it with no shell. Empty: the file opens as a double-click does (macOS open, Linux xdg-open, Windows the file's program). An HTML file uses the URL command."},
+    {"key": "urlCommand", "label": "URL command", "kind": "text", "default": "",
+     "placeholder": {"darwin": "a browser tab", "linux": "a browser tab", "win32": "a browser tab"},
+     "says": "What Open on a URL row, or on an HTML file, runs, such as firefox -P work. hage adds the URL or path as the last word and runs it with no shell. Empty: a URL opens in a new browser tab, and an HTML file as a double-click (in your default browser, never inside hage)."},
+    {"key": "layout", "label": "Viewer layout", "kind": "choice",
+     "says": "How the Artifacts window and view show a file you press: its viewer pane next to the list, or a reader with the list folded to a rail of names.",
+     "options": [["split", "Split", "The pane opens next to the list; drag its edge to set the width. Below about 900px the list folds to a rail."],
+                 ["reader", "Reader", "The list folds to a rail of names and the reader takes the rest of the window."]]},
+    {"key": "textLimit", "label": "Text viewer limit", "kind": "number", "min": 1, "max": 100, "default": 2, "unit": "MB",
+     "says": "The viewer pane shows a Markdown, text or HTML file up to this size. A larger one says Too large to show; Open still opens it."},
+    {"key": "fileLimit", "label": "Image and PDF viewer limit", "kind": "number", "min": 1, "max": 500, "default": 20, "unit": "MB",
+     "says": "The viewer pane shows an image or a PDF up to this size. A larger one says Too large to show; Open still opens it."}
+  ]
+}

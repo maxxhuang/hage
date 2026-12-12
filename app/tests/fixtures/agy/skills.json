@@ -1,0 +1,44 @@
+{
+  "conversation_id": "",
+  "status": "SUCCESS",
+  "response": "agy-customizations\tComprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.\nclaude-hud:SKILL\tConfigure HUD display options (layout, language, presets, display elements) while preserving advanced manual overrides\nask-matt\tAsk which skill or flow fits your situation. A router over the skills in this repo.\nhage-probe\tA probe skill for hage.",
+  "duration_seconds": 0,
+  "num_turns": 0,
+  "usage": {},
+  "command": {
+    "name": "skills",
+    "data": {
+      "skills": [
+        {
+          "name": "agy-customizations",
+          "description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers.",
+          "path": "/Users/<user>/.gemini/antigravity-cli/builtin/skills/agy-customizations/SKILL.md",
+          "builtin": true,
+          "model_invocable": true
+        },
+        {
+          "name": "claude-hud:SKILL",
+          "description": "Configure HUD display options (layout, language, presets, display elements) while preserving advanced manual overrides",
+          "path": "/Users/<user>/.gemini/config/plugins/claude-hud/skills/claude-hud-cmd-configure/SKILL.md",
+          "plugin": "claude-hud",
+          "builtin": false,
+          "model_invocable": true
+        },
+        {
+          "name": "ask-matt",
+          "description": "Ask which skill or flow fits your situation. A router over the skills in this repo.",
+          "path": "/Users/<user>/.gemini/config/skills/ask-matt/SKILL.md",
+          "builtin": false,
+          "model_invocable": false
+        },
+        {
+          "name": "hage-probe",
+          "description": "A probe skill for hage.",
+          "path": "{cwd}/.agents/skills/probe-dir/SKILL.md",
+          "builtin": false,
+          "model_invocable": true
+        }
+      ]
+    }
+  }
+}

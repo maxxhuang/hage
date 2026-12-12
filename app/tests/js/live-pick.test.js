@@ -1,0 +1,227 @@
+"use strict";
+// The live model popover on a session panel's header (#597), through the page scripts loaded as
+// the browser loads them: what `session.setConfig` gets, and what the popover reads.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const STATIC = path.join(__dirname, "../../src/hage/web/static");
+
+const stub = () => new Proxy(function () {}, {
+  get: (t, k) => (k === Symbol.toPrimitive ? () => "" : k === "then" ? undefined : k in t ? t[k] : (t[k] = stub())),
+  apply: () => stub(), construct: () => stub(), set: (t, k, v) => ((t[k] = v), true)});
+
+const NOW = Date.now() / 1000;
+const CODEX = {agent: "codex", source: "codex model/list", refreshedAt: NOW - 600, refreshing: false, lastError: null,
+  lastAttemptAt: NOW - 600, efforts: ["low", "medium", "high", "max"],
+  models: [{id: "gpt-6", label: "GPT-6", default: true, efforts: ["low", "medium", "high"], defaultEffort: "medium"},
+    {id: "gpt-6-astra", label: "GPT-6 Astra", default: false, efforts: ["medium", "high", "max"], defaultEffort: "high"}]};
+const CLAUDE = {agent: "claude", source: null, refreshedAt: null, refreshing: false, lastError: null, lastAttemptAt: null,
+  efforts: [], models: []};
+
+const row = (over = {}) => ({sessionId: "s_live0001", agent: "codex", cwd: "/w", runsIn: "hage", drives: true,
+  config: {model: "gpt-6", effort: "low"}, heldConfig: {}, ...over});
+
+// The page over a daemon that answers `session.setConfig` with `status` and records every call.
+function page({sessions = [row()], status = "applied", refuse = null} = {}) {
+  const calls = [];
+  const agents = {defaultAgent: "codex", agents: [
+    {agent: "codex", create: true, models: true, setConfig: true},
+    {agent: "claude", create: true, models: true, setConfig: true},
+    {agent: "agy", create: true, models: true, setConfig: false}]};
+  const answer = (method, params) => {
+    if (method === "agent.list") return agents;
+    if (method === "agent.models") return {codex: CODEX, claude: CLAUDE}[params.agent] || CLAUDE;
+    if (method === "session.setConfig") {
+      if (refuse) throw new Error(refuse);
+      const was = sessions.find((s) => s.sessionId === params.sessionId).config;
+      const config = {...was};
+      for (const [k, v] of Object.entries(params.config)) if (v === null) delete config[k]; else config[k] = v;
+      return {sessionId: params.sessionId, config, configAt: 100, status, held: status === "held" ? params.config : {}};
+    }
+    if (method === "session.list") return {sessions, tasks: [], herdr: true};
+    if (method === "ask.pending") return {asks: []};
+    return {};
+  };
+  const fetch = async (url, init) => {
+    const {method, params} = JSON.parse(init.body || "{}");
+    calls.push([method, params]);
+    try {
+      const result = answer(method, params);
+      return {ok: true, json: async () => ({result})};
+    } catch (e) {
+      return {ok: false, status: 409, json: async () => ({error: "refused", message: e.message})};
+    }
+  };
+  const ctx = {document: stub(), console, URLSearchParams, URL, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0,
+    setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
+    requestAnimationFrame: () => 0, fetch, localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
+    location: stub(), navigator: stub(), matchMedia: () => stub(), getComputedStyle: () => stub(), addEventListener() {},
+    EventSource: stub(), ResizeObserver: stub(), MutationObserver: stub(), IntersectionObserver: stub()};
+  ctx.window = ctx.self = ctx;
+  vm.createContext(ctx);
+  const html = fs.readFileSync(path.join(STATIC, "fleet.html"), "utf8");
+  for (const [, src] of html.matchAll(/<script src="\/static\/([^"]+)"/g)) {
+    vm.runInContext(fs.readFileSync(path.join(STATIC, src), "utf8"), ctx, {filename: src});
+  }
+  const run = (code) => vm.runInContext(code, ctx);
+  run(`fleet = {list: ${JSON.stringify({sessions, tasks: [], herdr: true})}, asks: {asks: []}}; ui.agents = ${JSON.stringify(agents)};`);
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  return {run, calls, settle, json: (code) => JSON.parse(run(`JSON.stringify(${code})`))};
+}
+
+async function opened(p, id = "s_live0001") {
+  p.run(`openLivePick(fleet.list.sessions.find((s) => s.sessionId === "${id}"), {clientX: 100, clientY: 100})`);
+  await p.settle();
+}
+
+const sent = (p) => p.calls.filter(([m]) => m === "session.setConfig").map(([, params]) => params);
+
+test("the popover starts from the stated config", async () => {
+  const p = page();
+  await opened(p);
+  assert.deepEqual(p.json("ModelPick.config(catOf(livePick), pickOf(livePick))"), {model: "gpt-6", effort: "low"});
+});
+
+test("a model applies on select, with no Apply step", async () => {
+  const p = page();
+  await opened(p);
+  p.run(`pickModel(livePick, "gpt-6-astra")`);
+  await p.settle();
+  assert.deepEqual(sent(p), [{sessionId: "s_live0001", config: {model: "gpt-6-astra", effort: null}}]);
+});
+
+test("an effort applies on select; Default sends null", async () => {
+  const p = page();
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  p.run(`pickEffort(livePick, null)`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{effort: "high"}, {effort: null}]);
+});
+
+test("Agent default clears the model", async () => {
+  const p = page();
+  await opened(p);
+  p.run(`pickModel(livePick, null)`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{model: null}]);
+});
+
+test("a typed id applies when it is committed, not while it is typed", async () => {
+  const p = page();
+  await opened(p);
+  p.run(`typeModel(livePick, true); typeModel(livePick, true, "gpt-7-preview");`);
+  await p.settle();
+  assert.deepEqual(sent(p), []);
+  p.run(`livePicked(livePick)`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{model: "gpt-7-preview"}]);
+});
+
+test("a stated model the catalog does not list stays the pick", async () => {
+  const p = page({sessions: [row({config: {model: "gpt-5-old"}})]});
+  await opened(p);
+  assert.equal(p.run("ModelPick.chosen(catOf(livePick), pickOf(livePick)).id"), "gpt-5-old");
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{effort: "high"}]);
+});
+
+test("a change held for the running turn reads as next turn, on the popover and the icon", async () => {
+  const p = page({status: "held", sessions: [row({reported: {model: "gpt-6", effort: "low", at: 50}})]});
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.match(p.run("livePick.said.text"), /next turn/);
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · gpt-6 · low · next turn: high");
+  assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6 · low · next turn: high");
+});
+
+test("the icon reads the reported model, and a change as applying until the agent reports it", async () => {
+  const p = page({sessions: [row({reported: {model: "gpt-6-20261001", effort: "low", at: 50}})]});
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · gpt-6-20261001 · low");
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(p.run("fleet.list.sessions[0].configAt"), 100);
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · gpt-6-20261001 · low · applying: high");
+  assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6-20261001 · low · applying: high");
+});
+
+test("before any report the icon reads the stated config", () => {
+  const p = page();
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · gpt-6 · low");
+});
+
+test("a refusal shows on the popover and the pick goes back to the stated config", async () => {
+  const p = page({refuse: "effort: session s_live0001 is running in a terminal: Take over or Fork into hage"});
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(p.run("livePick.said.kind"), "failed");
+  assert.match(p.run("livePick.said.text"), /running in a terminal/);
+  assert.equal(p.run("pickOf(livePick).effort"), "low");
+});
+
+test("a pane session gets a read-only popover: the reported model first, then the stated config, and no change is sent", async () => {
+  const p = page({sessions: [row({runsIn: "pane", drives: false, reported: {model: "gpt-6-astra", effort: "high", at: null}})]});
+  await opened(p);
+  assert.equal(p.run("livePick.readOnly"), "Runs in a pane: change it there with /model");
+  assert.deepEqual(p.json("liveRows(livePick)"), [["Reported", "gpt-6-astra · high"], ["Model", "gpt-6"], ["Effort", "low"]]);
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · gpt-6-astra · high");
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.deepEqual(sent(p), []);
+});
+
+test("a pane session the agent has not reported on yet says so", async () => {
+  const p = page({sessions: [row({runsIn: "pane", drives: false})]});
+  await opened(p);
+  assert.deepEqual(p.json("liveRows(livePick)[0]"), ["Reported", null]);
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · not reported yet");
+});
+
+test("an agent with no live config change gets a read-only popover", async () => {
+  const p = page({sessions: [row({agent: "agy", config: {model: "gemini-4-argon-high"}})]});
+  await opened(p);
+  assert.match(p.run("livePick.readOnly"), /agy/);
+});
+
+test("with no catalog read yet, every surface reads the short id, as before (#615)", async () => {
+  const p = page({sessions: [row({config: {model: "gpt-6-astra"}, reported: {model: "gpt-6-astra", effort: "low", at: NOW - 10}})]});
+  assert.deepEqual(p.json("extSessionForm(fleet.list.sessions[0]).model"),
+    {model: "gpt-6-astra", effort: "low", mark: null, target: {}, label: "codex · gpt-6-astra · low", name: null});
+  await opened(p);
+  assert.equal(p.run("liveRows(livePick)[0][1]"), "gpt-6-astra · low · just now");
+});
+
+test("a model reads as the name its agent's catalog gives it: the head, the node's line, the popover's Reported row (#615)", async () => {
+  const p = page({sessions: [row({config: {model: "gpt-6-astra"}, reported: {model: "gpt-6-astra", effort: "low", at: NOW - 10}})]});
+  assert.equal(await p.run(`Catalogs.refresh(["codex"], rpc)`), true);
+  assert.deepEqual(p.json("extSessionForm(fleet.list.sessions[0]).model"),
+    {model: "gpt-6-astra", effort: "low", mark: null, target: {}, label: "codex · GPT-6 Astra · low", name: "GPT-6 Astra"});
+  assert.equal(p.run("modelLabel(fleet.list.sessions[0])"), "codex · GPT-6 Astra · low");
+  await opened(p);
+  assert.equal(p.run("liveRows(livePick)[0][1]"), "GPT-6 Astra · low · just now");
+  assert.equal(p.run("liveLabel(livePick)"), "codex · GPT-6 Astra · low");
+});
+
+test("the session form carries the running jobs and whether a real turn runs, as the Job glow reads them", () => {
+  const running = {count: 1, newest: "just check", jobs: [{id: "4242", label: "just check", startedAt: 70, subagentLabel: null}]};
+  const form = (over) => page({sessions: [row(over)]}).json("((f) => [f.jobs, f.realTurn])(extSessionForm(fleet.list.sessions[0]))");
+  assert.deepEqual(form({turn: "idle", ext: {"background-jobs": {running}}}), [running, false]);
+  assert.deepEqual(form({turn: "running"}), [null, true]);
+});
+
+test("card G's Full ≈ text takes the Description uncut by Text length", () => {
+  const description = "a Description long enough to pass the Text length of 80 characters, so the core cuts it short";
+  const p = page({sessions: [row({description})]});
+  p.run(`settings.textLength = "80"; Ext.setting = () => false;`);
+  assert.ok(p.json("extSessions()[0].line").endsWith("…"));
+  p.run(`Ext.setting = (ext, key) => ext === "session-node" && key === "fullText";`);
+  assert.equal(p.json("extSessions()[0].line"), description);
+});

@@ -1,0 +1,193 @@
+/* The Ledger: one table per task, a row per session, its spawned sessions and subagents under it. */
+.ext-ledger .ledgerbar{display:flex;align-items:center;gap:8px;margin:0 0 4px;font:600 12px var(--sf)}
+.ext-ledger .ledgerbar .lb{color:var(--ink-soft)}
+.ext-ledger .ledgerbar select{font:600 12px var(--sf);color:var(--ink);background:rgba(120,120,128,.14);border:0;border-radius:7px;padding:4px 6px}
+.ext-ledger .sect{margin:26px 0 0}
+.ext-ledger .sect > summary{
+  list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:10px;
+  padding:7px 0 7px;border-bottom:.5px solid var(--rule);
+}
+.ext-ledger .sect > summary::-webkit-details-marker{display:none}
+.ext-ledger .sect > summary .tw{font:400 10px/1 var(--sf);color:var(--tint);width:9px}
+.ext-ledger .sect[open] > summary .tw::after{content:"▼"}
+.ext-ledger .sect:not([open]) > summary .tw::after{content:"▶"}
+.ext-ledger .sect h2{font-size:15px;font-weight:600;letter-spacing:-.012em;margin:0}
+.ext-ledger .sect .meta{font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.ext-ledger .sect .desc{font-size:12px;color:var(--ink-faint);margin-left:auto;max-width:46ch;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.ext-ledger table.led{width:100%;border-collapse:collapse;font-size:12.5px}
+.ext-ledger table.led th{
+  text-align:left;font-weight:500;font-size:11px;letter-spacing:.006em;color:var(--ink-faint);
+  padding:7px 10px 5px 0;border-bottom:1px solid var(--rule-soft)
+}
+.ext-ledger table.led td{padding:6px 10px 6px 0;border-bottom:.5px solid var(--rule-soft);vertical-align:baseline;transition:background-color .12s}
+.ext-ledger table.led tr{cursor:pointer}
+.ext-ledger table.led tr:hover td{background:color-mix(in srgb,var(--sink) 55%,transparent)}
+.ext-ledger table.led tr.att td{background:var(--signal-wash)}
+.ext-ledger table.led tr.att:hover td{background:var(--signal-wash-hover)}
+/* selected: the whole row. One that waits on you keeps its crimson, and gains only the edge. */
+.ext-ledger table.led tr.picked td,.ext-ledger table.led tr.picked:hover td{background:var(--pick)}
+.ext-ledger table.led tr.att.picked td,.ext-ledger table.led tr.att.picked:hover td{background:var(--signal-wash)}
+.ext-ledger table.led tr.picked td:first-child{box-shadow:inset 3px 0 0 var(--pick-edge)}
+:root[data-highlight="lift"] .ext-ledger table.led tr.picked td{box-shadow:inset 0 1px 0 var(--pick-edge),inset 0 -1px 0 var(--pick-edge)}
+:root[data-highlight="lift"] .ext-ledger table.led tr.picked td:first-child{
+  box-shadow:inset 3px 0 0 var(--pick-edge),inset 0 1px 0 var(--pick-edge),inset 0 -1px 0 var(--pick-edge)}
+:root[data-highlight="lift"] .ext-ledger table.led tr.picked td:last-child{
+  box-shadow:inset -1px 0 0 var(--pick-edge),inset 0 1px 0 var(--pick-edge),inset 0 -1px 0 var(--pick-edge)}
+.ext-ledger td.id{width:1%;white-space:nowrap}
+.ext-ledger td.ag{color:var(--ink-soft);width:1%;white-space:nowrap}
+/* wraps when squeezed; its width share keeps it on one line when the window has room */
+.ext-ledger td.st{white-space:normal;width:14%}
+.ext-ledger td.st .sig{color:var(--signal);font-weight:600}
+.ext-ledger td.st .unseen{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--ink);vertical-align:1px}
+.ext-ledger td.ac{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:1%}
+.ext-ledger td.cw{color:var(--ink-soft);max-width:0;width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-ledger .stale-age{color:var(--failure)}
+.ext-ledger .cell{display:flex;align-items:center;gap:7px}
+.ext-ledger .sect > summary .hue{width:9px;height:9px;border-radius:50%;background:var(--hue);flex:none;align-self:center}
+.ext-ledger td.tk{width:1%;white-space:nowrap}
+.ext-ledger td.tk select.pick{max-width:9ch;text-overflow:ellipsis}
+.ext-ledger .sect > summary .act{margin-left:8px;font-size:11px;padding:3px 8px}
+.ext-ledger .sect > .ctx-inline{margin:0 0 12px;padding:4px 14px 10px 0;background:var(--pick);box-shadow:inset 3px 0 0 var(--pick-edge);border-radius:var(--r-m)}
+.ext-ledger .sect.sect-picked > summary{box-shadow:inset 3px 0 0 var(--pick-edge)}
+.ext-ledger td.sd{max-width:0;width:69%}
+.ext-ledger td.sd .nm,.ext-ledger td.sd .qt{overflow-wrap:anywhere}
+.ext-ledger td.sd .nm.fb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-ledger td.sd .cut{color:var(--cut-ink);font-style:normal;font-size:11.5px}
+/* anchored, in the Ledger: inline, under the row */
+.ext-ledger table.led tr.ctxrow{cursor:default}
+.ext-ledger table.led tr.ctxrow td,.ext-ledger table.led tr.ctxrow:hover td{background:var(--pick);padding:0 10px 10px 0;
+  box-shadow:inset 3px 0 0 var(--pick-edge)}
+.ext-ledger table.led tr.ctxrow.att td,.ext-ledger table.led tr.ctxrow.att:hover td{background:var(--signal-wash)}
+.ext-ledger table.led tr.halo{position:relative}
+.ext-ledger table.led tr[data-glow]{--halo-c:var(--glow-c)}
+/* outside the row, so the selected edge and the crimson wash stay in view */
+.ext-ledger table.led tr.halo::after{content:"";position:absolute;inset:-2px -3px;padding:2px;border-radius:var(--r-s);pointer-events:none;
+  background:conic-gradient(from var(--halo-a),color-mix(in srgb,var(--halo-c,var(--halo)) 25%,transparent) 0 55%,var(--halo-c,var(--halo)) 75%,
+    color-mix(in srgb,var(--halo-c,var(--halo)) 25%,transparent) 95%);
+  mask:linear-gradient(black 0 0) content-box exclude,linear-gradient(black 0 0);
+  animation:halo-spin 1.6s linear infinite,halo-out .6s ease-in forwards}
+.ext-ledger td.sd .nm.inf{font-weight:600;color:var(--subject-ink)}
+.ext-ledger td.sd .qt.inf{color:var(--act-ink)}
+/* A task moves by dragging its header row in the Ledger. */
+.ext-ledger .sect > summary[draggable]{cursor:grab}
+.ext-ledger .sect > summary .grip{color:var(--ink-faint);font-size:12px;margin-right:-4px;user-select:none}
+.ext-ledger .sect > summary:hover .grip{color:var(--ink)}
+.ext-ledger .sect.moving{opacity:.45}
+.ext-ledger .sect.drop-before{box-shadow:0 -3px 0 var(--act-ink)}
+.ext-ledger .sect.drop-after{box-shadow:0 3px 0 var(--act-ink)}
+.ext-ledger tr.dimmed td{opacity:.5}
+.ext-ledger .indent{display:inline-block;width:calc(var(--d) * 22px);flex:none}
+.ext-ledger .twist{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:22px;height:22px;margin:-3px 4px -3px -4px;border-radius:50%;cursor:pointer;color:var(--ink-soft);
+  transition:background .12s,color .12s}
+.ext-ledger .twist svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s ease}
+.ext-ledger .twist.open svg{transform:rotate(90deg)}
+.ext-ledger .twist:hover{color:var(--ink);background:var(--sink)}
+.ext-ledger .twist:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:1px}
+.ext-ledger .twist.sig{color:var(--signal)}
+.ext-ledger .twist.sig:hover{background:var(--signal-wash)}
+.ext-ledger .twist.none{cursor:default;background:none}
+@media (prefers-reduced-motion:reduce){.ext-ledger .twist,.ext-ledger .twist svg,.ext-ledger table.led td{transition:none}}
+.ext-ledger .follows{font-size:11.5px;color:var(--ink-soft)}
+/* a ghost: a forgotten parent over the rows spawned from it, or the task a row was in; a reference only */
+.ext-ledger table.led tr.ghost{cursor:default}
+.ext-ledger table.led tr.ghost td{color:var(--ink-soft)}
+.ext-ledger table.led tr.ghost:hover td{background:transparent}
+.ext-ledger table.led tr.ghost .nm{font-weight:500}
+.ext-ledger table.led tr.ghost .agicon{opacity:.55}
+.ext-ledger .dot.ghost{background:transparent;border:1.5px dashed var(--ink-faint)}
+.ext-ledger .flag.ghost{background:transparent;border:1px dashed var(--ink-faint);margin:0 6px 0 0}
+.ext-ledger .flag.waits{color:var(--signal);background:var(--signal-wash)}
+:root[data-layout="glass"] .ext-ledger .sect{margin-top:28px}
+:root[data-layout="glass"] .ext-ledger .sect > summary{border:0;padding:0 4px 8px}
+:root[data-layout="glass"] .ext-ledger table.led{border-collapse:separate;border-spacing:0;background:var(--card);border-radius:var(--r-m);
+  overflow:hidden;box-shadow:0 0 0 .5px var(--rule),0 1px 2px var(--shadow-soft)}
+:root[data-layout="glass"] .ext-ledger table.led th{padding:9px 10px 6px 0}
+:root[data-layout="glass"] .ext-ledger table.led th:first-child,:root[data-layout="glass"] .ext-ledger table.led td:first-child{padding-left:16px}
+:root[data-layout="glass"] .ext-ledger table.led td{padding:8px 10px 8px 0}
+:root[data-layout="glass"] .ext-ledger table.led tr:last-child td{border-bottom:0}
+:root[data-layout="glass"] .ext-ledger table.led tr:active td{background:var(--sink)}
+:root[data-layout="glass"] .ext-ledger table.led tr.picked td:first-child{box-shadow:inset 3px 0 0 var(--pick-edge)}
+:root[data-layout="glass"] .ext-ledger table.led tr.ctxrow td{box-shadow:none;padding:4px 16px 14px}
+/* a halo is drawn outside its row; inside a card it would be cut, so it rings the row's inside edge */
+:root[data-layout="glass"] .ext-ledger table.led tr.halo::after{inset:0}
+:root[data-layout="panes"] .ext-ledger .sect{margin-top:22px}
+:root[data-layout="panes"] .ext-ledger .sect > summary{border-bottom:.5px solid var(--rule)}
+/* a mail-style list: the inspector shows the working directory and the task, so the list drops them */
+:root[data-layout="panes"] .ext-ledger table.led th:nth-child(6),:root[data-layout="panes"] .ext-ledger table.led th:nth-child(7),:root[data-layout="panes"] .ext-ledger table.led td.cw,:root[data-layout="panes"] .ext-ledger table.led td.tk{display:none}
+:root[data-layout="panes"] .ext-ledger table.led td{padding:7px 10px 7px 0}
+:root[data-layout="panes"] .ext-ledger table.led tr.picked td,:root[data-layout="panes"] .ext-ledger table.led tr.picked:hover td{background:var(--tint);color:var(--on-tint)}
+:root[data-layout="panes"] .ext-ledger table.led tr.picked td *{color:var(--on-tint) !important}
+:root[data-layout="panes"] .ext-ledger table.led tr.picked td:first-child{box-shadow:none}
+:root[data-layout="focus"] .ext-ledger .sect{margin-top:30px}
+:root[data-layout="focus"] .ext-ledger .sect > summary{border:0;padding:0 4px 10px}
+:root[data-layout="focus"] .ext-ledger .sect h2{font-size:20px;letter-spacing:-.018em}
+/* a row is two lines: the name and what it said, then where it runs and its state */
+:root[data-layout="focus"] .ext-ledger table.led{display:block;background:var(--card);border-radius:var(--r-l);overflow:hidden;
+  box-shadow:0 0 0 .5px var(--rule),0 1px 2px var(--shadow-soft)}
+:root[data-layout="focus"] .ext-ledger table.led thead{display:none}
+:root[data-layout="focus"] .ext-ledger table.led tbody{display:block}
+:root[data-layout="focus"] .ext-ledger table.led tr{display:grid;grid-template-columns:auto 30px minmax(0,1fr) auto;
+  grid-template-areas:"id ag sd ac" "id ag cw st";column-gap:10px;padding:10px 16px;border-bottom:.5px solid var(--rule-soft);
+  transition:background-color .12s}
+:root[data-layout="focus"] .ext-ledger table.led tr:last-child{border-bottom:0}
+:root[data-layout="focus"] .ext-ledger table.led td{display:block;padding:0;border:0;background:none !important;box-shadow:none !important;width:auto;max-width:none}
+:root[data-layout="focus"] .ext-ledger table.led td.id{grid-area:id;align-self:center}
+:root[data-layout="focus"] .ext-ledger table.led td.id .mono,:root[data-layout="focus"] .ext-ledger table.led td.tk{display:none}
+:root[data-layout="focus"] .ext-ledger table.led td.ag{grid-area:ag;align-self:center;font-size:0}
+:root[data-layout="focus"] .ext-ledger table.led td.ag .agicon{width:26px;height:26px}
+:root[data-layout="focus"] .ext-ledger table.led td.sd{grid-area:sd;min-width:0}
+:root[data-layout="focus"] .ext-ledger table.led td.sd .nm{font-size:14px;font-weight:500;letter-spacing:-.008em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root[data-layout="focus"] .ext-ledger table.led td.sd .qt{font-size:12.5px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+:root[data-layout="focus"] .ext-ledger table.led td.ac{grid-area:ac;font-size:12px;color:var(--ink-faint);text-align:right}
+:root[data-layout="focus"] .ext-ledger table.led td.cw{grid-area:cw;font-size:11.5px;color:var(--ink-faint);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-layout="focus"] .ext-ledger table.led td.st{grid-area:st;text-align:right;font-size:12px;color:var(--ink-soft)}
+:root[data-layout="focus"] .ext-ledger table.led tr:hover{background:color-mix(in srgb,var(--sink) 50%,transparent)}
+:root[data-layout="focus"] .ext-ledger table.led tr:active{background:var(--sink)}
+:root[data-layout="focus"] .ext-ledger table.led tr.att{background:var(--signal-wash)}
+:root[data-layout="focus"] .ext-ledger table.led tr.picked{background:var(--pick)}
+:root[data-layout="focus"] .ext-ledger table.led tr.att.picked{background:var(--signal-wash);box-shadow:inset 3px 0 0 var(--pick-edge)}
+:root[data-layout="focus"] .ext-ledger table.led tr.halo::after{inset:0}
+.ext-ledger td.sd .qt{color:var(--ink-soft);font-style:italic}
+.ext-ledger td.sd .inf{font-style:normal;color:var(--ink-soft)}
+/* an extension's row under its session (ctx.rows: the subagents), indented, with a double-line elbow */
+.ext-ledger table.led tr.xrow td{padding-top:3px;padding-bottom:3px;font-size:12px}
+.ext-ledger table.led tr.xrow td.ag .cell{gap:6px;font-size:11px;color:var(--ink-faint)}
+.ext-ledger table.led tr.xrow td.sd .nm{font-weight:500}
+.ext-ledger table.led tr.xrow .xqt{color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60ch}
+.ext-ledger .xelbow{display:inline-block;flex:none;width:12px;height:12px;margin-top:-8px;
+  border-left:3px double var(--ink-faint);border-bottom:3px double var(--ink-faint)}
+.ext-ledger .flag.xrowflag{background:var(--sink);color:var(--ink-soft)}
+.ext-ledger .xkind{flex:none;font-size:10.5px;color:var(--ink-faint)}
+.ext-ledger .xkind:empty{display:none}
+.ext-ledger table.led tr.xpress{cursor:pointer}
+.ext-ledger table.led tr.xlit td,.ext-ledger table.led tr.xlit:hover td{background:var(--pick)}
+.ext-ledger table.led tr.xlit td:first-child{box-shadow:inset 3px 0 0 var(--pick-edge)}
+:root[data-layout="panes"] .ext-ledger table.led tr.xlit td,:root[data-layout="panes"] .ext-ledger table.led tr.xlit:hover td{background:var(--tint);color:var(--on-tint)}
+:root[data-layout="panes"] .ext-ledger table.led tr.xlit td *{color:var(--on-tint) !important}
+:root[data-layout="panes"] .ext-ledger table.led tr.xlit td:first-child{box-shadow:none}
+:root[data-layout="panes"] .ext-ledger table.led tr.xlit svg *{stroke:var(--on-tint)}
+/* Focus + sheet: two-line grid rows, whose cells lose their fill: the light goes on the row */
+:root[data-layout="focus"] .ext-ledger table.led tr.xrow{padding-top:6px;padding-bottom:6px}
+:root[data-layout="focus"] .ext-ledger table.led tr.xrow td.sd .nm{font-size:13px}
+:root[data-layout="focus"] .ext-ledger table.led tr.xrow td.ag .xkind{display:none}
+:root[data-layout="focus"] .ext-ledger table.led tr.xrow td.ag .cell{justify-content:center}
+:root[data-layout="focus"] .ext-ledger table.led tr.xlit{background:var(--pick);box-shadow:inset 3px 0 0 var(--pick-edge)}
+/* card G in the prose cell: no plate glow there; the state dot glows */
+.ext-ledger td.sd svg.view-node{display:block;overflow:visible;margin:6px 0 4px}
+.ext-ledger td.sd svg.view-node g.drag{cursor:inherit}
+.ext-ledger td.sd:has(> svg.view-node){max-width:none}
+.ext-ledger .sect:has(svg.view-node){overflow-x:auto}
+.ext-ledger table.led tr:has(svg.view-node) > td{vertical-align:middle}
+/* the status glow: the row's state dot blooms, in one phase with every glow; steady at three quarters
+   under a halo, with reduced motion, and for a loose end you have seen */
+@keyframes ledger-glow{from{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--glow-c) 70%,transparent),0 0 2px 0 color-mix(in srgb,var(--glow-c) 30%,transparent)}
+  to{box-shadow:0 0 0 2px var(--glow-c),0 0 12px 5px var(--glow-c)}}
+.ext-ledger table.led tr[data-glow] i.dot{
+  --glow-steady:0 0 0 2px color-mix(in srgb,var(--glow-c) 75%,transparent),0 0 12px 5px color-mix(in srgb,var(--glow-c) 75%,transparent);
+  box-shadow:var(--glow-steady)}
+@media (prefers-reduced-motion:no-preference){
+  .ext-ledger table.led tr[data-glow]:not(.halo):not([data-glow-steady]) i.dot{animation:ledger-glow calc(var(--glow-period) / 2) cubic-bezier(.37,0,.63,1) infinite alternate}
+}

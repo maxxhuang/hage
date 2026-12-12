@@ -1,0 +1,175 @@
+---
+name: verify
+description: Drive a real, isolated hage instance (daemon, `hage` CLI, `hage web`) built from the current worktree, and capture proof that a change works. Use to prove hage CLI or web behavior end to end, before a PR, or when many agents verify in parallel. Never touches the live ~/.hage daemon or the user's sessions.
+---
+
+# Verify hage
+
+hage is a daemon (`hage daemon`, a unix socket in `$HAGE_HOME`), a CLI (`hage …`) that talks to
+it, and a browser page (`hage web`, `http://127.0.0.1:<port>`) that forwards an allow-list of
+the same socket methods through `POST /api/rpc`. Other surfaces: `hage acp-proxy` (an ACP view
+for Toad), agent hooks (`hage hook …`), and hage extensions (daemon half plus page half under
+`/ext/<id>/`).
+
+All driving goes through one helper. Put it in a variable once:
+
+```sh
+VH="$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/vh"
+```
+
+## Hard rules
+
+- **Only `$VH`.** Never run `hage`, `uv run hage` or `.venv/bin/hage` bare in a verification:
+  with no `HAGE_HOME` it talks to the user's live `~/.hage` daemon. `$VH hage …` runs the CLI
+  with a scratch `HOME` and `HAGE_HOME`, and nothing of your environment.
+- **One instance per agent, started by you.** `$VH` refuses an instance that another worktree
+  started. Never set `HV_ROOT` to a folder you did not get from your own `$VH up`.
+- **Only sessions you created.** A daemon recognizes only agent processes whose files are under
+  its own `HOME`. A foreign row can still appear, and it can be a real conversation. So `$VH hage`
+  and `$VH rpc` refuse any argument that names a session whose `origin` is not `created`. They
+  also refuse `session.takeOver`, and `session.moveToHerdr` unless the session's process runs with
+  this instance's `HOME`: its `pid` row, or the instance daemon for a chat hage drives. Do not work around a refusal.
+- **Never copy `~/.hage/hage.db`** or any file from `~/.hage` into an instance.
+- **Kill only the PIDs `$VH up` recorded**, through `$VH down`. Never `pkill`, `killall` or
+  kill by name or pattern; the user's own hage and agents run on this machine.
+- **Never use Herdr from an instance** (`runsIn: "pane"`, Watch in Herdr, `/api/focus`,
+  `/api/open`): Herdr is the user's real terminal.
+
+## Launch
+
+```sh
+eval "$("$VH" up)"               # fake codex and agy (default): no model calls
+eval "$("$VH" up --agents real)" # real agent binaries; see Gotchas before you use it
+```
+
+`up` runs `uv sync` in this worktree's `app/`. It then makes `/tmp/hv.XXXXXX/` with:
+
+- `home/`: the instance's `HOME`.
+- `h/`: its `HAGE_HOME`.
+- `bin/`: wrappers for `tests/fake_codex.py` and `tests/fake_agy.py`.
+
+It starts the daemon, then `hage web` on a free port, and keeps each exact PID. It sets
+`HAGE_INFERENCE=off`. It is ready when it prints `export HV_ROOT=…`, because the daemon has
+answered `hage ls` and the page has served its token. The `eval` exports `HV_ROOT`, and every
+other `$VH` command needs it. Keep one shell, or export `HV_ROOT` again in each new shell.
+
+The evidence folder is `<worktree>/.verify-evidence/<run-id>/`. It is printed on stderr, and
+`$EVIDENCE` in `$HV_ROOT/instance.env` gives it too.
+
+## Doctor
+
+```sh
+"$VH" doctor
+```
+
+Read-only. Every line must say `ok`:
+
+- The daemon PID is alive and holds this instance's `daemon.lock`.
+- The daemon runs this worktree's build.
+- The web PID is alive and owns its port.
+- The web answers with this run's token.
+- The daemon is not the live daemon.
+
+On any `FAIL`, run `$VH down`, then `$VH up` again. Do not drive an instance that fails doctor.
+`$VH hage doctor` is hage's own feature check, inside the instance. It is not this check.
+
+## Drive
+
+| Surface | How |
+|---|---|
+| CLI | `"$VH" hage <args>`. The same arguments as `hage`. For example: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name demo` prints the new `s_…` id on its last line. |
+| Web API | `"$VH" rpc <method> '<json params>'`. This is the call the page makes, sent through hage web with the token. Allowed methods are `FORWARDED` in `app/src/hage/web/__init__.py`. List rows with `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`. |
+| Web page | `"$VH" shot <name> [path] [wait-ms]` makes a headless Chrome screenshot of `http://127.0.0.1:$PORT<path>` at `<evidence>/<name>.png`. Use a wait of 6000 ms for the fleet. Then read the PNG and look at it. |
+| Proof of a command | `"$VH" record <name> <cmd…>` saves the command, its output and its exit code at `<evidence>/<name>.txt`. It runs `<cmd…>` in your own environment, so a hage command goes in as `"$VH" record <name> "$VH" hage …`; a bare `hage` there reaches the live daemon. |
+
+Make the agent's work folder `mkdir -p "$HV_ROOT/work"`. The fake agents act on the text of
+a turn:
+
+- **codex:** `echo:<text>` replies `<text>`. `slow` runs until it is interrupted. `ask` and
+  `patch` wait for an approval (needs `--mode default`). `question` asks a codex question.
+  `fail` fails the turn. `crash` ends the process. See the docstring of `tests/fake_codex.py`.
+- **agy:** `echo:<text>`, `slow`, `tool` and `crash`. See `tests/fake_agy.py`.
+
+Feature recipes are in [`features/README.md`](features/README.md). Use the feature file
+for each user path that the change touches.
+
+## Evidence
+
+Put all proof in the evidence folder. Use `record` for CLI output and `shot` for the page.
+Proof standards:
+
+- Go through the real user path: the CLI, or the page's own `/api/rpc` method. Do not call
+  internal setters, write to `hage.db`, or call the daemon socket directly.
+- Capture the action and the state after it. For example, the `prompt` output, then
+  `watch --no-follow` that shows the turn and its end.
+- Check side effects with a second, read-only view. For example: the session's row in
+  `session.list`, the journal (`hage watch`), the fake agent's request log
+  (`$HV_ROOT/fake-codex.jsonl`, copied to `logs/` at `down`), or files in the work folder.
+- A fake agent replaces only the agent binary, at the same process boundary as the real one.
+  A claim about how a real agent behaves needs `--agents real`, or else say that it is not proven.
+
+`down` copies `h/daemon.log` (the daemon's log), `daemon.out`, `web.out` and the fake agents' logs to `<evidence>/logs/`. It also
+writes `live-daemon.txt`, the live daemon's PID at `up` and at `down`. The two must be the
+same.
+
+## Cleanup
+
+```sh
+"$VH" down
+```
+
+`down` stops the web PID first, because the web starts a daemon when it finds none. Then it
+stops the daemon PID, with TERM and then KILL after 10 s. A daemon stop also ends the agents
+that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
+has this instance's `HAGE_HOME`. It names those processes. Read each one, then stop it by its
+exact PID. `down` then removes `$HV_ROOT` and keeps the evidence folder. Run `down` after every
+failed attempt too.
+
+## Helpers
+
+- `scripts/vh`: run it with no arguments for usage. Its subcommands are `up`, `doctor`,
+  `hage`, `rpc`, `shot`, `record` and `down`.
+- `scripts/page_steps.mjs`: drives one page in headless Chrome through a list of steps (`nav:`,
+  `click:`, `type:`, `read:`, `shot:`, `wait:`, `key:`, `chord:`, `size:`) and writes the shots and a JSON of
+  each `read`. Use it for a click path that no feature script covers.
+- `scripts/settings_open.mjs`: presses Settings in each view of a scrolled page and checks that the
+  panel opens inside the window. See "Settings in sight" in `features/fleet-page.md`.
+- `scripts/page_steady.mjs`: one region of the hage web page, held under the pointer (#832).
+  `node "$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/page_steady.mjs" "$PORT"
+  "$HV_ROOT/chrome-<n>" <region> [row name] > "$EVIDENCE/steady-<region>.json"`. The region is
+  one of `header` (Settings, a filter, the View toggle), `panel` (the session panel, after a pick
+  of the codex plate), `ledger`, `lanes`, `constellation` (a plate) or `schedules` (a row and the
+  state chip; the row name, default `nightly`, names the schedule that the instance has). Per
+  target it counts, over `HOVER_MS` (20000; `0` skips it), the same-text replacements and moved
+  ancestors under the pointer. Then it presses the target `N` times (20), each held `HOLD` ms (250),
+  and counts the clicks that land on the element that took the press. It prints one JSON and exits
+  1 on any replacement, move or lost click. `HOVER_MS=0` runs the press check alone, which is the
+  #832 proof: `presses` must read `20/20` in every region. The hover counts are the flicker that
+  the region tickets (#827 to #831) remove. It finds its targets by text, so the instance needs a
+  codex session (`"$VH" hage new --agent codex …`) and, for `schedules`, a schedule with the row
+  name; it creates neither.
+- Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
+  `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
+- `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call. You do not call it
+  yourself.
+
+## Gotchas
+
+- **`--agents real`:** it uses the agent binaries on `PATH`, with the scratch `HOME`. A
+  binary that keeps its login under `HOME` is not logged in there. This mode costs model
+  usage, and it was not proven when this skill was written. When a real agent fails to
+  start for a login reason, report that. Never point `HOME` at the real home to fix it.
+- `hage ls` and the doctor say "agy: not installed" with the fake agy. Sessions on the fake
+  agy work anyway.
+- `$VH hage allow|deny|answer` run as the human. In a test instance that is correct: you
+  are the test's human. On the live daemon an agent must never answer an ask.
+- `vh` keeps `HAGE_INFERENCE=off`. Subject, Activity and History text stay empty, and so do
+  artifact descriptions. Do not report them as broken.
+- Meaning search needs the `search` extra, which a plain `uv sync` removes, and the model
+  switch on: `HV_UV_ARGS="--extra search" "$VH" up --env HAGE_INFERENCE=on`. With the switch on,
+  the daemon also calls `claude` for its summaries: put a stub that exits 1 in `$HV_ROOT/bin/claude`
+  right after `up`, so the instance makes no model call. The first meaning search fetches the
+  model (about 130 MB) into the instance's home. See `features/search.md`.
+- An extension page change needs the daemon from this worktree, because `/ext/<id>/…`
+  serves from the folder that the daemon reports. `vh up` always does this. A rebuild needs
+  `$VH down`, then `$VH up`.

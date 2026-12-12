@@ -1,0 +1,7 @@
+{
+  "id": "hage-for-agents",
+  "name": "hage for agents",
+  "description": "The standing text that tells each coding-agent session which hage session it is and which hage commands its access levels allow",
+  "api": 59,
+  "daemon": "daemon.py"
+}

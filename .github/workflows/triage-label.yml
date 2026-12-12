@@ -1,0 +1,31 @@
+name: Triage label
+
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Add needs-triage
+        run: |
+          if printf '%s\n' "$LABELS" | tr ',' '\n' | sh scripts/skip-triage.sh; then
+            echo "Map issue: no triage label."
+          else
+            gh issue edit "$NUMBER" --add-label needs-triage
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}

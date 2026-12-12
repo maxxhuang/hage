@@ -1,0 +1,134 @@
+/* ---------- the Conversation tab: Toad in a frame laid over a slot in the panel ---------- */
+.ctx .ctabs{flex:none;display:flex;gap:2px;padding:0 14px;border-bottom:.5px solid var(--rule)}
+.ctx .ctabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;
+  padding:5px 10px 4px;margin-bottom:-1px;font-size:12px;color:var(--ink-soft);cursor:pointer}
+.ctx .ctabs button:hover{color:var(--ink)}
+.ctx .ctabs button.on{color:var(--tint);border-bottom-color:var(--tint);font-weight:600}
+.ctx .ctabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:-3px}
+.ctx .bar:has(.ctabs){padding-bottom:0;border-bottom:.5px solid var(--rule)}
+.ctx .bar .ctabs{padding:0;margin-left:-10px;border-bottom:0}
+.ctx .cbody.conv-head{flex:0 1 auto;padding-top:6px}
+/* a long ask scrolls in the head, and its answers stay in sight at the head's foot on a short screen */
+.conv-head .ask pre.verbatim{max-height:min(16vh,7.5em);overflow:auto}
+.conv-head .ask .answers{position:sticky;bottom:-10px;z-index:1;padding:6px 0 10px;
+  background:linear-gradient(var(--signal-wash),var(--signal-wash)),var(--panel)}
+
+/* --conv-w and --conv-h: Settings → Session panel, or this browser's drag (conversation.js) */
+.ctx.panel-wide:not(.ctx-inline){width:min(var(--conv-w,980px),calc(100vw - 32px));height:min(var(--conv-h,640px),calc(100vh - 32px));max-height:calc(100vh - 32px)}
+.ctx.ctx-docked.panel-wide{width:min(var(--conv-w,980px),calc(100vw - 120px));height:auto;max-height:none}
+.ctx.panel-wide:not(.conv-wide) .cbody{flex:1 1 auto}
+.ctx-inline.panel-wide{height:var(--conv-h,640px)}
+.ctx-inline.panel-wide:not(.conv-wide) .cbody{overflow:auto}
+body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100vw - min(var(--conv-w,980px),calc(100vw - 120px)) - 56px)}
+.ctx-inline.panel-wide{position:relative}
+
+.conv-slot{flex:1 1 auto;height:var(--conv-h,640px);min-height:200px;margin:0 14px 8px;
+  border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule);background:var(--toad-bg)}
+.ctx-docked .conv-slot{height:auto}
+.conv-slot.conv-said{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;
+  padding:0 18px;background:var(--panel);color:var(--ink-soft);height:auto;min-height:120px}
+.conv-busy{color:var(--ink-soft);font-style:italic}
+/* one line, so the panel's slot, and the frame over it, keep their place when it changes */
+.ctx .ch .conv-state{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.conv-host{position:fixed;z-index:86;border-radius:var(--r-s);overflow:hidden;transform-origin:0 0}
+body.conv-resizing{user-select:none;-webkit-user-select:none}
+body.conv-resizing .conv-host{pointer-events:none}
+
+.conv-grip{position:absolute;z-index:87;touch-action:none}
+.conv-grip-n,.conv-grip-s{left:12px;right:12px;height:10px}
+.conv-grip-e,.conv-grip-w{top:12px;bottom:12px;width:10px}
+.conv-grip-n{top:-5px}.conv-grip-s{bottom:-5px}.conv-grip-e{right:-5px}.conv-grip-w{left:-5px}
+.ctx-docked .conv-grip-w,.ctx-inline .conv-grip-s{top:0;bottom:0;left:0;right:0}
+.ctx-docked .conv-grip-w{right:auto;left:-5px}.ctx-inline .conv-grip-s{top:auto;bottom:-5px}
+.conv-grip-ne,.conv-grip-nw,.conv-grip-se,.conv-grip-sw{width:16px;height:16px}
+.conv-grip-ne{top:-7px;right:-7px}.conv-grip-nw{top:-7px;left:-7px}
+.conv-grip-se{bottom:-7px;right:-7px}.conv-grip-sw{bottom:-7px;left:-7px}
+.ctx-anchored.conv-nudged::before{display:none}
+/* a handle you can see on each free edge: darker on hover, the accent while you drag */
+.conv-grip::after{content:"";position:absolute;left:50%;top:50%;border-radius:3px;background:var(--rule);
+  transition:background-color .15s,transform .15s}
+.conv-grip-e::after,.conv-grip-w::after{width:5px;height:44px;margin:-22px 0 0 -2.5px}
+.conv-grip-n::after,.conv-grip-s::after{width:44px;height:5px;margin:-2.5px 0 0 -22px}
+.conv-grip-ne::after,.conv-grip-nw::after,.conv-grip-se::after,.conv-grip-sw::after{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%}
+.ctx:hover .conv-grip::after{background:var(--ink-faint)}
+.conv-grip:hover::after,body.conv-resizing .conv-grip::after{background:var(--tint);transform:scale(1.25)}
+.conv-host.conv-parked{visibility:hidden;pointer-events:none}
+.conv-host iframe{display:block;width:100%;height:100%;border:0}
+
+@media (max-width:900px){
+  .ctx.panel-wide:not(.ctx-inline){width:auto;height:auto;max-height:85vh}
+  :root[data-layout="panes"] .ctx-docked.panel-wide{width:auto}
+  body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100vw - 32px)}
+  .conv-slot{height:55vh}
+  .conv-grip{display:none}
+}
+
+/* recent text while Toad loads (#562), laid out as Toad will show it, so the swap does not show.
+   The colours are Toad's default theme (dracula) until a recent read gives those of the theme in
+   use (hage.toad.theme_colours); the cell vars come from conversation.js. */
+:root{--toad-bg:#282a36;--toad-fg:#f8f8f2;--toad-prompt-bg:#303446;--toad-prompt-mark:#97a1c2;--toad-bar:#363843;--toad-scroll:#181a25;
+  --toad-h1:#bd93f9;--toad-h2:#bd93f9;--toad-h3:#bd93f9;--toad-h4:#f8f8f2;--toad-h5:#f8f8f2;--toad-h6:#a4a5a6;
+  --toad-code-fg:#f5c898;--toad-code-bg:#383539;--toad-link:#e3e3e4;--toad-bullet:#d3b7fb;--toad-quote-bar:#7d7098;
+  --toad-quote-bg:#282a36;--toad-fence-fg:#ffffff;--toad-fence-bg:#242530;--toad-rule:#6272a4;
+  --toad-font:'Roboto Mono',Monaco,'Courier New',monospace}
+.conv-slot.conv-recenting{display:block;padding:0;overflow:hidden;height:var(--conv-h,640px);background:var(--toad-bg);
+  color:var(--toad-fg);font:var(--toad-font-size,16px)/var(--toad-cell-h,normal) var(--toad-font);letter-spacing:var(--toad-tracking,0)}
+.ctx-docked .conv-slot.conv-recenting{height:auto}
+/* Toad's grid: whole cells from the top left; its 8 rows of input box, status and footer under the reply */
+.conv-recent{--c:var(--toad-cell-w,1ch);--r:var(--toad-cell-h,1lh);box-sizing:border-box;
+  width:round(down,100%,var(--c));height:round(down,100%,var(--r));padding-bottom:calc(8 * var(--r));
+  display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;
+  background:linear-gradient(to right,transparent calc(2 * var(--c)),var(--toad-bar) 0 calc(2.5 * var(--c)),transparent 0 calc(100% - 2 * var(--c)),var(--toad-scroll) 0) content-box}
+.conv-recent > *{flex:none;margin:0 calc(4 * var(--c)) 0 calc(3 * var(--c));font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Toad's UserInput: padding 1 1 1 0, its Markdown 2 more on the right, `❯ ` after a blank left border */
+.conv-recent-prompt{position:relative;margin-bottom:var(--r);padding:var(--r) calc(3 * var(--c));background:var(--toad-prompt-bg)}
+.conv-recent-prompt::before{content:"❯";position:absolute;left:var(--c);color:var(--toad-prompt-mark)}
+/* The reply's Markdown as Textual's Markdown widget lays it out in Toad (textual/widgets/_markdown.py,
+   toad/screens/main.tcss), in cells; adjacent vertical margins collapse there as here */
+.conv-recent-text :is(h1,h2,h3,h4,h5,h6,p,ul,ol,li,blockquote,pre,hr,table){margin:0;padding:0;font:inherit}
+.conv-recent-text > :is(p,ul,ol){margin-bottom:var(--r)}
+.conv-recent-text > :last-child{margin-bottom:0}
+.conv-recent-text :is(h1,h2){margin:calc(2 * var(--r)) 0 var(--r)}
+.conv-recent-text :is(h3,h4,h5,h6){margin:var(--r) 0}
+/* Textual centres an H1 at (width - text) // 2 cells: its box is the text, its left margin whole cells */
+.conv-recent-text h1{color:var(--toad-h1);font-weight:bold;text-align:center;box-sizing:border-box;
+  width:calc(var(--cells) * var(--c));max-width:100%;
+  margin-left:max(0px,round(down,(100% - var(--cells) * var(--c)) / 2,var(--c)))}
+.conv-recent-text h2{color:var(--toad-h2);text-decoration:underline}
+.conv-recent-text h3{color:var(--toad-h3);font-weight:bold}
+.conv-recent-text h4{color:var(--toad-h4);font-weight:bold;text-decoration:underline}
+.conv-recent-text h5{color:var(--toad-h5);font-weight:bold}
+.conv-recent-text h6{color:var(--toad-h6);font-weight:bold}
+.conv-recent-text strong{font-weight:bold}
+.conv-recent-text em{font-style:italic}
+.conv-recent-text del{text-decoration:line-through}
+.conv-recent-text code{font:inherit;color:var(--toad-code-fg);background:var(--toad-code-bg)}
+.conv-recent-text .toad-link{color:var(--toad-link);text-decoration:underline}
+/* a list item: its bullet, then its blocks in the cells after it; "N. " right-aligned in --mark cells */
+.conv-recent-text :is(ul,ol){list-style:none}
+.conv-recent-text li{display:flex;margin-right:var(--c)}
+.conv-recent-text li > div{flex:1;min-width:0}
+.conv-recent-text li::before{flex:none;white-space:pre;color:var(--toad-bullet)}
+.conv-recent-text ul > li::before{content:"• "}
+.conv-recent-text ul ul > li::before{content:"▪ "}
+.conv-recent-text ul ul ul > li::before{content:"‣ "}
+.conv-recent-text ul ul ul ul > li::before{content:"⭑ "}
+.conv-recent-text ul ul ul ul ul > li::before{content:"◦ "}
+.conv-recent-text ol > li::before{counter-increment:toad-item;content:counter(toad-item) ". ";width:calc(var(--mark) * var(--c));text-align:right}
+/* a quote: `border-left: outer` (▌, half a cell) and one cell of padding each side */
+.conv-recent-text blockquote{margin:var(--r) 0;padding:0 var(--c) 0 calc(2 * var(--c));
+  background:linear-gradient(to right,var(--toad-quote-bar) 0 calc(.5 * var(--c)),var(--toad-quote-bg) 0)}
+/* a fence: one row and two cells of padding; it wraps and folds as hage's Toad patch makes it.
+   Its token spans carry their colours (conversation.js) */
+.conv-recent-text pre{margin:var(--r) 0;padding:var(--r) calc(2 * var(--c));white-space:pre-wrap;overflow-wrap:anywhere;
+  color:var(--toad-fence-fg);background:var(--toad-fence-bg)}
+.conv-recent-text pre code{color:inherit;background:none}
+.conv-recent-text .tok-b{font-weight:bold}
+.conv-recent-text .tok-i{font-style:italic}
+.conv-recent-text .tok-u{text-decoration:underline}
+/* a rule: a blank row, then ─ across the width */
+.conv-recent-text hr{border:0;height:calc(2 * var(--r));margin-bottom:var(--r);
+  background:linear-gradient(var(--toad-rule),var(--toad-rule)) 0 calc(1.5 * var(--r)) / 100% 1px no-repeat}
+.conv-host.conv-covered iframe{opacity:0}
+@media (max-width:900px){.conv-slot.conv-recenting{height:55vh}}

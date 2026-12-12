@@ -1,0 +1,1195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What each agent's records show as evidence of work</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  td code { overflow-wrap: anywhere; }
+  table.dense { font-size: 13.5px; }
+  table.dense code { font-size: 12.5px; }
+  table.dense th, table.dense td { padding: 7px 6px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .ev-m { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .ev-s { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .ev-r { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .ev-i { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .tag.ev { font-size: 11px; padding: 1px 6px; vertical-align: 1px; }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  ol.lines { margin: 6px 0; padding-left: 22px; font-size: 15px; }
+  ol.lines li { margin: 4px 0; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · Coordinator bot, evidence of work · 2026-11-29</p>
+<h1>What each agent's records show as evidence of work</h1>
+<p class="lead">When the Bot says that a task is "Ready for you to check", hage shows the done-when items
+beside the evidence that hage saw, and gives no verdict (ADR 0013, the design's "What you see"). This page
+finds what that evidence can be for each agent. The evidence is a shell command and its exit code, a file
+written or edited, a git commit, a git push, and a test run with its result.</p>
+<p class="note">Based on the research note <a href="../research/agent-evidence.md">What each agent's records
+show as evidence of work</a>, for ticket <a href="https://github.com/maxxhuang/hage/issues/770">#770</a> on map
+<a href="https://github.com/maxxhuang/hage/issues/769">#769</a> (Coordinator Bot). It was measured on the
+owner's machine on 2026-11-29. The research was read only. It changed no record, called no model and did not
+touch the live <code>~/.hage</code> daemon. The hage code citations are at commit <code>1f44bb4c</code>, with
+paths under <code>app/src/hage/</code>. This is a research result, not a decision. The grilling ticket
+<a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides. Each fact has a tag, as in the note.
+<span class="tag ev ev-m">[M]</span> measured here, on the records on this machine. Counts are from field names
+and structure only. No record content is in the note.
+<span class="tag ev ev-s">[S]</span> read from shipped code or a bundle, with the file or the string.
+<span class="tag ev ev-r">[R]</span> a fact from an earlier hage research note or code comment, with its name.
+<span class="tag ev ev-i">[I]</span> inferred from the facts beside it.</p>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#short">The short version</a></li>
+    <li><a href="#corpus">The corpus</a></li>
+    <li><a href="#today">Where the records live, and what hage reads today</a></li>
+    <li><a href="#claude">claude</a></li>
+    <li><a href="#codex">codex</a></li>
+    <li><a href="#omp">omp</a></li>
+    <li><a href="#pi">pi</a></li>
+    <li><a href="#agy">agy</a></li>
+    <li><a href="#git">What hage can see without the records</a></li>
+    <li><a href="#missing">What is missing, per agent</a></li>
+    <li><a href="#kinds">Agent and evidence kind</a></li>
+    <li><a href="#first">Recommendation for the first release</a></li>
+    <li><a href="#sources">Sources and links</a></li>
+  </ol>
+</div>
+
+<h2 id="short"><span class="num">1.</span>The short version <span class="tag proposal">Research result, <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides</span></h2>
+<p class="note">Simplified version: <a href="simplified/hage-coordinator-bot.html">a short overview of the
+coordinator Bot design</a>.</p>
+<p class="note">Map of all bot research pages: <a href="bot-research-index.html">the research and design map</a>.</p>
+<div class="card short">
+  <ul>
+    <li><strong>Exit codes.</strong> All five agents record the exit code of a failed foreground command. Only
+      codex and agy also write the code 0. For claude, omp and pi, "no error" means exit 0, with one claude
+      exception (<code>returnCodeInterpretation</code>) <span class="tag ev ev-i">[I]</span>.</li>
+    <li><strong>The codex record of a command is the most complete, and hage does not read it.</strong> Each
+      command has an <code>item_completed</code> <code>CommandExecution</code> item with <code>command</code>,
+      <code>cwd</code>, <code>exit_code</code> and <code>duration</code>. The codex normalizer skips these items
+      today.</li>
+    <li><strong>Only claude gives structured git facts.</strong> <code>toolUseResult.gitOperation</code> names a
+      commit (<code>sha</code>) or a push (<code>branch</code>), and a <code>pr-link</code> record names a pull
+      request. Both come from git's own output, so a quiet <code>git commit -q</code> or <code>git push -q</code>
+      gives no fact. On this machine, 268 of 283 claude commit commands used <code>-q</code>.</li>
+    <li><strong>A test run is only a command line and its code.</strong> No agent marks a test run. In 503 of 639
+      claude test commands, a pipe to <code>tail</code>, <code>head</code> or <code>grep</code> follows the test
+      runner, so the recorded code is the code of that last command.</li>
+    <li><strong>hage's own git check is the reliable source for commits, pushes and changed files.</strong> It
+      works the same for every agent. It needs a base commit that hage records when the assignment starts.</li>
+    <li><strong>The note recommends the claude reader and the git check for the first release.</strong> The Bot
+      runs on claude in the first release (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>). The
+      note takes the first worker agent to be claude too. The other agents can follow
+      (<a href="#first">section 12</a>). The grilling ticket <a href="https://github.com/maxxhuang/hage/issues/772">#772</a>
+      decides.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Words on this page</h3>
+  <dl class="words">
+    <dt>Evidence</dt><dd>What hage saw of a worker's work, such as commands and their exit codes, changed files,
+      commits, pushes and test runs. hage shows it and gives no verdict.</dd>
+    <dt>Assignment</dt><dd>One part of a task that the Bot gives to a worker.</dd>
+    <dt>Record</dt><dd>A line in the file that an agent writes for each session, such as a claude transcript or a
+      codex rollout.</dd>
+    <dt>Normalizer</dt><dd>hage code that maps one record to neutral updates. Each agent has its own.</dd>
+    <dt>Feed</dt><dd>hage's message feed (<code>feed.py</code>). It turns the updates into <code>tool</code> and
+      <code>result</code> messages.</dd>
+    <dt>Base commit</dt><dd>The commit that the work starts from. The note proposes that the Bot extension takes
+      it with <code>git rev-parse HEAD</code> when the assignment starts. hage does not record it today.</dd>
+    <dt>Git check</dt><dd>The git commands that hage can run in the worker's folder, as the note proposes. They
+      do not depend on the agent.</dd>
+    <dt>Summary line</dt><dd>The line that <code>git commit</code> prints with the branch and the new commit.
+      claude needs it to see a commit.</dd>
+    <dt>Ref-update line</dt><dd>The line that <code>git push</code> prints after <code>To &lt;remote&gt;</code>,
+      such as <code>abc..def main -&gt; main</code>. claude needs it to see a push.</dd>
+  </dl>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 290" role="img" aria-label="Two sources of evidence. On the left, the agent's records, the files that claude, codex, omp, pi and agy write on disk. What they show differs by agent. They go through hage's reader, a normalizer and then the feed. Below, the worker's folder, a git repository. It is the same for every agent. It goes through hage's git check, from the base commit. Both sources feed the task page Ready for you to check. There the done-when items sit beside the evidence that hage saw. From the records come commands and exit codes, and files written or edited. From the git check come new commits and a push, files not committed and the pull request. hage gives no verdict.">
+  <rect class="k-blue" x="10" y="20" width="260" height="118" rx="12"/>
+  <text x="26" y="46" class="b t-blue">The agent's records</text>
+  <text x="26" y="66" class="small">files that each agent writes on disk</text>
+  <text x="26" y="92" class="sm mono">claude · codex · omp · pi · agy</text>
+  <text x="26" y="118" class="small">What they show differs by agent.</text>
+
+  <rect class="k-green" x="10" y="160" width="260" height="118" rx="12"/>
+  <text x="26" y="186" class="b t-green">The worker's folder</text>
+  <text x="26" y="206" class="small">a git repository</text>
+  <text x="26" y="232" class="sm mono">HEAD · @{upstream} · status</text>
+  <text x="26" y="258" class="small">The same for every agent.</text>
+
+  <path class="arrow" d="M272,79 L306,79"/>
+  <path class="arrow" d="M272,219 L306,219"/>
+
+  <rect class="k-teal" x="308" y="44" width="200" height="70" rx="10"/>
+  <text x="408" y="73" class="b mid t-teal">hage's reader</text>
+  <text x="408" y="93" class="small mid">a normalizer, then the feed</text>
+
+  <rect class="k-teal" x="308" y="184" width="200" height="70" rx="10"/>
+  <text x="408" y="213" class="b mid t-teal">hage's git check</text>
+  <text x="408" y="233" class="small mid">from the base commit</text>
+
+  <path class="arrow" d="M510,79 L556,110"/>
+  <path class="arrow" d="M510,219 L556,188"/>
+
+  <rect class="box" x="558" y="20" width="292" height="250" rx="12" style="stroke:var(--violet)"/>
+  <rect class="k-violet" x="574" y="34" width="160" height="22" rx="11"/>
+  <text x="654" y="49" class="tiny mid b t-violet">Ready for you to check</text>
+  <text x="574" y="78" class="small">The task page. hage gives no verdict.</text>
+  <rect class="soft" x="574" y="90" width="260" height="24" rx="6"/>
+  <text x="584" y="106" class="xs b">Done when</text>
+  <text x="672" y="106" class="xs b">Evidence that hage saw</text>
+  <line x1="664" y1="90" x2="664" y2="252" class="grid"/>
+  <text x="584" y="136" class="xs t-mute">item 1</text>
+  <text x="584" y="172" class="xs t-mute">item 2</text>
+  <text x="584" y="208" class="xs t-mute">item 3</text>
+  <text x="672" y="136" class="xs t-blue">commands and exit codes</text>
+  <text x="672" y="160" class="xs t-blue">files written or edited</text>
+  <text x="672" y="184" class="xs t-green">new commits, a push</text>
+  <text x="672" y="208" class="xs t-green">files not committed</text>
+  <text x="672" y="232" class="xs t-green">the pull request</text>
+</svg>
+<p class="note">The shape that the note recommends. It is not built.</p>
+</div>
+
+<h2 id="corpus"><span class="num">2.</span>The corpus</h2>
+<table>
+  <tr><th>agent</th><th>installed</th><th>records read</th></tr>
+  <tr><td>claude</td><td>2.1.311</td><td>the 300 to 600 newest main transcripts (record <code>version</code> 2.1.285 to
+    2.1.316), and the 500 newest subagent files</td></tr>
+  <tr><td>codex</td><td>codex-cli 0.172.0</td><td>the 150 to 174 newest rollouts (<code>cli_version</code> 0.164.0 to
+    0.172.0)</td></tr>
+  <tr><td>omp</td><td>omp 18.22.2 (source read from <code>@oh-my-pi/pi-coding-agent</code> 17.4.0)</td><td>the 150 to
+    400 newest sessions</td></tr>
+  <tr><td>pi</td><td><code>@earendil-works/pi-coding-agent</code> 1.1.0</td><td>the 400 newest sessions</td></tr>
+  <tr><td>agy</td><td>1.5.19</td><td>the 300 newest conversations</td></tr>
+</table>
+<p>The probe scripts read each record as JSON and count keys, types and fixed agent strings. Each count below
+names the corpus it comes from.</p>
+
+<h2 id="today"><span class="num">3.</span>Where the records live, and what hage reads today</h2>
+<table>
+  <tr><th>agent</th><th>records</th><th>hage code that reads them</th></tr>
+  <tr><td>claude</td><td><code>~/.claude/projects/&lt;slug&gt;/&lt;session&gt;.jsonl</code>, subagents in
+    <code>&lt;session&gt;/subagents/agent-&lt;id&gt;.jsonl</code></td><td><code>extensions/claude/transcripts.py</code>
+    (<code>claude_updates</code>, <code>claude_records</code>, <code>claude_branch</code>),
+    <code>extensions/claude/jobs.py</code></td></tr>
+  <tr><td>codex</td><td><code>~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl</code> (<code>$CODEX_HOME</code>)</td>
+    <td><code>extensions/codex/transcripts.py</code> (<code>codex_updates</code>, <code>codex_records</code>,
+    <code>codex_branch</code>), <code>extensions/codex/jobs.py</code></td></tr>
+  <tr><td>omp</td><td><code>~/.omp/agent/sessions/&lt;slug&gt;/&lt;session&gt;.jsonl</code>, subagents one folder
+    down</td><td><code>adapters/pi_family.py</code> (<code>omp_updates</code>, <code>pi_family_records</code>),
+    <code>extensions/omp/jobs.py</code></td></tr>
+  <tr><td>pi</td><td><code>~/.pi/agent/sessions/&lt;slug&gt;/&lt;session&gt;.jsonl</code></td>
+    <td><code>adapters/pi_family.py</code></td></tr>
+  <tr><td>agy</td><td><code>~/.gemini/antigravity-cli/brain/&lt;id&gt;/.system_generated/logs/transcript.jsonl</code></td>
+    <td><code>extensions/agy/transcripts.py</code> (<code>agy_updates</code>, <code>agy_records</code>),
+    <code>extensions/agy/jobs.py</code></td></tr>
+</table>
+<p>The roots are <code>SESSIONS_ROOT</code> or <code>HOME</code> in each <code>extensions/&lt;agent&gt;/adapter.py</code>
+<span class="tag ev ev-s">[S]</span>. The support matrix in
+<a href="../agents/adding-a-coding-agent.md"><code>docs/agents/adding-a-coding-agent.md</code></a> (Part 2,
+"Discovery and reading") has the full rows.</p>
+<p>Each normalizer maps one record to neutral updates. The message feed (<code>feed.py</code>) turns them into
+<code>tool</code> messages (<code>name</code>, <code>input</code>, <code>effect</code>, <code>write</code>,
+<code>paths</code>, <code>cwd</code>, <code>ref.offset</code>, <code>at</code>) and <code>result</code> messages
+(<code>text</code>, <code>failed</code>, <code>truncated</code>) <span class="tag ev ev-s">[S]</span>. No normalizer
+puts an exit code on a result. The only exit codes that hage reads today are those of background jobs, in each
+agent's <code>jobs.py</code> <span class="tag ev ev-s">[S]</span>.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 214" role="img" aria-label="The path of a record into hage today. A record, a JSON line on disk, goes to the normalizer, one for each agent, and then to the feed, feed.py. The feed makes a tool message with name, input, effect, write, paths, cwd, ref.offset and at, and a result message with text, failed and truncated. The result message has no exit code, because no normalizer puts one on a result. Below the record, jobs.py reads exit codes of background jobs only. The feed runs when a turn ends, at turn.ended, and at each sweep of live sessions, every 60 s.">
+  <rect class="k-blue" x="10" y="30" width="150" height="70" rx="10"/>
+  <text x="85" y="59" class="b mid t-blue">A record</text>
+  <text x="85" y="79" class="small mid">a JSON line on disk</text>
+  <path class="arrow" d="M162,65 L188,65"/>
+  <rect class="k-teal" x="190" y="30" width="170" height="70" rx="10"/>
+  <text x="275" y="59" class="b mid t-teal">Normalizer</text>
+  <text x="275" y="79" class="small mid">one for each agent</text>
+  <path class="arrow" d="M362,65 L388,65"/>
+  <rect class="k-teal" x="390" y="30" width="130" height="70" rx="10"/>
+  <text x="455" y="59" class="b mid t-teal">The feed</text>
+  <text x="455" y="79" class="small mid mono">feed.py</text>
+  <path class="arrow" d="M522,52 L548,46"/>
+  <path class="arrow" d="M522,82 L548,140"/>
+
+  <rect class="box" x="550" y="10" width="300" height="80" rx="10"/>
+  <text x="566" y="34" class="b">A tool message</text>
+  <text x="566" y="56" class="xs mono">name, input, effect, write,</text>
+  <text x="566" y="74" class="xs mono">paths, cwd, ref.offset, at</text>
+
+  <rect class="box" x="550" y="104" width="300" height="100" rx="10" style="stroke:var(--red)"/>
+  <text x="566" y="128" class="b">A result message</text>
+  <text x="566" y="150" class="xs mono">text, failed, truncated</text>
+  <text x="566" y="174" class="xs b t-red">No exit code.</text>
+  <text x="566" y="192" class="tiny">No normalizer puts one on a result.</text>
+
+  <path class="arrow" d="M85,102 L85,128"/>
+  <rect class="k-mute" x="10" y="130" width="150" height="74" rx="10"/>
+  <text x="85" y="154" class="b mid mono">jobs.py</text>
+  <text x="85" y="172" class="small mid">exit codes of</text>
+  <text x="85" y="188" class="small mid">background jobs only</text>
+
+  <rect class="soft" x="190" y="130" width="330" height="74" rx="10"/>
+  <text x="206" y="154" class="b">When the feed runs</text>
+  <text x="206" y="174" class="small">when a turn ends (turn.ended)</text>
+  <text x="206" y="192" class="small">at each sweep of live sessions, every 60 s</text>
+</svg>
+</div>
+
+<p>Two parts of hage already observe work without a verdict <span class="tag ev ev-s">[S]</span>.</p>
+<div class="grid2">
+  <div class="card"><h3>Files and the pull request</h3>
+    <p><code>extensions/session-node/daemon.py</code> keeps the files that a session wrote (each <code>tool</code>
+    message with the <code>write</code> effect). It also keeps the pull request of the branch in the session's
+    folder, through <code>gh pr view</code> (<code>number</code>, <code>state</code>, <code>draft</code>,
+    <code>ci</code>, <code>url</code>).</p></div>
+  <div class="card"><h3>The branch</h3>
+    <p>The session row has a <code>branch</code>. claude gives it on each record (<code>gitBranch</code>). codex
+    gives it once, at the session start (<code>session_meta.payload.git.branch</code>). omp and pi give none, and
+    agy is not measured (<code>docs/agents/adding-a-coding-agent.md</code>, row "Branch").</p></div>
+</div>
+<p>The feed runs its extractors when a turn ends (<code>turn.ended</code> in <code>extension_host.py</code>) and at
+each sweep of live sessions, every 60 s (<code>SWEEP_INTERVAL</code> in <code>daemon.py</code>)
+<span class="tag ev ev-s">[S]</span>. The Bot's "Ready" comes after the worker's report, which ends a turn, so the
+feed is current at that time <span class="tag ev ev-i">[I]</span>.</p>
+
+<h2 id="claude"><span class="num">4.</span>claude</h2>
+
+<div class="card"><h3>Shell command</h3>
+  <p>The <code>Bash</code> <code>tool_use</code> block has <code>input.command</code> <span class="tag ev ev-s">[S]</span>
+  (<code>docs/agents/adding-a-coding-agent.md</code>, row "Shell command line"). Each record has its own
+  <code>cwd</code>, which follows a <code>cd</code> <span class="tag ev ev-s">[S]</span> (<code>_cwd</code> in
+  <code>extensions/claude/transcripts.py</code>).</p>
+</div>
+
+<div class="card"><h3>Exit code</h3>
+  <p>A failed command gives a <code>tool_result</code> block with <code>is_error: true</code>, and its
+  <code>content</code> starts with <code>Exit code N</code> <span class="tag ev ev-m">[M]</span>. The record's
+  <code>toolUseResult</code> is then a string that starts with <code>Error: Exit code N</code>
+  <span class="tag ev ev-m">[M]</span>. In the 300 newest main transcripts there are 13,599 <code>Bash</code> results.
+  297 have <code>is_error: true</code>, and 218 of these start with <code>Exit code N</code>
+  <span class="tag ev ev-m">[M]</span>. The other 79 did not run or did not finish. Their <code>toolUseResult</code>
+  strings start with, for example, <code>Error: Permission</code>, <code>User rejected tool</code>,
+  <code>Error: Blocked</code> or <code>Error: PreToolUse:</code> <span class="tag ev ev-m">[M]</span>.</p>
+  <p>A command with no error has no code. Its <code>toolUseResult</code> is an object with <code>stdout</code>,
+  <code>stderr</code>, <code>interrupted</code>, <code>isImage</code> and <code>noOutputExpected</code>
+  <span class="tag ev ev-m">[M]</span>. One exception exists. claude does not count some nonzero codes as errors,
+  and then writes <code>returnCodeInterpretation</code> <span class="tag ev ev-m">[M]</span>. In the 400 newest main
+  transcripts, the values are "No matches found" (192), "Some directories were inaccessible" (6), "Files differ"
+  (2) and "Command failed with exit code 145" (2) <span class="tag ev ev-m">[M]</span>. So "no error" means exit 0,
+  or a code that claude names in <code>returnCodeInterpretation</code> <span class="tag ev ev-i">[I]</span>.</p>
+  <p>A command that moves to the background has <code>backgroundTaskId</code>, and its code comes later in a
+  <code>&lt;task-notification&gt;</code> <span class="tag ev ev-s">[S]</span>
+  (<code>extensions/claude/jobs.py</code>).</p>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 330" role="img" aria-label="How to read the code of a claude Bash result. Counts from the 300 newest main transcripts, 13,599 results. If is_error is true, 297 results: when the content starts with Exit code N, the code is N, 218 results. With no Exit code line, the command did not run or did not finish, for example Error: Permission, 79 results. If there is no error, toolUseResult is an object with no code: when it has returnCodeInterpretation, it is a nonzero code that claude names, for example No matches found, 192 in the 400 newest transcripts. With no returnCodeInterpretation, it is taken as exit 0, which is inferred. claude writes no code.">
+  <text x="10" y="18" class="small">Counts from the 300 newest main transcripts. The returnCodeInterpretation count is from the 400 newest.</text>
+  <rect class="k-blue" x="330" y="32" width="200" height="46" rx="10"/>
+  <text x="430" y="53" class="b mid t-blue">A Bash result</text>
+  <text x="430" y="70" class="tiny mid">13,599 results</text>
+  <path class="arrow" d="M400,80 L252,110"/>
+  <path class="arrow" d="M460,80 L608,110"/>
+
+  <rect class="k-red" x="60" y="112" width="300" height="48" rx="10"/>
+  <text x="210" y="133" class="b mid mono t-red">is_error: true</text>
+  <text x="210" y="151" class="tiny mid">297 results</text>
+  <rect class="k-green" x="500" y="112" width="300" height="48" rx="10"/>
+  <text x="650" y="133" class="b mid t-green">no error</text>
+  <text x="650" y="151" class="tiny mid">toolUseResult is an object, with no code</text>
+
+  <path class="arrow" d="M180,162 L112,198"/>
+  <path class="arrow" d="M240,162 L328,198"/>
+  <path class="arrow" d="M620,162 L552,198"/>
+  <path class="arrow" d="M680,162 L753,198"/>
+
+  <rect class="k-amber" x="10" y="200" width="200" height="118" rx="10"/>
+  <text x="110" y="222" class="xs mid">content starts with</text>
+  <text x="110" y="238" class="xs mid mono b">Exit code N</text>
+  <text x="110" y="268" class="big mid t-amber">the code is N</text>
+  <text x="110" y="302" class="tiny mid">218 results</text>
+
+  <rect class="k-mute" x="230" y="200" width="200" height="118" rx="10"/>
+  <text x="330" y="222" class="xs mid">no Exit code line</text>
+  <text x="330" y="250" class="sm b mid">did not run or</text>
+  <text x="330" y="266" class="sm b mid">did not finish</text>
+  <text x="330" y="286" class="tiny mid">for example Error: Permission</text>
+  <text x="330" y="302" class="tiny mid">79 results</text>
+
+  <rect class="k-violet" x="450" y="200" width="200" height="118" rx="10"/>
+  <text x="550" y="222" class="xs mid mono">returnCodeInterpretation</text>
+  <text x="550" y="250" class="sm b mid t-violet">a nonzero code</text>
+  <text x="550" y="266" class="sm b mid t-violet">that claude names</text>
+  <text x="550" y="286" class="tiny mid">for example No matches found</text>
+  <text x="550" y="302" class="tiny mid">192 in the 400 newest</text>
+
+  <rect class="k-green" x="660" y="200" width="190" height="118" rx="10"/>
+  <text x="755" y="222" class="xs mid">no returnCodeInterpretation</text>
+  <text x="755" y="266" class="big mid t-green">exit 0 [I]</text>
+  <text x="755" y="302" class="tiny mid">claude writes no code</text>
+</svg>
+</div>
+
+<div class="card"><h3>File written or edited</h3>
+  <p><code>Write</code>, <code>Edit</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> name the file in
+  <code>input.file_path</code> or <code>input.notebook_path</code> <span class="tag ev ev-s">[S]</span>
+  (<code>_CLAUDE_EFFECTS</code>). Their <code>toolUseResult</code> has <code>filePath</code> (absolute in 1,179 of
+  1,179), <code>structuredPatch</code> and <code>userModified</code> <span class="tag ev ev-m">[M]</span>. A
+  <code>Write</code> result also has <code>type</code>, <code>create</code> (441) or <code>update</code> (31)
+  <span class="tag ev ev-m">[M]</span>.</p>
+  <p>A shell command that changed files has <code>toolUseResult.bashEditDiff</code>
+  <span class="tag ev ev-m">[M]</span>. claude's schema says that <code>changedFiles</code> holds "absolute paths of
+  every changed file known, shown or not, at most 200" <span class="tag ev ev-s">[S]</span> (claude 2.1.311 bundle,
+  <code>bashEditDiff</code> description). In the 400 newest main transcripts, 306 <code>bashEditDiff</code> objects
+  have <code>changedFiles</code>, 205 have <code>unavailable</code> and 180 have <code>shared</code>
+  <span class="tag ev ev-m">[M]</span>. hage does not read <code>bashEditDiff</code> today
+  <span class="tag ev ev-s">[S]</span>.</p>
+</div>
+
+<div class="card"><h3>Git commit and push</h3>
+  <p>claude classifies git acts in <code>toolUseResult.gitOperation</code>.</p>
+  <p class="quote">Its schema says "Structured classification of git/gh operations detected in this command
+  (commit/push/merge/rebase/PR). Client-facing ... not surfaced to the model"
+  <span class="src">claude 2.1.311 bundle <span class="tag ev ev-s">[S]</span></span></p>
+  <p>The shape is <span class="tag ev ev-s">[S]</span>:</p>
+  <ul class="plain">
+    <li><code>commit</code> has <code>sha</code>, <code>kind</code> (<code>committed</code>, <code>amended</code> or
+      <code>cherry-picked</code>) and <code>branch</code>.</li>
+    <li><code>push</code> has <code>branch</code>.</li>
+    <li><code>branch</code> has <code>ref</code> and <code>action</code> (<code>merged</code> or
+      <code>rebased</code>).</li>
+    <li><code>pr</code> has <code>number</code>, <code>url</code> and <code>action</code> (<code>created</code>,
+      <code>edited</code>, <code>merged</code>, and more).</li>
+  </ul>
+  <p>The detection reads git's own output <span class="tag ev ev-s">[S]</span>. A commit needs git's summary line,
+  which the bundle matches with
+  <code>^\[(?:([\w./-]+)|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{4,})\]</code>. A push needs a ref-update
+  line after <code>To &lt;remote&gt;</code>, such as <code>abc..def  main -&gt; main</code> or
+  <code>* [new branch]</code>. A dry run (<code>-n</code>, <code>--dry-run</code>) gives no push. So
+  <code>git commit -q</code> and <code>git push -q</code> give no fact, and neither does a rejected push or
+  "Everything up-to-date" <span class="tag ev ev-i">[I]</span>.</p>
+  <p>The measured counts agree <span class="tag ev ev-m">[M]</span>. In the 600 newest main transcripts:</p>
+  <ul class="plain">
+    <li>283 commands run <code>git commit</code>. 268 of them use <code>-q</code>. 2 carry
+      <code>gitOperation.commit</code>, and these are the only 2 whose output has the summary line.</li>
+    <li>277 commands run <code>git push</code>. 22 failed. 134 carry <code>gitOperation.push</code>, and 138 have a
+      ref-update line. No failed result carries <code>gitOperation.push</code>.</li>
+  </ul>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 340" role="img" aria-label="Bar chart of what claude's own facts miss. Commits, in the 600 newest main transcripts. 283 commands run git commit. 268 use -q. 2 carry gitOperation.commit, the only 2 with git's summary line. Pushes, in the 600 newest main transcripts. 277 commands run git push. 22 failed. 138 have a ref-update line. 134 carry gitOperation.push, and no failed result carries it. Test commands, in the 400 newest main transcripts. 639 name a test runner. In 503, a pipe follows the runner with no pipefail. In 116, a ; echo, || true or ; true follows the runner. Each bar is scaled to its group's total.">
+  <text x="10" y="22" class="b">Commits, in the 600 newest main transcripts</text>
+  <text x="10" y="46" class="small">run git commit</text>
+  <rect class="s-mute" x="240" y="34" width="520" height="16" rx="3"/>
+  <text x="768" y="46" class="xs b">283</text>
+  <text x="10" y="70" class="small">use -q</text>
+  <rect class="s-amber" x="240" y="58" width="492.4" height="16" rx="3"/>
+  <text x="740" y="70" class="xs b">268</text>
+  <text x="10" y="94" class="small">carry gitOperation.commit</text>
+  <rect class="s-blue" x="240" y="82" width="3.7" height="16" rx="1"/>
+  <text x="252" y="94" class="xs b">2, the only 2 with git's summary line</text>
+
+  <text x="10" y="126" class="b">Pushes, in the 600 newest main transcripts</text>
+  <text x="10" y="150" class="small">run git push</text>
+  <rect class="s-mute" x="240" y="138" width="520" height="16" rx="3"/>
+  <text x="768" y="150" class="xs b">277</text>
+  <text x="10" y="174" class="small">failed</text>
+  <rect class="s-red" x="240" y="162" width="41.3" height="16" rx="3"/>
+  <text x="290" y="174" class="xs b">22</text>
+  <text x="10" y="198" class="small">have a ref-update line</text>
+  <rect class="s-teal" x="240" y="186" width="259.1" height="16" rx="3"/>
+  <text x="508" y="198" class="xs b">138</text>
+  <text x="10" y="222" class="small">carry gitOperation.push</text>
+  <rect class="s-blue" x="240" y="210" width="251.6" height="16" rx="3"/>
+  <text x="500" y="222" class="xs b">134. No failed result carries it.</text>
+
+  <text x="10" y="254" class="b">Test commands, in the 400 newest main transcripts</text>
+  <text x="10" y="278" class="small">name a test runner</text>
+  <rect class="s-mute" x="240" y="266" width="520" height="16" rx="3"/>
+  <text x="768" y="278" class="xs b">639</text>
+  <text x="10" y="302" class="small">a pipe follows, no pipefail</text>
+  <rect class="s-amber" x="240" y="290" width="409.3" height="16" rx="3"/>
+  <text x="658" y="302" class="xs b">503</text>
+  <text x="10" y="326" class="small">; echo, || true or ; true follows</text>
+  <rect class="s-amber" x="240" y="314" width="94.4" height="16" rx="3"/>
+  <text x="343" y="326" class="xs b">116</text>
+</svg>
+</div>
+
+<div class="card"><h3>Pull requests and repository changes</h3>
+  <p>claude also writes a <code>pr-link</code> record (<code>prNumber</code>, <code>prRepository</code>,
+  <code>prUrl</code>, <code>timestamp</code>) when it links the session to a pull request
+  <span class="tag ev ev-s">[S]</span> (<code>linkSessionToPR</code> in the bundle). There are 190 such records in
+  the 600 newest main transcripts <span class="tag ev ev-m">[M]</span>. claude writes the same fact again with the
+  session's metadata, so one pull request can have many <code>pr-link</code> records
+  <span class="tag ev ev-s">[S]</span>.</p>
+  <p>The bundle also has a <code>system</code> message <code>vcs_state_changed</code>, "A harness-observed shell
+  command mutated repository state". It calls it "Best-effort, not exhaustive" and "a prompt to look, never a
+  claim" <span class="tag ev ev-s">[S]</span>. No transcript holds it (0 in the 600 newest)
+  <span class="tag ev ev-m">[M]</span>, so it is a stream event, not a record <span class="tag ev ev-i">[I]</span>.</p>
+</div>
+
+<div class="card warn"><h3>Test run</h3>
+  <p>claude does not mark a test run. A test run is a <code>Bash</code> command that names a test runner, with its
+  exit code <span class="tag ev ev-i">[I]</span>. In the 400 newest main transcripts, 639 commands match
+  <code>pytest</code>, <code>just test</code>, <code>just check</code>, <code>npm test</code>,
+  <code>cargo test</code>, <code>go test</code> and similar names <span class="tag ev ev-m">[M]</span>. In 503 of
+  them, a pipe to <code>tail</code>, <code>head</code>, <code>grep</code>, <code>tee</code>, <code>sed</code>,
+  <code>awk</code> or <code>cat</code> follows the runner, and the command does not set <code>pipefail</code>
+  <span class="tag ev ev-m">[M]</span>.</p>
+  <p class="quote">"The return status of a pipeline is the exit status of the last command, unless the pipefail
+  option is enabled"
+  <span class="src"><code>man bash</code>, Pipelines <span class="tag ev ev-s">[S]</span></span></p>
+  <p>So the record shows the code of <code>tail</code>, not of the tests <span class="tag ev ev-i">[I]</span>. In
+  116, a <code>; echo</code>, <code>|| true</code> or <code>; true</code> follows the runner, which also hides its
+  code <span class="tag ev ev-m">[M]</span>.</p>
+</div>
+
+<div class="grid2">
+  <div class="card"><h3>Subagents</h3>
+    <p>A worker's subagent writes its own file. hage already reads these as the session's companions
+    (<code>extensions/claude/subagents.py</code>) <span class="tag ev ev-s">[S]</span>. A subagent file from an SDK
+    session (<code>entrypoint: sdk-ts</code>) has no <code>toolUseResult</code> on a result with no error
+    <span class="tag ev ev-m">[M]</span>. In the SDK files among the 500 newest subagent files, 19,182
+    <code>Bash</code> results have none, and 490 have the error string <span class="tag ev ev-m">[M]</span>.</p>
+    <p>So a subagent's commands keep <code>is_error</code> and <code>Exit code N</code>, but lose
+    <code>gitOperation</code>, <code>bashEditDiff</code> and <code>returnCodeInterpretation</code>
+    <span class="tag ev ev-i">[I]</span>. Main transcripts from the SDK, which is how hage drives claude, keep
+    <code>toolUseResult</code> (17,226 objects and 458 strings in the 500 newest)
+    <span class="tag ev ev-m">[M]</span>.</p></div>
+  <div class="card"><h3>How soon, and how long</h3>
+    <p>A failed <code>Bash</code> command in this session printed the time T just before it ended. Its result
+    record had a <code>timestamp</code> 7 ms after T, and was on disk 126 ms after T, with a 20 ms poll
+    <span class="tag ev ev-m">[M]</span>. This was one measurement, in a subagent file of claude 2.1.311.</p>
+    <p>claude deletes transcripts after <code>cleanupPeriodDays</code>, "default: 30"
+    <span class="tag ev ev-s">[S]</span> (claude 2.1.311 bundle, settings schema). Evidence that hage computes from
+    the records later can be lost.</p></div>
+</div>
+
+<h2 id="codex"><span class="num">5.</span>codex</h2>
+
+<div class="card"><h3>Shell command and exit code</h3>
+  <p>For each command, codex writes an <code>event_msg</code> <code>item_completed</code> whose
+  <code>item.type</code> is <code>CommandExecution</code> <span class="tag ev ev-m">[M]</span>. The item has
+  <code>command</code> (argv), <code>cwd</code>, <code>exit_code</code>, <code>status</code> (<code>completed</code>
+  or <code>failed</code>), <code>duration</code>, <code>aggregated_output</code>, <code>process_id</code>,
+  <code>source</code> and <code>parsed_cmd</code> <span class="tag ev ev-m">[M]</span>. In the 150 newest rollouts
+  there are 2,740 such items. All 2,740 have an integer <code>exit_code</code>, the code 0 included, and the 288
+  with a nonzero code are the 288 with <code>status: failed</code> <span class="tag ev ev-m">[M]</span>.</p>
+  <p>On main threads, the item count matches the count of <code>tools.exec_command(</code> calls in the
+  <code>exec</code> scripts to within 3 per version <span class="tag ev ev-m">[M]</span>. A subagent's rollout
+  starts with a copy of its parent's history, which has the calls but not their items
+  (<code>extensions/codex/jobs.py</code>) <span class="tag ev ev-s">[S]</span>, so its counts do not match
+  <span class="tag ev ev-m">[M]</span>.</p>
+  <p>hage does not read these items. <code>codex_updates</code> says that the <code>item_completed</code> items
+  "carry what no call names (<code>CommandExecution</code>, <code>FileChange</code>), so none is read"
+  <span class="tag ev ev-s">[S]</span>. In code mode, one <code>exec</code> script runs many commands, and the
+  script's own result is "Script completed" or "Script failed" <span class="tag ev ev-m">[M]</span>. So today a
+  command that fails inside a script that completes shows as completed in the feed
+  <span class="tag ev ev-i">[I]</span>.</p>
+  <p>Only <code>extensions/codex/jobs.py</code> reads <code>CommandExecution</code>, and only for background
+  terminals <span class="tag ev ev-s">[S]</span>. A thread with <code>history_mode: legacy</code>, and an older
+  rollout, has no <code>CommandExecution</code>. There the code is in a header line,
+  <code>Process exited with code N</code> <span class="tag ev ev-s">[S]</span> (<code>extensions/codex/jobs.py</code>).
+  All 150 measured heads have <code>history_mode: paginated</code> <span class="tag ev ev-m">[M]</span>.</p>
+  <p><code>parsed_cmd[].type</code> has only <code>read</code>, <code>search</code>, <code>list_files</code> and
+  <code>unknown</code> in these rollouts <span class="tag ev ev-m">[M]</span>. It does not mark a test run or a git
+  act.</p>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 250" role="img" aria-label="Example of a codex exec script in code mode. The script runs command 1, command 2 and command 3. For each command, codex writes an item_completed CommandExecution item, with exit_code 0 and status completed, exit_code N and status failed, and exit_code 0 and status completed. The items also have command, cwd, duration and more. hage does not read these items. The script's result is Script completed. The feed today shows one result for the script, as completed. The failed command 2 does not show. This last point is inferred in the note. The commands are an example.">
+  <text x="10" y="18" class="small b">In the rollout (an example)</text>
+  <text x="380" y="18" class="small b">What codex writes for each command</text>
+  <text x="650" y="18" class="small b">What the feed shows today</text>
+
+  <rect class="k-blue" x="10" y="30" width="310" height="190" rx="12"/>
+  <text x="24" y="52" class="xs b t-blue">One exec script, in code mode</text>
+  <rect class="box" x="24" y="64" width="282" height="30" rx="6"/>
+  <text x="36" y="84" class="sm mono">command 1</text>
+  <rect class="box" x="24" y="104" width="282" height="30" rx="6"/>
+  <text x="36" y="124" class="sm mono">command 2</text>
+  <rect class="box" x="24" y="144" width="282" height="30" rx="6"/>
+  <text x="36" y="164" class="sm mono">command 3</text>
+  <text x="24" y="202" class="xs">The script's result is "Script completed".</text>
+
+  <text x="380" y="52" class="tiny mono">item_completed CommandExecution</text>
+  <path class="arrow" d="M308,79 L378,79"/>
+  <path class="arrow" d="M308,119 L378,119"/>
+  <path class="arrow" d="M308,159 L378,159"/>
+  <rect class="k-green" x="380" y="64" width="230" height="30" rx="6"/>
+  <text x="392" y="83" class="xs mono">exit_code 0, status completed</text>
+  <rect class="k-red" x="380" y="104" width="230" height="30" rx="6"/>
+  <text x="392" y="123" class="xs mono t-red">exit_code N, status failed</text>
+  <rect class="k-green" x="380" y="144" width="230" height="30" rx="6"/>
+  <text x="392" y="163" class="xs mono">exit_code 0, status completed</text>
+  <text x="380" y="194" class="tiny">also command, cwd, duration and more</text>
+  <text x="380" y="216" class="small b t-red">hage does not read these items.</text>
+
+  <rect class="k-mute" x="650" y="64" width="200" height="110" rx="10"/>
+  <text x="664" y="88" class="xs b">One result, for the script</text>
+  <text x="664" y="106" class="xs">It shows as completed.</text>
+  <text x="664" y="130" class="xs t-red">The failed command 2</text>
+  <text x="664" y="146" class="xs t-red">does not show.</text>
+  <text x="664" y="166" class="tiny">[I] inferred in the note</text>
+  <path class="arrow" d="M322,198 L340,198 L340,236 L750,236 L750,177"/>
+</svg>
+</div>
+
+<div class="card"><h3>File written or edited</h3>
+  <p>An <code>apply_patch</code> call names its files in its <code>*** Add/Update/Delete File:</code> lines
+  <span class="tag ev ev-s">[S]</span> (<code>docs/agents/adding-a-coding-agent.md</code>, row "Tool effect"). codex
+  also writes an <code>item_completed</code> <code>FileChange</code> item. Its <code>changes</code> maps each absolute
+  path to <code>type</code> (<code>add</code>, <code>update</code> or <code>delete</code>),
+  <code>unified_diff</code> and <code>move_path</code> <span class="tag ev ev-m">[M]</span>. The 150 newest rollouts
+  have 165 <code>FileChange</code> items with 214 paths (165 <code>update</code>, 48 <code>add</code>, 1
+  <code>delete</code>) <span class="tag ev ev-m">[M]</span>. A file that a shell command changes has no record
+  <span class="tag ev ev-i">[I]</span>.</p>
+</div>
+
+<div class="card"><h3>Git commit and push</h3>
+  <p>codex writes no git fact for a command <span class="tag ev ev-m">[M]</span>. The command's argv and
+  <code>exit_code</code> show it. In the 174 newest rollouts, 22 commands run <code>git commit</code> and 15 run
+  <code>git push</code>, all with code 0 <span class="tag ev ev-m">[M]</span>. 14 commit outputs have git's summary
+  line, and 8 push outputs have a ref-update line, in <code>aggregated_output</code>
+  <span class="tag ev ev-m">[M]</span>. In the scratch repository of <a href="#git">section 9</a>, git 2.54.0 wrote
+  the push lines to stderr and the commit summary to stdout <span class="tag ev ev-m">[M]</span>. So
+  <code>aggregated_output</code> likely holds stderr too <span class="tag ev ev-i">[I]</span>.</p>
+  <p>The session head has <code>session_meta.payload.git</code> with <code>commit_hash</code>, <code>branch</code>
+  and, on most, <code>repository_url</code>. codex writes it once, at the session start
+  <span class="tag ev ev-m">[M]</span> (<code>docs/agents/adding-a-coding-agent.md</code>, row "Branch"). This is a
+  base commit for the session, but not for an assignment that starts later in the same session
+  <span class="tag ev ev-i">[I]</span>.</p>
+</div>
+
+<div class="grid2">
+  <div class="card"><h3>Test run</h3>
+    <p>150 <code>CommandExecution</code> items in the 150 newest rollouts name a test runner, and 7 of them pipe its
+    output <span class="tag ev ev-m">[M]</span>.</p></div>
+  <div class="card"><h3>How soon</h3>
+    <p>A <code>sleep 8</code> call was on disk before it ended. codex wrote its <code>CommandExecution</code> at the
+    end, and its output 0.1 s later <span class="tag ev ev-r">[R]</span>
+    (<a href="../research/codex-column.md"><code>docs/research/codex-column.md</code></a> §7).</p></div>
+</div>
+
+<h2 id="omp"><span class="num">6.</span>omp</h2>
+
+<div class="card"><h3>Shell command and exit code</h3>
+  <p>A <code>bash</code> call has <code>arguments.command</code> <span class="tag ev ev-s">[S]</span>. Its result is a
+  <code>toolResult</code> message with <code>isError</code> and <code>details</code>
+  <span class="tag ev ev-m">[M]</span>. omp 17.4.0 sets <code>details.exitCode</code> only when the code is not 0
+  (<code>if (failedExit) details.exitCode = exitCode</code> in <code>src/tools/bash.ts</code>), and adds the line
+  <code>Command exited with code N</code> to the text <span class="tag ev ev-s">[S]</span>. The 18.x records agree
+  <span class="tag ev ev-m">[M]</span>.</p>
+  <p>In the 400 newest sessions, 612 <code>bash</code> results have <code>details.exitCode</code>, all with
+  <code>isError: true</code>, and no result has <code>exitCode: 0</code>. 128 results have <code>isError: true</code>
+  and no <code>exitCode</code>. These are cancels and timeouts, which the source writes as
+  <code>[Command cancelled]</code> or <code>Command timed out</code> <span class="tag ev ev-s">[S]</span>. 13 results
+  have the text "exit code N" with <code>isError: false</code>. That text is the command's own output
+  <span class="tag ev ev-i">[I]</span>.</p>
+  <p>omp 18 adds <code>details.trace</code> to some results, with <code>status</code> and a <code>history</code> of
+  <code>CmdStart</code> and <code>CmdEnd</code> events for each command in the line
+  <span class="tag ev ev-m">[M]</span>. It is on 197 of the 5,679 measured <code>bash</code> results
+  <span class="tag ev ev-m">[M]</span>. The note does not trace its meaning.</p>
+  <p>A background command has <code>details.async</code>, and its code comes later in an
+  <code>async-result</code> message <span class="tag ev ev-s">[S]</span> (<code>extensions/omp/jobs.py</code>).</p>
+</div>
+
+<div class="grid2">
+  <div class="card"><h3>File written or edited</h3>
+    <p><code>edit</code> results have <code>details.path</code>, <code>details.op</code> (<code>update</code>,
+    <code>delete</code>) and <code>details.diff</code>. <code>write</code> results have
+    <code>details.resolvedPath</code> <span class="tag ev ev-m">[M]</span>. 14 <code>write</code> results have
+    <code>details.touchesNoFiles: true</code> and wrote no file <span class="tag ev ev-m">[M]</span>. A file that a
+    shell command changes has no record <span class="tag ev ev-i">[I]</span>.</p></div>
+  <div class="card"><h3>Git commit, push and test run</h3>
+    <p>No structured fact <span class="tag ev ev-m">[M]</span>. The command text and <code>isError</code>, with
+    <code>details.exitCode</code> when it failed, show them. In the 400 newest sessions, 114 commands name a test
+    runner, and none pipes its output <span class="tag ev ev-m">[M]</span>.</p>
+    <p><strong>How soon.</strong> omp writes each record within 0.05 s (<code>OWN_TURN_POLL</code> comment in
+    <code>daemon.py</code>, #231) <span class="tag ev ev-r">[R]</span>.</p></div>
+</div>
+
+<h2 id="pi"><span class="num">7.</span>pi</h2>
+
+<div class="card"><h3>Shell command and exit code</h3>
+  <p>A <code>bash</code> call has <code>arguments.command</code> <span class="tag ev ev-s">[S]</span>. pi 1.1.0 adds
+  <code>Command exited with code N</code> to the text and sets <code>isError: true</code> when the code is not 0
+  <span class="tag ev ev-s">[S]</span> (<code>dist/core/tools/bash.js</code>). It also builds
+  <code>structuredContent</code> with <code>exit_code</code>, but the stored message keeps only <code>content</code>,
+  <code>details</code>, <code>usage</code>, <code>isError</code>, <code>durationMs</code> and <code>timestamp</code>
+  <span class="tag ev ev-s">[S]</span> (<code>createToolResultMessage</code> in
+  <code>pi-agent-core/dist/agent-loop.js</code>). No measured record has <code>structuredContent</code>
+  <span class="tag ev ev-m">[M]</span>. A timeout gives <code>Command timed out after N seconds</code>, and an abort
+  gives <code>Command aborted</code> <span class="tag ev ev-s">[S]</span>.</p>
+  <p>In the 400 newest sessions there are 1,624 <code>bash</code> results, and 88 have <code>isError: true</code>. 69
+  of these have the exit line. 14 of the other 19 end with a timeout or an abort line
+  <span class="tag ev ev-m">[M]</span>. pi's <code>bash</code> has no background mode
+  (<code>docs/agents/adding-a-coding-agent.md</code>, row "Background jobs") <span class="tag ev ev-r">[R]</span>.</p>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>File written or edited</h3>
+    <p><code>edit</code> results have <code>details.diff</code>, <code>details.patch</code> and
+    <code>details.firstChangedLine</code>. The path is in the call's <code>arguments.path</code>
+    <span class="tag ev ev-m">[M]</span>. <code>write</code> results have no <code>details</code>
+    <span class="tag ev ev-m">[M]</span>.</p></div>
+  <div class="card"><h3>Git commit, push and test run</h3>
+    <p>No structured fact <span class="tag ev ev-m">[M]</span>. The command text and the exit line show
+    them.</p></div>
+  <div class="card"><h3>How soon</h3>
+    <p>pi appends each entry with <code>appendFileSync</code> <span class="tag ev ev-s">[S]</span>
+    (<code>_persist</code> in <code>dist/core/session-manager.js</code>). It writes the file only after the first
+    user or assistant message <span class="tag ev ev-s">[S]</span>.</p></div>
+</div>
+
+<h2 id="agy"><span class="num">8.</span>agy</h2>
+
+<div class="card"><h3>Shell command and exit code</h3>
+  <p>A <code>run_command</code> call has <code>args.CommandLine</code> and <code>args.Cwd</code>, as JSON-quoted
+  strings <span class="tag ev ev-s">[S]</span> (<code>agy_arg</code> in <code>extensions/agy/transcripts.py</code>).
+  Its result is the next <code>GENERIC</code> step <span class="tag ev ev-r">[R]</span>
+  (<a href="../research/agy-column.md"><code>docs/research/agy-column.md</code></a>). The step's
+  <code>content</code> has these lines, in this order <span class="tag ev ev-m">[M]</span>:</p>
+  <ol class="lines">
+    <li><code>Created At:</code> and <code>Completed At:</code></li>
+    <li><code>The command exited with code N.</code> or <code>Command exited with code N.</code></li>
+    <li><code>Output:</code>, then the command's own output</li>
+  </ol>
+  <p>agy writes the code 0 too <span class="tag ev ev-m">[M]</span>.</p>
+</div>
+
+<table>
+  <tr><th><code>run_command</code> results in the 300 newest conversations <span class="tag ev ev-m">[M]</span></th><th>count</th><th>what they hold</th></tr>
+  <tr><td>all</td><td>7,670</td><td></td></tr>
+  <tr><td><code>status: DONE</code></td><td>6,480</td><td>All 6,480 have the exit line (5,972 with code 0, 508 with
+    another code). 7 have a second matching line, from the command's own output.</td></tr>
+  <tr><td><code>status: RUNNING</code></td><td>1,146</td><td>agy moved these to the background, and the code comes
+    later in <code>messages/*.json</code> <span class="tag ev ev-s">[S]</span>
+    (<code>extensions/agy/jobs.py</code>).</td></tr>
+  <tr><td><code>status: ERROR</code> and <code>INVALID</code></td><td>43 and 1</td><td>no exit line</td></tr>
+</table>
+<p><code>status</code> stays <code>DONE</code> when the code is not 0 <span class="tag ev ev-m">[M]</span>. So the
+exit line, not <code>status</code>, gives the result. The first match before <code>Output:</code> is agy's own line
+<span class="tag ev ev-i">[I]</span>.</p>
+
+<div class="grid">
+  <div class="card"><h3>File written or edited</h3>
+    <p><code>write_to_file</code>, <code>replace_file_content</code> and <code>multi_replace_file_content</code>
+    name the file in <code>TargetFile</code>. <code>write_file</code> and <code>edit_file</code> use
+    <code>Path</code>, which can be a <code>file:///</code> URI <span class="tag ev ev-s">[S]</span>
+    (<code>_AGY_EFFECTS</code>). The result <code>status</code> is <code>DONE</code> or <code>ERROR</code>
+    <span class="tag ev ev-m">[M]</span>.</p></div>
+  <div class="card"><h3>Git commit, push and test run</h3>
+    <p>No structured fact <span class="tag ev ev-m">[M]</span>. The command line and the exit line show them. 53
+    commands in the 300 newest conversations name a test runner, and 5 pipe its output
+    <span class="tag ev ev-m">[M]</span>. agy records no branch and no cwd. hage takes the cwd from
+    <code>history.jsonl</code> or <code>conversation_summaries.db</code> <span class="tag ev ev-s">[S]</span>
+    (<code>agy_identity</code>).</p></div>
+  <div class="card"><h3>How soon</h3>
+    <p>A <code>sleep 8</code> run wrote the call at about 3 s and the result at about 9 s
+    <span class="tag ev ev-r">[R]</span> (<code>docs/research/agy-column.md</code>). <code>created_at</code> has a
+    resolution of one second <span class="tag ev ev-r">[R]</span>.</p></div>
+</div>
+
+<h2 id="git"><span class="num">9.</span>What hage can see without the records</h2>
+<p>hage can run git in the worker's folder, as <code>extensions/session-node/daemon.py</code> already does for the
+branch and the pull request <span class="tag ev ev-s">[S]</span>. These checks do not depend on the agent.</p>
+<table>
+  <tr><th>Check</th><th>Command</th><th>What it shows</th></tr>
+  <tr><td>Base</td><td><code>git rev-parse HEAD</code> when the assignment starts</td><td>the commit that the work
+    starts from</td></tr>
+  <tr><td>New commits</td><td><code>git log --format=%H%x09%s &lt;base&gt;..HEAD</code></td><td>each commit, with its
+    subject</td></tr>
+  <tr><td>Files in commits</td><td><code>git diff --name-status &lt;base&gt;..HEAD</code></td><td>added, changed and
+    deleted files</td></tr>
+  <tr><td>Files not committed</td><td><code>git status --porcelain</code></td><td>changed and new files in the
+    folder</td></tr>
+  <tr><td>Pushed</td><td><code>git rev-parse --abbrev-ref @{upstream}</code>, then
+    <code>git rev-list --left-right --count @{upstream}...HEAD</code></td><td>the upstream, and how many commits
+    are not on it</td></tr>
+  <tr><td>Pull request</td><td><code>gh pr view &lt;branch&gt;</code> (session-node <code>pr</code>)</td><td>number,
+    state, CI</td></tr>
+</table>
+
+<div class="card">
+<svg viewBox="0 0 860 384" role="img" aria-label="Example timeline of an assignment and hage's git check. The worker row. The assignment starts, and hage takes the base. The worker runs git commit -q, which makes c1. It edits a file and makes no commit. It runs git push -q, which prints nothing. Then Ready, and hage runs the check. The git row. The base is git rev-parse HEAD. After c1 the ahead count is 1. One file is changed and not committed. After the push, @{upstream} is c1 and the ahead count is 0. The claude records row. At the quiet commit there is no gitOperation.commit, because there is no summary line. At the quiet push there is no gitOperation.push, because there is no ref-update line. An Edit names the file. Other agents give the command and its code only. At Ready, the git check, the same for every agent. git log from the base to HEAD gives c1 with its subject. git diff --name-status gives the files in c1. git status --porcelain gives the file that is not committed. git rev-list against @{upstream} gives 0 commits not on the upstream, so c1 is pushed. gh pr view gives the number, the state and CI.">
+  <text x="10" y="52" class="small b">The worker</text>
+  <rect class="k-teal" x="120" y="26" width="150" height="44" rx="10"/>
+  <text x="195" y="45" class="xs b mid t-teal">Assignment starts</text>
+  <text x="195" y="61" class="tiny mid">hage takes the base</text>
+  <path class="arrow" d="M272,48 L288,48"/>
+  <rect class="box" x="290" y="26" width="120" height="44" rx="10"/>
+  <text x="350" y="45" class="xs mid mono">git commit -q</text>
+  <text x="350" y="61" class="tiny mid">makes c1</text>
+  <path class="arrow" d="M412,48 L428,48"/>
+  <rect class="box" x="430" y="26" width="120" height="44" rx="10"/>
+  <text x="490" y="45" class="xs mid">edits a file</text>
+  <text x="490" y="61" class="tiny mid">no commit</text>
+  <path class="arrow" d="M552,48 L568,48"/>
+  <rect class="box" x="570" y="26" width="120" height="44" rx="10"/>
+  <text x="630" y="45" class="xs mid mono">git push -q</text>
+  <text x="630" y="61" class="tiny mid">prints nothing</text>
+  <path class="arrow" d="M692,48 L708,48"/>
+  <rect class="k-violet" x="710" y="26" width="140" height="44" rx="10"/>
+  <text x="780" y="45" class="xs b mid t-violet">Ready</text>
+  <text x="780" y="61" class="tiny mid">hage runs the check</text>
+
+  <text x="10" y="128" class="small b">Git in the folder</text>
+  <path class="rule" d="M195,124 L700,124"/>
+  <circle cx="195" cy="124" r="7" class="s-teal"/>
+  <text x="195" y="108" class="xs b mid">base</text>
+  <text x="195" y="148" class="tiny mid mono">git rev-parse HEAD</text>
+  <circle cx="350" cy="124" r="7" class="s-blue"/>
+  <text x="350" y="108" class="xs b mid">c1</text>
+  <text x="350" y="148" class="small mid t-amber">ahead 1</text>
+  <circle cx="490" cy="124" r="6" class="box" style="stroke:var(--amber)"/>
+  <circle cx="630" cy="124" r="6" class="box" style="stroke:var(--green)"/>
+  <text x="490" y="108" class="tiny mid">1 file changed,</text>
+  <text x="490" y="148" class="tiny mid">not committed</text>
+  <text x="630" y="108" class="tiny mid mono">@{upstream} = c1</text>
+  <text x="630" y="148" class="small mid t-green">ahead 0</text>
+
+  <text x="10" y="196" class="small b">claude's records</text>
+  <text x="10" y="214" class="tiny">other agents give the</text>
+  <text x="10" y="226" class="tiny">command and its code</text>
+  <text x="350" y="196" class="xs mid t-red">no gitOperation.commit</text>
+  <text x="350" y="212" class="tiny mid">no summary line</text>
+  <text x="490" y="196" class="xs mid">Edit names the file</text>
+  <text x="630" y="196" class="xs mid t-red">no gitOperation.push</text>
+  <text x="630" y="212" class="tiny mid">no ref-update line</text>
+
+  <path class="arrow" d="M780,72 L780,240"/>
+  <text x="10" y="266" class="small b">At Ready</text>
+  <rect class="k-teal" x="120" y="242" width="730" height="134" rx="12"/>
+  <text x="136" y="262" class="xs b t-teal">The git check, the same for every agent</text>
+  <text x="136" y="284" class="tiny mono">git log --format=%H%x09%s &lt;base&gt;..HEAD</text>
+  <text x="480" y="284" class="small">c1, with its subject</text>
+  <text x="136" y="304" class="tiny mono">git diff --name-status &lt;base&gt;..HEAD</text>
+  <text x="480" y="304" class="small">the files in c1</text>
+  <text x="136" y="324" class="tiny mono">git status --porcelain</text>
+  <text x="480" y="324" class="small">the file that is not committed</text>
+  <text x="136" y="344" class="tiny mono">git rev-list --left-right --count @{upstream}...HEAD</text>
+  <text x="480" y="344" class="small">0 commits not on the upstream, so c1 is pushed</text>
+  <text x="136" y="364" class="tiny mono">gh pr view &lt;branch&gt;</text>
+  <text x="480" y="364" class="small">number, state, CI</text>
+</svg>
+<p class="note">The shape that the note recommends. It is not built.</p>
+</div>
+
+<p>In a scratch repository with a local remote (git 2.54.0), a commit made the ahead count 1. A
+<code>git push -q</code>, which prints nothing, set it back to 0 <span class="tag ev ev-m">[M]</span>. So the local
+upstream ref shows a quiet push that claude's <code>gitOperation</code> misses <span class="tag ev ev-i">[I]</span>.
+The check reads local refs only. A push to another remote or branch does not move <code>@{upstream}</code>, and a
+<code>git fetch</code> also moves it. <code>git ls-remote</code> asks the remote itself, over the network
+<span class="tag ev ev-i">[I]</span>.</p>
+<p>The git state is current when hage reads it. It needs no record and no turn end.</p>
+
+<div class="card warn"><h3>The check has limits <span class="tag ev ev-i">[I]</span></h3>
+  <ul class="plain">
+    <li>hage does not record a base commit today. The Bot extension must take it when it starts an assignment.
+      codex's <code>session_meta.payload.git.commit_hash</code> is the base of the session only.</li>
+    <li>In a folder that other sessions or the person also change, the diff holds their changes too. A worktree for
+      each worker keeps it clean. claude's <code>bashEditDiff.shared</code> flag may mark this case, but the note
+      does not trace its meaning.</li>
+    <li>A file outside the repository (a scratch file, another checkout) is not in the git check. The records show
+      it for the agent's own edit tools.</li>
+    <li>A folder that is not a git repository has no check.</li>
+  </ul>
+</div>
+
+<h2 id="missing"><span class="num">10.</span>What is missing, per agent</h2>
+<p>These gaps make "Ready" show less evidence.</p>
+<table class="dense">
+  <tr><th>Gap</th><th>claude</th><th>codex</th><th>omp</th><th>pi</th><th>agy</th></tr>
+  <tr><td>Exit code 0 written</td><td><span class="tag missing">no</span> (no error means 0)</td>
+    <td><span class="tag shipped">yes</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag shipped">yes</span></td></tr>
+  <tr><td>Exit code in a structured field</td><td><span class="tag missing">no</span> (text <code>Exit code N</code>)</td>
+    <td><span class="tag shipped">yes</span> (<code>exit_code</code>)</td>
+    <td><span class="tag shipped">yes</span>, failures only (<code>details.exitCode</code>)</td>
+    <td><span class="tag missing">no</span> (text)</td><td><span class="tag missing">no</span> (text)</td></tr>
+  <tr><td>hage reads the exit code of a foreground command today</td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td></tr>
+  <tr><td>One code for each command in a compound line</td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag partial">partly</span> (<code>details.trace</code>,
+    rare)</td><td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td></tr>
+  <tr><td>Files changed by a shell command</td><td><span class="tag partial">partly</span>
+    (<code>bashEditDiff.changedFiles</code>)</td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td></tr>
+  <tr><td>Commit as a fact</td><td><span class="tag partial">partly</span> (<code>gitOperation.commit</code>, not with
+    <code>-q</code>)</td><td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td></tr>
+  <tr><td>Push as a fact</td><td><span class="tag partial">partly</span> (<code>gitOperation.push</code>, not with
+    <code>-q</code>)</td><td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td></tr>
+  <tr><td>Pull request as a fact</td><td><span class="tag shipped">yes</span> (<code>pr-link</code>,
+    <code>gitOperation.pr</code>)</td><td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td></tr>
+  <tr><td>Test run marked</td><td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td><td><span class="tag missing">no</span></td>
+    <td><span class="tag missing">no</span></td></tr>
+  <tr><td>Full facts in subagent files</td><td><span class="tag missing">no</span> (<code>toolUseResult</code> missing
+    in SDK subagents)</td><td><span class="tag partial">partly</span> (copied history has no items)</td>
+    <td><span class="tag shipped">yes</span></td><td>no subagents</td><td><span class="tag shipped">yes</span> (own
+    conversation)</td></tr>
+</table>
+
+<div class="card warn"><h3>Other gaps for every agent <span class="tag ev ev-i">[I]</span></h3>
+  <ul class="plain">
+    <li>A test run behind a pipe or a <code>|| true</code> gives the wrong code. For claude workers on this machine
+      this is most test runs (503 of 639).</li>
+    <li>A script or a recipe (<code>just ship</code>) hides the commands inside it. The record shows one line and one
+      code.</li>
+    <li>A background command that has not ended at "Ready" has no code yet.</li>
+    <li>A command can make a commit or a push in another way, for example an alias, a script or
+      <code>gh pr create</code>. Only the git check sees the result.</li>
+    <li>An agent can delete its records later (claude after 30 days by default). Evidence that hage does not keep
+      when it sees it can be lost. The note does not check the retention of codex, omp, pi and agy.</li>
+  </ul>
+</div>
+
+<h2 id="kinds"><span class="num">11.</span>Agent and evidence kind</h2>
+<p>The picture gives the rating of each cell in the table below it. A cell's short note names what limits it.</p>
+<div class="card">
+<svg viewBox="0 0 860 322" role="img" aria-label="Matrix of agents and evidence kinds. Columns are shell command and exit code, file written or edited, git commit, git push, and test run and result. claude: yes, no code on success; yes, shell edits partial; partial, 2 of 283; partial, 134 of 277; partial, pipe in 503 of 639. codex: yes, exit_code, not read; yes, no shell edits; partial, argv and exit_code; partial, argv and exit_code; partial, runner name and exit_code. omp: yes, exitCode for failures only; yes, no shell edits; partial, text and exit fields, twice; partial, runner name and code. pi: partial, text line for failures only; yes, no shell edits; partial, text and exit line, twice; partial, runner name and exit line. agy: partial, text line, 0 too; yes, no shell edits; partial, text and exit line, twice; partial, runner name and exit line. hage git check, any agent: no, not in git; yes, diff and status; yes, git log; yes, ahead count and gh pr view; no, not in git.">
+  <text x="220" y="24" class="xs b mid">Shell command</text>
+  <text x="220" y="38" class="xs b mid">and exit code</text>
+  <text x="360" y="24" class="xs b mid">File written</text>
+  <text x="360" y="38" class="xs b mid">or edited</text>
+  <text x="500" y="38" class="xs b mid">Git commit</text>
+  <text x="640" y="38" class="xs b mid">Git push</text>
+  <text x="780" y="24" class="xs b mid">Test run</text>
+  <text x="780" y="38" class="xs b mid">and result</text>
+
+  <text x="10" y="77" class="b">claude</text>
+  <rect class="k-green" x="154" y="52" width="132" height="40" rx="8"/><text x="220" y="69" class="xs b mid t-green">yes</text><text x="220" y="84" class="tiny mid">no code on success</text>
+  <rect class="k-green" x="294" y="52" width="132" height="40" rx="8"/><text x="360" y="69" class="xs b mid t-green">yes</text><text x="360" y="84" class="tiny mid">shell edits partial</text>
+  <rect class="k-amber" x="434" y="52" width="132" height="40" rx="8"/><text x="500" y="69" class="xs b mid t-amber">partial</text><text x="500" y="84" class="tiny mid">2 of 283</text>
+  <rect class="k-amber" x="574" y="52" width="132" height="40" rx="8"/><text x="640" y="69" class="xs b mid t-amber">partial</text><text x="640" y="84" class="tiny mid">134 of 277</text>
+  <rect class="k-amber" x="714" y="52" width="132" height="40" rx="8"/><text x="780" y="69" class="xs b mid t-amber">partial</text><text x="780" y="84" class="tiny mid">pipe in 503 of 639</text>
+
+  <text x="10" y="121" class="b">codex</text>
+  <rect class="k-green" x="154" y="96" width="132" height="40" rx="8"/><text x="220" y="113" class="xs b mid t-green">yes</text><text x="220" y="128" class="tiny mid">exit_code, not read</text>
+  <rect class="k-green" x="294" y="96" width="132" height="40" rx="8"/><text x="360" y="113" class="xs b mid t-green">yes</text><text x="360" y="128" class="tiny mid">no shell edits</text>
+  <rect class="k-amber" x="434" y="96" width="132" height="40" rx="8"/><text x="500" y="113" class="xs b mid t-amber">partial</text><text x="500" y="128" class="tiny mid">argv and exit_code</text>
+  <rect class="k-amber" x="574" y="96" width="132" height="40" rx="8"/><text x="640" y="113" class="xs b mid t-amber">partial</text><text x="640" y="128" class="tiny mid">argv and exit_code</text>
+  <rect class="k-amber" x="714" y="96" width="132" height="40" rx="8"/><text x="780" y="113" class="xs b mid t-amber">partial</text><text x="780" y="128" class="tiny mid">runner name, exit_code</text>
+
+  <text x="10" y="165" class="b">omp</text>
+  <rect class="k-green" x="154" y="140" width="132" height="40" rx="8"/><text x="220" y="157" class="xs b mid t-green">yes</text><text x="220" y="172" class="tiny mid">exitCode, failures only</text>
+  <rect class="k-green" x="294" y="140" width="132" height="40" rx="8"/><text x="360" y="157" class="xs b mid t-green">yes</text><text x="360" y="172" class="tiny mid">no shell edits</text>
+  <rect class="k-amber" x="434" y="140" width="132" height="40" rx="8"/><text x="500" y="157" class="xs b mid t-amber">partial</text><text x="500" y="172" class="tiny mid">text and exit fields</text>
+  <rect class="k-amber" x="574" y="140" width="132" height="40" rx="8"/><text x="640" y="157" class="xs b mid t-amber">partial</text><text x="640" y="172" class="tiny mid">text and exit fields</text>
+  <rect class="k-amber" x="714" y="140" width="132" height="40" rx="8"/><text x="780" y="157" class="xs b mid t-amber">partial</text><text x="780" y="172" class="tiny mid">runner name, code</text>
+
+  <text x="10" y="209" class="b">pi</text>
+  <rect class="k-amber" x="154" y="184" width="132" height="40" rx="8"/><text x="220" y="201" class="xs b mid t-amber">partial</text><text x="220" y="216" class="tiny mid">text, failures only</text>
+  <rect class="k-green" x="294" y="184" width="132" height="40" rx="8"/><text x="360" y="201" class="xs b mid t-green">yes</text><text x="360" y="216" class="tiny mid">no shell edits</text>
+  <rect class="k-amber" x="434" y="184" width="132" height="40" rx="8"/><text x="500" y="201" class="xs b mid t-amber">partial</text><text x="500" y="216" class="tiny mid">text and exit line</text>
+  <rect class="k-amber" x="574" y="184" width="132" height="40" rx="8"/><text x="640" y="201" class="xs b mid t-amber">partial</text><text x="640" y="216" class="tiny mid">text and exit line</text>
+  <rect class="k-amber" x="714" y="184" width="132" height="40" rx="8"/><text x="780" y="201" class="xs b mid t-amber">partial</text><text x="780" y="216" class="tiny mid">runner name, exit line</text>
+
+  <text x="10" y="253" class="b">agy</text>
+  <rect class="k-amber" x="154" y="228" width="132" height="40" rx="8"/><text x="220" y="245" class="xs b mid t-amber">partial</text><text x="220" y="260" class="tiny mid">text line, 0 too</text>
+  <rect class="k-green" x="294" y="228" width="132" height="40" rx="8"/><text x="360" y="245" class="xs b mid t-green">yes</text><text x="360" y="260" class="tiny mid">no shell edits</text>
+  <rect class="k-amber" x="434" y="228" width="132" height="40" rx="8"/><text x="500" y="245" class="xs b mid t-amber">partial</text><text x="500" y="260" class="tiny mid">text and exit line</text>
+  <rect class="k-amber" x="574" y="228" width="132" height="40" rx="8"/><text x="640" y="245" class="xs b mid t-amber">partial</text><text x="640" y="260" class="tiny mid">text and exit line</text>
+  <rect class="k-amber" x="714" y="228" width="132" height="40" rx="8"/><text x="780" y="245" class="xs b mid t-amber">partial</text><text x="780" y="260" class="tiny mid">runner name, exit line</text>
+
+  <text x="10" y="290" class="b t-teal">hage git check</text>
+  <text x="10" y="305" class="tiny">any agent</text>
+  <rect class="k-mute" x="154" y="272" width="132" height="40" rx="8"/><text x="220" y="289" class="xs b mid t-mute">no</text><text x="220" y="304" class="tiny mid">not in git</text>
+  <rect class="k-green" x="294" y="272" width="132" height="40" rx="8"/><text x="360" y="289" class="xs b mid t-green">yes</text><text x="360" y="304" class="tiny mid">diff and status</text>
+  <rect class="k-green" x="434" y="272" width="132" height="40" rx="8"/><text x="500" y="289" class="xs b mid t-green">yes</text><text x="500" y="304" class="tiny mid">git log</text>
+  <rect class="k-green" x="574" y="272" width="132" height="40" rx="8"/><text x="640" y="289" class="xs b mid t-green">yes</text><text x="640" y="304" class="tiny mid">ahead count, gh pr view</text>
+  <rect class="k-mute" x="714" y="272" width="132" height="40" rx="8"/><text x="780" y="289" class="xs b mid t-mute">no</text><text x="780" y="304" class="tiny mid">not in git</text>
+</svg>
+</div>
+
+<table class="dense">
+  <tr><th>agent</th><th>Shell command and exit code</th><th>File written or edited</th><th>Git commit</th><th>Git push</th><th>Test run and result</th></tr>
+  <tr><td>claude</td>
+    <td><span class="tag shipped">yes</span> <code>Bash</code> <code>input.command</code>. A failure has
+      <code>is_error</code> and <code>content</code> that starts <code>Exit code N</code>. A success has no code,
+      except <code>toolUseResult.returnCodeInterpretation</code></td>
+    <td><span class="tag shipped">yes</span> <code>Write</code> and <code>Edit</code> <code>input.file_path</code>,
+      <code>toolUseResult.filePath</code>, <code>type</code> (<code>create</code> or <code>update</code>). Shell edits
+      are <strong>partial</strong> (<code>bashEditDiff.changedFiles</code>)</td>
+    <td><span class="tag partial">partial</span> <code>toolUseResult.gitOperation.commit.sha</code>, only when git
+      prints its summary line (2 of 283)</td>
+    <td><span class="tag partial">partial</span> <code>toolUseResult.gitOperation.push.branch</code>, only with a
+      ref-update line (134 of 277). <code>pr-link</code> for a pull request</td>
+    <td><span class="tag partial">partial</span> A <code>Bash</code> command that names a runner, with its code. A
+      pipe follows the runner in 503 of 639</td></tr>
+  <tr><td>codex</td>
+    <td><span class="tag shipped">yes</span> <code>item_completed</code> <code>CommandExecution</code>
+      <code>command</code>, <code>cwd</code>, <code>exit_code</code> (0 too), <code>status</code>. Not read by hage
+      today</td>
+    <td><span class="tag shipped">yes</span> <code>apply_patch</code> lines. <code>item_completed</code>
+      <code>FileChange</code> <code>changes</code> (path, <code>type</code>, <code>unified_diff</code>).
+      <strong>No</strong> record of shell edits</td>
+    <td><span class="tag partial">partial</span> The command argv and <code>exit_code</code>. The summary line in
+      <code>aggregated_output</code></td>
+    <td><span class="tag partial">partial</span> The command argv and <code>exit_code</code>. The ref line in
+      <code>aggregated_output</code></td>
+    <td><span class="tag partial">partial</span> A command that names a runner, with <code>exit_code</code></td></tr>
+  <tr><td>omp</td>
+    <td><span class="tag shipped">yes</span> <code>bash</code> <code>arguments.command</code>. A failure has
+      <code>isError</code>, <code>details.exitCode</code> and the text <code>Command exited with code N</code>. A
+      success has no code</td>
+    <td><span class="tag shipped">yes</span> <code>edit</code> <code>details.path</code>, <code>details.op</code>.
+      <code>write</code> <code>details.resolvedPath</code>. <strong>No</strong> record of shell edits</td>
+    <td><span class="tag partial">partial</span> The command text and exit fields</td>
+    <td><span class="tag partial">partial</span> The command text and exit fields</td>
+    <td><span class="tag partial">partial</span> A command that names a runner, with its code</td></tr>
+  <tr><td>pi</td>
+    <td><span class="tag partial">partial</span> <code>bash</code> <code>arguments.command</code>. A failure has
+      <code>isError</code> and the text <code>Command exited with code N</code> only. A success has no code</td>
+    <td><span class="tag shipped">yes</span> <code>edit</code> <code>arguments.path</code>, <code>details.diff</code>.
+      <code>write</code> <code>arguments.path</code>. <strong>No</strong> record of shell edits</td>
+    <td><span class="tag partial">partial</span> The command text and exit line</td>
+    <td><span class="tag partial">partial</span> The command text and exit line</td>
+    <td><span class="tag partial">partial</span> A command that names a runner, with its exit line</td></tr>
+  <tr><td>agy</td>
+    <td><span class="tag partial">partial</span> <code>run_command</code> <code>args.CommandLine</code>,
+      <code>args.Cwd</code>. The text <code>The command exited with code N.</code> (0 too) before
+      <code>Output:</code>. <code>status</code> stays <code>DONE</code></td>
+    <td><span class="tag shipped">yes</span> <code>TargetFile</code> or <code>Path</code> of the write tools.
+      <strong>No</strong> record of shell edits</td>
+    <td><span class="tag partial">partial</span> The command text and exit line</td>
+    <td><span class="tag partial">partial</span> The command text and exit line</td>
+    <td><span class="tag partial">partial</span> A command that names a runner, with its exit line</td></tr>
+  <tr><td>hage git check (any agent)</td>
+    <td><span class="tag missing">no</span></td>
+    <td><span class="tag shipped">yes</span> <code>git diff --name-status &lt;base&gt;..HEAD</code>,
+      <code>git status --porcelain</code></td>
+    <td><span class="tag shipped">yes</span> <code>git log &lt;base&gt;..HEAD</code></td>
+    <td><span class="tag shipped">yes</span> Ahead count against <code>@{upstream}</code>. <code>gh pr view</code></td>
+    <td><span class="tag missing">no</span></td></tr>
+</table>
+
+<h2 id="first"><span class="num">12.</span>Recommendation for the first release <span class="tag proposal">Research result, <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides</span></h2>
+<p>The Bot runs on claude in the first release (<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>).
+The note takes the first worker agent to be claude too. So the first release needs the claude reader and the git
+check. The other agents can follow.</p>
+<ol class="qs">
+  <li><strong>Take the base when the assignment starts.</strong> The Bot extension records
+    <code>git rev-parse HEAD</code> and the branch in the worker's folder, as an entry by hage. A worktree for each
+    worker keeps the diff to that worker's work.</li>
+  <li><strong>Read the evidence lines from the worker's claude records, through the feed.</strong> Scope them to the
+    assignment, from the record offset of the brief's prompt to the end of the report's turn, and include the
+    subagent files. Each line keeps its record offset, so a click opens the record.
+    <ul class="plain">
+      <li>Each <code>Bash</code> command, with its code. <code>is_error</code> with <code>Exit code N</code> gives N.
+        No error gives 0, or the text of <code>returnCodeInterpretation</code>. <code>is_error</code> with no code
+        gives "did not run or did not finish".</li>
+      <li>Each file from <code>Write</code>, <code>Edit</code>, <code>MultiEdit</code> and
+        <code>NotebookEdit</code>, and from <code>bashEditDiff.changedFiles</code>.</li>
+      <li>claude's <code>gitOperation</code> commits and pushes and its <code>pr-link</code>, shown as "claude
+        reported".</li>
+    </ul></li>
+  <li><strong>At "Ready", run the git check</strong> and show its lines beside the record lines. They give the new
+    commits, the files changed, the files not committed, the upstream ahead count and the pull request. These are
+    the lines for commits and pushes, because claude's own facts miss <code>-q</code>.</li>
+  <li><strong>Show a test run as its command line and its code, with what limits the code.</strong> Mark a pipe, a
+    <code>|| true</code> and a compound line as "code of the last command". hage gives no verdict on the tests. The
+    Bot's worker brief can ask for test commands with no pipe, so that the code is the runner's.</li>
+  <li><strong>Keep each line when hage sees it.</strong> claude deletes transcripts after 30 days by default, so the
+    task record stores the evidence lines as hage's own entries.</li>
+</ol>
+
+<div class="card">
+<svg viewBox="0 0 860 360" role="img" aria-label="Keep each line when hage sees it. On top, the worker's claude transcript. claude deletes it after 30 days by default. The part for the assignment goes from the brief's prompt to the end of the report's turn, and includes the subagent files. From it come the record lines, read through the feed: each Bash command with its code, each file from the edit tools and bashEditDiff, and commits, pushes and pr-link, as claude reported. Each line keeps its record offset. Beside them, the git lines from the check at Ready: the new commits and the files changed, the files not committed, and the upstream ahead count and the pull request. They come from the worker's folder, not the records. Both go into the task record, which keeps each line as hage's own entry, when hage sees it.">
+  <text x="20" y="22" class="small b">The worker's claude transcript</text>
+  <text x="840" y="22" class="small end t-red">claude deletes it after 30 days by default</text>
+  <rect class="soft" x="20" y="32" width="820" height="36" rx="8"/>
+  <text x="160" y="55" class="tiny mid">earlier work</text>
+  <rect class="k-blue" x="300" y="32" width="360" height="36" rx="8"/>
+  <text x="480" y="55" class="xs b mid t-blue">The assignment's records</text>
+  <text x="750" y="55" class="tiny mid">later work</text>
+  <text x="300" y="84" class="tiny">from the brief's prompt</text>
+  <text x="660" y="84" class="tiny end">to the end of the report's turn</text>
+  <rect class="k-blue" x="380" y="94" width="200" height="22" rx="6"/>
+  <text x="480" y="109" class="tiny mid">and the subagent files</text>
+
+  <path class="arrow blue" d="M400,118 L250,146"/>
+  <rect class="k-blue" x="20" y="148" width="400" height="116" rx="12"/>
+  <text x="36" y="172" class="xs b t-blue">Record lines, read through the feed</text>
+  <text x="36" y="194" class="xs">each Bash command, with its code</text>
+  <text x="36" y="212" class="xs">each file from the edit tools and bashEditDiff</text>
+  <text x="36" y="230" class="xs">commits, pushes and pr-link, as claude reported</text>
+  <text x="36" y="252" class="tiny">Each line keeps its record offset.</text>
+
+  <rect class="k-teal" x="440" y="148" width="400" height="116" rx="12"/>
+  <text x="456" y="172" class="xs b t-teal">Git lines, from the check at Ready</text>
+  <text x="456" y="194" class="xs">the new commits and the files changed</text>
+  <text x="456" y="212" class="xs">the files not committed</text>
+  <text x="456" y="230" class="xs">the upstream ahead count and the pull request</text>
+  <text x="456" y="252" class="tiny">From the worker's folder, not the records.</text>
+
+  <path class="arrow" d="M220,266 L330,300"/>
+  <path class="arrow" d="M640,266 L530,300"/>
+  <rect class="box" x="200" y="302" width="460" height="50" rx="12" style="stroke:var(--teal); stroke-width:2"/>
+  <text x="430" y="322" class="b mid">The task record</text>
+  <text x="430" y="340" class="small mid">keeps each line as hage's own entry, when hage sees it</text>
+</svg>
+<p class="note">The shape that the note recommends. It is not built.</p>
+</div>
+
+<div class="card"><h3>For the agents after claude</h3>
+  <p>The git check needs no change. The record lines need one neutral field, an exit code on each command end. Each
+  normalizer can give it.</p>
+  <ul class="plain">
+    <li>codex gives it from <code>CommandExecution</code>, one line for each command, not for each <code>exec</code>
+      script.</li>
+    <li>omp gives it from <code>details.exitCode</code>.</li>
+    <li>pi and agy give it from their exit text line, with <code>isError</code> for pi and the first line before
+      <code>Output:</code> for agy.</li>
+  </ul>
+  <p>A guard in <code>app/tests/test_agent_guards.py</code>, like the fixture guards, can then require the field from
+  every agent.</p>
+</div>
+
+<h2 id="sources"><span class="num">13.</span>Sources and links</h2>
+<p class="note">The note has every claim with its evidence tag and its file.</p>
+<ul class="plain note">
+  <li><a href="../research/agent-evidence.md">docs/research/agent-evidence.md</a>, the research note behind this
+    page</li>
+  <li><a href="hage-coordinator-bot.html">A coordinator bot above hage sessions</a>, the design report, and its
+    section <a href="hage-coordinator-bot.html#see">What you see</a></li>
+  <li><a href="../research/hage-coordinator-bot.md">docs/research/hage-coordinator-bot.md</a>, the design note, with
+    "What you see"</li>
+  <li><a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>, the human
+    closes a task</li>
+  <li><a href="https://github.com/maxxhuang/hage/issues/770">#770</a>, the research ticket, on map
+    <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, Coordinator Bot</li>
+  <li><a href="../agents/adding-a-coding-agent.md">docs/agents/adding-a-coding-agent.md</a>, the support matrix (Part
+    2, "Discovery and reading")</li>
+  <li><a href="../research/codex-column.md">docs/research/codex-column.md</a> and
+    <a href="../research/agy-column.md">docs/research/agy-column.md</a>, the earlier notes behind the
+    <span class="tag ev ev-r">[R]</span> facts</li>
+  <li><a href="simplified/hage-coordinator-bot.html">The simplified overview</a> of the coordinator Bot design</li>
+</ul>
+
+<footer>
+  Explainer for the research note <a href="../research/agent-evidence.md">agent-evidence.md</a> (#770), 2026-11-29.
+  The commands in the codex diagram and the commit c1 in the git check diagram are examples. The counts are from the note.
+</footer>
+
+</main>
+</body>
+</html>

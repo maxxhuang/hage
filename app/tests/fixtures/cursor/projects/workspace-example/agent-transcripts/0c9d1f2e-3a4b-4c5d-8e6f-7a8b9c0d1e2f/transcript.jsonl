@@ -1,0 +1,5 @@
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Monday, Nov 30, 2026, 9:15 AM (UTC+0)</timestamp>\n<user_query>\nList the files in the example folder.\n</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"I will list the folder."},{"type":"tool_use","name":"Shell","input":{"command":"ls","description":"List the example folder"}}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"The folder holds one file, notes.txt."},{"type":"tool_use","name":"Read","input":{"path":"notes.txt"}}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"notes.txt says hello."}]}}
+{"type":"turn_ended","status":"success"}

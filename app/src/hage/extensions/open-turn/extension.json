@@ -1,0 +1,8 @@
+{
+  "id": "open-turn",
+  "name": "The open turn",
+  "description": "The running turn of a session hage drives, live in its panel after the activity row: the prompt, the agent's text, each tool and ask",
+  "api": 3,
+  "page": "page.js",
+  "style": "page.css"
+}

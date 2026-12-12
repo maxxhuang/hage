@@ -1,0 +1,103 @@
+name: Release dry run
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  testpypi:
+    name: Build and publish to TestPyPI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: testpypi
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - name: Dev version
+        id: version
+        run: |
+          version="$(uv version --directory app --short).dev$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"
+          uv version --directory app --no-sync "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: uv build --directory app
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: app/dist/
+
+  install:
+    name: Install on ${{ matrix.os }}
+    needs: [testpypi]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      HAGE_VERSION: ${{ needs.testpypi.outputs.version }}
+    defaults:
+      run:
+        # bash runs with -o pipefail, so `cmd | tee ... || status=$?` gets cmd's exit code.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - name: Install from TestPyPI and PyPI
+        env:
+          UV_INDEX: https://pypi.org/simple/
+          UV_DEFAULT_INDEX: https://test.pypi.org/simple/
+          UV_INDEX_STRATEGY: unsafe-first-match
+        run: sh install.sh 2>&1 | tee -a "$RUNNER_TEMP/hage-output.log"
+      - name: Put hage on PATH
+        run: uv tool dir --bin >> "$GITHUB_PATH"
+      - name: hage --version
+        run: hage --version 2>&1 | tee -a "$RUNNER_TEMP/hage-output.log" | grep -F "$HAGE_VERSION"
+      - name: hage doctor --problems
+        run: |
+          status=0
+          hage doctor --problems 2>&1 | tee -a "$RUNNER_TEMP/hage-output.log" || status=$?
+          test "$status" -le 1
+      - name: hage update --check
+        run: |
+          status=0
+          hage update --check 2>&1 | tee -a "$RUNNER_TEMP/hage-output.log" || status=$?
+          case "$status" in
+            0 | 1) ;;
+            2)
+              code="$(curl -s -o /dev/null -w '%{http_code}' https://pypi.org/pypi/hage/json || true)"
+              if [ "$code" != 404 ]; then
+                echo "hage update --check exited 2, and PyPI answered $code, not 404" >&2
+                exit 1
+              fi
+              echo "::notice::hage is not on PyPI yet, so hage update --check cannot run before the first release"
+              ;;
+            *) exit "$status" ;;
+          esac
+      - name: No extension failed to load
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -F "failed to load" "$RUNNER_TEMP/hage-output.log"; then
+            echo "::error::an extension failed to load; the lines above name it"
+            exit 1
+          fi
+      - name: hage uninstall
+        run: hage uninstall --yes

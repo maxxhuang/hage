@@ -1,0 +1,78 @@
+"""cursor-agent's background shells, read from the chat's store and `terminals/<n>.txt` (#791).
+
+A shell call that moves to the background has a result with the shell id (field 9) and its pid
+(field 11). Its output goes to `projects/<slug>/terminals/<n>.txt`: a header between `---` lines,
+the output, and a footer with `exit_code`, `elapsed_ms` and `ended_at` once it ends. Measured on
+cursor-agent 2026.11.22-e9042b2 (`docs/research/cursor-column.md` §9).
+"""
+
+from __future__ import annotations
+
+import glob
+import os
+import re
+from typing import Any
+
+from hage.agent_api import job_row, one_line, stamp
+
+from .store import TOOL_ID, TOOL_SHELL, TOOL_STARTED, Store, calls_of, ms_to_s, turns
+
+SHELL_ID, SHELL_PID = 9, 11
+OUTPUT_LIMIT = 16 * 1024
+_HEADER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
+_FOOTER = re.compile(
+    r"(?P<out>.*?)---\nexit_code: (?P<code>-?\d+)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z",
+    re.DOTALL,
+)
+
+
+def background_jobs(store: Store, projects: str) -> list[dict[str, Any]]:
+    """The chat's own background shells, in start order."""
+    jobs = []
+    for agent in turns(store, store.root()):
+        for call in calls_of(store, agent):
+            shell = call.message(TOOL_SHELL)
+            result = shell.message(2) if shell else None
+            variant = result.message(1) if result else None
+            if variant is None or variant.varint(SHELL_ID) is None:
+                continue
+            job_id = str(variant.varint(SHELL_ID))
+            args = shell.message(1)
+            command = (args.text(1) if args else None) or ""
+            label = (args.text(15) if args else None) or command or f"background terminal {job_id}"
+            job = {
+                "id": job_id,
+                "toolUseId": call.text(TOOL_ID),
+                "label": one_line(label),
+                "command": command,
+                "how": "moved",
+                "startedAt": ms_to_s(call.varint(TOOL_STARTED)),
+            }
+            state, code, ended_at, output = _terminal(projects, job_id)
+            jobs.append(job_row(job, state, code, ended_at, output))
+    return jobs
+
+
+def _terminal(projects: str, job_id: str) -> tuple[str, int | None, float | None, str | None]:
+    """The job's state from its terminal file: `running` until the footer, then by exit code.
+    No file: `ended`, as nothing records the job."""
+    found = glob.glob(os.path.join(glob.escape(projects), "*", "terminals", f"{job_id}.txt"))
+    if not found:
+        return "ended", None, None, None
+    try:
+        with open(found[0], encoding="utf-8", errors="replace") as fh:
+            body = fh.read()
+    except OSError:
+        return "ended", None, None, None
+    rest = _HEADER.sub("", body, count=1)
+    footer = _FOOTER.search(rest)
+    if footer is None:
+        return "running", None, None, _clip(rest)
+    code = int(footer["code"])
+    state = "done" if code == 0 else "failed"
+    return state, code, stamp(footer["at"]), _clip(footer["out"])
+
+
+def _clip(output: str) -> str:
+    text = output.rstrip("\n")
+    return text[-OUTPUT_LIMIT:]

@@ -1,0 +1,28 @@
+"use strict";
+// Run: node --test app/tests/js/*.test.js  (test_web_spots.py runs it with the Python suite)
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Layouts = require("../../src/hage/web/static/layouts.js");
+
+test("Three panes always docks the panel; Inset glass places it as the Panel setting says", () => {
+  for (const placement of ["anchored", "docked", "floating"]) {
+    assert.equal(Layouts.placement({layout: "glass", placement}), placement);
+    assert.equal(Layouts.placement({layout: "panes", placement}), "docked");
+  }
+});
+
+test("Focus + sheet always puts the panel in the sheet", () => {
+  for (const placement of ["anchored", "docked", "floating"]) {
+    assert.equal(Layouts.placement({layout: "focus", placement}), "sheet");
+  }
+});
+
+test("a Conversation drag leaves the list 320 px beside the sidebar in Three panes, and 16 px above and below the panel", () => {
+  assert.deepEqual(Layouts.convRoom("panes", {w: 1440, h: 900}, 276), {w: 844, h: 868});
+  assert.deepEqual(Layouts.convRoom("glass", {w: 1440, h: 900}, 0), {w: 1408, h: 868});
+});
+
+test("the field takes the height the window has left, and never less than 320 px", () => {
+  assert.equal(Layouts.fieldHeight(900, 64, 40), 796);
+  assert.equal(Layouts.fieldHeight(400, 64, 40), 320);
+});

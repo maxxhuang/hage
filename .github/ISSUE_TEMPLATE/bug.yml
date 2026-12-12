@@ -1,0 +1,55 @@
+name: Bug
+description: hage did the wrong thing in a real session. One bug for each issue.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep it short and put the steps first. If an agent wrote this for you, cut it to the steps before you post it. See [CONTRIBUTING.md](https://github.com/maxxhuang/hage/blob/main/CONTRIBUTING.md).
+  - type: input
+    id: version
+    attributes:
+      label: hage version
+      description: The output of `hage --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      description: For example macOS 15.1 or Ubuntu 24.04.
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and agent version
+      description: For example Claude Code 2.1, Codex CLI 0.40.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The smallest steps that show the bug. Then say what you expected and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: hage doctor output
+      description: Run `hage doctor`. Remove all paths, user names and host names first.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This issue is about one problem.
+          required: true
+        - label: I searched open and closed issues for the same problem.
+          required: true
+        - label: I removed private data (paths, tokens, names) from this issue.
+          required: true

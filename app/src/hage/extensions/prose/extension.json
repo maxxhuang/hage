@@ -1,0 +1,7 @@
+{
+  "id": "prose",
+  "name": "Row prose",
+  "description": "The verbatim words on a session row: the agent's own title, the first message you typed, and the agent's last words",
+  "api": 82,
+  "daemon": "daemon.py"
+}

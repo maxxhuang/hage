@@ -1,0 +1,35 @@
+# The local llm-kb wiki. Deliberately untracked: it describes this machine's
+# agent fleet, session paths and tool inventories, and stays off the remote.
+knowledge/
+
+.DS_Store
+
+# Claude Code's own runtime state, created inside the repo. Churns every session.
+# The project skills are kept: agents in a new worktree need them.
+.claude/*
+!.claude/skills
+
+# Proof that the verify skill writes. It can name the user's own sessions and folders.
+.verify-evidence/
+.audit/
+
+# The daemon's state: session paths, verbatim permission payloads, the socket.
+*.db
+*.db-wal
+*.db-shm
+*.sock
+daemon.log
+.hage/
+
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+
+# Local llm-kb notes about this machine. Same reason as knowledge/.
+KNOWLEDGE.md
+app/KNOWLEDGE.md
+
+# The owner terms of the leak guard (work email, employer name). See scripts/check-private-paths.sh.
+scripts/private-terms.local

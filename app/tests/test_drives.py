@@ -1,0 +1,187 @@
+"""Drives: hage drives a session while it runs the agent's process, wherever the session
+was born; a conversation has one writer at a time (#160)."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+
+import pytest
+from conftest import FakeAdapter, call, running_daemon
+
+from hage.adapters.base import Discovered, ProcessHandle
+from hage.cli import RemoteError
+from hage.paths import Paths
+
+
+def _found(session_id="a-1", cwd="/work", pid=None):
+    return Discovered(
+        agent_session_id=session_id,
+        path="/t/a.jsonl",
+        cwd=cwd,
+        last_activity_at=time.time(),
+        pid=pid,
+    )
+
+
+async def _row(paths: Paths, session_id: str | None = None) -> dict:
+    rows = (await call(paths, "session.list"))["sessions"]
+    return rows[0] if session_id is None else next(r for r in rows if r["sessionId"] == session_id)
+
+
+async def test_an_exited_foreign_session_is_resumed_and_driven(paths: Paths):
+    adapter = FakeAdapter()
+    adapter.on_disk = [_found()]
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        assert row["resumable"] is True
+        assert row["drives"] is False
+        assert row["gate"]["coverage"] == "unobserved"
+
+        result = await call(
+            paths, "session.prompt", {"sessionId": row["sessionId"], "text": "go on"}
+        )
+
+        assert result["resumed"] is True
+        assert adapter.resumed[0].prompts == ["go on"]
+        row = await _row(paths)
+        assert row["origin"] == "foreign", "origin is where it was born, and never changes"
+        assert row["drives"] is True
+        assert row["gate"]["coverage"] == "full", "hage is the client now, so the gate is hage's"
+
+        await call(paths, "session.stop", {"sessionId": row["sessionId"]})
+        assert (await _row(paths))["liveness"] == "exited-clean", "hage watched this exit"
+
+
+async def test_a_foreign_session_live_in_a_terminal_is_refused_with_the_way_out(
+    paths: Paths, live_pid
+):
+    adapter = FakeAdapter()
+    adapter.processes[live_pid] = _found(pid=live_pid)
+    handles = [ProcessHandle(pid=live_pid, argv=("fake",))]
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        assert row["resumable"] is False
+        for method in ("session.prompt", "session.resume", "session.stop", "session.cancel"):
+            with pytest.raises(RemoteError, match="running in a terminal: Take over or Fork"):
+                await call(paths, method, {"sessionId": row["sessionId"], "text": "hi"})
+        assert adapter.resumed == []
+
+
+async def test_a_resume_looks_again_for_a_terminal_and_refuses_a_second_writer(paths: Paths):
+    """The sweep runs once a minute. A person can resume the conversation by hand in that
+    minute, so each resume looks at the process table itself."""
+    adapter = FakeAdapter()
+    handles: list[ProcessHandle] = []
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+        adapter.processes[777] = _found(session_id="agent-1", pid=777)
+        handles.append(ProcessHandle(pid=777, argv=("fake",)))
+
+        with pytest.raises(RemoteError, match="running in a terminal"):
+            await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hi"})
+        assert adapter.resumed == []
+
+
+async def test_a_pane_session_whose_pane_ended_is_handed_over_to_hage(paths: Paths, live_pid):
+    adapter = FakeAdapter()
+    handles: list[ProcessHandle] = []
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        adapter.processes[live_pid] = _found(session_id="pane-1", cwd="/w", pid=live_pid)
+        handles.append(ProcessHandle(pid=live_pid, argv=("fake",)))
+        await call(paths, "session.discover")
+        assert (await _row(paths))["resumable"] is False
+
+        handles.clear()
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        assert row["resumable"] is True
+        assert row["livenessReason"] == "its pane process ended"
+
+        await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "go on"})
+        row = await _row(paths)
+        assert (row["origin"], row["runsIn"]) == ("created", "hage")
+        assert adapter.resumed[0].prompts == ["go on"]
+
+
+async def test_a_foreign_session_with_no_directory_is_not_resumed(paths: Paths):
+    """agy can leave a conversation with no recorded directory; hage must not guess one."""
+    adapter = FakeAdapter()
+    adapter.on_disk = [_found(cwd="")]
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        assert row["resumable"] is False
+        with pytest.raises(RemoteError, match="no directory"):
+            await call(paths, "session.prompt", {"sessionId": row["sessionId"], "text": "hi"})
+        assert adapter.resumed == []
+
+
+async def test_a_session_hage_drives_and_a_terminal_also_runs_is_flagged(paths: Paths):
+    """Flagged, not stopped: the terminal is a person's, and hage does not kill it."""
+    adapter = FakeAdapter()
+    hage = os.getpid()
+    handles = [
+        ProcessHandle(pid=901, argv=("fake",), ppid=hage),
+        ProcessHandle(pid=902, argv=("fake",), ppid=901),
+    ]
+    adapter.processes[902] = _found(session_id="agent-1", pid=902)
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+        await call(paths, "session.discover")
+        assert (await _row(paths))["secondWriter"] is None, "hage's own agent process"
+
+        adapter.processes[903] = _found(session_id="agent-1", pid=903)
+        handles.append(ProcessHandle(pid=903, argv=("fake",), ppid=1))
+        await call(paths, "session.discover")
+        row = await _row(paths)
+        assert row["secondWriter"] == 903
+        assert row["liveness"] == "alive"
+        assert not adapter.created[0].stopped
+
+
+async def test_a_pane_that_ended_while_hage_was_away_is_ended_at_the_next_sweep(paths: Paths):
+    """Its transcript exists, so its process did start; no process now means it ended."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        assert (await _row(paths))["resumable"] is False
+    adapter.on_disk = [_found(session_id="pane-1", cwd="/w")]
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.discover")
+        row = await _row(paths, made["sessionId"])
+        assert row["resumable"] is True
+        assert row["livenessReason"] == "its pane process ended"
+
+
+async def test_a_session_whose_resume_runs_is_driven_but_not_yet_alive(paths: Paths):
+    """A view attaches only to an alive row: until the agent is ready, an attach fails."""
+    ready = asyncio.Event()
+
+    class SlowAdapter(FakeAdapter):
+        async def resume_session(self, **kwargs):
+            await ready.wait()
+            return await super().resume_session(**kwargs)
+
+    adapter = SlowAdapter()
+    adapter.on_disk = [_found()]
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.discover")
+        sid = (await _row(paths))["sessionId"]
+        resume = asyncio.ensure_future(call(paths, "session.resume", {"sessionId": sid}))
+        while not (row := await _row(paths))["drives"]:
+            await asyncio.sleep(0.01)
+
+        assert row["liveness"] != "alive"
+        with pytest.raises(RemoteError, match="is starting in hage"):
+            await call(paths, "session.attach", {"sessionId": sid})
+
+        ready.set()
+        await resume
+        assert (await _row(paths))["liveness"] == "alive"
+        await call(paths, "session.attach", {"sessionId": sid})

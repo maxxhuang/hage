@@ -1,0 +1,8 @@
+{
+  "id": "history",
+  "name": "Activity history",
+  "description": "The picked session's turns in its panel, after the activity row: each turn's request and line, who sent it, the marks other extensions add (history.turn), and the records it was inferred from",
+  "api": 17,
+  "page": "page.js",
+  "style": "page.css"
+}

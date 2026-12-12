@@ -1,0 +1,1669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How OpenBot serves a request, from the person's seat, and what hage can take</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .incode   { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .docsonly { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unver    { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .optin    { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .agree    { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partly   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .differ   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .miss     { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .neutral  { background: color-mix(in srgb, var(--mute) 16%, transparent); color: var(--mute); }
+  .conflict { background: var(--red); color: var(--card); }
+  .where    { background: color-mix(in srgb, var(--mute) 16%, transparent); color: var(--ink); }
+  .ev { margin: -4px 0 12px; display:flex; flex-wrap: wrap; gap: 6px; }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .chips { display:flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+  .chips li { font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 9px; }
+  ol.strip { list-style: none; padding: 0; margin: 10px 0 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+             gap: 8px; counter-reset: step; }
+  ol.strip li { counter-increment: step; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+                padding: 10px 12px 10px 38px; font-size: 14px; position: relative; }
+  ol.strip li::before { content: counter(step); position: absolute; left: 10px; top: 10px; width: 20px; height: 20px; border-radius: 50%;
+                        background: var(--blue); color: var(--card); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  ol.strip .do { display: block; font-weight: 600; margin-bottom: 3px; }
+  ol.strip .why { display: block; color: var(--mute); font-size: 13px; margin-top: 4px; }
+  .lesson p { margin: 5px 0; font-size: 15px; }
+  .lesson .lh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .lesson .ln { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); border: 1px solid var(--line); font-weight: 700;
+                font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+  .k { color: var(--mute); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-right: 6px; }
+  .fric { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px; }
+  .fric li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+  .fric p { margin: 5px 0; }
+  blockquote.q { margin: 0; font-size: 15px; }
+  .src { color: var(--mute); font-size: 13px; margin-top: 6px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .it { font-style: italic; }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · OpenBot, a request from the person's seat · 2026-11-28</p>
+<h1>How OpenBot serves a request, from the person's seat, and what hage can take</h1>
+<p class="lead">In CopilotKit OpenBot, a person talks to a Bot. In the product's words, "You talk to it, it
+does the work, and it asks you before anything you would want to be asked about." hage plans a
+coordinator Bot. The person talks to one Bot. The Bot hands parts of the work to workers, tracks them,
+and asks the person only when it must. This page follows one request through OpenBot as the person sees
+it, from the box that says "Ask anything" to the moment the work is closed. Then it lists what hage can
+take, and where an idea would break a hage rule.</p>
+<p class="note">Based on the research note <a href="../research/openbot-request-journey.md">How CopilotKit
+OpenBot serves a request, from the person's seat</a> (2026-11-28), read at repo commit <code>8b185ee1</code>.
+Nothing was built or run. The OpenBot server is not in the repo, so a claim about server behaviour is
+documented at best. Each section carries tags.
+<span class="tag incode">read in source</span> means the note's author read it in the public repo.
+<span class="tag docsonly">documented</span> means a repo doc, an API spec or the changelog says so.
+<span class="tag unver">unverified</span> means inferred, not checked, or said only by a comment about closed code.
+<span class="tag optin">opt-in</span> marks the task-thread journey, which is off by default.
+The sketches use only the app's own strings. A variable is in braces, for example <code>{Bot}</code>.
+Inside a screen sketch, grey italic text describes and is not on the screen.</p>
+<p class="note">Simplified version: <a href="simplified/openbot.html">a short overview of OpenBot and what hage can take</a>.</p>
+<p class="note">Map of all bot research pages: <a href="bot-research-index.html">the research and design map</a>.</p>
+
+<div class="card short">
+  <h3>The short version</h3>
+  <ul>
+    <li><strong>The person stays in one place, the conversation.</strong> Send opens it at once. A
+      "Thinking" line shows before the first word, because a silent Bot looked like a failed one.</li>
+    <li><strong>Work shows as folded lines, and a wait never folds.</strong> An open question sits in a
+      drawer above the box. It stays there until the person answers it or puts it down.</li>
+    <li><strong>The badge counts only what blocks a Bot.</strong> Only the person marks a task done. The
+      Bot has no tool that closes a task.</li>
+    <li><strong>OpenBot moved away from showing delegation.</strong> 1.1.0 put a card and a thread on each
+      handed-off request. 1.1.2 turned task threads off by default, 1.1.3 hid the Agents pages, and 1.2.0
+      removed them. The changelog names a defect as the trigger for 1.1.2. It gives no measured
+      complaint.</li>
+    <li><strong>Three parts are weak for a coordinator.</strong> A question never times out, and nothing
+      reminds the person. The card word "Done" covers a result that the person has not checked. There is
+      no "since you were away" digest.</li>
+    <li><strong>For hage, most of OpenBot agrees with the coordinator design.</strong> Since 2026-11-29 the
+      design also takes three ideas from this research, all in its "What you see" section: a "Thinking" line at
+      once ("The first second"), a queue in the daemon for messages typed during a turn ("A busy Bot"), and a
+      line that quotes what the person types in a worker session ("You told it"). How the Bot reaches the
+      person when hage web is closed is still open (open question 7; the grilling
+      <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> decides). Four ideas differ. Three of
+      those touch a hage rule (<a href="#hage">section 17</a>).</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Words on this page</h3>
+  <dl class="words">
+    <dt>Bot</dt><dd>"A Bot is a colleague, not a chat widget. It has a name, a computer and a record of its
+      work." (<code>app/PRODUCT.md</code>)</dd>
+    <dt>Conversation</dt><dd>Where the person talks to a Bot. In the default journey, all of the work shows
+      here.</dd>
+    <dt>Subagent</dt><dd>"a fresh run of the same Bot, as the same person". The person sees it as one folded
+      "Subtask" row.</dd>
+    <dt>Task card, task thread</dt><dd>The opt-in hand-off. The Bot writes one line and hands the work to a
+      task. A card in the conversation shows the task's state. The thread is the task's own
+      conversation.</dd>
+    <dt>Needs you board</dt><dd>The page that lists what waits on the person, Bot by Bot.</dd>
+    <dt>Badge</dt><dd>The count in the sidebar. Its name reads "{n} things need you".</dd>
+    <dt>Approval</dt><dd>A card that asks the person before a Bot deletes, sends, shares, posts or pays.</dd>
+    <dt>Routine</dt><dd>Work that starts on its own. "Every routine has the same four parts": What, Starts,
+      Does and Until. A goal is a routine with an outcome to reach. A check-in is a routine that only tells
+      the person.</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#journey">The journey in one picture</a></li>
+    <li><a href="#door">The front door</a></li>
+    <li><a href="#first">The first seconds</a></li>
+    <li><a href="#work">Work under way</a></li>
+    <li><a href="#shift">How OpenBot moved away from showing delegation</a></li>
+    <li><a href="#ask">Questions and approvals</a></li>
+    <li><a href="#steer">Steering</a></li>
+    <li><a href="#status">Progress and status</a></li>
+    <li><a href="#close">Result and closing</a></li>
+    <li><a href="#fail">Failure</a></li>
+    <li><a href="#away">Away and coming back</a></li>
+    <li><a href="#routines">Routines and watches</a></li>
+    <li><a href="#settings">Settings that shape the journey</a></li>
+    <li><a href="#walk">Five walkthroughs</a></li>
+    <li><a href="#why">What the product says about why</a></li>
+    <li><a href="#friction">Friction the product fixed</a></li>
+    <li><a href="#hage">Lessons for hage</a></li>
+    <li><a href="#notchecked">Not checked</a> · <a href="#sources">Sources</a></li>
+  </ol>
+</div>
+
+<h2 id="journey"><span class="num">1.</span>The journey in one picture</h2>
+<div class="ev"><span class="tag incode">read in source: the app, the prompt rules</span><span class="tag docsonly">documented: CHANGELOG.md 1.1.2, 1.2.0</span></div>
+<p>The default journey keeps the work in one conversation. The Bot does the work itself and may fold parts
+into subagents. Task threads are opt-in. The server must set <code>OPENBOT_TASK_THREADS=on</code>, and then
+only a Bot set to hand work out uses them. Solid boxes show the default journey. The dashed lane shows the
+opt-in hand-off.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 452" role="img" aria-label="Swimlane of one request in six steps: ask, first seconds, work, a question, result, close. Lane You: types a request and sends it; may type more, which queues; answers or leaves the question open; reads the reply or gets a push; nothing to close by default. Lane The Bot: OpenBot picks the right Bot; starts the run; calls tools and folds the steps; asks only when it must; replies in the conversation. Lane Subagents, the default: fresh runs of the same Bot, up to 10 at once, that never ask the person and hand back at an approval. Lane Task thread, opt-in, dashed: only with OPENBOT_TASK_THREADS=on, a one-line opener, a task card and a thread of its own, off by default since 1.1.2. Lane The screen: Ask anything with no Bot to choose; Picking a Bot then a Thinking line; folded tool lines and Working on n subtasks; a drawer that says the Bot is waiting on your answer; the answer streams in; Copy is the only button.">
+  <text x="192" y="24" class="small b mid t-ink">1. Ask</text>
+  <text x="310" y="24" class="small b mid t-ink">2. First seconds</text>
+  <text x="428" y="24" class="small b mid t-ink">3. Work</text>
+  <text x="546" y="24" class="small b mid t-ink">4. A question</text>
+  <text x="664" y="24" class="small b mid t-ink">5. Result</text>
+  <text x="782" y="24" class="small b mid t-ink">6. Close</text>
+  <path class="arrow" d="M140,33 L846,33"/>
+
+  <rect class="soft" x="20" y="42" width="830" height="62" rx="8"/>
+  <rect class="soft" x="20" y="110" width="830" height="62" rx="8"/>
+  <rect class="soft" x="20" y="178" width="830" height="54" rx="8"/>
+  <rect class="soft" x="20" y="238" width="830" height="54" rx="8"/>
+  <rect class="soft" x="20" y="298" width="830" height="104" rx="8"/>
+  <text x="30" y="78" class="b">You</text>
+  <text x="30" y="146" class="b">The Bot</text>
+  <text x="30" y="202" class="b">Subagents</text>
+  <text x="30" y="218" class="small">default</text>
+  <text x="30" y="262" class="b">Task thread</text>
+  <text x="30" y="278" class="small t-violet">opt-in</text>
+  <text x="30" y="344" class="b">The screen</text>
+  <text x="30" y="360" class="small">what you see</text>
+
+  <rect class="box" x="140" y="50" width="104" height="46" rx="8"/>
+  <text x="192" y="69" class="small mid t-ink">Types a request</text>
+  <text x="192" y="85" class="small mid t-ink">and sends it</text>
+  <rect class="box" x="376" y="50" width="104" height="46" rx="8"/>
+  <text x="428" y="69" class="small mid t-ink">May type more.</text>
+  <text x="428" y="85" class="small mid t-ink">It queues.</text>
+  <rect class="k-amber" x="494" y="50" width="104" height="46" rx="8"/>
+  <text x="546" y="69" class="small mid t-ink">Answers, or</text>
+  <text x="546" y="85" class="small mid t-ink">leaves it open</text>
+  <rect class="box" x="612" y="50" width="104" height="46" rx="8"/>
+  <text x="664" y="69" class="small mid t-ink">Reads the reply,</text>
+  <text x="664" y="85" class="small mid t-ink">or gets a push</text>
+  <rect class="box" x="730" y="50" width="104" height="46" rx="8"/>
+  <text x="782" y="69" class="small mid t-ink">Nothing to close</text>
+  <text x="782" y="85" class="small mid t-ink">by default</text>
+
+  <rect class="k-blue" x="140" y="118" width="104" height="46" rx="8"/>
+  <text x="192" y="137" class="small mid t-ink">OpenBot picks</text>
+  <text x="192" y="153" class="small mid t-ink">the right Bot</text>
+  <rect class="k-blue" x="258" y="118" width="104" height="46" rx="8"/>
+  <text x="310" y="145" class="small mid t-ink">Starts the run</text>
+  <rect class="k-blue" x="376" y="118" width="104" height="46" rx="8"/>
+  <text x="428" y="137" class="small mid t-ink">Calls tools and</text>
+  <text x="428" y="153" class="small mid t-ink">folds the steps</text>
+  <rect class="k-blue" x="494" y="118" width="104" height="46" rx="8"/>
+  <text x="546" y="137" class="small mid t-ink">Asks only when</text>
+  <text x="546" y="153" class="small mid t-ink">it must</text>
+  <rect class="k-blue" x="612" y="118" width="104" height="46" rx="8"/>
+  <text x="664" y="137" class="small mid t-ink">Replies in the</text>
+  <text x="664" y="153" class="small mid t-ink">conversation</text>
+  <path class="arrow" d="M245,141 L256,141"/>
+  <path class="arrow" d="M363,141 L374,141"/>
+  <path class="arrow" d="M481,141 L492,141"/>
+  <path class="arrow" d="M599,141 L610,141"/>
+
+  <path class="arrow" d="M192,97 L192,116"/>
+  <path class="arrow" d="M428,97 L428,116"/>
+  <path class="arrow amber" d="M546,117 L546,98"/>
+
+  <rect class="box" x="376" y="184" width="340" height="42" rx="8"/>
+  <text x="388" y="201" class="small t-ink">Fresh runs of the same Bot. Up to 10 at once.</text>
+  <text x="388" y="217" class="small t-ink">They never ask you. At an approval they hand back.</text>
+  <path class="arrow" d="M410,165 L410,182"/>
+  <path class="arrow" d="M664,183 L664,166"/>
+  <text x="670" y="179" class="tiny">results</text>
+
+  <rect class="k-violet dashed" x="376" y="244" width="458" height="42" rx="8"/>
+  <text x="388" y="261" class="small t-ink">Only with OPENBOT_TASK_THREADS=on. "On it, I'll …", then a task card</text>
+  <text x="388" y="277" class="small t-ink">and a thread of its own. Off by default since 1.1.2.</text>
+
+  <rect class="box" x="140" y="306" width="104" height="88" rx="8"/>
+  <text x="192" y="326" class="small mid t-ink">"Ask anything"</text>
+  <text x="192" y="342" class="small mid t-ink">No Bot to</text>
+  <text x="192" y="358" class="small mid t-ink">choose first</text>
+  <rect class="box" x="258" y="306" width="104" height="88" rx="8"/>
+  <text x="310" y="326" class="small mid t-ink">"Picking a Bot",</text>
+  <text x="310" y="342" class="small mid t-ink">then a</text>
+  <text x="310" y="358" class="small mid t-ink">shimmering</text>
+  <text x="310" y="374" class="small mid t-ink">"Thinking" line</text>
+  <rect class="box" x="376" y="306" width="104" height="88" rx="8"/>
+  <text x="428" y="326" class="small mid t-ink">Folded tool lines</text>
+  <text x="428" y="342" class="small mid t-ink">"Working on {n}</text>
+  <text x="428" y="358" class="small mid t-ink">subtasks…"</text>
+  <rect class="k-amber" x="494" y="306" width="104" height="88" rx="8"/>
+  <text x="546" y="326" class="small mid t-ink">A drawer above</text>
+  <text x="546" y="342" class="small mid t-ink">the box, "{Bot}</text>
+  <text x="546" y="358" class="small mid t-ink">is waiting on</text>
+  <text x="546" y="374" class="small mid t-ink">your answer"</text>
+  <rect class="box" x="612" y="306" width="104" height="88" rx="8"/>
+  <text x="664" y="326" class="small mid t-ink">The answer</text>
+  <text x="664" y="342" class="small mid t-ink">streams in at a</text>
+  <text x="664" y="358" class="small mid t-ink">steady pace</text>
+  <rect class="box" x="730" y="306" width="104" height="88" rx="8"/>
+  <text x="782" y="326" class="small mid t-ink">Copy is the</text>
+  <text x="782" y="342" class="small mid t-ink">only button</text>
+
+  <rect class="box" x="140" y="418" width="26" height="14" rx="3"/>
+  <text x="174" y="429" class="small">Default journey, since 1.1.2</text>
+  <rect class="k-violet dashed" x="380" y="418" width="26" height="14" rx="3"/>
+  <text x="414" y="429" class="small">Opt-in. The server sets OPENBOT_TASK_THREADS=on</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>One default</h3>
+    <p>Since 1.1.2, every Bot does the work in the conversation. Since 1.2.0 there are "No more Agents pages".
+    A small ask shows "Thinking", maybe one tool line, then the answer. A large ask shows folded step lines
+    and subtask rows.</p></div>
+  <div class="card"><h3>One option <span class="tag optin">opt-in</span></h3>
+    <p>With task threads on, a large request gets one line and a task card. The card links to a thread of its
+    own. The note describes both journeys, because hage workers are separate sessions.</p></div>
+  <div class="card"><h3>No plan first</h3>
+    <p>The note found no rule that the Bot states a plan before work in the conversation. The one-line opener
+    is a rule only for a hand-off.</p></div>
+</div>
+
+<h2 id="door"><span class="num">2.</span>The front door</h2>
+<div class="ev"><span class="tag incode">read in source: Home, the composer, start.ts</span><span class="tag docsonly">documented: the router spec, CHANGELOG.md 0.3.0</span><span class="tag unver">unverified: the audit strings</span></div>
+<p>The person does not have to choose a Bot or a model first. Home shows a heading, a box and one hint. A
+Bot (<code>@</code>) and a model ("Model: {label}") are optional.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 340" role="img" aria-label="Sketch of Home. A sidebar on the left. In the main area: the heading Start a conversation, which on a first visit with a known name reads Hi name, what would you like to work on, instead; two of the four starter tasks, Triage my inbox and Build a trip budget; the box with the placeholder Ask anything and a Model label chip; the hint OpenBot picks the right Bot, type @ to choose one; Explore Bots. Notes on the right: the router picks the Bot the message mentions, else the one whose role fits, else the default; if routing cannot run the default Bot gets it; the route shows only in the audit trail. Two cases stop the send: a slash skill goes only to a Bot that has it, and a name that fits two Bots is refused. Why nothing to choose first: a message that silently reaches somebody you did not choose is the kind of surprise that costs trust the first time it happens.">
+  <rect class="box" x="20" y="20" width="500" height="300" rx="12"/>
+  <path class="rule" d="M130,20 L130,320"/>
+  <circle cx="44" cy="44" r="10" class="k-blue"/>
+  <text x="44" y="48" class="small mid b t-blue">+</text>
+  <text x="62" y="48" class="tiny it">new</text>
+  <rect class="s-line" x="34" y="70" width="84" height="8" rx="4"/>
+  <rect class="s-line" x="34" y="88" width="70" height="8" rx="4"/>
+  <rect class="s-line" x="34" y="106" width="78" height="8" rx="4"/>
+  <rect class="s-line" x="34" y="124" width="60" height="8" rx="4"/>
+  <text x="34" y="152" class="tiny it">conversations</text>
+
+  <text x="325" y="58" class="tiny mid it">on a first visit with a known name, in place of the heading</text>
+  <text x="325" y="74" class="small mid t-ink">Hi {name}, what would you like to work on?</text>
+  <text x="325" y="100" class="big mid">Start a conversation</text>
+  <rect class="box" x="209" y="112" width="100" height="22" rx="11"/>
+  <text x="259" y="127" class="small mid t-ink">Triage my inbox</text>
+  <rect class="box" x="319" y="112" width="122" height="22" rx="11"/>
+  <text x="380" y="127" class="small mid t-ink">Build a trip budget</text>
+  <rect class="box" x="160" y="146" width="330" height="64" rx="12"/>
+  <text x="176" y="170" class="t-mute">Ask anything</text>
+  <rect class="k-mute" x="172" y="184" width="96" height="18" rx="9"/>
+  <text x="220" y="197" class="tiny mid t-ink">Model: {label}</text>
+  <circle cx="470" cy="192" r="10" class="s-blue"/>
+  <text x="325" y="232" class="small mid t-ink">OpenBot picks the right Bot. Type @ to choose one.</text>
+  <text x="325" y="266" class="small mid t-blue">Explore Bots</text>
+  <text x="325" y="298" class="tiny mid it">"An idle home is the greeting and the composer and nothing else"</text>
+
+  <path class="arrow blue" d="M470,228 C515,228 515,104 541,104"/>
+
+  <rect class="k-blue" x="545" y="20" width="295" height="118" rx="10"/>
+  <text x="561" y="42" class="b">Which Bot gets it</text>
+  <text x="561" y="62" class="small t-ink">1. The Bot the message mentions</text>
+  <text x="561" y="78" class="small t-ink">2. The one whose role fits it</text>
+  <text x="561" y="94" class="small t-ink">3. The default, when nothing decides</text>
+  <text x="561" y="112" class="small t-ink">If routing cannot run, the default Bot gets it.</text>
+  <text x="561" y="128" class="small t-ink">The route shows only in the audit trail.</text>
+  <rect class="k-amber" x="545" y="148" width="295" height="74" rx="10"/>
+  <text x="561" y="170" class="b">Two cases stop the send</text>
+  <text x="561" y="190" class="small t-ink">A / skill goes only to a Bot that has it.</text>
+  <text x="561" y="206" class="small t-ink">A name that fits two Bots is refused.</text>
+  <rect class="k-green" x="545" y="232" width="295" height="88" rx="10"/>
+  <text x="561" y="254" class="b">Why nothing to choose first</text>
+  <text x="561" y="274" class="small it t-ink">"a message that silently reaches somebody</text>
+  <text x="561" y="290" class="small it t-ink">you did not choose is the kind of surprise</text>
+  <text x="561" y="306" class="small it t-ink">that costs trust the first time it happens"</text>
+</svg>
+</div>
+
+<table>
+  <tr><th>Front door</th><th>Where the person types</th><th>Which Bot gets it</th></tr>
+  <tr><td>Web, Home</td><td>A box with the placeholder "Ask anything" ("Listening…" while dictation listens)</td><td>OpenBot picks, unless the person types <code>@</code></td></tr>
+  <tr><td>Web, new conversation (sidebar +)</td><td>The same box. To: reads "OpenBot picks the right Bot, or choose one…"</td><td>OpenBot picks, or the Bots in To:. Two or more Bots make a group</td></tr>
+  <tr><td>Web, a conversation</td><td>The box in that conversation</td><td>That conversation's Bot. In a group, "<code>@Name</code> in the composer addresses one Bot; otherwise every Bot answers, one after another"</td></tr>
+  <tr><td>Desktop</td><td>The same web app in a Tauri shell. Folders on the person's machine become part of the Bot's computer</td><td>As web. The desktop code was listed, not read</td></tr>
+  <tr><td>Phone</td><td>A conversation screen with the placeholder "Message this Bot"</td><td>The Bot of that conversation</td></tr>
+  <tr><td>Slack, Teams, text</td><td>"Continue a conversation from Slack." Also Microsoft Teams and text message</td><td>The Bot of the linked conversation. "In a Slack or Teams channel that others can read, the Bot replies to you in a direct message."</td></tr>
+  <tr><td>Browser extension</td><td>Not a front door. It is the "OpenBot Recorder", which records a demonstration</td><td>None</td></tr>
+</table>
+
+<div class="grid">
+  <div class="card"><h3>The route stays out of the conversation</h3>
+    <p>The router returns a reason, but the start code reads only the Bot id. The reason shows only in the
+    audit trail, as "Sent to the Bot it was meant for", "Sent to the default Bot" or "The person chose this
+    Bot" <span class="tag unver">unverified</span>. The person learns who answers when the header changes from
+    "Picking a Bot" to the Bot's name.</p></div>
+  <div class="card"><h3>The router and the model</h3>
+    <p>0.3.0 says the router is a small model call (<code>claude-haiku-5-5</code> or <code>gpt-6-luna</code>)
+    on the deployment's key. A Bot that picks its own model gets a toast, "{Bot} picks its own model, so it
+    doesn't use the one you picked." The personal edition starts with one Bot, the Personal Assistant.</p></div>
+  <div class="card"><h3>A trust rule, in a code comment</h3>
+    <p>The hint under the box exists because a message that goes to a Bot the person did not choose "costs
+    trust the first time it happens". 1.2.0 made the sidebar + work like Home. Before, + opened a Bot menu
+    and said "Choose a Bot first."</p></div>
+</div>
+
+<h2 id="first"><span class="num">3.</span>The first seconds</h2>
+<div class="ev"><span class="tag incode">read in source: start.$startId.tsx, chat-transcript.tsx, paced-reveal.ts</span><span class="tag docsonly">documented: CHANGELOG.md 0.3.0</span></div>
+<p>Send opens a placeholder conversation at once, before a Bot is picked. A test holds this rule, "send
+opens the placeholder at once, before a Bot is picked or a channel made". The earlier screen "did nothing
+visible for seconds". The fix came in 0.3.0.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 300" role="img" aria-label="Before and now. Before the 0.3.0 fix, Send did nothing visible for seconds. Now, four frames: the conversation opens at once with the header Picking a Bot, before a Bot is picked; a shimmering Thinking line shows before the first word, still under the header Picking a Bot; one line for each tool call, then a folded summary; the answer streams at least 90 characters a second.">
+  <text x="20" y="24" class="small b t-red">Before the 0.3.0 fix</text>
+  <rect class="k-red" x="20" y="34" width="820" height="50" rx="10"/>
+  <rect class="k-blue" x="34" y="44" width="80" height="30" rx="8"/>
+  <text x="74" y="63" class="small mid b t-ink">Send</text>
+  <path class="arrow dashed" d="M120,59 L820,59"/>
+  <text x="470" y="53" class="small mid it t-ink">"did nothing visible for seconds"</text>
+
+  <text x="20" y="112" class="small b t-green">Now</text>
+  <rect class="k-blue" x="20" y="152" width="90" height="34" rx="8"/>
+  <text x="65" y="173" class="small mid b t-ink">Send</text>
+  <path class="arrow" d="M111,169 L128,169"/>
+
+  <rect class="box" x="130" y="124" width="160" height="110" rx="10"/>
+  <rect class="soft" x="131" y="125" width="158" height="24" rx="9"/>
+  <text x="142" y="141" class="small b t-ink">Picking a Bot</text>
+  <rect class="k-blue" x="196" y="160" width="84" height="22" rx="8"/>
+  <text x="238" y="175" class="tiny mid it">your request</text>
+
+  <rect class="box" x="312" y="124" width="160" height="110" rx="10"/>
+  <rect class="soft" x="313" y="125" width="158" height="24" rx="9"/>
+  <text x="324" y="141" class="small b t-ink">Picking a Bot</text>
+  <rect class="k-blue" x="378" y="160" width="84" height="22" rx="8"/>
+  <text x="420" y="175" class="tiny mid it">your request</text>
+  <text x="324" y="206" class="b t-mute">Thinking</text>
+  <text x="324" y="222" class="tiny mono">role="status"</text>
+
+  <rect class="box" x="494" y="124" width="160" height="110" rx="10"/>
+  <rect class="soft" x="495" y="125" width="158" height="24" rx="9"/>
+  <text x="506" y="141" class="small b t-ink">{Bot}</text>
+  <rect class="k-blue" x="560" y="160" width="84" height="22" rx="8"/>
+  <text x="602" y="175" class="tiny mid it">your request</text>
+  <text x="506" y="204" class="small t-mute">{label}</text>
+  <text x="506" y="222" class="small t-ink">▸ read 3 files</text>
+
+  <rect class="box" x="676" y="124" width="160" height="110" rx="10"/>
+  <rect class="soft" x="677" y="125" width="158" height="24" rx="9"/>
+  <text x="688" y="141" class="small b t-ink">{Bot}</text>
+  <rect class="s-line" x="688" y="164" width="136" height="7" rx="3"/>
+  <rect class="s-line" x="688" y="180" width="120" height="7" rx="3"/>
+  <rect class="s-line" x="688" y="196" width="132" height="7" rx="3"/>
+  <rect class="s-line" x="688" y="212" width="70" height="7" rx="3"/>
+  <path class="arrow" d="M291,179 L310,179"/>
+  <path class="arrow" d="M473,179 L492,179"/>
+  <path class="arrow" d="M655,179 L674,179"/>
+
+  <text x="210" y="254" class="small mid t-ink">The conversation opens</text>
+  <text x="210" y="268" class="small mid t-ink">at once, before a Bot</text>
+  <text x="210" y="282" class="small mid t-ink">is picked</text>
+  <text x="392" y="254" class="small mid t-ink">A shimmering "Thinking"</text>
+  <text x="392" y="268" class="small mid t-ink">line before the first word</text>
+  <text x="574" y="254" class="small mid t-ink">One line for each tool</text>
+  <text x="574" y="268" class="small mid t-ink">call, then a folded</text>
+  <text x="574" y="282" class="small mid t-ink">summary</text>
+  <text x="756" y="254" class="small mid t-ink">The answer streams</text>
+  <text x="756" y="268" class="small mid t-ink">at least 90 characters</text>
+  <text x="756" y="282" class="small mid t-ink">a second</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Why the "Thinking" line</h3>
+    <p>The code gives the reason. "Between pressing send and the first token there was <code>aria-busy</code>
+    and nothing else ... a Bot that is thinking is indistinguishable from a Bot that failed silently."</p></div>
+  <div class="card"><h3>If the start fails</h3>
+    <p>0.3.0 says a start that fails "returns you to home with the message in the box and the reason under
+    it".</p></div>
+  <div class="card"><h3>A steady pace, plain words</h3>
+    <p>The answer streams a little behind what has arrived, "so it reads as being written". 1.1.0 told Bots
+    "never to name a tool, a function or an app action's code name". A reply says "the Teams post didn't go
+    through", not "No such tool available".</p></div>
+</div>
+
+<h2 id="work"><span class="num">4.</span>Work under way</h2>
+<div class="ev"><span class="tag incode">read in source: tool-line.tsx, tool-activity.tsx, subtask-step.tsx, task-thread.tsx</span><span class="tag docsonly">documented: CHANGELOG.md 1.1.0</span><span class="tag unver">unverified: no other screen opens a subagent</span></div>
+<p>Each tool call is one line. Steps fold into one summary line, such as "read 3 files" or "searched the
+web". Subagents fold into "Working on a subtask…" or "Working on {n} subtasks…". A large request can run up
+to 10 subagents at once and 100 in one answer.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 350" role="img" aria-label="Sketch of a conversation while the Bot works. Folded lines read 3 files and searched the web; a running tool line that shimmers; a group Working on n subtasks with two Subtask rows, one Working with n steps and one Handed back; a status row Asking Bot. Notes on the right: the quote about the shimmer being the only signal of work; a done line can read label, didn't work; label, interrupted; label, not done yet; label, done by you; a subtask row opens to the brief, the answer and each step, with no link and no box, so the person can read it but cannot type to it.">
+  <rect class="box" x="20" y="20" width="420" height="310" rx="12"/>
+  <rect class="soft" x="21" y="21" width="418" height="26" rx="11"/>
+  <text x="36" y="39" class="small b t-ink">{Bot}</text>
+  <rect class="k-blue" x="250" y="60" width="176" height="26" rx="9"/>
+  <text x="338" y="77" class="small mid it">a large request</text>
+  <text x="40" y="112" class="small t-ink">▸ read 3 files</text>
+  <text x="40" y="136" class="small t-ink">▸ searched the web</text>
+  <text x="40" y="160" class="small t-mute">{label}</text>
+  <text x="100" y="160" class="tiny it">still running, so it shimmers</text>
+  <rect class="k-mute" x="36" y="176" width="388" height="94" rx="10"/>
+  <text x="48" y="196" class="small b t-ink">Working on {n} subtasks…</text>
+  <rect class="box" x="48" y="206" width="364" height="24" rx="6"/>
+  <text x="58" y="222" class="small t-ink">▸ Subtask</text>
+  <text x="402" y="222" class="small end t-ink">Working · {n} steps</text>
+  <rect class="box" x="48" y="236" width="364" height="24" rx="6"/>
+  <text x="58" y="252" class="small t-ink">▸ Subtask</text>
+  <text x="402" y="252" class="small end t-ink">Handed back</text>
+  <circle cx="44" cy="296" r="4" class="s-blue"/>
+  <text x="56" y="300" class="small t-ink">Asking {Bot}…</text>
+
+  <rect class="box" x="465" y="20" width="375" height="104" rx="10"/>
+  <text x="481" y="42" class="b">One line for each tool call</text>
+  <text x="481" y="62" class="small it t-ink">"While it is still running the text shimmers,</text>
+  <text x="481" y="78" class="small it t-ink">which is the only signal that the Bot is working</text>
+  <text x="481" y="94" class="small it t-ink">on something with nothing to show yet"</text>
+  <rect class="box" x="465" y="134" width="375" height="100" rx="10"/>
+  <text x="481" y="156" class="b">A done line can read</text>
+  <rect class="k-red" x="481" y="166" width="168" height="22" rx="6"/>
+  <text x="491" y="181" class="small t-ink">{label}, didn't work</text>
+  <rect class="k-amber" x="659" y="166" width="168" height="22" rx="6"/>
+  <text x="669" y="181" class="small t-ink">{label}, interrupted</text>
+  <rect class="k-mute" x="481" y="196" width="168" height="22" rx="6"/>
+  <text x="491" y="211" class="small t-ink">{label}, not done yet</text>
+  <rect class="k-green" x="659" y="196" width="168" height="22" rx="6"/>
+  <text x="669" y="211" class="small t-ink">{label}, done by you</text>
+  <rect class="box" x="465" y="244" width="375" height="86" rx="10"/>
+  <text x="481" y="266" class="b">A subtask row</text>
+  <text x="481" y="286" class="small t-ink">It opens to the brief, the answer and each step.</text>
+  <text x="481" y="302" class="small t-ink">It has no link and no box. You can read it.</text>
+  <text x="481" y="318" class="small t-ink">You cannot type to it.</text>
+</svg>
+</div>
+
+<p>A subagent's status reads one of these words.</p>
+<ul class="chips">
+  <li>Working</li><li>Working · {n} steps</li><li>Not completed</li><li>Blocked</li><li>Handed back</li>
+  <li>Didn't finish</li><li>{n} steps</li><li>Answered directly</li>
+</ul>
+<p>OpenBot chose the word "Subtask" on purpose. "'Agent' is a word OpenBot keeps for software somebody
+brings." Work that another actor does shows as a status row, "Asking {Bot}…" or "{Bot} is running a
+routine…".</p>
+
+<h3 style="margin-top:26px">The opt-in task card and task thread <span class="tag optin">opt-in</span></h3>
+<p>With task threads on, the Bot writes one line, then hands off. "First write one short line saying what
+you will do ("On it, I'll chart those figures and sum them up."), then call <code>delegate</code> in the
+same reply". After that, "your reply is finished: the task's card already shows it".</p>
+
+<div class="card">
+<svg viewBox="0 0 860 370" role="img" aria-label="Sketch of the opt-in hand-off. Left, the asking conversation: the Bot line On it, I'll chart those figures and sum them up; a task card with the state Working, the line agent is on it, a clock, and the buttons Stop and Open thread; under the card, You told it: use weekly bars, quoted, cut at 120 characters, latest only. Right, the task thread: Sent from conversation as a link back; the brief; a folded row Working for time; a Task details pane with Ran by, Outputs, Sources, Computer and Worked for time; the person types use weekly bars. Arrows: Open thread leads to the thread; the words typed in the thread are quoted back under the card.">
+  <rect class="box" x="20" y="20" width="400" height="330" rx="12"/>
+  <rect class="soft" x="21" y="21" width="398" height="26" rx="11"/>
+  <text x="36" y="39" class="small b t-ink">{Bot}</text>
+  <rect class="k-blue" x="228" y="58" width="180" height="26" rx="9"/>
+  <text x="318" y="75" class="small mid it">a large request</text>
+  <text x="36" y="110" class="small t-ink">On it, I'll chart those figures and sum them up.</text>
+  <rect class="box" x="36" y="124" width="368" height="118" rx="10"/>
+  <rect class="k-blue" x="50" y="138" width="74" height="22" rx="11"/>
+  <text x="87" y="153" class="small mid b t-ink">Working</text>
+  <circle cx="384" cy="149" r="9" class="box"/>
+  <path class="rule" d="M384,149 L384,143 M384,149 L389,151" style="stroke:var(--mute)"/>
+  <text x="50" y="186" class="small t-ink">{agent} is on it</text>
+  <rect class="box" x="50" y="204" width="64" height="26" rx="7"/>
+  <text x="82" y="221" class="small mid t-ink">Stop</text>
+  <rect class="k-blue" x="124" y="204" width="104" height="26" rx="7"/>
+  <text x="176" y="221" class="small mid b t-ink">Open thread</text>
+  <rect class="s-violet" x="40" y="256" width="3" height="22" rx="1"/>
+  <text x="50" y="271" class="small t-ink"><tspan class="b">You told it:</tspan> use weekly bars</text>
+  <text x="36" y="302" class="tiny it">quoted, cut at 120 characters, latest only</text>
+  <text x="36" y="322" class="tiny it">"The Bot there reads what you told the task on its next turn"</text>
+
+  <rect class="box" x="450" y="20" width="390" height="330" rx="12"/>
+  <rect class="soft" x="451" y="21" width="388" height="26" rx="11"/>
+  <text x="466" y="39" class="small it">the task's own thread</text>
+  <text x="466" y="68" class="small t-blue">Sent from {conversation}</text>
+  <rect class="k-mute" x="466" y="80" width="358" height="32" rx="8"/>
+  <text x="478" y="100" class="small it">the brief</text>
+  <rect class="box" x="466" y="122" width="358" height="28" rx="7"/>
+  <text x="478" y="141" class="small t-ink">▸ Working for {time}</text>
+  <rect class="k-mute" x="466" y="160" width="358" height="108" rx="8"/>
+  <text x="478" y="180" class="small b t-ink">Task details</text>
+  <text x="478" y="204" class="small t-ink">Ran by</text>
+  <text x="650" y="204" class="small t-ink">Outputs</text>
+  <text x="478" y="228" class="small t-ink">Sources</text>
+  <text x="650" y="228" class="small t-ink">Computer</text>
+  <text x="478" y="254" class="small t-ink">Worked for {time}</text>
+  <rect class="box" x="466" y="290" width="358" height="44" rx="10"/>
+  <text x="478" y="317" class="small t-ink">use weekly bars</text>
+  <circle cx="804" cy="312" r="9" class="s-blue"/>
+
+  <path class="arrow blue" d="M229,217 C300,217 330,96 448,96"/>
+  <path class="arrow violet" d="M464,312 C400,312 330,267 214,267"/>
+</svg>
+</div>
+
+<p>The card reads "Starting…", then one of these states. It names the worker, "{agent} is on it", "Done by
+{agent}" or "Handed to {agent}". It shows a clock while it works, then "Finished {time}" or "Last activity
+{time}". When the task needs the person, the main button becomes "Go to thread".</p>
+<ul class="chips"><li>Working</li><li>Needs you</li><li>Done</li><li>Couldn't finish</li><li>Stopped</li></ul>
+<div class="grid">
+  <div class="card"><h3>Inside a task</h3>
+    <p>Each turn folds into one row, "Working for {time}", then "Worked for {time}". The row opens to every
+    step. "The time counts the turn's own run, not time spent waiting on you."</p></div>
+  <div class="card"><h3>One Bot asks another</h3>
+    <p>The line reads "Asked {Bot}". It opens to "Constraints: …" and "Wanted back: …". A hand-off that ran
+    out of tries becomes a board row, "Stalled hand-off", because "only the person can pick it up".</p></div>
+</div>
+
+<h2 id="shift"><span class="num">5.</span>How OpenBot moved away from showing delegation</h2>
+<div class="ev"><span class="tag docsonly">documented: CHANGELOG.md 1.1.0, 1.1.2, 1.1.3, 1.2.0</span><span class="tag unver">unverified: "too much ceremony" is an inference</span></div>
+<p>Four releases changed what the person sees of delegation. Before 1.1.2, every request in a person's own
+conversation, even to the default assistants, became a one-line plan, a card and a separate thread. After
+1.1.2, the steps stream in the conversation itself.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 330" role="img" aria-label="Timeline of four releases. 1.1.0, delegation shown: a line On it, I'll, then a task card and a thread for each request it hands off, and a new switch, Hand work to agents, off at start. 1.1.2, task threads off: every Bot works in the conversation, the changelog names a defect, old cards and threads still show, and OPENBOT_TASK_THREADS=on brings them back. 1.1.3, agents hidden: Agents are hidden for now, and Work on it opens your own conversation, not a task thread. 1.2.0, Agents pages gone: No more Agents pages, a person has Bots and picks their model. Below: the trigger in the changelog is a defect, since 1.1.0 every Bot handed requests to task threads even with the switch off. No measured complaint: that per-request threads were too much ceremony is an inference, unverified.">
+  <path class="arrow" d="M30,60 L836,60"/>
+  <circle cx="125" cy="60" r="10" class="s-violet"/>
+  <circle cx="325" cy="60" r="10" class="s-amber"/>
+  <circle cx="525" cy="60" r="10" class="s-blue"/>
+  <circle cx="725" cy="60" r="10" class="s-blue"/>
+  <text x="125" y="36" class="big mid">1.1.0</text>
+  <text x="325" y="36" class="big mid">1.1.2</text>
+  <text x="525" y="36" class="big mid">1.1.3</text>
+  <text x="725" y="36" class="big mid">1.2.0</text>
+
+  <rect class="k-violet" x="33" y="84" width="184" height="144" rx="10"/>
+  <text x="45" y="106" class="b">Delegation shown</text>
+  <text x="45" y="126" class="small t-ink">A line, "On it, I'll …",</text>
+  <text x="45" y="142" class="small t-ink">then a task card and a</text>
+  <text x="45" y="158" class="small t-ink">thread for each request</text>
+  <text x="45" y="174" class="small t-ink">it hands off. A new</text>
+  <text x="45" y="190" class="small t-ink">switch, "Hand work to</text>
+  <text x="45" y="206" class="small t-ink">agents", off at start.</text>
+
+  <rect class="k-amber" x="233" y="84" width="184" height="144" rx="10"/>
+  <text x="245" y="106" class="b">Task threads off</text>
+  <text x="245" y="126" class="small t-ink">Every Bot works in the</text>
+  <text x="245" y="142" class="small t-ink">conversation. The</text>
+  <text x="245" y="158" class="small t-ink">changelog names a defect.</text>
+  <text x="245" y="174" class="small t-ink">Old cards and threads</text>
+  <text x="245" y="190" class="small t-ink">still show.</text>
+  <text x="245" y="210" class="small mono t-ink">OPENBOT_TASK_THREADS=on</text>
+
+  <rect class="k-blue" x="433" y="84" width="184" height="144" rx="10"/>
+  <text x="445" y="106" class="b">Agents hidden</text>
+  <text x="445" y="126" class="small t-ink">"Agents are hidden for</text>
+  <text x="445" y="142" class="small t-ink">now." "Work on it" opens</text>
+  <text x="445" y="158" class="small t-ink">your own conversation,</text>
+  <text x="445" y="174" class="small t-ink">not a task thread.</text>
+
+  <rect class="k-blue" x="633" y="84" width="184" height="144" rx="10"/>
+  <text x="645" y="106" class="b">Agents pages gone</text>
+  <text x="645" y="126" class="small t-ink">"No more Agents pages.</text>
+  <text x="645" y="142" class="small t-ink">A person has Bots and</text>
+  <text x="645" y="158" class="small t-ink">picks their model."</text>
+
+  <rect class="k-amber" x="33" y="244" width="387" height="72" rx="10"/>
+  <text x="49" y="266" class="b">The trigger in the changelog</text>
+  <text x="49" y="286" class="small t-ink">Since 1.1.0, every Bot handed requests to task threads,</text>
+  <text x="49" y="302" class="small t-ink">even with Hand work to agents off. That is a defect.</text>
+  <rect class="k-red" x="430" y="244" width="387" height="72" rx="10"/>
+  <text x="446" y="266" class="b">No measured complaint</text>
+  <text x="446" y="286" class="small t-ink">That per-request threads were too much ceremony</text>
+  <text x="446" y="302" class="small t-ink">is an inference. It fits the four releases. Unverified.</text>
+</svg>
+</div>
+
+<div class="card">
+  <h3>Earlier hage notes</h3>
+  <p><a href="../research/openbot-memory-and-learning.md">openbot-memory-and-learning.md</a> section 10.1 and
+  <a href="../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a> finding 10 first quoted the defect but did not
+  call it the trigger. They said "The changelog gives no measured cause." They now say what the changelog states. It names a defect as the trigger,
+  in which delegation ignored the per-Bot switch. It gives no measurement of confusion. The later releases then
+  removed the agent concept from the person's view (1.1.3, 1.2.0).</p>
+</div>
+
+<h2 id="ask"><span class="num">6.</span>Questions and approvals</h2>
+<div class="ev"><span class="tag incode">read in source: question-notice.tsx, inline-approval.tsx, bot-prompt.ts, task-row.tsx</span><span class="tag docsonly">documented: CHANGELOG.md 0.3.0, 0.0.9, 1.2.0; docs/approvals.md</span><span class="tag unver">unverified: no timer in the closed server</span></div>
+<p>In the transcript, an ask is a folded line, "Asked you", with the question and its why. Above the box, a
+drawer stays in view "however far you scroll". One question can hold up to six decisions, "each with the
+answers it expects". The drawer takes them one at a time. A reply typed in the box answers the whole question
+in the person's own words.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 380" role="img" aria-label="Left: a conversation with the folded line Asked you, and a drawer above the box: Bot is waiting on your answer, the question and why, numbered options 1 Alex Clarke and 2 Alexandra Moss, a field Or answer in your own words, and the buttons Back, Next and Send answer. Under it, Dismiss without answering, and the Bot is not resumed. Right: an approval card titled with the action, with Allow once picked first, then Allow for this conversation, Always allow here and Deny; picked first, never sent by itself. After a click it folds to Allowed once: action. It stays in the transcript and opens again. The server resumes the run, not the person.">
+  <rect class="box" x="20" y="20" width="440" height="340" rx="12"/>
+  <rect class="soft" x="21" y="21" width="438" height="26" rx="11"/>
+  <text x="36" y="39" class="small b t-ink">{Bot}</text>
+  <text x="36" y="76" class="small t-ink">▸ Asked you</text>
+  <text x="112" y="76" class="tiny it">the question and its why</text>
+  <rect class="k-amber" x="36" y="94" width="408" height="198" rx="10"/>
+  <text x="52" y="116" class="small b t-ink">{Bot} is waiting on your answer</text>
+  <text x="52" y="136" class="small t-ink">{question}</text>
+  <text x="52" y="152" class="tiny">{why}</text>
+  <rect class="box" x="52" y="164" width="376" height="24" rx="6"/>
+  <text x="64" y="180" class="small t-ink">1   Alex Clarke</text>
+  <rect class="box" x="52" y="194" width="376" height="24" rx="6"/>
+  <text x="64" y="210" class="small t-ink">2   Alexandra Moss</text>
+  <rect class="box dashed" x="52" y="226" width="376" height="24" rx="6"/>
+  <text x="64" y="242" class="small">Or answer in your own words</text>
+  <rect class="box" x="52" y="260" width="56" height="22" rx="6"/>
+  <text x="80" y="275" class="small mid t-ink">Back</text>
+  <rect class="box" x="116" y="260" width="56" height="22" rx="6"/>
+  <text x="144" y="275" class="small mid t-ink">Next</text>
+  <rect class="k-blue" x="332" y="260" width="96" height="22" rx="6"/>
+  <text x="380" y="275" class="small mid b t-ink">Send answer</text>
+  <text x="36" y="312" class="small t-blue">Dismiss without answering</text>
+  <text x="200" y="312" class="tiny it">the Bot is not resumed, nothing is sent</text>
+  <rect class="box" x="36" y="322" width="408" height="28" rx="8"/>
+  <text x="48" y="340" class="tiny it">the box</text>
+
+  <rect class="box" x="490" y="20" width="350" height="230" rx="12"/>
+  <rect class="s-amber" x="490" y="32" width="5" height="206" rx="2"/>
+  <text x="510" y="46" class="b">{action}</text>
+  <text x="510" y="64" class="tiny it">Asks before a delete, send, share, post or payment</text>
+  <rect class="k-green" x="510" y="76" width="310" height="28" rx="7"/>
+  <text x="665" y="94" class="small mid b t-ink">Allow once</text>
+  <text x="810" y="94" class="tiny end it">picked first</text>
+  <rect class="box" x="510" y="110" width="310" height="28" rx="7"/>
+  <text x="665" y="128" class="small mid t-ink">Allow for this conversation</text>
+  <rect class="box" x="510" y="144" width="310" height="28" rx="7"/>
+  <text x="665" y="162" class="small mid t-ink">Always allow here</text>
+  <rect class="box" x="510" y="178" width="310" height="28" rx="7"/>
+  <text x="665" y="196" class="small mid t-ink">Deny</text>
+  <text x="510" y="230" class="tiny it">Picked first, never sent by itself. You press it.</text>
+  <path class="arrow green" d="M665,251 L665,268"/>
+  <rect class="k-green" x="490" y="270" width="350" height="30" rx="8"/>
+  <text x="506" y="290" class="small t-ink">✓ Allowed once: {action}</text>
+  <text x="490" y="322" class="small t-ink">It stays in the transcript and opens again.</text>
+  <text x="490" y="340" class="small t-ink">The server resumes the run, not the person.</text>
+</svg>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 420" role="img" aria-label="Left: the ask test in every Bot's prompt. Can the Bot go on without the person? Ask only if one of three holds: a wrong guess would be hard to undo and OpenBot does not ask about it; the readings lead to materially different work; only the person knows the answer. Then do everything that does not depend on the answer first, and ask at the end of a reply that delivers that progress. Otherwise make the most reasonable choice, say what you assumed, and carry on. Which one they mean is theirs to say. OpenBot itself asks before a delete, send, share, post or payment, so the Bot does not ask first. Right: if the person does not answer, nothing times out and nothing takes a default; dismiss sends nothing. The question shows later in seven places: the drawer, a Needs you board row with Answer, the sidebar badge, a browser notice once, a phone push 45 seconds after the run if unread, the phone's Questions and approvals screen, and a reply in Slack or Teams. Only a take-control or secret request expires, after ten minutes.">
+  <text x="20" y="22" class="b">The ask test, in every Bot's prompt</text>
+  <rect class="k-blue" x="20" y="34" width="400" height="34" rx="8"/>
+  <text x="220" y="56" class="small mid b t-ink">Can the Bot go on without the person?</text>
+  <text x="220" y="86" class="tiny mid">It asks only when one of these holds</text>
+  <rect class="k-amber" x="20" y="96" width="128" height="84" rx="8"/>
+  <text x="30" y="118" class="small t-ink">A wrong guess would</text>
+  <text x="30" y="134" class="small t-ink">be hard to undo, and</text>
+  <text x="30" y="150" class="small t-ink">OpenBot does not</text>
+  <text x="30" y="166" class="small t-ink">ask about it</text>
+  <rect class="k-amber" x="156" y="96" width="128" height="84" rx="8"/>
+  <text x="166" y="118" class="small t-ink">The readings</text>
+  <text x="166" y="134" class="small t-ink">lead to materially</text>
+  <text x="166" y="150" class="small t-ink">different work</text>
+  <rect class="k-amber" x="292" y="96" width="128" height="84" rx="8"/>
+  <text x="302" y="118" class="small t-ink">Only the person</text>
+  <text x="302" y="134" class="small t-ink">knows the answer</text>
+  <path class="arrow" d="M84,181 L84,196"/>
+  <path class="arrow" d="M220,181 L220,196"/>
+  <path class="arrow" d="M356,181 L356,196"/>
+  <rect class="k-amber" x="20" y="198" width="400" height="50" rx="8"/>
+  <text x="220" y="218" class="small mid t-ink">Do everything that does not depend on the answer first.</text>
+  <text x="220" y="236" class="small mid t-ink">Ask at the end of a reply that delivers that progress.</text>
+  <rect class="k-green" x="20" y="258" width="400" height="50" rx="8"/>
+  <text x="220" y="278" class="small mid t-ink">Otherwise make the most reasonable choice,</text>
+  <text x="220" y="296" class="small mid t-ink">say what you assumed, and carry on.</text>
+  <rect class="k-violet" x="20" y="318" width="400" height="40" rx="8"/>
+  <text x="220" y="335" class="small mid b t-ink">"Which one they mean is theirs to say."</text>
+  <text x="220" y="350" class="tiny mid">When two fit and their words do not tell them apart, ask.</text>
+  <rect class="k-mute" x="20" y="366" width="400" height="44" rx="8"/>
+  <text x="220" y="384" class="small mid t-ink">OpenBot asks before a delete, send, share, post or payment.</text>
+  <text x="220" y="400" class="small mid t-ink">So the Bot does not ask first.</text>
+
+  <text x="450" y="22" class="b">If the person does not answer</text>
+  <rect class="k-red" x="450" y="34" width="390" height="58" rx="8"/>
+  <text x="645" y="56" class="small mid b t-ink">Nothing times out. Nothing takes a default.</text>
+  <text x="645" y="76" class="small mid t-ink">Dismiss sends nothing. The Bot is not resumed.</text>
+  <text x="450" y="116" class="small b t-ink">Where it shows later</text>
+  <rect class="box" x="450" y="126" width="390" height="28" rx="6"/>
+  <text x="464" y="144" class="small t-ink">The drawer, when the person opens the conversation</text>
+  <rect class="box" x="450" y="158" width="390" height="28" rx="6"/>
+  <text x="464" y="176" class="small t-ink">A row on the Needs you board, with "Answer"</text>
+  <rect class="box" x="450" y="190" width="390" height="28" rx="6"/>
+  <text x="464" y="208" class="small t-ink">The sidebar badge count</text>
+  <rect class="box" x="450" y="222" width="390" height="28" rx="6"/>
+  <text x="464" y="240" class="small t-ink">A browser notice, "{Bot} needs you", once</text>
+  <rect class="box" x="450" y="254" width="390" height="28" rx="6"/>
+  <text x="464" y="272" class="small t-ink">A phone push, 45 s after the run ends, if still unread</text>
+  <rect class="box" x="450" y="286" width="390" height="28" rx="6"/>
+  <text x="464" y="304" class="small t-ink">The phone's "Questions and approvals" screen</text>
+  <rect class="box" x="450" y="318" width="390" height="28" rx="6"/>
+  <text x="464" y="336" class="small t-ink">A reply in Slack or Teams answers it</text>
+  <rect class="k-amber" x="450" y="358" width="390" height="52" rx="8"/>
+  <text x="464" y="378" class="small t-ink">Only a request to take over the Bot's browser or to</text>
+  <text x="464" y="396" class="small t-ink">type a secret expires, after ten minutes (0.0.9).</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Why the ask test changed</h3>
+    <p>The old rule said "prefer this to guessing". Then "A routine that needed twenty lookups kept stopping
+    to ask its person which issue mattered more, and never delivered". A second rule stops double asks. Its
+    cause was "the person was asked twice for one delete".</p></div>
+  <div class="card"><h3>The secret box that waited</h3>
+    <p>Before 0.0.9, a secret box "sat there indefinitely, so every later conversation with that Bot was
+    flagged as needing a person". The search for a question expiry found only take-control, secrets and
+    liveness checks <span class="tag unver">unverified in the closed server</span>.</p></div>
+  <div class="card"><h3>Cards are the other form</h3>
+    <p>A choice or a form "puts the Bot under Needs you". A card shows a "Waiting on you" badge. Its first
+    option is picked to start with, but a click or Enter still sends it. A form's button is "Submit answers",
+    and its prompt says "Never request passwords or secrets".</p></div>
+</div>
+
+<h3 style="margin-top:22px">A worker's ask</h3>
+<ul class="plain">
+  <li><strong>A subagent never asks the person.</strong> It stops before an action that needs a yes. The person
+    reads "It stopped before a step that needs your approval. If the step still needs doing, the Bot asks you in
+    this conversation." The parent Bot does the step again, and the person approves it there.</li>
+  <li><strong>A task keeps its approval in its own thread, unfolded</strong> <span class="tag optin">opt-in</span>.
+    The cause was "a payment's approval card folded into "Worked for 5s", so the thread showed nothing to
+    answer". The asking conversation gets a line, "Needs you", with "Go to thread". After an answer it reads
+    "Needed you" and, for example, "You answered this. It's carrying on."</li>
+  <li><strong>The person can answer from the board row.</strong> The row offers "Allow and Deny for an action,
+    Answer for a question, without the person opening the thread". A test holds this rule. The row shows what
+    the action would send, because "nobody allows something they were not shown".</li>
+</ul>
+
+<h2 id="steer"><span class="num">7.</span>Steering</h2>
+<div class="ev"><span class="tag incode">read in source: composer/queue.ts, chat-transcript.tsx, composer.tsx</span><span class="tag docsonly">documented: CHANGELOG.md 1.1.3</span></div>
+<p>A message typed during a turn is parked, and "everything parked runs as ONE follow-up turn when the current one
+settles". Before, "The composer used to refuse it. Enter did nothing." The parked message is drawn as the
+person's own bubble, because of a design rule, "IT IS DRAWN AS THEIR MESSAGE, NOT AS A NOTICE ABOUT ONE".</p>
+
+<div class="card">
+<svg viewBox="0 0 860 330" role="img" aria-label="Left: a conversation while the Bot works, with two parked messages drawn as the person's own faded bubbles, each marked Queued with the buttons Send now and Remove, and the box with a Stop the Bot button. Right, three outcomes. The turn settles: everything parked runs as one follow-up turn, because three quick corrections are usually one correction typed in three breaths. Send now: stops the turn as Stop does, keeps the finished steps and the reply so far, then sends that message next; it reads Up next. Stop, with a line queued: the correction is what runs next, so Stop is a way of steering rather than a way of giving up.">
+  <rect class="box" x="20" y="20" width="400" height="290" rx="12"/>
+  <rect class="soft" x="21" y="21" width="398" height="26" rx="11"/>
+  <text x="36" y="39" class="small b t-ink">{Bot}</text>
+  <text x="36" y="72" class="small t-ink">▸ read 3 files</text>
+  <text x="36" y="94" class="small t-mute">{label}</text>
+  <rect class="k-blue dashed" x="180" y="108" width="224" height="58" rx="10"/>
+  <text x="194" y="128" class="small it">a correction</text>
+  <text x="194" y="156" class="tiny b t-ink">Queued</text>
+  <rect class="box" x="280" y="142" width="62" height="18" rx="5"/>
+  <text x="311" y="155" class="tiny mid t-ink">Send now</text>
+  <rect class="box" x="348" y="142" width="48" height="18" rx="5"/>
+  <text x="372" y="155" class="tiny mid t-ink">Remove</text>
+  <rect class="k-blue dashed" x="180" y="176" width="224" height="58" rx="10"/>
+  <text x="194" y="196" class="small it">another correction</text>
+  <text x="194" y="224" class="tiny b t-ink">Queued</text>
+  <rect class="box" x="280" y="210" width="62" height="18" rx="5"/>
+  <text x="311" y="223" class="tiny mid t-ink">Send now</text>
+  <rect class="box" x="348" y="210" width="48" height="18" rx="5"/>
+  <text x="372" y="223" class="tiny mid t-ink">Remove</text>
+  <rect class="box" x="36" y="254" width="368" height="40" rx="10"/>
+  <text x="48" y="278" class="tiny it">the box</text>
+  <text x="352" y="278" class="tiny end t-ink">Stop the Bot</text>
+  <rect class="k-red" x="362" y="262" width="30" height="24" rx="6"/>
+  <rect class="s-red" x="372" y="269" width="10" height="10" rx="2"/>
+
+  <rect class="k-blue" x="450" y="20" width="390" height="88" rx="10"/>
+  <text x="466" y="42" class="b">The turn settles</text>
+  <text x="466" y="62" class="small t-ink">Everything parked runs as ONE follow-up turn.</text>
+  <text x="466" y="78" class="small it t-ink">"three quick corrections are usually one correction</text>
+  <text x="466" y="94" class="small it t-ink">typed in three breaths"</text>
+  <rect class="k-violet" x="450" y="118" width="390" height="88" rx="10"/>
+  <text x="466" y="140" class="b">Send now</text>
+  <text x="466" y="160" class="small t-ink">It stops the turn as Stop does. It keeps the finished</text>
+  <text x="466" y="176" class="small t-ink">steps and the reply so far, then sends that message</text>
+  <text x="466" y="192" class="small t-ink">as the next turn. The bubble reads "Up next".</text>
+  <rect class="k-amber" x="450" y="216" width="390" height="94" rx="10"/>
+  <text x="466" y="238" class="b">Stop, with a line queued</text>
+  <text x="466" y="258" class="small it t-ink">"the correction is what runs next"</text>
+  <text x="466" y="276" class="small t-ink">Stop is "a way of steering rather than a way of</text>
+  <text x="466" y="292" class="small t-ink">giving up".</text>
+  <path class="arrow blue" d="M405,128 L448,70"/>
+  <path class="arrow violet" d="M405,151 C425,151 430,160 448,160"/>
+  <path class="arrow amber" d="M393,274 L448,262"/>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>After Stop</h3>
+    <p>No notice shows. The finished steps and the partial reply stay. A turn that ended with no answer shows
+    "Carry on". A failed stop reads "Couldn't stop the Bot. Try again." The queue lives in browser memory only,
+    because "a queue is not an outbox".</p></div>
+  <div class="card"><h3>Steering a task <span class="tag optin">opt-in</span></h3>
+    <p>The person types in the task's thread, or asks the Bot, which uses <code>follow_up</code> or
+    <code>stop</code>. "When your words fit no task or several, it asks which." The prompt records a failure.
+    Told "stop the Figma one", a Bot stopped the only task, the venue's, in 2 of 3 runs.</p></div>
+  <div class="card"><h3>What is not there</h3>
+    <p>No edit, regenerate or retry on a message. A reply has Copy only. No pause for one run or one task. A
+    whole Bot can be paused, "Paused. Nothing runs for you until you turn it back on."</p></div>
+</div>
+
+<h2 id="status"><span class="num">8.</span>Progress and status</h2>
+<div class="ev"><span class="tag incode">read in source: lib/tasks/queries.ts, groups.ts, attention.tsx, board.tsx</span><span class="tag docsonly">documented: the TaskStatus spec; the server side only through a code comment</span><span class="tag unver">unverified: the phone word for Stopped</span></div>
+<p>A task's status is derived from facts, by precedence. One of the facts is that the person marked it done. The spec names five values,
+"waiting on the person, being worked on, marked done, failed, or finished and ready to read".</p>
+
+<div class="card">
+<svg viewBox="0 0 860 330" role="img" aria-label="Left: status from facts, the first match wins. 1, an approval or a question in its conversation waits on the person: needs_input. 2, its turn is queued or running: working. 3, the person marked it done: resolved. 4, its turn ran out of runs: failed; Stopped is failed with stoppedAt set. 5, its Bot replied: ready_for_review. Right: one count, of what blocks a Bot. The Bots item in the sidebar carries a badge named n things need you. Counted: questions, approvals, stalled hand-offs, tasks to read, answer or retry. A dot, never counted: check-in finds, so the number means a Bot is blocked. The board once read 18 waiting beside a badge of 16; now one rule counts for every surface.">
+  <text x="20" y="22" class="b">Status from facts. The first match wins.</text>
+  <rect class="box" x="20" y="36" width="420" height="48" rx="8"/>
+  <circle cx="40" cy="60" r="11" class="s-blue"/><text x="40" y="64" class="small mid b t-card">1</text>
+  <text x="60" y="56" class="small t-ink">An approval or a question in its</text>
+  <text x="60" y="72" class="small t-ink">conversation waits on the person</text>
+  <rect class="k-amber" x="290" y="49" width="140" height="22" rx="11"/>
+  <text x="360" y="64" class="small mid mono t-ink">needs_input</text>
+  <rect class="box" x="20" y="92" width="420" height="48" rx="8"/>
+  <circle cx="40" cy="116" r="11" class="s-blue"/><text x="40" y="120" class="small mid b t-card">2</text>
+  <text x="60" y="120" class="small t-ink">Its turn is queued or running</text>
+  <rect class="k-blue" x="290" y="105" width="140" height="22" rx="11"/>
+  <text x="360" y="120" class="small mid mono t-ink">working</text>
+  <rect class="box" x="20" y="148" width="420" height="48" rx="8"/>
+  <circle cx="40" cy="172" r="11" class="s-blue"/><text x="40" y="176" class="small mid b t-card">3</text>
+  <text x="60" y="176" class="small t-ink">The person marked it done</text>
+  <rect class="k-green" x="290" y="161" width="140" height="22" rx="11"/>
+  <text x="360" y="176" class="small mid mono t-ink">resolved</text>
+  <rect class="box" x="20" y="204" width="420" height="48" rx="8"/>
+  <circle cx="40" cy="228" r="11" class="s-blue"/><text x="40" y="232" class="small mid b t-card">4</text>
+  <text x="60" y="224" class="small t-ink">Its turn ran out of runs</text>
+  <text x="60" y="240" class="tiny">Stopped is failed, with stoppedAt set</text>
+  <rect class="k-red" x="290" y="217" width="140" height="22" rx="11"/>
+  <text x="360" y="232" class="small mid mono t-ink">failed</text>
+  <rect class="box" x="20" y="260" width="420" height="48" rx="8"/>
+  <circle cx="40" cy="284" r="11" class="s-blue"/><text x="40" y="288" class="small mid b t-card">5</text>
+  <text x="60" y="288" class="small t-ink">Its Bot replied</text>
+  <rect class="k-violet" x="290" y="273" width="140" height="22" rx="11"/>
+  <text x="360" y="288" class="small mid mono t-ink">ready_for_review</text>
+
+  <text x="470" y="22" class="b">One count, of what blocks a Bot</text>
+  <rect class="k-mute" x="470" y="36" width="150" height="122" rx="10"/>
+  <rect class="s-line" x="484" y="54" width="80" height="8" rx="4"/>
+  <text x="484" y="88" class="small b t-ink">Bots</text>
+  <circle cx="598" cy="84" r="11" class="s-red"/>
+  <text x="598" y="88" class="tiny mid b t-card">{n}</text>
+  <rect class="s-line" x="484" y="108" width="96" height="8" rx="4"/>
+  <rect class="s-line" x="484" y="130" width="70" height="8" rx="4"/>
+  <text x="470" y="182" class="small b t-ink">{n} things need you</text>
+  <text x="470" y="198" class="tiny it">the badge's name</text>
+  <rect class="k-amber" x="640" y="36" width="200" height="122" rx="10"/>
+  <text x="654" y="58" class="b">Counted</text>
+  <text x="654" y="78" class="small t-ink">Questions</text>
+  <text x="654" y="94" class="small t-ink">Approvals</text>
+  <text x="654" y="110" class="small t-ink">Stalled hand-offs</text>
+  <text x="654" y="126" class="small t-ink">Tasks to read, answer</text>
+  <text x="654" y="142" class="small t-ink">or retry</text>
+  <rect class="k-mute" x="640" y="168" width="200" height="80" rx="10"/>
+  <text x="654" y="190" class="b">A dot, never counted</text>
+  <text x="654" y="208" class="small t-ink">Check-in finds,</text>
+  <text x="654" y="224" class="small it t-ink">"so the number means</text>
+  <text x="654" y="240" class="small it t-ink">a Bot is blocked"</text>
+  <rect class="k-red" x="470" y="260" width="370" height="58" rx="10"/>
+  <text x="486" y="282" class="small t-ink">The board once read "18 waiting" beside a badge of 16.</text>
+  <text x="486" y="300" class="small t-ink">Now one rule counts for every surface.</text>
+</svg>
+</div>
+
+<p>Each surface has its own words for a state. This table is the note's, row for row. The two vocabularies caused friction
+once. The code says "the board read "Failed" beside a card that said "Couldn't finish"". The note's lesson 7
+says OpenBot "shows five sets of words for one state and paid for it".</p>
+<table>
+  <tr><th>Status</th><th>Card word</th><th>Row word</th><th>Board word</th><th>Phone word</th></tr>
+  <tr><td><code>working</code></td><td>Working</td><td>Working</td><td>Working</td><td>Working</td></tr>
+  <tr><td><code>needs_input</code></td><td>Needs you</td><td>Needs input</td><td>Needs input</td><td>Needs input</td></tr>
+  <tr><td><code>ready_for_review</code></td><td><strong>Done</strong></td><td>Ready for review ("Done" when listed as finished)</td><td>Ready for review</td><td>Ready for review</td></tr>
+  <tr><td><code>failed</code></td><td>Couldn't finish</td><td>Failed</td><td>Couldn't finish</td><td>Failed</td></tr>
+  <tr><td><code>failed</code> + <code>stoppedAt</code></td><td>Stopped</td><td>Stopped</td><td>Stopped</td><td>Failed <span class="tag unver">unverified</span></td></tr>
+  <tr><td><code>resolved</code></td><td>Done</td><td>Resolved</td><td>(not listed)</td><td>Resolved</td></tr>
+</table>
+
+<div class="grid">
+  <div class="card"><h3>The Needs you board</h3>
+    <p>Its header reads "{n} waiting · {m} found". Its halves are "Waiting on you" (or "Your tasks") and "From
+    check-ins". Each Bot group has a note, "waiting since {time}" or "nothing waiting on you". With nothing to
+    show, the board is not drawn. One wait inside a task is one row, the task's.</p></div>
+  <div class="card"><h3>Two fields called next</h3>
+    <p><code>Task.next</code> is "One line on what comes next" for the person, for example "Read the draft and
+    send it." The app takes it from the last thing said in the task's conversation. A working task with no line
+    reads "Just started." <code>DelegateResult.next</code> is for the model only. The person never sees it.</p></div>
+  <div class="card"><h3>The sidebar and the Activity page</h3>
+    <p>A conversation with a working task reads "Working" in place of its time. A Bot's message, "and only a
+    Bot's", lights an unread dot. A Bot's Activity page groups work as "Needs you", "Working", "Scheduled",
+    "Done", "Stopped", "Failed" and "Recurring", and hides empty groups.</p></div>
+</div>
+
+<h3 style="margin-top:22px">Many requests at once</h3>
+<ul class="plain">
+  <li><strong>Order.</strong> Tasks list "what to read, what to answer, what to retry, what is running, what is
+    done", newest first in each state.</li>
+  <li><strong>Bot first.</strong> "A row used to name its Bot in the faintest line at its foot, and with two Bots
+    nobody could tell who was asking." Now each group opens with the Bot.</li>
+  <li><strong>One row shape.</strong> "One shape for all of them, so the board reads as one list."</li>
+  <li><strong>Found apart from blocked.</strong> Check-in finds sit under "From check-ins". "It is quieter, and the
+    Bots badge does not count it."</li>
+  <li><strong>Unattended work.</strong> The audit page has a <strong>Nobody watching</strong> filter. "An
+    unattended run is the one nobody is there to notice going wrong."</li>
+  <li><strong>No priority.</strong> A task has no priority field. Order comes from status and time only.</li>
+</ul>
+
+<h2 id="close"><span class="num">9.</span>Result and closing</h2>
+<div class="ev"><span class="tag incode">read in source: orchestration.ts, task-row.tsx, task-thread.tsx, groups.ts</span><span class="tag docsonly">documented: conversations.yaml resolveTask and reopenTask; CHANGELOG.md 1.1.0</span></div>
+<p>In the default journey, the answer is the reply, and there is no close step. For a task, its last message is
+posted whole in the asking conversation, with every chart, table or card it drew. Only the person marks a task
+done.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 370" role="img" aria-label="Top, five steps for a task. The Bot finishes, ready_for_review: the card says Done and Done by agent. The report sits under the card, whole, up to 8,000 characters, then The rest is in the task's thread. Off the board: it leaves Needs you and the badge, since its result is already in the conversation. Mark done: only the person, optional, hidden while the task works. resolved: listed for 7 days; a new turn reopens it, and so does Reopen. Middle: the Bot cannot close; its task tools are delegate, link_to_thread, follow_up and stop, and none resolves. The model is told done too, because a Bot once said a finished task may be waiting on you. Bottom warning: hage must not copy the card word Done. On the card, Done means the Bot finished; nobody checked the result. ADR 0013 says the human closes a task. hage keeps Ready for you to check, with done-when beside the evidence, on the list until the person closes it.">
+  <rect class="k-blue" x="20" y="30" width="152" height="104" rx="10"/>
+  <text x="32" y="52" class="b">The Bot finishes</text>
+  <text x="32" y="70" class="tiny mono">ready_for_review</text>
+  <text x="32" y="92" class="small t-ink">The card says "Done"</text>
+  <text x="32" y="108" class="small t-ink">and "Done by {agent}"</text>
+  <rect class="box" x="187" y="30" width="152" height="104" rx="10"/>
+  <text x="199" y="52" class="b">The report</text>
+  <text x="199" y="72" class="small t-ink">Under the card, whole,</text>
+  <text x="199" y="88" class="small t-ink">up to 8,000 characters,</text>
+  <text x="199" y="104" class="small t-ink">then "The rest is in</text>
+  <text x="199" y="120" class="small t-ink">the task's thread."</text>
+  <rect class="k-mute" x="354" y="30" width="152" height="104" rx="10"/>
+  <text x="366" y="52" class="b">Off the board</text>
+  <text x="366" y="72" class="small t-ink">It leaves Needs you</text>
+  <text x="366" y="88" class="small t-ink">and the badge, "since</text>
+  <text x="366" y="104" class="small t-ink">its result is already</text>
+  <text x="366" y="120" class="small t-ink">in the conversation"</text>
+  <rect class="k-green" x="521" y="30" width="152" height="104" rx="10"/>
+  <text x="533" y="52" class="b">"Mark done"</text>
+  <text x="533" y="72" class="small t-ink">Only the person.</text>
+  <text x="533" y="88" class="small t-ink">Optional. Hidden</text>
+  <text x="533" y="104" class="small t-ink">while the task works.</text>
+  <rect class="k-green" x="688" y="30" width="152" height="104" rx="10"/>
+  <text x="700" y="52" class="b mono">resolved</text>
+  <text x="700" y="72" class="small t-ink">Listed for 7 days.</text>
+  <text x="700" y="88" class="small t-ink">A new turn reopens it.</text>
+  <text x="700" y="104" class="small t-ink">So does "Reopen".</text>
+  <path class="arrow" d="M173,82 L185,82"/>
+  <path class="arrow" d="M340,82 L352,82"/>
+  <path class="arrow" d="M507,82 L519,82"/>
+  <path class="arrow" d="M674,82 L686,82"/>
+
+  <rect class="box" x="20" y="150" width="405" height="80" rx="10"/>
+  <text x="36" y="172" class="b">The Bot cannot close</text>
+  <text x="36" y="192" class="small t-ink">Its task tools are delegate, link_to_thread,</text>
+  <text x="36" y="208" class="small t-ink">follow_up and stop. None of them resolves a task.</text>
+  <rect class="box" x="435" y="150" width="405" height="80" rx="10"/>
+  <text x="451" y="172" class="b">The model is told "done" too</text>
+  <text x="451" y="192" class="small t-ink">Both ready_for_review and resolved read "done",</text>
+  <text x="451" y="208" class="small t-ink">because a Bot once said a finished task "may be</text>
+  <text x="451" y="224" class="small t-ink">waiting on you".</text>
+
+  <rect class="k-red" x="20" y="244" width="820" height="112" rx="10"/>
+  <rect class="s-red" x="20" y="256" width="5" height="88" rx="2"/>
+  <text x="40" y="268" class="b t-red">hage must not copy the card word "Done"</text>
+  <text x="40" y="290" class="small t-ink">On the card, "Done" means the Bot finished. Nobody checked the result, and nothing asks the person to.</text>
+  <text x="40" y="308" class="small t-ink">ADR 0013 says the human closes a task. hage never decides that a task is done.</text>
+  <text x="40" y="326" class="small t-ink">hage keeps "Ready for you to check", with done-when beside the evidence, on the list until the person closes it.</text>
+  <text x="40" y="344" class="small t-ink">OpenBot agrees on one point. Only the person marks done, and the Bot has no tool that closes.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>The spec</h3>
+    <p><code>resolveTask</code>, "Mark the task done. It stays in the list for 7 days, and a new turn in its
+    conversation opens it again." <code>reopenTask</code>, "Take back that the task is done, so it stands where
+    its conversation left it." Mark done is hidden while the task works, because "its conversation would carry on
+    behind a row that said it was done".</p></div>
+  <div class="card"><h3>The report shape</h3>
+    <p>1.1.0 tells a Bot that finishes a job "to say what it did, with the link, in a few sentences and no list,
+    then at most one sentence on what to check, and to call anything it inferred rather than read unconfirmed".
+    An unattended run gives the result, then "What I could not confirm", then open questions, then its changes
+    with links.</p></div>
+  <div class="card"><h3>People, not proxies</h3>
+    <p>A test says "a hand-off is marked done by the person, never allowed on their behalf". The endpoint also
+    takes an app token with <code>tasks:write</code> or an API key, which act for the person. A recurring goal
+    "is refused <code>complete_goal</code>; only the person ends it". The Bots page lists "{n} tasks you marked
+    done this week."</p></div>
+</div>
+<p class="note">The ADR is <a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">0013, the human
+closes a task, and a stated goal is the human's words</a>.</p>
+
+<h2 id="fail"><span class="num">10.</span>Failure</h2>
+<div class="ev"><span class="tag incode">read in source: task-thread.tsx tryingAgain, queries.ts, task-row.tsx</span><span class="tag docsonly">documented: CHANGELOG.md 1.1.0, 1.2.0; conversations.yaml canTryAgain</span></div>
+<p>OpenBot splits failures in two. "A passing failure ... is tried again after a wait ... up to three runs. A
+lasting one ... is not tried again ... A task that gives up says what was and wasn't done."</p>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="A run fails. Passing: a rate limit, a provider or app outage, a timeout, a restart; tried again after a wait. The card still reads Working, with Trying again in a moment or Waiting to try again at time, up to three runs in all. If the last run fails too: Couldn't finish: reason, with a Try again button. Lasting: a refused key, sign-in or permission, an admin's rule, your no; not tried again. It ends as Couldn't finish: reason. Try again shows only when canTryAgain is not false. Bottom: Stopped is not failed, You stopped this, anything it had already done stays done, a quiet dot. No double act: a change is recorded before it is sent, so a retry or a restart does not send it again.">
+  <rect class="k-mute" x="20" y="136" width="120" height="50" rx="10"/>
+  <text x="80" y="166" class="mid b">A run fails</text>
+  <path class="arrow" d="M141,150 L178,80"/>
+  <path class="arrow" d="M141,172 L178,246"/>
+
+  <rect class="k-amber" x="180" y="20" width="200" height="110" rx="10"/>
+  <text x="194" y="42" class="b">Passing</text>
+  <text x="194" y="62" class="small t-ink">A rate limit, a provider or</text>
+  <text x="194" y="78" class="small t-ink">app outage, a timeout,</text>
+  <text x="194" y="94" class="small t-ink">a restart</text>
+  <text x="194" y="118" class="tiny b t-ink">Tried again after a wait</text>
+  <rect class="k-red" x="180" y="196" width="200" height="110" rx="10"/>
+  <text x="194" y="218" class="b">Lasting</text>
+  <text x="194" y="238" class="small t-ink">A refused key, sign-in or</text>
+  <text x="194" y="254" class="small t-ink">permission, an admin's</text>
+  <text x="194" y="270" class="small t-ink">rule, your no</text>
+  <text x="194" y="294" class="tiny b t-ink">Not tried again</text>
+
+  <rect class="box" x="414" y="20" width="230" height="110" rx="10"/>
+  <rect class="k-blue" x="428" y="34" width="74" height="22" rx="11"/>
+  <text x="465" y="49" class="small mid b t-ink">Working</text>
+  <text x="428" y="78" class="small t-ink">"Trying again in a moment"</text>
+  <text x="428" y="96" class="small t-ink">or "Waiting to try again at {time}"</text>
+  <text x="428" y="118" class="tiny it">Up to three runs in all</text>
+  <path class="arrow" d="M381,75 L412,75"/>
+
+  <rect class="k-red" x="676" y="20" width="164" height="110" rx="10"/>
+  <text x="688" y="40" class="tiny it">the last run fails too</text>
+  <text x="688" y="60" class="small t-ink">Couldn't finish:</text>
+  <text x="688" y="76" class="small t-ink">{reason}.</text>
+  <rect class="box" x="688" y="92" width="84" height="26" rx="7"/>
+  <text x="730" y="109" class="small mid t-ink">Try again</text>
+  <path class="arrow" d="M645,75 L674,75"/>
+
+  <rect class="k-red" x="676" y="196" width="164" height="110" rx="10"/>
+  <text x="688" y="218" class="small t-ink">Couldn't finish:</text>
+  <text x="688" y="234" class="small t-ink">{reason}.</text>
+  <text x="688" y="262" class="tiny t-ink">"Try again" shows only</text>
+  <text x="688" y="278" class="tiny t-ink">when <tspan class="mono">canTryAgain</tspan></text>
+  <text x="688" y="292" class="tiny t-ink">is not false</text>
+  <path class="arrow" d="M381,251 L674,251"/>
+  <text x="528" y="243" class="tiny mid">it ends at once</text>
+
+  <rect class="k-mute" x="20" y="322" width="405" height="66" rx="10"/>
+  <text x="36" y="342" class="b">Stopped is not failed</text>
+  <text x="36" y="360" class="small t-ink">"You stopped this. Anything it had already done</text>
+  <text x="36" y="376" class="small t-ink">stays done." A quiet dot, not the red warning.</text>
+  <rect class="box" x="435" y="322" width="405" height="66" rx="10"/>
+  <text x="451" y="342" class="b">No double act</text>
+  <text x="451" y="360" class="small t-ink">"A change is recorded before it is sent", so a retry</text>
+  <text x="451" y="376" class="small t-ink">or a restart does not send it again.</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>Silence first.</strong> "A failure a task will try again is now said only if the last try fails too."
+    A test holds this rule, "a task refused for good reads Couldn't finish, as its card does, and is offered no Try
+    again".</li>
+  <li><strong>Cut-off steps.</strong> "This step was interrupted before its result came back. The Bot carried on
+    from here."</li>
+  <li><strong>Engine errors.</strong> "OpenBot couldn't reach the AI model at {host:port}. Check that it's running
+    and the address is right." and "The Bot stopped before it finished answering. Try again." 1.2.0 keeps a refused
+    turn's reason as a notice under the message, "where it was plain red text that went away".</li>
+  <li><strong>Quiet runs.</strong> OpenBot asks a quiet run whether it still goes, and "says so only after three
+    questions in a row go unanswered". Before, one missed answer ended the turn with "OpenBot lost touch with the
+    Bot before it finished" while the run went on.</li>
+  <li><strong>Recurring work.</strong> One message at the first failure after a success. Ten failures in a row
+    switch the routine off with a final message.</li>
+</ul>
+
+<h2 id="away"><span class="num">11.</span>Away and coming back</h2>
+<div class="ev"><span class="tag incode">read in source: attention.tsx, working-now.tsx, board.tsx, index.tsx</span><span class="tag docsonly">documented: CHANGELOG.md 1.1.0, 1.2.0</span><span class="tag unver">unverified: the push text comes from the server</span></div>
+<p>OpenBot reaches the person in a few ways while they are away. Then Home draws the eye to the box. Home has no
+Needs you list and no summary.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="Top: a time line. The run ends; 45 seconds later, if the conversation is still unread, a phone push comes, a reply in the Bot's name or a card's push. Beside it, two kinds of run that never get a push, at any time: a run you stopped, or one nobody asked for, sends nothing. Middle, three other signals: a browser notice, Bot needs you, when the Bot's count rises and OpenBot is out of sight; an hourly ping, One thing needs you or n things need you, for check-in finds at most once an hour; a task result, opt-in, by push, Slack or Teams, once, if the conversation is still unread. Bottom left: Home on return, the greeting, the box, and a floating note Bot is working with Open, and a No digest stamp. Bottom right: the Needs you board, n waiting and m found, Waiting on you with a Bot group waiting since time, and From check-ins.">
+  <path class="arrow" d="M30,60 L836,60"/>
+  <circle cx="80" cy="60" r="8" class="s-blue"/>
+  <text x="80" y="38" class="small mid b t-ink">The run ends</text>
+  <circle cx="330" cy="60" r="8" class="s-blue"/>
+  <text x="330" y="38" class="small mid b t-ink">45 s later, still unread</text>
+  <path class="arrow blue" d="M330,69 L330,82"/>
+  <rect class="k-blue" x="230" y="84" width="200" height="62" rx="10"/>
+  <text x="244" y="104" class="b">Phone push</text>
+  <text x="244" y="122" class="small t-ink">A reply in the Bot's name,</text>
+  <text x="244" y="138" class="small t-ink">or a card's push</text>
+  <rect class="k-mute" x="450" y="84" width="390" height="62" rx="10"/>
+  <text x="466" y="104" class="b">Never a push, for two kinds of run</text>
+  <text x="466" y="122" class="small t-ink">"A run you stopped, or one nobody asked for,</text>
+  <text x="466" y="138" class="small t-ink">sends nothing."</text>
+
+  <rect class="k-amber" x="20" y="160" width="265" height="76" rx="10"/>
+  <text x="34" y="180" class="b">Browser notice</text>
+  <text x="34" y="198" class="small t-ink">"{Bot} needs you", when the Bot's</text>
+  <text x="34" y="214" class="small t-ink">count rises and OpenBot is out of sight</text>
+  <rect class="k-violet" x="297" y="160" width="265" height="76" rx="10"/>
+  <text x="311" y="180" class="b">Hourly ping</text>
+  <text x="311" y="198" class="small t-ink">"One thing needs you" or "{n} things</text>
+  <text x="311" y="214" class="small t-ink">need you". Check-in finds, at most hourly.</text>
+  <rect class="k-teal" x="574" y="160" width="266" height="76" rx="10"/>
+  <text x="588" y="180" class="b">Task result <tspan class="small t-violet">opt-in</tspan></text>
+  <text x="588" y="198" class="small t-ink">Push, Slack or Teams, once, if the</text>
+  <text x="588" y="214" class="small t-ink">conversation is still unread</text>
+
+  <rect class="box" x="20" y="252" width="400" height="138" rx="12"/>
+  <text x="36" y="274" class="small b t-ink">Home</text>
+  <text x="220" y="288" class="small mid it">the greeting</text>
+  <rect class="box" x="60" y="298" width="320" height="34" rx="10"/>
+  <text x="74" y="320" class="small t-mute">Ask anything</text>
+  <rect class="k-blue" x="110" y="344" width="220" height="30" rx="10"/>
+  <text x="124" y="364" class="small b t-ink">{Bot} is working</text>
+  <text x="316" y="364" class="small end b t-blue">Open</text>
+  <rect class="k-red" x="300" y="262" width="110" height="22" rx="6"/>
+  <text x="355" y="277" class="tiny mid b t-red">No digest</text>
+
+  <rect class="box" x="440" y="252" width="400" height="138" rx="12"/>
+  <text x="456" y="276" class="b">Needs you</text>
+  <text x="824" y="276" class="small end">{n} waiting · {m} found</text>
+  <text x="456" y="300" class="small b t-ink">Waiting on you</text>
+  <rect class="soft" x="456" y="308" width="368" height="26" rx="6"/>
+  <text x="466" y="325" class="small b t-ink">{Bot}</text>
+  <text x="814" y="325" class="small end">waiting since {time}</text>
+  <text x="456" y="356" class="small b t-ink">From check-ins</text>
+  <rect class="soft" x="456" y="364" width="368" height="20" rx="6"/>
+  <text x="466" y="378" class="tiny it">a find, never counted in the badge</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>No digest</h3>
+    <p>The search for a "since you were away" view found one hit. The OpenDots skin left out "the Brief",
+    "Left out because OpenBot has nothing behind them". The away push and the ping are the nearest things. "An
+    idle home is the greeting and the composer and nothing else."</p></div>
+  <div class="card"><h3>Where the person looks</h3>
+    <p>The sidebar lists conversations, pinned first, then "newest activity first". Only two motions are
+    allowed. A new row fades in, and a row just spoken in moves to the top. The Bots page puts "what needs the
+    person first". Each row has a count and words like "2 questions, 1 task to review".</p></div>
+  <div class="card"><h3>The phone and the skins</h3>
+    <p>The phone's Home lists "Needs you", "Questions and approvals", "Bots, routines and computers", "Memory",
+    "Enable notifications", then "Conversations". Four skins draw the same rows. OpenFuse has a bell, "Needs you,
+    {n} waiting".</p></div>
+</div>
+
+<h2 id="routines"><span class="num">12.</span>Routines and watches</h2>
+<div class="ev"><span class="tag incode">read in source: routines-list.tsx, chat-transcript.tsx, check-in-offer-tool.tsx</span><span class="tag docsonly">documented: docs/routines.md, docs/how-openbot-works.md</span><span class="tag unver">unverified: no Bot opens a conversation on its own</span></div>
+<p>"Every routine has the same four parts": What, Starts, Does and Until. "A routine reports into the
+conversation you asked in. You make, change and stop routines by asking." "There is no edit form." After the
+person and the Bot look at one thing together, the Bot can offer a watch.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 330" role="img" aria-label="Left: the watch offer card, Keep an eye on subject? who reads it and tells you when something there needs you; it only reads, and never changes anything. A select How often, set to Once a day, and the buttons Not now and Turn on. Middle: routine rows, Bot, schedule, Acts; a goal adds Until and Progress; a paused one reads Paused, nothing starts it until you turn it on; the example Bot, Every Monday at 9, Acts. Right: in the conversation, Routine ran. and Routine didn't run., each with the instruction; once drawn as the person's own bubble. Bottom: limits. At most every 15 minutes, at most 20 on, missed windows are skipped. One message at the first failure after a success; ten failures in a row switch it off with a final message.">
+  <rect class="box" x="20" y="20" width="300" height="224" rx="12"/>
+  <rect class="s-teal" x="20" y="32" width="5" height="200" rx="2"/>
+  <text x="38" y="46" class="b">Keep an eye on {subject}?</text>
+  <text x="38" y="68" class="small t-ink">{who} reads it and tells you when</text>
+  <text x="38" y="84" class="small t-ink">something there needs you. It only</text>
+  <text x="38" y="100" class="small t-ink">reads, and never changes anything.</text>
+  <text x="38" y="128" class="small b t-ink">How often</text>
+  <rect class="box" x="38" y="136" width="150" height="26" rx="6"/>
+  <text x="48" y="153" class="small t-ink">Once a day</text>
+  <text x="176" y="153" class="small end t-ink">▾</text>
+  <rect class="box" x="38" y="186" width="80" height="28" rx="7"/>
+  <text x="78" y="204" class="small mid t-ink">Not now</text>
+  <rect class="k-teal" x="128" y="186" width="80" height="28" rx="7"/>
+  <text x="168" y="204" class="small mid b t-ink">Turn on</text>
+
+  <text x="340" y="34" class="small b t-ink">Routines</text>
+  <rect class="box" x="340" y="44" width="240" height="34" rx="8"/>
+  <text x="352" y="65" class="small b t-ink">{Bot} · {schedule} · Acts</text>
+  <rect class="box" x="340" y="86" width="240" height="64" rx="8"/>
+  <text x="352" y="106" class="small b t-ink">{Bot} · {schedule} · Acts</text>
+  <text x="352" y="122" class="small t-ink">Until: …</text>
+  <text x="352" y="138" class="small t-ink">Progress: …</text>
+  <text x="570" y="122" class="tiny end it">a goal</text>
+  <rect class="box" x="340" y="158" width="240" height="46" rx="8"/>
+  <text x="352" y="177" class="small t-ink">Paused. Nothing starts it until</text>
+  <text x="352" y="193" class="small t-ink">you turn it on.</text>
+  <rect class="k-blue" x="340" y="212" width="240" height="30" rx="8"/>
+  <text x="352" y="231" class="small t-ink">{Bot} · Every Monday at 9 · Acts</text>
+
+  <rect class="box" x="600" y="20" width="240" height="224" rx="12"/>
+  <rect class="soft" x="601" y="21" width="238" height="26" rx="11"/>
+  <text x="614" y="39" class="small b t-ink">{Bot}</text>
+  <text x="720" y="80" class="small mid b t-ink">Routine ran.</text>
+  <text x="720" y="96" class="tiny mid it">with the instruction</text>
+  <text x="720" y="140" class="small mid b t-ink">Routine didn't run.</text>
+  <text x="720" y="156" class="tiny mid it">with the instruction</text>
+  <text x="614" y="200" class="tiny it">Once drawn as the person's own bubble.</text>
+  <text x="614" y="216" class="tiny it">"a record that misattributes who said</text>
+  <text x="614" y="232" class="tiny it">what is the one thing it cannot afford"</text>
+
+  <rect class="box" x="20" y="262" width="820" height="56" rx="10"/>
+  <text x="36" y="284" class="small b t-ink">Limits</text>
+  <text x="100" y="284" class="small t-ink">At most every 15 minutes. At most 20 on. Missed windows are skipped, "not a burst".</text>
+  <text x="100" y="304" class="small t-ink">One message at the first failure after a success. Ten failures in a row switch it off with a final message.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Making a routine</h3>
+    <p>The form asks "<strong>Bot</strong>, <strong>What to do</strong>, <strong>It should</strong> (Act for you
+    or Only tell you), <strong>Starts</strong> ..., <strong>Done when</strong> (optional), <strong>Posts
+    in</strong>, and <strong>Name</strong>". The phone's "Add routine" opens a chat with "Set up a routine to "
+    typed in. A run is told "Nobody is watching this run, and nobody can answer a question until it ends."</p></div>
+  <div class="card"><h3>What a check-in brings</h3>
+    <p>A find is a row with "Work on it" and a dismiss. Dismiss tells the Bot not to raise it, "or things like
+    it, for 30 days". The last check reads "Checked {when}. Nothing needed you." "Work on it" sends the item into
+    the person's own conversation while task threads are off.</p></div>
+  <div class="card"><h3>Who writes first</h3>
+    <p>A routine posts "into the channel as an ordinary message from that Bot: it lights the recipients' unread
+    dot". Check-in finds arrive as the hourly ping. The note found no Bot that opens a new conversation on its
+    own <span class="tag unver">unverified in the closed server</span>.</p></div>
+</div>
+
+<h2 id="settings"><span class="num">13.</span>Settings that shape the journey</h2>
+<div class="ev"><span class="tag incode">read in source: approvals/settings.tsx, profile.tsx, update-routing.tsx</span><span class="tag docsonly">documented: docs/approvals.md, CHANGELOG.md 1.1.2</span></div>
+<table>
+  <tr><th>Setting</th><th>Words the person reads</th><th>Effect</th></tr>
+  <tr><td>Before a Bot acts</td><td>"Bots ask for your approval before deleting, sending, sharing, posting, or paying in your apps or on websites. You can allow each one once, for a conversation, or always."</td><td>The approval card</td></tr>
+  <tr><td>Extra vigilant</td><td>"Require your approval for every change to your apps, websites, and files, including routine edits and updates." Off by default</td><td>More cards</td></tr>
+  <tr><td>Auto-review</td><td>"OpenBot checks it against your request and your rules. If it can't tell, it asks you."</td><td>Fewer cards</td></tr>
+  <tr><td>Admin, per kind</td><td>"Members choose", "Ask every time" (Allow once and Deny only), "Members do it themselves" ("I did it myself", "Don't do it")</td><td>Which answers a card offers</td></tr>
+  <tr><td>Check-in tasks</td><td>"A task started from a check-in asks before every change, whatever the above says."</td><td>Unasked work asks more</td></tr>
+  <tr><td>Per-Bot notifications</td><td>"Everything", "Only when it needs me", "Nothing (badges only)". "Sidebar badges always show."</td><td>Which notices fire</td></tr>
+  <tr><td>Active</td><td>"Paused. Nothing runs for you until you turn it back on."</td><td>Stops all of a Bot's work</td></tr>
+  <tr><td>Where updates go</td><td>"Progress", "Decisions", "Questions", "Something needs you", to "Push", "Slack", "Microsoft Teams", "SMS". "All updates remain available in the web app."</td><td>Routes each kind when away</td></tr>
+  <tr><td>Notify offer</td><td>"Get notified when your Bot finishes or needs your approval." "Enable notifications" or "Not now"</td><td>Turns on browser notices</td></tr>
+  <tr><td>Reaching you</td><td>"Link Slack", "Link Microsoft Teams", "Connect a phone"</td><td>Adds a front door</td></tr>
+  <tr><td>Task threads</td><td><code>OPENBOT_TASK_THREADS=on</code> (also <code>true</code> or <code>1</code>), on the server. Not in <code>docs/configuration.md</code></td><td>Turns hand-off cards on for Bots set to hand work out</td></tr>
+  <tr><td>Hand work to agents</td><td>Removed. 1.1.2, "A Bot's Agents page has no Hand work to agents switch." 1.2.0, "No more Agents pages."</td><td>None now</td></tr>
+</table>
+
+<h2 id="walk"><span class="num">14.</span>Five walkthroughs</h2>
+<div class="ev"><span class="tag incode">read in source</span><span class="tag docsonly">documented</span></div>
+<p>Each strip is one request, step by step. The bold line is what the person does. The rest is what they see.
+The grey line is what happens underneath.</p>
+
+<h3>W1. A small one-step ask</h3>
+<p class="note">"What's on my calendar tomorrow?" The default journey.</p>
+<ol class="strip">
+  <li><span class="do">Opens OpenBot</span>"Start a conversation", "Ask anything", "OpenBot picks the right Bot. Type @ to choose one."<span class="why">Home loads the roster and the default Bot</span></li>
+  <li><span class="do">Types and sends</span>The conversation opens at once. The header reads "Picking a Bot".<span class="why">The router picks a Bot</span></li>
+  <li><span class="do">Waits</span>A shimmering "Thinking" line<span class="why">The run starts</span></li>
+  <li><span class="do">Waits</span>One tool line that shimmers, then folds into a summary<span class="why">The Bot calls the calendar app</span></li>
+  <li><span class="do">Reads</span>The answer streams in at a steady pace<span class="why">At least 90 characters a second</span></li>
+  <li><span class="do">Done</span>No card, no status, no close step. Copy is the only button.<span class="why">A conversation, not a task</span></li>
+</ol>
+
+<h3>W2. A large multi-step task that the Bot hands off <span class="tag optin">opt-in</span></h3>
+<p class="note">"Chart our signups for the last six months and write a one-page summary." The server runs with
+<code>OPENBOT_TASK_THREADS=on</code>, and the Bot was set to hand work out before 1.1.2. In the default journey
+the same request streams in the conversation, with subtask rows.</p>
+<ol class="strip">
+  <li><span class="do">Sends the request</span>"On it, I'll chart those figures and sum them up."<span class="why">One line, then <code>delegate</code> with a brief</span></li>
+  <li><span class="do">Waits</span>A task card, "Starting…", then "Working", "{agent} is on it", a clock, "Stop", "Open thread"<span class="why">The card reads the task</span></li>
+  <li><span class="do">Opens the thread</span>"Sent from {conversation}", one row per turn, "Working for {time}", a Task details pane<span class="why">The worker runs in its own thread</span></li>
+  <li><span class="do">Types "use weekly bars" in the thread</span>Back in the asking conversation, "You told it: use weekly bars" under the card<span class="why">A steer. The parent reads it on its next turn</span></li>
+  <li><span class="do">Goes away</span>A push, Slack or Teams message once the result lands unread<span class="why">Results land in finish order</span></li>
+  <li><span class="do">Comes back</span>The card reads "Done", "Done by {agent}". The whole report and chart sit under it.<span class="why">Status <code>ready_for_review</code></span></li>
+  <li><span class="do">Reads the result</span>The task is off Needs you and off the badge<span class="why"><code>finishedDelegation</code></span></li>
+  <li><span class="do">Optional</span>"Mark done" on the row. It stays listed 7 days. A new message reopens it.<span class="why"><code>resolveTask</code></span></li>
+</ol>
+
+<h3>W3. A request that needs a decision only the person can make</h3>
+<p class="note">"Tag Alex in #launch with the release note." The workspace has Alex Clarke and Alexandra Moss.</p>
+<ol class="strip">
+  <li><span class="do">Sends the request</span>"Thinking", then the Bot drafts the note<span class="why">It does what does not depend on the answer first</span></li>
+  <li><span class="do">Waits</span>"Asked you" in the transcript. The drawer, "{Bot} is waiting on your answer", both names as numbered options, "Or answer in your own words"<span class="why">"Which one they mean is theirs to say"</span></li>
+  <li><span class="do">Leaves without answering</span>The badge counts one. A browser notice, "{Bot} needs you". A phone push 45 s later if unread.<span class="why">The question waits. Nothing times out</span></li>
+  <li><span class="do">Answers from the Needs you board</span>A row with "Answer" opens the conversation. Picks Alex Clarke. "Send answer".<span class="why">Stored as "In response to your question: …"</span></li>
+  <li><span class="do">Waits</span>An approval card titled with the action. "Allow once" picked, then "Allow for this conversation", "Always allow here", "Deny"<span class="why">Posting always asks. The server raises the wait</span></li>
+  <li><span class="do">Presses "Allow once"</span>The card folds to "Allowed once: {action}" and stays in the transcript<span class="why">The server resumes the run. The person never resumes it</span></li>
+</ol>
+
+<h3>W4. A request that fails or stalls <span class="tag optin">opt-in</span></h3>
+<p class="note">"Pull last week's tickets from Linear into a sheet." Task threads on.</p>
+<ol class="strip">
+  <li><span class="do">Sends the request</span>One line and a card, "Working"<span class="why"><code>delegate</code></span></li>
+  <li><span class="do">Waits</span>"Waiting to try again at 3:40 PM" on a card that still reads "Working"<span class="why">A rate limit, a passing failure. Up to three runs</span></li>
+  <li><span class="do">Waits</span>No failure line yet<span class="why">Said only if the last try fails too</span></li>
+  <li><span class="do">Sees the end</span>"Couldn't finish", and a line under the card that says why and what was and wasn't done<span class="why">A lasting failure, for example a refused sign-in</span></li>
+  <li><span class="do">Looks at the badge</span>The count includes the failed task. The board row reads "Couldn't finish: {reason}."<span class="why"><code>waitsOnYou</code> includes <code>failed</code></span></li>
+  <li><span class="do">Fixes the sign-in, presses "Try again"</span>"Starting…", then "Working"<span class="why">Offered only when <code>canTryAgain</code> is not false</span></li>
+  <li><span class="do">Or presses "Stop" earlier</span>"Stopped", "You stopped this. Anything it had already done stays done."<span class="why">The finished steps stay</span></li>
+</ol>
+
+<h3>W5. A scheduled, recurring request</h3>
+<p class="note">"Every Monday, send my team last week's numbers from the sales sheet." This is the product's own
+example.</p>
+<ol class="strip">
+  <li><span class="do">Asks in a conversation</span>The Bot confirms a routine<span class="why">What, Starts, Does and Until</span></li>
+  <li><span class="do">Opens Routines</span>A row, "{Bot} · Every Monday at 9 · Acts"<span class="why">One list for routines, goals and check-ins</span></li>
+  <li><span class="do">Monday, away</span>In the conversation, "Routine ran." with the instruction<span class="why">Fired as the person, audited as <code>routine</code></span></li>
+  <li><span class="do">Away</span>The send waits on an approval card. The badge counts it. A "Decisions" update goes where the person routed it.<span class="why">Sending always asks. The run is unattended</span></li>
+  <li><span class="do">Allows it</span>The email goes. The reply gives the result, "What I could not confirm", then the change with its link.<span class="why">The unattended answer order</span></li>
+  <li><span class="do">If it fails</span>One message at the first failure. After ten in a row it switches off with a final message.<span class="why">A fatigue rule, not a retry policy</span></li>
+  <li><span class="do">Wants it gone</span>Asks the Bot to stop it, or turns it off on the Routines page<span class="why">"Until: You stop it."</span></li>
+</ol>
+
+<h2 id="why"><span class="num">15.</span>What the product says about why</h2>
+<div class="ev"><span class="tag docsonly">documented: app/PRODUCT.md, docs/how-openbot-works.md, docs/app-guidelines.md</span><span class="tag incode">read in source: prompt rules, code comments, tests</span><span class="tag unver">unverified: tasks live inside Conversations</span></div>
+<p>The rules below are quoted exactly.</p>
+<div class="grid2">
+  <div class="card"><blockquote class="q">"A Bot is a colleague, not a chat widget. It has a name, a computer and a record of
+    its work." "Ownership feels calm and solid." "The conversation leads. Chrome that does not help the current job
+    stays out of the way." "Control is visible but quiet. Approvals and audit are part of the product, not an alarm
+    system."</blockquote>
+    <p class="src"><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/PRODUCT.md">app/PRODUCT.md</a>, Product Principles.
+    The daily user is "Usually not technical" and "Expects the ease of ChatGPT, Claude or Grok".</p></div>
+  <div class="card"><blockquote class="q">"You talk to it, it does the work, and it asks you before anything you would
+    want to be asked about." "One question has one answer. Two pages never answer the same question at the same
+    scope." "One word per thing, in the app, in the docs and in the copy glossary."</blockquote>
+    <p class="src"><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/docs/how-openbot-works.md">docs/how-openbot-works.md</a>,
+    including "Rules for adding to OpenBot". "'goal' and 'check-in' stay as words a Bot uses in conversation. They
+    stop being places of their own." Tasks are not one of the eight primitives either. They seem to live inside
+    Conversations <span class="tag unver">unverified</span>.</p></div>
+  <div class="card"><blockquote class="q">"<code>warning</code> is for what needs the person". "If none of those is what you
+    mean, the answer is no color." "Add a card, a chip or an alert only when it groups something, shows a state, or
+    can be acted on."</blockquote>
+    <p class="src"><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/docs/app-guidelines.md">docs/app-guidelines.md</a></p></div>
+  <div class="card"><blockquote class="q">"Say what happened, then what to do." "Errors: what failed, in the person's
+    terms, and one next step." "Empty states say what will appear and how"</blockquote>
+    <p class="src"><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/.claude/skills/openbot-copy/SKILL.md">.claude/skills/openbot-copy/SKILL.md</a>, The Style</p></div>
+  <div class="card"><blockquote class="q">"Keep the planning, the decisions, anything that needs the person's approval, and
+    the final answer yourself." "A component goes with those words, never in place of them". "Reserve a notice card
+    for a distinct actionable alert".</blockquote>
+    <p class="src"><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/shared/bot-prompt.ts">shared/bot-prompt.ts</a> and
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/shared/orchestration.ts">shared/orchestration.ts</a>.
+    The first rule is the nearest thing to a coordinator rule.</p></div>
+  <div class="card"><blockquote class="q">"A call waiting on the person asks in words a person would use, never the tool's
+    name."</blockquote>
+    <p class="src">A test title. Code comments state intent too, for example the trust hint on Home, the "Thinking"
+    line, "BOT FIRST", one count rule, and the queue drawn "AS THEIR MESSAGE".</p></div>
+</div>
+
+<h2 id="friction"><span class="num">16.</span>Friction the product fixed</h2>
+<div class="ev"><span class="tag docsonly">documented: CHANGELOG.md</span><span class="tag incode">read in source: code comments</span></div>
+<p>Each item is a change that the changelog or a code comment makes because what the person saw was wrong. The
+changelog has no "confus", "surpris" or "revert". So the items come from "where it showed", "used to", "no longer"
+and code comments. The tag names the release, or "Code" for a code comment.</p>
+<ul class="fric">
+  <li><span class="tag where">1.1.2</span><p><strong>Before.</strong> Every Bot, the default assistants included, turned requests into task threads, switch or not.</p><p><strong>Now.</strong> Task threads are off by default, the switch is gone, and by 1.2.0 the Agents pages are gone.</p></li>
+  <li><span class="tag where">0.3.0</span><p><strong>Before.</strong> Send "did nothing visible for seconds".</p><p><strong>Now.</strong> The conversation opens at once.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> A thinking Bot looked like a failed one.</p><p><strong>Now.</strong> The "Thinking" status line.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> Enter did nothing while the Bot worked.</p><p><strong>Now.</strong> The queue, run as one follow-up turn.</p></li>
+  <li><span class="tag where">1.2.0</span><p><strong>Before.</strong> + opened a Bot menu, "Choose a Bot first."</p><p><strong>Now.</strong> + works like Home. OpenBot picks.</p></li>
+  <li><span class="tag where">0.3.4</span><p><strong>Before.</strong> "Nothing used to show it was waiting" on a card.</p><p><strong>Now.</strong> A waiting card puts the Bot under Needs you.</p></li>
+  <li><span class="tag where">0.3.4</span><p><strong>Before.</strong> "The conversation used to look idle while the Bot was still going".</p><p><strong>Now.</strong> A second approval stops and asks.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> An approval folded into "Worked for 5s", with nothing to answer.</p><p><strong>Now.</strong> Waits never fold.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> An answered approval folded away. Only Activity said a Bot had asked.</p><p><strong>Now.</strong> It folds to "{done}: {heading}" and opens again.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> The board read "Failed" beside a card that said "Couldn't finish".</p><p><strong>Now.</strong> One word, "Couldn't finish".</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> The board said "18 waiting" beside a badge of 16.</p><p><strong>Now.</strong> One count rule.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> "nobody could tell who was asking".</p><p><strong>Now.</strong> The Bot comes first in each group.</p></li>
+  <li><span class="tag where">1.1.0</span><p><strong>Before.</strong> A stopped task showed a green check.</p><p><strong>Now.</strong> "A stopped task's result reads stopped". Stopped has its own quiet look.</p></li>
+  <li><span class="tag where">1.1.0</span><p><strong>Before.</strong> A finished task stayed "Done until a reload" after it went on.</p><p><strong>Now.</strong> The card reads its task again.</p></li>
+  <li><span class="tag where">1.1.0</span><p><strong>Before.</strong> "about one multi-step run in 20 ended with "The Bot stopped before it finished answering" though the work was done".</p><p><strong>Now.</strong> The answer is kept.</p></li>
+  <li><span class="tag where">1.2.0</span><p><strong>Before.</strong> One missed liveness answer ended the turn as "lost touch".</p><p><strong>Now.</strong> Three misses first.</p></li>
+  <li><span class="tag where">1.2.0</span><p><strong>Before.</strong> A refused turn's reason "was plain red text that went away".</p><p><strong>Now.</strong> A notice that stays.</p></li>
+  <li><span class="tag where">0.0.9</span><p><strong>Before.</strong> A secret box sat there indefinitely and flagged every later conversation.</p><p><strong>Now.</strong> It expires after ten minutes.</p></li>
+  <li><span class="tag where">Code</span><p><strong>Before.</strong> A routine firing looked like the person's own message.</p><p><strong>Now.</strong> "Routine ran."</p></li>
+  <li><span class="tag where">1.2.0</span><p><strong>Before.</strong> Connecting Notion "could fill the Memory page with its pages, each waiting for review".</p><p><strong>Now.</strong> "Memory is about you, not an app's pages."</p></li>
+  <li><span class="tag where">Phone</span><p><strong>Before.</strong> Every approval read "general-assistant asks to use openbot-settings/update_organization_settings".</p><p><strong>Now.</strong> Words, not ids.</p></li>
+</ul>
+
+<h2 id="hage"><span class="num">17.</span>Lessons for hage</h2>
+<div class="ev"><span class="tag agree">agrees</span><span class="tag partly">partly agrees</span><span class="tag differ">differs</span><span class="tag miss">open</span><span class="tag neutral">neutral</span><span class="tag conflict">touches a hage rule</span></div>
+<p>Each card maps an OpenBot fact to a section of the coordinator design,
+<a href="../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a>. "Agrees" means the design already says
+it. "Differs" means the design chose otherwise. "Open" means the design names it as an open question. The number is
+the row number in the note. The section in brackets points to this page.</p>
+<p class="note">Status on 2026-11-30. The note first checked the design of 2026-11-28. On 2026-11-29 the design took
+lessons 2, 16 and 17 from this research into its "What you see" section, and rules 10 and 11 of "When the Bot asks
+you" now cover lessons 4 and 5. Lesson 15 is its open question 7.</p>
+
+<div class="card bad">
+  <h3>Where hage's rules decide</h3>
+  <ul class="plain">
+    <li><strong>Only the human answers an ask.</strong> ADR 0006 has one exception. hage may answer a Question ask for
+      the human under an acting rule that the human wrote. An agent session never answers an ask. OpenBot holds this
+      rule. A card's first option is picked first
+      but never sent by itself, and the server resumes a wait only after the person decides. hage's design item 9 (a
+      default after a set time) is the one place where hage would go further than OpenBot. It is safe only as the
+      Bot's own attributed choice on a Bot question, never on a worker's structured ask or an approval.</li>
+    <li><strong>No stored inference as a fact.</strong> OpenBot's <code>Task.next</code> comes from the Bot's last
+      words. hage's "Next (for you)" is the Bot's attributed line. So it fits, if hage stores it as the Bot's
+      words.</li>
+    <li><strong>The person sees every agent message.</strong> OpenBot folds subagent steps but keeps them readable in
+      the row, and never folds a wait. That fits. OpenBot's <code>DelegateResult.next</code> is for the model only.
+      hage's "Next (for the Bot)" must stay readable to the person too, because it is an agent message.</li>
+    <li><strong>hage never decides that a task is done.</strong> OpenBot's card says "Done" for a Bot-finished task,
+      and a finished hand-off leaves the board with no check. To copy either would break ADR 0013.</li>
+  </ul>
+</div>
+
+<h3 style="margin-top:26px">Agrees</h3>
+<div class="grid2">
+  <div class="card lesson"><div class="lh"><span class="ln">1</span><span class="tag agree">Agrees, stronger</span></div>
+    <p><span class="k">OpenBot</span>The default journey keeps work in the conversation. Per-request task threads went off in 1.1.2, and the agent pages were gone by 1.2.0 (<a href="#shift">5</a>).</p>
+    <p><span class="k">hage</span>"When the Bot asks you" item 3; "What you see"; finding 10.</p>
+    <p><span class="k">Do</span>Keep "a small request stays one line". Make the task card the exception for work with an outward act or several parts, not the default. Finding 10 now states the defect as the trigger (<a href="#shift">5</a>).</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">2</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>Send opens the conversation at once, with a "Thinking" status line, because silence read as failure (<a href="#first">3</a>).</p>
+    <p><span class="k">hage</span>"What you see", "The first second".</p>
+    <p><span class="k">Do</span>Keep it. hage draws the person's message and a "Thinking" line at once, before the Bot session answers.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">3</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>Work shows as folded lines. A subtask is one row that opens to its steps (<a href="#work">4</a>).</p>
+    <p><span class="k">hage</span>"What you see", the work folded ("Show work").</p>
+    <p><span class="k">Do</span>Keep it. Use one row per assignment that opens to the report and evidence, as the design says.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">4</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>A wait never folds. The open question sits in a drawer above the box (<a href="#ask">6</a>).</p>
+    <p><span class="k">hage</span>"Needs you"; "What the prototype must settle" (the strip).</p>
+    <p><span class="k">Do</span>Keep it. Rule 10 of "When the Bot asks you" says that an open ask is never inside a fold. The prototype's "Needs you" strip matches the drawer.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">5</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>The ask test. Ask only for a hard-to-undo guess, readings that lead to different work, or what only the person knows. Do the rest first. Never pick between two that fit (<a href="#ask">6</a>).</p>
+    <p><span class="k">hage</span>"When the Bot asks you", intake and while running.</p>
+    <p><span class="k">Do</span>Keep it. Rule 11 takes "Which one they mean is theirs to say", and the Bot first does the work that does not depend on the answer.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">7</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>Status is derived by precedence from facts. One count rule applies everywhere (<a href="#status">8</a>).</p>
+    <p><span class="k">hage</span>"Status: computed from events".</p>
+    <p><span class="k">Do</span>Write the precedence order down in one function. Use one vocabulary for card, list, board and phone. OpenBot shows five sets of words for one state and paid for it (<a href="#friction">16</a>).</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">9</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>A worker's ask is answered from its row, without opening the worker. The row shows what the act would send (<a href="#ask">6</a>).</p>
+    <p><span class="k">hage</span>"Questions from workers"; decision 4.</p>
+    <p><span class="k">Do</span>Show a worker's structured ask in the Bot conversation and on the task row, with the action's full target, and let the person answer there. The Bot never answers it.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">12</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>Only the person marks done. A done task is listed 7 days, and a new turn reopens it. The Bot has no resolve tool (<a href="#close">9</a>).</p>
+    <p><span class="k">hage</span>"Status" (Closed, Dropped); ADR 0013.</p>
+    <p><span class="k">Do</span>Keep "Closed" person-only, and give the Bot session no command that closes.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">13</span><span class="tag agree">Agrees, one gap</span></div>
+    <p><span class="k">OpenBot</span>The report is a few sentences, the link, and one sentence on what to check, with inferences marked unconfirmed. Unattended runs add "What I could not confirm" and the changes with links (<a href="#close">9</a>).</p>
+    <p><span class="k">hage</span>"The task record", assignment report.</p>
+    <p><span class="k">Do</span>Add a "What I could not confirm" line and a list of outward acts with links to the four-sentence report.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">16</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>Typing during a turn queues as one follow-up turn, with "Send now" and "Remove". Stop plus a queued line is a steer (<a href="#steer">7</a>).</p>
+    <p><span class="k">hage</span>"What you see", "A busy Bot".</p>
+    <p><span class="k">Do</span>Keep it. The queue lives in the daemon, so it survives a reload, which OpenBot's does not. Queued messages reach the Bot as one wake.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">17</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>The person can type into a task thread. "You told it:" shows under the card, quoted, latest only (<a href="#work">4</a>).</p>
+    <p><span class="k">hage</span>"What you see", "You told it".</p>
+    <p><span class="k">Do</span>Keep it. The assignment line quotes the person's words, never reworded, and the Bot reads them at its next wake. Whether the Bot also acts on them is open question 8.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">19</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>The Bot offers a watch with "Keep an eye on {subject}?", "Not now" and "Turn on". Routines report into the asking conversation. Only the person ends a recurring goal (<a href="#routines">12</a>).</p>
+    <p><span class="k">hage</span>"What wakes it" (check-back times).</p>
+    <p><span class="k">Do</span>A recurring watch starts only on the person's click. A Bot's own check-back on one task needs no click, as the design says.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">20</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>The Agents pages are gone. "A person has Bots and picks their model." (<a href="#shift">5</a>)</p>
+    <p><span class="k">hage</span>"Workers and specialists".</p>
+    <p><span class="k">Do</span>No specialists in the first release (decided at the charting of map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>). After it, a specialist only on the person's click (decision 5, still open). Do not give the person a page of workers to manage.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">21</span><span class="tag agree">Agrees</span></div>
+    <p><span class="k">OpenBot</span>The route to a Bot is chosen for the person but said out loud on Home (<a href="#door">2</a>).</p>
+    <p><span class="k">hage</span>"The model in one picture" (one Bot per home).</p>
+    <p><span class="k">Do</span>One Bot needs no router. Keep the principle. Say where a message goes.</p>
+    <p>Which front door a message uses is still open. <a href="assistant-and-bot.html">The Assistant and the Bot</a> (<a href="https://github.com/maxxhuang/hage/issues/771">#771</a>) recommends one front door with two roles. The grilling <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">14</span><span class="tag partly">Partly agrees</span></div>
+    <p><span class="k">OpenBot</span>Passing failures retry up to three runs, with "Waiting to try again at {time}". Lasting ones never retry. An act is recorded before it is sent (<a href="#fail">10</a>).</p>
+    <p><span class="k">hage</span>"Limits that stop a runaway".</p>
+    <p><span class="k">Do</span>Split worker failures into passing and lasting. Show the retry time. hage already never reruns after an outward act.</p></div>
+</div>
+
+<h3 style="margin-top:26px">Differs</h3>
+<div class="grid2">
+  <div class="card lesson bad"><div class="lh"><span class="ln">6</span><span class="tag differ">Differs</span><span class="tag conflict">only the human answers an ask</span></div>
+    <p><span class="k">OpenBot</span>An unanswered question never times out and takes no default. Dismiss sends nothing (<a href="#ask">6</a>).</p>
+    <p><span class="k">hage</span>"When the Bot asks you" item 9.</p>
+    <p><span class="k">Do</span>hage lets a question take its default after a set time. Keep that only for a Bot-owned choice. Record it as the Bot's choice in the progress log, never as the person's answer.</p></div>
+  <div class="card lesson"><div class="lh"><span class="ln">8</span><span class="tag differ">Differs</span></div>
+    <p><span class="k">OpenBot</span>The badge counts only what blocks a Bot. Finds are a dot, never counted (<a href="#status">8</a>).</p>
+    <p><span class="k">hage</span>"What you see", "There is no count badge".</p>
+    <p><span class="k">Do</span>Consider one count, of open asks only. If hage keeps no count, it still needs one quiet signal that something waits, or the person must look.</p></div>
+  <div class="card lesson bad"><div class="lh"><span class="ln">10</span><span class="tag differ">Differs</span><span class="tag conflict">ADR 0006 if copied</span></div>
+    <p><span class="k">OpenBot</span>A subagent that reaches an approval hands back. The parent does the step again, and the person approves it in the main conversation (<a href="#ask">6</a>).</p>
+    <p><span class="k">hage</span>Decision 4; finding 8.</p>
+    <p><span class="k">Do</span>Do not copy the hand-back. In hage the worker keeps its ask, and the person answers it (ADR 0006). The Bot may only point to it.</p></div>
+  <div class="card lesson bad"><div class="lh"><span class="ln">11</span><span class="tag differ">Differs</span><span class="tag conflict">ADR 0013 if copied</span></div>
+    <p><span class="k">OpenBot</span>The card says "Done" when the Bot finished. A finished hand-off leaves the board. "Mark done" is optional tidying (<a href="#close">9</a>).</p>
+    <p><span class="k">hage</span>"Ready for you to check"; ADR 0013.</p>
+    <p><span class="k">Do</span>Do not copy the word "Done". Keep "Ready for you to check" with done-when beside evidence, and keep it on the list until the person closes it. Fold old ones without closing them (an open question).</p>
+    <p>Where the evidence comes from is a research result, not a decision. <a href="agent-evidence.html">What each agent's records show as evidence of work</a> (<a href="https://github.com/maxxhuang/hage/issues/770">#770</a>) recommends hage's own git check against a base commit. The grilling <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides.</p></div>
+</div>
+
+<h3 style="margin-top:26px">Still open</h3>
+<div class="grid2">
+  <div class="card lesson"><div class="lh"><span class="ln">15</span><span class="tag miss">Open</span></div>
+    <p><span class="k">OpenBot</span>A push 45 s after an unread finish, never for a run the person stopped or nobody asked for, and routing per kind (<a href="#away">11</a>, <a href="#settings">13</a>).</p>
+    <p><span class="k">hage</span>Open question 7, "How does the Bot reach you when hage web is closed?" The grilling <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> decides.</p>
+    <p><span class="k">Do</span>Start with one rule, as open question 7 suggests. Notify on a new open ask, and on "ready" left unread.</p></div>
+</div>
+
+<h3 style="margin-top:26px">Neutral</h3>
+<div class="grid2">
+  <div class="card lesson"><div class="lh"><span class="ln">18</span><span class="tag neutral">Neutral</span></div>
+    <p><span class="k">OpenBot</span>No digest. Home is the greeting, the box and "{Bot} is working" (<a href="#away">11</a>).</p>
+    <p><span class="k">hage</span>"What the prototype must settle", home C.</p>
+    <p><span class="k">Do</span>OpenBot gives no evidence for a briefing home. hage's own review put C second. Test it as the Bot's first message on return, as the design says.</p></div>
+</div>
+
+<h2 id="notchecked"><span class="num">18.</span>Not checked</h2>
+<ul class="plain">
+  <li>The server, the router model's prompt, the <code>ask_person</code> tool description, the push and Slack wording,
+    the stalled hand-off text and the fatigue message text are in closed code.</li>
+  <li>The desktop code was listed, not read. The phone app was read only for the screens cited.</li>
+  <li>The audit strings for routing and some board details come from subagent reads. The note's author
+    spot-checked more than 25 strings against the repo, and all were found.</li>
+  <li>The changelog sweep for friction covered 1.0 to Unreleased in part. The 119 "used to" and 331 "no longer" hits
+    were not all read.</li>
+  <li>Whether the phone shows "Stopped" for a stopped task. It reads only the five row words.</li>
+  <li>No code or test was run.</li>
+</ul>
+
+<h2 id="sources">Sources</h2>
+<p class="note">The full note has an evidence tag and a file for each claim. It is
+<a href="../research/openbot-request-journey.md">docs/research/openbot-request-journey.md</a>. The repo was read at
+commit <code>8b185ee1</code> (2026-11-27) on 2026-11-28.</p>
+<ul class="plain note">
+  <li><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/CHANGELOG.md">CHANGELOG.md</a> (Unreleased, 1.2.0,
+    1.1.3, 1.1.2, 1.1.0, 0.3.4, 0.3.0, 0.0.9)</li>
+  <li><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/PRODUCT.md">app/PRODUCT.md</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/docs/how-openbot-works.md">docs/how-openbot-works.md</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/docs/app-guidelines.md">docs/app-guidelines.md</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/docs/approvals.md">docs/approvals.md</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/docs/routines.md">docs/routines.md</a></li>
+  <li><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/api/openapi/conversations.yaml">api/openapi/conversations.yaml</a>
+    (<code>TaskStatus</code>, <code>Task</code>, <code>resolveTask</code>, <code>reopenTask</code>,
+    <code>retryTask</code>, <code>stopTask</code>, <code>routeConversationMessage</code>)</li>
+  <li><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/shared/orchestration.ts">shared/orchestration.ts</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/shared/subagent.ts">shared/subagent.ts</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/shared/bot-prompt.ts">shared/bot-prompt.ts</a></li>
+  <li><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/routes/_authed/_app/index.tsx">Home</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/lib/channels/start.ts">app/src/lib/channels/start.ts</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/lib/channels/pending-start.ts">pending-start.ts</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/lib/tasks/queries.ts">app/src/lib/tasks/queries.ts</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/lib/tasks/groups.ts">groups.ts</a></li>
+  <li><a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/channels/chat-transcript.tsx">chat-transcript.tsx</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/channels/composer/queue.ts">composer/queue.ts</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/tasks/task-thread.tsx">task-thread.tsx</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/tasks/task-row.tsx">task-row.tsx</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/needs-you/board.tsx">needs-you/board.tsx</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/approvals/question-notice.tsx">question-notice.tsx</a>,
+    <a href="https://github.com/CopilotKit/OpenBot/blob/8b185ee1/app/src/components/approvals/inline-approval.tsx">inline-approval.tsx</a></li>
+</ul>
+<p class="note">See also: <a href="openbot-memory-and-learning.html">How OpenBot keeps long work, memory, learning and
+skills</a> (the system view of the same repo), <a href="openmausbot-request-journey.html">OpenMausBot, a request from
+the person's seat</a>, <a href="bot-memory-and-learning.html">How always-on bots remember and learn</a>, and the
+<a href="hage-coordinator-bot.html">coordinator bot explainer</a>. The design note is
+<a href="../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a>, and the prior-art note is
+<a href="../research/coordinator-bot-prior-art.md">coordinator-bot-prior-art.md</a>, with its explainer
+<a href="coordinator-bot-prior-art.html">Prior art for a coordinator bot above sessions</a>.</p>
+
+</main>
+</body>
+</html>

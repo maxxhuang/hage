@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The coordinator Bot: research and design map</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .pull { font-size: 20px; font-weight: 600; text-align: center; margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .pull span { color: var(--mute); font-weight: 500; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .documented { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .insource   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .inferred   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unverified { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .who-you    { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .who-bot    { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .who-worker { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .who-hage   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; }
+  .legend span { white-space: nowrap; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  .ba { display:grid; grid-template-columns: 1fr 34px 1fr; align-items: stretch; margin: 14px 0; }
+  .ba .card { margin: 0; }
+  .ba .to { display:flex; align-items:center; justify-content:center; color: var(--mute); font-size: 22px; }
+  .ba .before { border-style: dashed; }
+  .ba .after { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); }
+  .ba .k { color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+  @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } .ba .to { transform: rotate(90deg); height: 34px; } }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .f-blue { fill: color-mix(in srgb, var(--blue) 35%, var(--card)); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+
+  .sv-nav { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; font-size:14px;
+            padding:10px 14px; margin:0 0 28px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .sv-nav .sv-label { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .sv-nav a { color:var(--blue); text-decoration:none; }
+  .sv-nav a[aria-current="page"] { color:var(--ink); font-weight:600; }
+  .sv-nav .sv-full { margin-left:auto; color:var(--mute); }
+  .more { font-size:14px; color:var(--mute); margin-top:14px; }
+
+  .start { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .start h3 { margin-bottom: 4px; }
+  .start .go { font-size: 18px; font-weight: 600; margin: 6px 0; }
+  .st-current  { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .st-decided  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .st-research { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .st-rejected, .st-evidence { background: transparent; border: 1px dashed var(--mute); padding: 1px 7px; }
+  .st-rejected { color: var(--red); }
+  .st-evidence { color: var(--mute); }
+  .toc.three { columns: 3; }
+  .next { border-left: 4px solid var(--blue); }
+  .nw { white-space: nowrap; }
+  svg a rect { transition: stroke-width .12s; }
+  svg a:hover rect, svg a:focus-visible rect { stroke-width: 3; }
+  svg a:hover text:first-of-type { text-decoration: underline; }
+  ul.pages { list-style: none; padding: 0; margin: 6px 0 0; }
+  ul.pages li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  ul.pages li:last-child { border-bottom: 0; }
+  ul.pages .pg { font-weight: 600; margin-right: 4px; }
+  ul.pages .q { margin: 4px 0 0; }
+  ul.pages .also { margin: 4px 0 0; font-size: 14px; color: var(--mute); }
+  ul.pages li.dim { font-size: 14px; }
+  ul.pages li.dim .pg { font-weight: 500; }
+  ul.pages li.dim .also { font-size: 13px; }
+  h3 { margin-top: 28px; }
+  .stands ul { margin: 6px 0 0; padding-left: 20px; }
+  .stands li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Research and design map</p>
+<h1>The coordinator Bot: research and design map <span class="tag proposal">Proposal, nothing built</span></h1>
+<p class="lead">The coordinator Bot is one Bot that owns your tasks, above hage sessions. You talk to it about a
+request. It hands parts of the work to worker sessions, tracks them, and asks you only when it must. Only you close
+a task. The effort is a proposal, and nothing is built. The design and build work is on map
+<a href="https://github.com/maxxhuang/hage/issues/769">#769</a>.</p>
+
+<div class="card start">
+  <h3>Start here</h3>
+  <p class="go"><a href="simplified/hage-coordinator-bot.html">One Bot that owns your tasks, the simplified overview</a></p>
+  <p>If you are new to this effort, read it first. It explains the idea in about 10 minutes. Then use the map below
+  to open the full reports, the decisions and the prototypes.</p>
+</div>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc three">
+    <li><a href="#map">The map</a></li>
+    <li><a href="#stands">Where it stands</a></li>
+    <li><a href="#pages">Every page</a></li>
+  </ol>
+</div>
+
+<h2 id="map"><span class="num">1.</span>The map</h2>
+<p>The design is at the centre. The research on other bots fed it. The follow-up research came out of it. The
+decisions sit above it, and the prototypes below it. Every box is a link.</p>
+<div class="legend">
+  <span><span class="tag st-current">Current</span> the version to use now</span>
+  <span><span class="tag st-decided">Decided</span> the owner decided it</span>
+  <span><span class="tag st-research">Research result</span> a finding, not a decision</span>
+  <span><span class="tag st-rejected">Rejected</span> the owner rejected it</span>
+  <span><span class="tag st-evidence">Evidence only</span> kept as evidence</span>
+</div>
+<div class="card">
+<svg viewBox="0 0 860 620" aria-labelledby="map-title map-desc">
+  <title id="map-title">The map of the coordinator Bot research and design</title>
+  <desc id="map-desc">The map of the coordinator Bot effort. At the centre is the design: the design report, a current proposal with nothing built, and its simplified overview, where a new reader starts. On the left, What other bots do fed the design: the broad note on how bots remember and learn, OpenBot and OpenMausBot with two reports and a simplified overview each, and the prior art. All are research results. On the right, Follow-up research came out of the design: the Assistant and the Bot (#771) and evidence of work (#770), research results that #774 and #772 decide, and AG-UI and the Bot, decided not now. At the top, Decisions: ADR 0013, decided, which records decisions 1 to 3, and map #769, current, with the design and build tickets. At the bottom, Prototypes: the home screens for #778, current, and the AG-UI short story, current. Smaller and grey are the two rejected session-first prototypes and the technical AG-UI model, evidence only. Every box is a link.</desc>
+  <rect class="box" x="10" y="10" width="256" height="600" rx="12"/>
+  <text x="22" y="32" class="big">What other bots do</text>
+  <text x="22" y="50" class="small">Research that fed the design</text>
+  <a href="bot-memory-and-learning.html" aria-label="How bots remember and learn. Research result">
+    <rect class="k-amber" x="22" y="64" width="232" height="62" rx="9"/>
+    <text x="34" y="84" class="b">How bots remember and learn</text>
+    <text x="34" y="101" class="sm">The broad note on always-on bots</text>
+    <text x="34" y="118" class="xs b t-amber">Research result</text>
+  </a>
+  <rect class="soft" x="22" y="148" width="232" height="172" rx="12"/>
+  <text x="34" y="168" class="b">OpenBot</text>
+  <a href="openbot-memory-and-learning.html" aria-label="Memory and learning. Research result">
+    <rect class="k-amber" x="32" y="178" width="212" height="40" rx="9"/>
+    <text x="44" y="195" class="b sm">Memory and learning</text>
+    <text x="44" y="210" class="xs b t-amber">Research result</text>
+  </a>
+  <a href="openbot-request-journey.html" aria-label="One request, from your seat. Research result">
+    <rect class="k-amber" x="32" y="224" width="212" height="40" rx="9"/>
+    <text x="44" y="241" class="b sm">One request, from your seat</text>
+    <text x="44" y="256" class="xs b t-amber">Research result</text>
+  </a>
+  <a href="simplified/openbot.html" aria-label="Simplified overview. Research result">
+    <rect class="k-amber" x="32" y="270" width="212" height="40" rx="9"/>
+    <text x="44" y="287" class="b sm">Simplified overview</text>
+    <text x="44" y="302" class="xs b t-amber">Research result</text>
+  </a>
+  <rect class="soft" x="22" y="342" width="232" height="172" rx="12"/>
+  <text x="34" y="362" class="b">OpenMausBot</text>
+  <a href="openmausbot-memory-and-learning.html" aria-label="Memory and learning. Research result">
+    <rect class="k-amber" x="32" y="372" width="212" height="40" rx="9"/>
+    <text x="44" y="389" class="b sm">Memory and learning</text>
+    <text x="44" y="404" class="xs b t-amber">Research result</text>
+  </a>
+  <a href="openmausbot-request-journey.html" aria-label="One request, from your seat. Research result">
+    <rect class="k-amber" x="32" y="418" width="212" height="40" rx="9"/>
+    <text x="44" y="435" class="b sm">One request, from your seat</text>
+    <text x="44" y="450" class="xs b t-amber">Research result</text>
+  </a>
+  <a href="simplified/openmausbot.html" aria-label="Simplified overview. Research result">
+    <rect class="k-amber" x="32" y="464" width="212" height="40" rx="9"/>
+    <text x="44" y="481" class="b sm">Simplified overview</text>
+    <text x="44" y="496" class="xs b t-amber">Research result</text>
+  </a>
+  <a href="coordinator-bot-prior-art.html" aria-label="Prior art. Research result">
+    <rect class="k-amber" x="22" y="536" width="232" height="62" rx="9"/>
+    <text x="34" y="556" class="b">Prior art</text>
+    <text x="34" y="573" class="sm">Who already does this</text>
+    <text x="34" y="590" class="xs b t-amber">Research result</text>
+  </a>
+  <rect class="box" x="302" y="10" width="548" height="108" rx="12"/>
+  <text x="314" y="32" class="big">Decisions</text>
+  <a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md" aria-label="ADR 0013. Decided. Decisions 1 to 3">
+    <rect class="k-green" x="314" y="44" width="256" height="62" rx="9"/>
+    <text x="326" y="64" class="b">ADR 0013</text>
+    <text x="326" y="81" class="sm">Only you close a task</text>
+    <text x="326" y="98" class="xs b t-green">Decided. Decisions 1 to 3</text>
+  </a>
+  <a href="https://github.com/maxxhuang/hage/issues/769" aria-label="Map #769. Current. Design and build tickets">
+    <rect class="k-violet" x="582" y="44" width="256" height="62" rx="9"/>
+    <text x="594" y="64" class="b">Map #769</text>
+    <text x="594" y="81" class="sm">One Bot that owns your tasks</text>
+    <text x="594" y="98" class="xs b t-violet">Current. Design and build tickets</text>
+  </a>
+  <rect class="box" x="302" y="158" width="256" height="264" rx="12" style="stroke:var(--violet);stroke-width:2.5"/>
+  <text x="314" y="180" class="big t-violet">The design</text>
+  <text x="314" y="198" class="small">One Bot that owns your tasks</text>
+  <a href="hage-coordinator-bot.html" aria-label="The design report. Current proposal. Nothing built">
+    <rect class="k-violet" x="314" y="208" width="232" height="62" rx="9"/>
+    <text x="326" y="228" class="b">The design report</text>
+    <text x="326" y="245" class="sm">A coordinator bot above sessions</text>
+    <text x="326" y="262" class="xs b t-violet">Current proposal. Nothing built</text>
+  </a>
+  <a href="simplified/hage-coordinator-bot.html" aria-label="Simplified overview. Current">
+    <rect class="k-violet" x="314" y="278" width="232" height="62" rx="9"/>
+    <text x="326" y="298" class="b">Simplified overview</text>
+    <text x="326" y="315" class="sm">Start here. About 10 minutes</text>
+    <text x="326" y="332" class="xs b t-violet">Current</text>
+  </a>
+  <text x="314" y="364" class="small">You talk to one Bot. It hands parts</text>
+  <text x="314" y="382" class="small">of the work to worker sessions.</text>
+  <text x="314" y="400" class="small">Only you close a task.</text>
+  <rect class="box" x="594" y="158" width="256" height="264" rx="12"/>
+  <text x="606" y="180" class="big">Follow-up research</text>
+  <text x="606" y="198" class="small">Research that came out of the design</text>
+  <a href="assistant-and-bot.html" aria-label="The Assistant and the Bot. Research result. #774 decides">
+    <rect class="k-amber" x="606" y="208" width="232" height="62" rx="9"/>
+    <text x="618" y="228" class="b">The Assistant and the Bot</text>
+    <text x="618" y="245" class="sm">#771. One front door, two roles</text>
+    <text x="618" y="262" class="xs b t-amber">Research result. #774 decides</text>
+  </a>
+  <a href="agent-evidence.html" aria-label="Evidence of work. Research result. #772 decides">
+    <rect class="k-amber" x="606" y="278" width="232" height="62" rx="9"/>
+    <text x="618" y="298" class="b">Evidence of work</text>
+    <text x="618" y="315" class="sm">#770. hage&#x27;s own git check</text>
+    <text x="618" y="332" class="xs b t-amber">Research result. #772 decides</text>
+  </a>
+  <a href="ag-ui-and-the-bot.html" aria-label="AG-UI and the Bot. Decided, not now">
+    <rect class="k-green" x="606" y="348" width="232" height="62" rx="9"/>
+    <text x="618" y="368" class="b">AG-UI and the Bot</text>
+    <text x="618" y="385" class="sm">Can AG-UI carry the Bot view?</text>
+    <text x="618" y="402" class="xs b t-green">Decided, not now</text>
+  </a>
+  <rect class="box" x="302" y="456" width="548" height="154" rx="12"/>
+  <text x="314" y="478" class="big">Prototypes</text>
+  <text x="314" y="496" class="small">Throwaway branches, never on main</text>
+  <a href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-coordinator.html" aria-label="Home screens (#778). Current. The owner tries it">
+    <rect class="k-violet" x="314" y="506" width="232" height="44" rx="9"/>
+    <text x="326" y="525" class="b">Home screens (#778)</text>
+    <text x="326" y="542" class="xs b t-violet">Current. The owner tries it</text>
+  </a>
+  <a href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-bot-loop.html" aria-label="The bot loop. Rejected">
+    <rect class="box dashed" x="314" y="562" width="110" height="36" rx="9" style="stroke:var(--mute)"/>
+    <text x="322" y="577" class="b sm t-mute">The bot loop</text>
+    <text x="322" y="591" class="xs b t-red">Rejected</text>
+  </a>
+  <a href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-bot-ui.html" aria-label="The bot UI. Rejected">
+    <rect class="box dashed" x="436" y="562" width="110" height="36" rx="9" style="stroke:var(--mute)"/>
+    <text x="444" y="577" class="b sm t-mute">The bot UI</text>
+    <text x="444" y="591" class="xs b t-red">Rejected</text>
+  </a>
+  <a href="https://github.com/maxxhuang/hage/blob/prototype/bot-ag-ui/docs/research/bot-prototypes/hage-bot-ag-ui-story.html" aria-label="AG-UI, as a short story. Current. The plain explanation">
+    <rect class="k-violet" x="606" y="506" width="232" height="44" rx="9"/>
+    <text x="618" y="525" class="b">AG-UI, as a short story</text>
+    <text x="618" y="542" class="xs b t-violet">Current. The plain explanation</text>
+  </a>
+  <a href="https://github.com/maxxhuang/hage/blob/prototype/bot-ag-ui/docs/research/bot-prototypes/hage-bot-ag-ui.html" aria-label="The technical AG-UI model. Evidence only">
+    <rect class="box dashed" x="606" y="562" width="232" height="36" rx="9" style="stroke:var(--mute)"/>
+    <text x="614" y="577" class="b sm t-mute">The technical AG-UI model</text>
+    <text x="614" y="591" class="xs b t-mute">Evidence only</text>
+  </a>
+  <path class="rule" d="M270,64 H280 V598 H270" style="stroke:var(--mute)"/>
+  <path class="arrow" d="M280,239 L300,239"/>
+  <path class="rule" d="M592,206 H582 V412 H592" style="stroke:var(--mute)"/>
+  <path class="arrow" d="M560,239 L580,239"/>
+  <path class="arrow" d="M430,156 L430,120"/>
+  <text x="438" y="142" class="small">decided in ADR 0013, planned on #769</text>
+  <path class="arrow" d="M722,156 L722,120"/>
+  <text x="730" y="142" class="small">results go to #769</text>
+  <path class="arrow" d="M520,504 L520,424"/>
+  <text x="512" y="443" class="small end">tries the design&#x27;s home screen</text>
+  <path class="arrow" d="M812,504 L812,412"/>
+  <text x="804" y="443" class="small end">explains the AG-UI note</text>
+</svg>
+</div>
+
+<h2 id="stands"><span class="num">2.</span>Where it stands</h2>
+<div class="grid3 stands">
+  <div class="card good">
+    <h3>Decided</h3>
+    <ul>
+      <li>The owner accepted decisions 1, 2 and 3 of the design on <span class="nw">2026-11-28</span>.
+        <a class="nw" href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a> records them.</li>
+      <li>At the charting of map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, the owner decided one Bot for each hage home
+        and no specialists in the first release.</li>
+      <li>The owner decided not to adopt AG-UI now (<span class="nw">2026-11-30</span>). The Bot view reads hage's own messages, shaped
+        like AG-UI 1.0's. Questions stay hage cards.</li>
+    </ul>
+  </div>
+  <div class="card warn">
+    <h3>Waiting for grilling</h3>
+    <ul>
+      <li><a href="https://github.com/maxxhuang/hage/issues/771">#771</a> recommends one front door with two roles. The grilling
+        <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides.</li>
+      <li><a href="https://github.com/maxxhuang/hage/issues/770">#770</a> recommends hage's own git check against a base commit. The grilling
+        <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides.</li>
+    </ul>
+    <p>The home screen and decisions 4 to 7 are open.</p>
+  </div>
+  <div class="card next">
+    <h3>Next</h3>
+    <ul>
+      <li>The two Build tickets for attribution, <a href="https://github.com/maxxhuang/hage/issues/757">#757</a> and
+        <a href="https://github.com/maxxhuang/hage/issues/758">#758</a>, come first.</li>
+      <li>The grillings <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> (task record), <a href="https://github.com/maxxhuang/hage/issues/773">#773</a> (Drive for
+        started sessions), <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> (front door), <a href="https://github.com/maxxhuang/hage/issues/775">#775</a> (wake),
+        <a href="https://github.com/maxxhuang/hage/issues/776">#776</a> (asks) and <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> (notices when hage web is
+        closed) are open.</li>
+      <li><a href="https://github.com/maxxhuang/hage/issues/778">#778</a>, the home-screen prototype ticket, is held while the owner tries the
+        home-screen prototype.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="pages"><span class="num">3.</span>Every page</h2>
+<p>This list shows every page, in the groups of the map. The research notes in <code>docs/research/</code> are the source of truth
+for facts. Each full report has the same base name as its note.</p>
+
+<h3 id="design">The design</h3>
+<p class="note">The centre of the effort. Start with the simplified overview.</p>
+<ul class="pages">
+  <li>
+    <a class="pg" href="hage-coordinator-bot.html">A coordinator bot above hage sessions</a> <span class="tag st-current">Current proposal</span>
+    <p class="q">How can one Bot own your tasks above hage sessions, what is the evidence for it, and in what order should hage build it?</p>
+    <p class="also"><a href="../research/hage-coordinator-bot.md">Research note <code>hage-coordinator-bot.md</code></a> · <a href="simplified/hage-coordinator-bot.html">Simplified overview of the coordinator Bot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="simplified/hage-coordinator-bot.html">One Bot that owns your tasks (simplified)</a> <span class="tag st-current">Current</span>
+    <p class="q">What is the idea, and what did OpenBot, OpenMausBot and the follow-up research add, in about 10 minutes?</p>
+    <p class="also"><a href="hage-coordinator-bot.html">The full design report</a> · <a href="../research/hage-coordinator-bot.md">Research note <code>hage-coordinator-bot.md</code></a></p>
+  </li>
+</ul>
+<h3 id="other-bots">What other bots do</h3>
+<p class="note">Research that fed the design.</p>
+<ul class="pages">
+  <li>
+    <a class="pg" href="bot-memory-and-learning.html">How always-on bots remember and learn, and what hage can take</a> <span class="tag st-research">Research result</span>
+    <p class="q">How do always-on bots work inside the model's small window, what do they remember, how do they learn and change skills, and which ideas fit hage?</p>
+    <p class="also"><a href="../research/bot-memory-and-learning.md">Research note <code>bot-memory-and-learning.md</code></a> · <a href="simplified/hage-coordinator-bot.html">Simplified overview of the coordinator Bot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="openbot-memory-and-learning.html">How OpenBot keeps long work, memory, learning and skills</a> <span class="tag st-research">Research result</span>
+    <p class="q">How does OpenBot fit long work into the model's window, remember the person, learn skills from past work, and let a person hand work to a Bot and check it?</p>
+    <p class="also"><a href="../research/openbot-memory-and-learning.md">Research note <code>openbot-memory-and-learning.md</code></a> · <a href="simplified/openbot.html">Simplified overview of OpenBot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="openbot-request-journey.html">How OpenBot serves a request, from the person's seat</a> <span class="tag st-research">Research result</span>
+    <p class="q">What does the person see and do in OpenBot, from the box that says "Ask anything" to the moment the work is closed?</p>
+    <p class="also"><a href="../research/openbot-request-journey.md">Research note <code>openbot-request-journey.md</code></a> · <a href="simplified/openbot.html">Simplified overview of OpenBot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="simplified/openbot.html">How OpenBot works, and what hage takes (simplified)</a> <span class="tag st-research">Research result</span>
+    <p class="q">What are the main ideas of the two OpenBot reports, and what does each idea mean for the hage Bot?</p>
+    <p class="also"><a href="../research/openbot-memory-and-learning.md">Research note <code>openbot-memory-and-learning.md</code></a> · <a href="../research/openbot-request-journey.md">Research note <code>openbot-request-journey.md</code></a></p>
+  </li>
+  <li>
+    <a class="pg" href="openmausbot-memory-and-learning.html">How OpenMausBot keeps long conversations, memory, recall and skills</a> <span class="tag st-research">Research result</span>
+    <p class="q">How does OpenMausBot fit a long conversation into a small window, keep and tidy its memory, find old work again, and let bots learn skills and hand work to each other?</p>
+    <p class="also"><a href="../research/openmausbot-memory-and-learning.md">Research note <code>openmausbot-memory-and-learning.md</code></a> · <a href="simplified/openmausbot.html">Simplified overview of OpenMausBot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="openmausbot-request-journey.html">How OpenMausBot serves a request, from the person's seat</a> <span class="tag st-research">Research result</span>
+    <p class="q">What does the person type and see in OpenMausBot for one request, who acts at each step, and what must hage take, change or refuse?</p>
+    <p class="also"><a href="../research/openmausbot-request-journey.md">Research note <code>openmausbot-request-journey.md</code></a> · <a href="simplified/openmausbot.html">Simplified overview of OpenMausBot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="simplified/openmausbot.html">How OpenMausBot works, and what hage takes (simplified)</a> <span class="tag st-research">Research result</span>
+    <p class="q">How does OpenMausBot keep memory, how does one request look from your seat, and what does the hage Bot take from it?</p>
+    <p class="also"><a href="../research/openmausbot-memory-and-learning.md">Research note <code>openmausbot-memory-and-learning.md</code></a> · <a href="../research/openmausbot-request-journey.md">Research note <code>openmausbot-request-journey.md</code></a></p>
+  </li>
+  <li>
+    <a class="pg" href="coordinator-bot-prior-art.html">Prior art for a coordinator bot above sessions</a> <span class="tag st-research">Research result</span>
+    <p class="q">How do other products and frameworks run a coordinator bot, and what do the numbers say about when to ask and about specialists?</p>
+    <p class="also"><a href="../research/coordinator-bot-prior-art.md">Research note <code>coordinator-bot-prior-art.md</code></a> · <a href="simplified/hage-coordinator-bot.html">Simplified overview of the coordinator Bot</a></p>
+  </li>
+</ul>
+<h3 id="follow-up">Follow-up research</h3>
+<p class="note">Research that came out of the design.</p>
+<ul class="pages">
+  <li>
+    <a class="pg" href="assistant-and-bot.html">What the Assistant does today, and what each part becomes if it merges into the Bot</a> <span class="tag st-research">Research result, #774 decides</span>
+    <p class="q">Should the Assistant merge into the Bot, and what does each part of the Assistant become?</p>
+    <p class="also"><a href="../research/assistant-and-bot.md">Research note <code>assistant-and-bot.md</code></a> · <a href="simplified/hage-coordinator-bot.html">Simplified overview of the coordinator Bot</a> · <a href="https://github.com/maxxhuang/hage/issues/771">Ticket #771</a></p>
+  </li>
+  <li>
+    <a class="pg" href="agent-evidence.html">What each agent's records show as evidence of work</a> <span class="tag st-research">Research result, #772 decides</span>
+    <p class="q">What can hage show as evidence beside "Ready for you to check", for each agent?</p>
+    <p class="also"><a href="../research/agent-evidence.md">Research note <code>agent-evidence.md</code></a> · <a href="simplified/hage-coordinator-bot.html">Simplified overview of the coordinator Bot</a> · <a href="https://github.com/maxxhuang/hage/issues/770">Ticket #770</a></p>
+  </li>
+  <li>
+    <a class="pg" href="ag-ui-and-the-bot.html">Can AG-UI carry the coordinator Bot?</a> <span class="tag st-decided">Decided, not now</span>
+    <p class="q">Can the hage Bot view use the AG-UI protocol, where would it sit, and does it keep hage's rules?</p>
+    <p class="also"><a href="../research/ag-ui-and-the-bot.md">Research note <code>ag-ui-and-the-bot.md</code></a> · <a href="simplified/hage-coordinator-bot.html">Simplified overview of the coordinator Bot</a></p>
+  </li>
+  <li>
+    <a class="pg" href="ag-ui.html">AG-UI and the hage UX</a> <span class="tag st-research">Research result</span>
+    <p class="q">What can the AG-UI protocol do for the hage UX? This is the general AG-UI research for hage web, not research for the Bot. The Bot's AG-UI note builds on it.</p>
+    <p class="also"><a href="../research/ag-ui.md">Research note <code>ag-ui.md</code></a> · <a href="simplified/ag-ui.html">Simplified overview of AG-UI</a> · <a href="ag-ui-and-the-bot.html">The Bot's AG-UI report</a></p>
+  </li>
+</ul>
+<h3 id="decisions">Decisions</h3>
+<p class="note">What the owner decided, and where the work is planned.</p>
+<ul class="pages">
+  <li>
+    <a class="pg" href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013. The human closes a task, and a stated goal is the human's words</a> <span class="tag st-decided">Decided</span>
+    <p class="q">Which rules of the design did the owner accept on <span class="nw">2026-11-28</span> (decisions 1 to 3), such as the rule that only you close a task?</p>
+    <p class="also"><a href="hage-coordinator-bot.html">The design report</a></p>
+  </li>
+  <li>
+    <a class="pg" href="https://github.com/maxxhuang/hage/issues/769">Map #769, "Coordinator Bot: one Bot that owns your tasks"</a> <span class="tag st-current">Current</span>
+    <p class="q">Which tickets design and build the Bot, what is decided, and what comes next?</p>
+  </li>
+</ul>
+<h3 id="prototypes">Prototypes</h3>
+<p class="note">Throwaway branches, never on main. GitHub shows the source of a prototype, not the page.</p>
+<p>To open a prototype, check out its branch, or open the local copy in <code>docs/research/bot-prototypes/</code> if you have one. Only the two current prototypes have local copies. The three outdated ones stay only on their branches.</p>
+<ul class="pages">
+  <li>
+    <a class="pg" href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-coordinator.html">The hage coordinator Bot, three home screens</a> <span class="tag st-current">Current, for #778</span>
+    <p class="q">What can the Bot's home screen look like, in three versions?</p>
+    <p class="also"><a href="https://github.com/maxxhuang/hage/tree/prototype/coordinator-bot">Branch <code>prototype/coordinator-bot</code></a> · <a href="https://github.com/maxxhuang/hage/issues/778">Ticket #778</a></p>
+  </li>
+  <li>
+    <a class="pg" href="https://github.com/maxxhuang/hage/blob/prototype/bot-ag-ui/docs/research/bot-prototypes/hage-bot-ag-ui-story.html">AG-UI in the hage Bot, as a short story</a> <span class="tag st-current">Current, the explanation</span>
+    <p class="q">How would AG-UI carry the hage Bot view, told as a plain story?</p>
+    <p class="also"><a href="https://github.com/maxxhuang/hage/tree/prototype/bot-ag-ui">Branch <code>prototype/bot-ag-ui</code></a> · <a href="ag-ui-and-the-bot.html">The Bot's AG-UI report</a></p>
+  </li>
+  <li class="dim">
+    <a class="pg" href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-bot-loop.html">A bot in hage (task, Assistant session, pinned notes, schedules)</a> <span class="tag st-rejected">Rejected</span>
+    <p class="q">What if hage adds a bot to the screens that it has now? The owner rejected this prototype, because it still showed sessions, so you still dispatched the work. Its local copy is removed, and it stays only on its branch.</p>
+    <p class="also"><a href="https://github.com/maxxhuang/hage/tree/prototype/coordinator-bot">Branch <code>prototype/coordinator-bot</code></a></p>
+  </li>
+  <li class="dim">
+    <a class="pg" href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-bot-ui.html">A bot inside hage web (three variants)</a> <span class="tag st-rejected">Rejected</span>
+    <p class="q">What if hage web gets a bot beside its sessions? The owner rejected this prototype for the same reason. It still showed sessions, so you still dispatched the work. Its local copy is removed, and it stays only on its branch.</p>
+    <p class="also"><a href="https://github.com/maxxhuang/hage/tree/prototype/coordinator-bot">Branch <code>prototype/coordinator-bot</code></a></p>
+  </li>
+  <li class="dim">
+    <a class="pg" href="https://github.com/maxxhuang/hage/blob/prototype/bot-ag-ui/docs/research/bot-prototypes/hage-bot-ag-ui.html">AG-UI as the wire to the hage Bot view (the technical model)</a> <span class="tag st-evidence">Evidence only</span>
+    <p class="q">Which AG-UI events would carry the Bot view? This model is the evidence for section 10 of the Bot's AG-UI note, and it is hard to follow. The short story explains it. Its local copy is removed, and it stays only on its branch.</p>
+    <p class="also"><a href="https://github.com/maxxhuang/hage/tree/prototype/bot-ag-ui">Branch <code>prototype/bot-ag-ui</code></a> · <a href="../research/ag-ui-and-the-bot.md">The Bot's AG-UI research note</a></p>
+  </li>
+</ul>
+
+<footer>
+  <p>Research and design map of the coordinator Bot, 2026-11-30. Built from the notes in
+  <code>docs/research/</code>, <a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a> and map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

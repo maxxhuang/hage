@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Bot that owns your tasks, a short overview of the coordinator Bot</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .pull { font-size: 20px; font-weight: 600; text-align: center; margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .pull span { color: var(--mute); font-weight: 500; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .documented { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .insource   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .inferred   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unverified { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .who-you    { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .who-bot    { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .who-worker { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .who-hage   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; }
+  .legend span { white-space: nowrap; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  .ba { display:grid; grid-template-columns: 1fr 34px 1fr; align-items: stretch; margin: 14px 0; }
+  .ba .card { margin: 0; }
+  .ba .to { display:flex; align-items:center; justify-content:center; color: var(--mute); font-size: 22px; }
+  .ba .before { border-style: dashed; }
+  .ba .after { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); }
+  .ba .k { color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+  @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } .ba .to { transform: rotate(90deg); height: 34px; } }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .f-blue { fill: color-mix(in srgb, var(--blue) 35%, var(--card)); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+
+  .sv-nav { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; font-size:14px;
+            padding:10px 14px; margin:0 0 28px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .sv-nav .sv-label { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .sv-nav a { color:var(--blue); text-decoration:none; }
+  .sv-nav a[aria-current="page"] { color:var(--ink); font-weight:600; }
+  .sv-nav .sv-full { margin-left:auto; color:var(--mute); }
+  .more { font-size:14px; color:var(--mute); margin-top:14px; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<nav class="sv-nav" aria-label="Simplified pages">
+  <span class="sv-label">Simplified</span>
+  <a href="hage-coordinator-bot.html" aria-current="page">The coordinator Bot</a>
+  <a href="openbot.html">OpenBot</a>
+  <a href="openmausbot.html">OpenMausBot</a>
+  <a href="../bot-research-index.html">Map of all pages</a>
+  <span class="sv-full">Full version: <a href="../hage-coordinator-bot.html">the design report</a></span>
+</nav>
+
+<p class="eyebrow">Simplified overview</p>
+<h1>One Bot that owns your tasks <span class="tag proposal">Proposal, nothing built</span></h1>
+<p class="lead">You talk to one Bot about what you want. The Bot owns the work from there. It hands parts of
+the work to worker sessions, tracks them, and asks you only when it must. Only you close a task. This page
+explains the idea, and the lessons from OpenBot and OpenMausBot that shaped it.</p>
+<p class="note">Reading time about 10 minutes</p>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#idea">The idea</a></li>
+    <li><a href="#seat">One request, from your seat</a></li>
+    <li><a href="#asks">When the Bot asks you</a></li>
+    <li><a href="#taught">What OpenBot and OpenMausBot taught</a></li>
+    <li><a href="#research">What the follow-up research found</a></li>
+    <li><a href="#stands">Where it stands</a></li>
+  </ol>
+</div>
+
+<h2 id="idea"><span class="num">1.</span>The idea</h2>
+<p>You talk to one Bot about a request and its requirements. The Bot owns the work from there. It sends each
+part of the work to a worker session. It tracks the status and the progress, and it moves the work toward the
+goal without being pushed. It asks you when something is unclear, and only then.</p>
+<p>Sessions still exist. They are the Bot's tools, in the way that a browser tab is a tool of a person who does
+research. You do not pick sessions, prompt them or read them to learn where the work stands.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 362" role="img" aria-label="The model in five layers. You write the request in your own words and accept the brief; only you answer an Ask, or, for a Question ask, an acting rule that you wrote, and only you close a task. You talk to the Bot. The Bot is one for each hage home, and the design picks an agent session, not hage code; hage wakes it for a message, a report, a question, a clock or a stall. The Bot owns the task. The task record is the truth, and the Bot's context is only a cache. The task hands parts to assignments, each with its own brief, done-when, report and evidence. Each assignment runs in a worker session, folded into one line, which Show work opens.">
+  <title>The model: you, the Bot, the task, assignments and worker sessions</title>
+  <rect class="k-blue" x="16" y="12" width="240" height="50" rx="10"/>
+  <text x="136" y="42" class="b mid t-blue">You</text>
+  <path class="rule" d="M258,37 L274,37"/>
+  <text x="284" y="33">You write the request in your own words, and you accept the brief.</text>
+  <text x="284" y="51" class="small">Only you answer an Ask (or your acting rule, for a Question ask). Only you close a task.</text>
+  <path class="arrow" d="M136,62 L136,82"/>
+  <text x="148" y="77" class="tiny">talks to</text>
+
+  <rect class="k-violet" x="16" y="84" width="240" height="50" rx="10"/>
+  <text x="136" y="114" class="b mid t-violet">The Bot</text>
+  <path class="rule" d="M258,109 L274,109"/>
+  <text x="284" y="105">One Bot for each hage home. The design picks an agent session, not hage code.</text>
+  <text x="284" y="123" class="small">hage wakes it for a message, a worker report, a worker question, a clock or a stall.</text>
+  <path class="arrow" d="M136,134 L136,154"/>
+  <text x="148" y="149" class="tiny">owns</text>
+
+  <rect class="k-teal" x="16" y="156" width="240" height="50" rx="10"/>
+  <text x="136" y="186" class="b mid t-teal">Task (the record)</text>
+  <path class="rule" d="M258,181 L274,181"/>
+  <text x="284" y="177">The record is the truth. The Bot's own context is only a cache.</text>
+  <text x="284" y="195" class="small">Your ask, the brief with its done-when, the plan, the progress log and the questions.</text>
+  <path class="arrow" d="M136,206 L136,226"/>
+  <text x="148" y="221" class="tiny">hands parts to</text>
+
+  <rect class="k-green" x="16" y="228" width="240" height="50" rx="10"/>
+  <text x="136" y="258" class="b mid t-green">Assignment</text>
+  <path class="rule" d="M258,253 L274,253"/>
+  <text x="284" y="249">One part of the task, handed to one worker.</text>
+  <text x="284" y="267" class="small">Its own brief and done-when, the worker's short report, and the evidence that hage saw.</text>
+  <path class="arrow" d="M136,278 L136,298"/>
+  <text x="148" y="293" class="tiny">runs in</text>
+
+  <rect class="box dashed" x="16" y="300" width="240" height="50" rx="10" style="stroke:var(--mute)"/>
+  <text x="136" y="330" class="b mid t-mute">Worker session</text>
+  <path class="rule" d="M258,325 L274,325"/>
+  <text x="284" y="321">Folded into one line in the conversation. Show work opens it.</text>
+  <text x="284" y="339" class="small">The sessions still exist. They are the Bot's tools, not screens that you must visit.</text>
+</svg>
+</div>
+
+<div class="grid2">
+  <div class="card warn">
+    <h3>Why the first two prototypes missed</h3>
+    <p>Both earlier prototypes added a bot to the screens that hage has now, and the person still sent the work to
+    the sessions. Grok Bot's designers dropped dashboards for the same reason, because "each one gave the user more
+    coordination work". Here the Bot is the front door.</p>
+  </div>
+  <div class="card">
+    <h3>Words on this page</h3>
+    <dl class="words">
+      <dt>Task</dt><dd>What you asked for, with a brief, a plan and a progress log.</dd>
+      <dt>Brief</dt><dd>The Bot's short statement of the work, with done-when items that you accept.</dd>
+      <dt>Assignment</dt><dd>One part of a task that a worker session does.</dd>
+      <dt>Ask</dt><dd>A question or a permission request that an agent stopped on.</dd>
+      <dt>Acting rule</dt><dd>A rule that you write, so that the Assistant may answer a Question ask for you.</dd>
+      <dt>Evidence</dt><dd>What hage saw in a worker's records, such as commands, files and commits.</dd>
+    </dl>
+  </div>
+</div>
+
+<p>The design picks an agent session for the Bot, not hage code (decision 6, still open). So hage stays the gate
+that records, limits and shows. hage wakes
+the Bot for each event and builds the turn from the task record. So the Bot's session can compact, or be replaced,
+with no loss.</p>
+<p class="more">Detail: <a href="../hage-coordinator-bot.html#model">the model</a>,
+<a href="../hage-coordinator-bot.html#want">why the first design missed</a> and
+<a href="../hage-coordinator-bot.html#session">why an agent session</a> in the full report; the design note
+<a href="../../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a>.</p>
+
+<h2 id="seat"><span class="num">2.</span>One request, from your seat</h2>
+<p>This is what you see, from your first message to the close, for a large task. A small request skips the brief and
+stays one line, with no task card.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 306" role="img" aria-label="One request in five steps. One, you ask the Bot with nothing to pick first, and your message and a Thinking line show at once. Two, intake: if the request is unclear, one batch of at most 3 questions, and a large task gets a brief for your OK. Three, working: each hand-off is three quiet lines, and the card shows turn 4 of 12 and Stop. Four, Ready for you to check: the done-when items beside the evidence that hage saw; hage gives no verdict and the Bot never says done. Five, you close: Close or Ask for changes; only you close, and a new message reopens the task. Under steps two to four, Needs you: an open ask stays on top, never in a fold, until you answer it. At the bottom, behind Show work, one click down: each assignment is one line, a click opens the worker's report and the evidence, and Open session is the last click.">
+  <title>One request, from the first message to the close</title>
+  <rect class="k-blue" x="10" y="16" width="140" height="124" rx="10"/>
+  <text x="80" y="40" class="b mid t-blue">You ask</text>
+  <text x="80" y="62" class="small mid">Nothing to pick</text>
+  <text x="80" y="78" class="small mid">first. Your message</text>
+  <text x="80" y="94" class="small mid">and a Thinking</text>
+  <text x="80" y="110" class="small mid">line show at once.</text>
+  <path class="arrow" d="M152,78 L164,78"/>
+
+  <rect class="k-violet" x="166" y="16" width="160" height="124" rx="10"/>
+  <text x="246" y="40" class="b mid t-violet">Intake</text>
+  <text x="246" y="62" class="small mid">If it is unclear,</text>
+  <text x="246" y="78" class="small mid">one batch of at</text>
+  <text x="246" y="94" class="small mid">most 3 questions.</text>
+  <text x="246" y="110" class="small mid">A large task gets</text>
+  <text x="246" y="126" class="small mid">a brief for your OK.</text>
+  <path class="arrow" d="M328,78 L340,78"/>
+
+  <rect class="k-violet" x="342" y="16" width="160" height="124" rx="10"/>
+  <text x="422" y="40" class="b mid t-violet">Working</text>
+  <text x="422" y="62" class="small mid">Each hand-off is</text>
+  <text x="422" y="78" class="small mid">three quiet lines.</text>
+  <text x="422" y="94" class="small mid">The card shows</text>
+  <text x="422" y="110" class="small mid">turn 4 of 12</text>
+  <text x="422" y="126" class="small mid">and Stop.</text>
+  <path class="arrow" d="M504,78 L516,78"/>
+
+  <rect class="k-green" x="518" y="16" width="196" height="124" rx="10"/>
+  <text x="616" y="40" class="b mid t-green">Ready for you to check</text>
+  <text x="616" y="62" class="small mid">The done-when items</text>
+  <text x="616" y="78" class="small mid">beside the evidence</text>
+  <text x="616" y="94" class="small mid">that hage saw.</text>
+  <text x="616" y="110" class="small mid">hage gives no verdict.</text>
+  <text x="616" y="126" class="small mid">The Bot never says done.</text>
+  <path class="arrow" d="M716,78 L728,78"/>
+
+  <rect class="k-blue" x="730" y="16" width="120" height="124" rx="10"/>
+  <text x="790" y="40" class="b mid t-blue">You close</text>
+  <text x="790" y="62" class="small mid">Close, or Ask</text>
+  <text x="790" y="78" class="small mid">for changes.</text>
+  <text x="790" y="94" class="small mid">Only you close.</text>
+  <text x="790" y="110" class="small mid">A new message</text>
+  <text x="790" y="126" class="small mid">reopens it.</text>
+
+  <rect class="k-amber" x="166" y="158" width="548" height="34" rx="8"/>
+  <text x="180" y="180" class="b t-amber">Needs you</text>
+  <text x="262" y="180" class="sm">An open ask stays on top, never in a fold, until you answer it.</text>
+
+  <rect class="box dashed" x="10" y="212" width="840" height="82" rx="10" style="stroke:var(--mute)"/>
+  <text x="28" y="238" class="b t-mute">Behind Show work, one click down</text>
+  <text x="28" y="260" class="small">Each assignment is one line, such as "Reviewer checked the diff. 2 issues. Fixed by Builder."</text>
+  <text x="28" y="278" class="small">A click opens the worker's report and the evidence. Open session is the last click.</text>
+  <rect class="k-mute" x="730" y="226" width="100" height="28" rx="14"/>
+  <text x="780" y="245" class="b mid">Show work</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>The first second.</strong> A "Thinking" line shows before the Bot answers, because silence reads as
+    failure.</li>
+  <li><strong>A small request</strong> starts at once and stays one line, with its assumptions stated. It still gets
+    a record.</li>
+  <li><strong>A busy Bot.</strong> What you type while it works waits as a queued message, with <strong>Send
+    now</strong> and <strong>Remove</strong>. <strong>Stop</strong> on a task stops its workers too.</li>
+  <li><strong>You told it.</strong> If you type in a worker session, the assignment line quotes your words, and the
+    Bot reads them.</li>
+</ul>
+
+<div class="card">
+  <h3>The status words you see</h3>
+  <p><span class="tag proposal">Shaping</span> <span class="tag proposal">Waiting for your OK</span>
+  <span class="tag who-bot">Working</span> <span class="tag partial">Needs you</span>
+  <span class="tag missing">Stuck</span> <span class="tag shipped">Ready for you to check</span>
+  <span class="tag who-you">Closed</span> <span class="tag who-you">Dropped</span></p>
+  <p>hage computes the status from the events in the task record. "Needs you" sits over the others. Only you set
+  Closed or Dropped.</p>
+</div>
+<p class="more">Detail: <a href="../hage-coordinator-bot.html#see">what you see</a> and
+<a href="../hage-coordinator-bot.html#status">status</a> in the full report.</p>
+
+<h2 id="asks"><span class="num">3.</span>When the Bot asks you, and how loud it gets</h2>
+<p>The rule is ask early, ask once and ask little. The research supports it. A separate "is this
+under-specified?" check before the work reached 69.4%, against 61.2% for one agent that decides mid-task. A
+prompt to ask more cut one agent's pass rate on clear problems from 65.6% to 27.5%.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 326" role="img" aria-label="When the Bot asks you. At intake, it asks only if two readings of the request lead to different work; then it sends one batch of at most 3 questions, in the order goal, constraints, inputs, each with options and a default. While the work runs, it asks at once only for a goal question, a hard constraint, an irreversible act, or something only you have, and a question parks only the part that it blocks. For anything else, it picks the default, says so in one line with what to say for the other choice, and first does the work that does not depend on your answer; it never asks what a read-only check can find. Below, a scale from quieter to louder. Quiet: hand-off lines never count as unread. One line: a default the Bot picked, with what to say for the other choice. Loud: an open ask is never folded and shows the time left, and a person-only question never closes by clock.">
+  <title>When the Bot asks you, and how loud each thing is</title>
+  <rect class="k-violet" x="10" y="12" width="270" height="166" rx="12"/>
+  <text x="26" y="38" class="b t-violet">At intake</text>
+  <text x="26" y="62" class="small">It asks only if two readings of the</text>
+  <text x="26" y="80" class="small">request lead to different work.</text>
+  <text x="26" y="98" class="small">Then it sends one batch of at most 3</text>
+  <text x="26" y="116" class="small">questions: goal, constraints, inputs.</text>
+  <text x="26" y="134" class="small">Each has options and a default.</text>
+
+  <rect class="k-amber" x="295" y="12" width="270" height="166" rx="12"/>
+  <text x="311" y="38" class="b t-amber">It asks at once only for</text>
+  <text x="311" y="62" class="small">a goal question</text>
+  <text x="311" y="80" class="small">a hard constraint</text>
+  <text x="311" y="98" class="small">an irreversible act</text>
+  <text x="311" y="116" class="small">something only you have</text>
+  <text x="311" y="140" class="small">A question parks only the part</text>
+  <text x="311" y="158" class="small">that it blocks. Other parts go on.</text>
+
+  <rect class="k-green" x="580" y="12" width="270" height="166" rx="12"/>
+  <text x="596" y="38" class="b t-green">For anything else</text>
+  <text x="596" y="62" class="small">it picks the default and says so in</text>
+  <text x="596" y="80" class="small">one line, with what to say for the</text>
+  <text x="596" y="98" class="small">other choice. It first does the work</text>
+  <text x="596" y="116" class="small">that does not depend on your answer.</text>
+  <text x="596" y="140" class="small">It never asks what a read-only</text>
+  <text x="596" y="158" class="small">check can find.</text>
+
+  <text x="10" y="212" class="b">How loud it gets</text>
+  <text x="10" y="244" class="small">quieter</text>
+  <path class="arrow" d="M58,240 L781,240"/>
+  <text x="786" y="244" class="small">louder</text>
+  <circle class="s-mute" cx="160" cy="240" r="6"/>
+  <circle class="s-green" cx="430" cy="240" r="6"/>
+  <circle class="s-amber" cx="690" cy="240" r="6"/>
+  <text x="160" y="270" class="b mid">Quiet</text>
+  <text x="160" y="288" class="small mid">the three hand-off lines</text>
+  <text x="160" y="304" class="small mid">never count as unread</text>
+  <text x="430" y="270" class="b mid t-green">One line</text>
+  <text x="430" y="288" class="small mid">a default that the Bot picked,</text>
+  <text x="430" y="304" class="small mid">and what to say for the other choice</text>
+  <text x="690" y="270" class="b mid t-amber">Loud</text>
+  <text x="690" y="288" class="small mid">an open ask, never folded,</text>
+  <text x="690" y="304" class="small mid">with a reminder of the time left</text>
+  <text x="690" y="320" class="small mid">person-only never closes by clock</text>
+</svg>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h3>Rules 10 to 12 keep waits and defaults in sight</h3>
+    <ol start="10" class="qs">
+      <li>An open ask is never inside a fold. It sits above every other status of its task until you answer it. No
+        bulk action, such as "mark all read", clears it.</li>
+      <li>Each default that the Bot picks gets one line. The line says what it picked, and what to say for the
+        other choice.</li>
+      <li>A question that waits on you shows a reminder with the time left. A person-only question never closes by
+        clock.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h3>Always yours</h3>
+    <p>Credentials, sign-in, payment and secrets. For hage, also a push, a merge, a delete, a release, a message
+    that leaves the machine, and anything that the task's action rules mark "ask me".</p>
+  </div>
+</div>
+
+<div class="card">
+  <h3>A worker asks the Bot first <span class="tag proposal">Open, decision 4</span></h3>
+  <p>A worker asks the Bot a prose question, not you. The Bot's answer shows on the assignment line as "Picked by the Bot:
+  &lt;answer&gt;", so you can replace it. A worker's structured ask (a permission ask, or its question tool) stays
+  yours. The Bot shows it to you with a recommended option and does not answer it. Only you answer an Ask, or an
+  acting rule that you wrote, for a Question ask. An agent session never answers one (ADR 0006).</p>
+</div>
+<p class="more">Detail: <a href="../hage-coordinator-bot.html#asks">when the Bot asks you</a> and
+<a href="../hage-coordinator-bot.html#asking-evidence">the evidence on asking</a> in the full report.</p>
+
+<h2 id="taught"><span class="num">4.</span>What OpenBot and OpenMausBot taught</h2>
+<p>The research read two products in their public repositories, and it read each one twice. One pass covered the system
+view, which is how the product keeps context, memory and learning. The other pass followed one request from the
+person's seat.</p>
+
+<div class="grid2">
+  <div class="card">
+    <h3><a href="openbot.html">OpenBot</a></h3>
+    <p>A self-hosted workspace of AI coworkers, called Bots, from CopilotKit. You type in one box, "Ask anything".
+    Only the person presses "Mark done". Over four releases, OpenBot turned the task thread for each request off
+    by default (1.1.2) and removed the Agents pages (1.2.0).</p>
+    <p class="more"><a href="openbot.html">Read the OpenBot overview</a></p>
+  </div>
+  <div class="card">
+    <h3><a href="openmausbot.html">OpenMausBot</a></h3>
+    <p>The open-source product closest to hage. One local server drives many coding-agent sessions for one person.
+    A hand-off line is "a record, not an announcement". Its Stop ends every teammate on the request ("Stop means
+    stop").</p>
+    <p class="more"><a href="openmausbot.html">Read the OpenMausBot overview</a></p>
+  </div>
+</div>
+
+<h3 style="margin-top:22px">What the inside teaches (the system view)</h3>
+<ul class="plain">
+  <li><strong>Rebuild each turn from stored fields.</strong> OpenBot builds each goal run from stored fields, with no
+    summary. The Bot builds each wake from the task record.</li>
+  <li><strong>Done needs a person.</strong> OpenBot's Bot can reach <code>ready_for_review</code> and no further. Only
+    the person sets <code>resolved</code>.</li>
+  <li><strong>Evidence beside the worker's words.</strong> OpenMausBot wakes the parent once, with all child reports
+    and the evidence that the harness saw. It tells the parent that a report "is @bot's own account, not
+    verification".</li>
+  <li><strong>Fold the workers, do not hide them.</strong> Both products fold workers and let the person open
+    them.</li>
+  <li><strong>Memory between tasks.</strong> The task record is the memory of one task. What the Bot keeps between
+    tasks is open (open question 6). The broad note proposes the parked notes store
+    (<a href="https://github.com/maxxhuang/hage/issues/163">#163</a>) and pinned notes for it, and, later, a nightly
+    review that proposes notes, skill patches and specialist profiles.</li>
+</ul>
+
+<h3 style="margin-top:22px">Where both products agree, from your seat</h3>
+<p>The fixes in both products move two ways at once. What needs the person gets louder and harder to miss. What
+does not need the person gets quieter. Both also took away screens that the person had to visit or learn. So a
+Bot view in hage starts with the fewest screens, and adds one only when you cannot do the job without it.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 294" role="img" aria-label="The friction pattern. Left, what needs you gets louder. OpenBot: a wait never folds, after an approval hid in a fold. OpenMausBot: an open card now holds back finished. This design: an open ask is never inside a fold, and no bulk action clears it. Right, what does not need you gets quieter. OpenBot: task threads off in 1.1.2 and the Agents pages gone in 1.2.0. OpenMausBot: a hand-off line is a record, not an announcement. This design: a small request stays one line, and hand-off lines never count as unread, with no count badge. Below, both products also took away screens that the person had to visit or learn, so a Bot view in hage starts with the fewest screens.">
+  <title>What needs you gets louder; what does not gets quieter</title>
+  <rect class="k-amber" x="10" y="12" width="410" height="220" rx="12"/>
+  <text x="26" y="40" class="b t-amber">What needs you gets louder</text>
+  <text x="26" y="72" class="b sm">OpenBot</text>
+  <text x="26" y="90" class="sm">A wait never folds, after an approval hid in a fold.</text>
+  <text x="26" y="124" class="b sm">OpenMausBot</text>
+  <text x="26" y="142" class="sm">An open card now holds back 'finished'.</text>
+  <text x="26" y="176" class="b sm">This design</text>
+  <text x="26" y="194" class="sm">An open ask is never inside a fold.</text>
+  <text x="26" y="212" class="sm">No bulk action clears it.</text>
+
+  <rect class="k-teal" x="440" y="12" width="410" height="220" rx="12"/>
+  <text x="456" y="40" class="b t-teal">What does not need you gets quieter</text>
+  <text x="456" y="72" class="b sm">OpenBot</text>
+  <text x="456" y="90" class="sm">Task threads off in 1.1.2. Agents pages gone in 1.2.0.</text>
+  <text x="456" y="124" class="b sm">OpenMausBot</text>
+  <text x="456" y="142" class="sm">A hand-off line is a record, not an announcement.</text>
+  <text x="456" y="176" class="b sm">This design</text>
+  <text x="456" y="194" class="sm">A small request stays one line. Hand-off lines</text>
+  <text x="456" y="212" class="sm">never count as unread. No count badge.</text>
+
+  <text x="430" y="262" class="mid">Both products also took away screens that the person had to visit or learn.</text>
+  <text x="430" y="282" class="small mid">So a Bot view in hage starts with the fewest screens.</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>The first second shows something.</strong> Before 0.3.0, OpenBot's Send "did nothing visible for
+    seconds".</li>
+  <li><strong>You can talk to a busy Bot, and Stop stops everything.</strong></li>
+  <li><strong>One set of status words.</strong> OpenBot fixed a board that read "Failed" beside a card that read
+    "Couldn't finish".</li>
+  <li><strong>You may type into a worker.</strong></li>
+</ul>
+
+<h3 style="margin-top:22px">Where they split, and what this design picks</h3>
+<table>
+  <tr><th>Topic</th><th>OpenBot</th><th>OpenMausBot</th><th>This design</th></tr>
+  <tr><td>Closing</td><td>Only the person marks a task done, but the card says "Done" when the Bot
+    finishes</td><td>A goal ends on the lead bot's own "Completed"</td><td>Copies neither word. Only you close
+    (ADR 0013)</td></tr>
+  <tr><td>An unanswered question</td><td>No timeout and no reminder</td><td>A reminder at 24 h. Delegated work
+    closes at 72 h</td><td>A reminder with the time left. A person-only question never closes by clock</td></tr>
+  <tr><td>Proof of work</td><td>The report under the card</td><td>Receipt off by default. "Check before done" also off by
+    default <span class="tag unverified">Unverified (h)</span></td><td>The evidence and the checker's line on every "Ready", by default</td></tr>
+  <tr><td>Asking at intake</td><td colspan="2">Neither product has an intake check or a brief</td><td>One batch of
+    at most 3 questions, and a brief for a large task</td></tr>
+  <tr><td>When you are away</td><td>A push 45 s after an unread finish</td><td>An Inbox and a daily
+    brief</td><td>Not decided (open question 7)</td></tr>
+</table>
+<p class="more">Detail: <a href="../hage-coordinator-bot.html#seat">your seat in OpenBot and OpenMausBot</a> and
+<a href="../hage-coordinator-bot.html#ceremony">a warning about ceremony</a> in the full report; the broad
+report's <a href="../bot-memory-and-learning.html#coordinator">coordinator section</a> and
+<a href="../bot-memory-and-learning.html#seat">the request from the person's seat</a>.</p>
+
+<h2 id="research"><span class="num">5.</span>What the follow-up research found</h2>
+<p>Three research results came after the design. Each one recommends, and does not decide. Grilling tickets on
+the map decide the first two (<a href="https://github.com/maxxhuang/hage/issues/774">#774</a> and
+<a href="https://github.com/maxxhuang/hage/issues/772">#772</a>). The owner decided the third one on 2026-11-30, and
+the answer is not now.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 300" role="img" aria-label="Two research results. Left, #771, one front door with two roles; a research result that #774 decides. You talk to the Bot, the only voice, an agent session. The Bot reads the Assistant's code and adds to it. The Assistant's code is hage code, mostly kept, with the queue, loose ends, notifications, prepared replies and acting rules, for the sessions that you run yourself. The Assistant sessions retire, and ADR 0006 does not change. Right, #770, evidence beside Ready; a research result that #772 decides. Step 1, the assignment starts, and hage records the base commit and the branch. Step 2, the worker works, and hage reads its records for commands, exit codes and files. Step 3, at Ready, hage runs its own git check for new commits, changed files and pushes, beside the done-when. A quiet git commit -q leaves no fact in claude's records. hage keeps each line when it sees it.">
+  <title>One front door with two roles, and evidence from hage's own git check</title>
+  <rect class="box" x="10" y="10" width="410" height="280" rx="12"/>
+  <text x="28" y="36" class="b">#771. One front door, two roles</text>
+  <text x="28" y="54" class="small">Research result. The grilling ticket #774 decides.</text>
+  <rect class="k-blue" x="28" y="74" width="80" height="44" rx="10"/>
+  <text x="68" y="101" class="b mid t-blue">You</text>
+  <path class="arrow blue" d="M110,96 L148,96"/>
+  <rect class="k-violet" x="150" y="74" width="250" height="44" rx="10"/>
+  <text x="275" y="92" class="b mid t-violet">The Bot</text>
+  <text x="275" y="109" class="small mid">the only voice, an agent session</text>
+  <path class="arrow violet" d="M275,120 L275,150"/>
+  <text x="285" y="140" class="tiny">reads it and adds to it</text>
+  <rect class="k-teal" x="150" y="152" width="250" height="108" rx="10"/>
+  <text x="275" y="175" class="b mid t-teal">The Assistant's code</text>
+  <text x="275" y="196" class="small mid">hage code, mostly kept: the queue,</text>
+  <text x="275" y="213" class="small mid">loose ends, notifications, prepared</text>
+  <text x="275" y="230" class="small mid">replies and acting rules, for the</text>
+  <text x="275" y="247" class="small mid">sessions that you run yourself</text>
+  <text x="28" y="280" class="small">The Assistant sessions retire. ADR 0006 does not change.</text>
+
+  <rect class="box" x="440" y="10" width="410" height="280" rx="12"/>
+  <text x="458" y="36" class="b">#770. Evidence beside Ready</text>
+  <text x="458" y="54" class="small">Research result. The grilling ticket #772 decides.</text>
+  <rect class="k-mute" x="458" y="72" width="374" height="44" rx="10"/>
+  <text x="474" y="90" class="b sm">1. The assignment starts</text>
+  <text x="474" y="107" class="small">hage records the base commit and the branch.</text>
+  <path class="arrow" d="M645,116 L645,132"/>
+  <rect class="k-mute" x="458" y="134" width="374" height="44" rx="10"/>
+  <text x="474" y="152" class="b sm">2. The worker works</text>
+  <text x="474" y="169" class="small">hage reads its records: commands, exit codes, files.</text>
+  <path class="arrow green" d="M645,178 L645,194"/>
+  <rect class="k-green" x="458" y="196" width="374" height="44" rx="10"/>
+  <text x="474" y="214" class="b sm t-green">3. At Ready, hage runs its own git check</text>
+  <text x="474" y="231" class="small">new commits, changed files and pushes, beside the done-when</text>
+  <text x="458" y="262" class="small">A quiet git commit -q leaves no fact in claude's records.</text>
+  <text x="458" y="278" class="small">hage keeps each evidence line when it sees it.</text>
+</svg>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h3>One front door with two roles <span class="tag caveat">Research result, #774 decides</span></h3>
+    <p><a href="https://github.com/maxxhuang/hage/issues/771">#771</a> asked if the Assistant should merge into
+    the Bot. It recommends option (b). The Bot is the only voice, and the Assistant sessions retire. The Assistant's
+    code stays for the sessions that you run yourself. ADR 0006 does not change. The cost is two names behind one
+    door, and the Assistant's code must learn which sessions the Bot owns.</p>
+    <p class="more">Detail: <a href="../assistant-and-bot.html#short">the short version</a>,
+    <a href="../assistant-and-bot.html#options">the options</a> and
+    <a href="../assistant-and-bot.html#recommendation">the recommendation</a>; the note
+    <a href="../../research/assistant-and-bot.md">assistant-and-bot.md</a>.</p>
+  </div>
+  <div class="card">
+    <h3>Evidence from hage's own git check <span class="tag caveat">Research result, #772 decides</span></h3>
+    <p><a href="https://github.com/maxxhuang/hage/issues/770">#770</a> read what each agent's records show. claude's
+    git facts miss a quiet <code>git commit -q</code>, and 268 of 283 claude commit commands on the owner's machine
+    used <code>-q</code>. So the note recommends a base commit at the start and hage's own git check at "Ready". It
+    also recommends that hage keeps each evidence line, because claude deletes transcripts after 30 days by
+    default.</p>
+    <p class="more">Detail: <a href="../agent-evidence.html#short">the short version</a> and
+    <a href="../agent-evidence.html#git">what hage can see without the records</a>; the note
+    <a href="../../research/agent-evidence.md">agent-evidence.md</a>.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h3>AG-UI as the wire to the Bot view <span class="tag shipped">Decided: not now</span></h3>
+  <p>AG-UI is an open protocol that streams an agent's events to a page. CopilotKit makes it, and OpenBot uses it.
+  The research finds that it can carry the Bot view, with one thread for the Bot and one for each worker. Asks, the
+  task list, the queue and Stop stay in hage's own API, because an open AG-UI interrupt ties every new input to an
+  answer. OpenBot met the same blocking. Its server answers its approvals, and the browser drops those interrupts.
+  The owner decided not to adopt AG-UI now. The Bot view reads hage's own messages, shaped like AG-UI's, so a later
+  switch needs only a translator. Questions stay hage cards. Look again when the Bot should appear on a screen that
+  hage does not build, or when AG-UI standardizes attach and resumable streams.</p>
+  <p class="more">Detail: <a href="../ag-ui-and-the-bot.html#short">the short version</a>,
+  <a href="../ag-ui-and-the-bot.html#fit">fit, need by need</a> and
+  <a href="../ag-ui-and-the-bot.html#recommendation">the recommendation</a>; the note
+  <a href="../../research/ag-ui-and-the-bot.md">ag-ui-and-the-bot.md</a>; and for AG-UI in general,
+  <a href="ag-ui.html">AG-UI, and what it can do for hage</a>.</p>
+</div>
+
+<div class="card">
+  <h3>Who already does this (the prior art behind the design)</h3>
+  <p>Claude Code Projects, Cursor Projects, Factory Workstreams and Devin already put one coordinator chat in front,
+  with the workers one click down. Over 260 configurations, the mean gain from multi-agent systems was -0.3%. So one
+  general worker does the writes of a task.</p>
+  <p class="more">Detail: <a href="../coordinator-bot-prior-art.html#short">the short version</a> and
+  <a href="../coordinator-bot-prior-art.html#summary">the summary</a> of the prior-art report; the note
+  <a href="../../research/coordinator-bot-prior-art.md">coordinator-bot-prior-art.md</a>.</p>
+</div>
+
+<h2 id="stands"><span class="num">6.</span>Where it stands</h2>
+<p><span class="tag proposal">Proposal</span> The design is a proposal, and nothing is built. The design and build
+work is on the wayfinder map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, "Coordinator Bot: one
+Bot that owns your tasks".</p>
+
+<div class="grid3">
+  <div class="card good">
+    <h3>Decided</h3>
+    <p>The owner accepted decisions 1 to 3 on 2026-11-28, and
+    <a href="../../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>
+    records them.</p>
+    <ol class="qs">
+      <li>The task is the hage Task, with a brief.</li>
+      <li>Only the person closes a task. hage never does.</li>
+      <li>A goal that you state, or accept in a brief, is your words.</li>
+    </ol>
+    <p>At the charting of map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, the owner decided one
+    Bot for each hage home and no specialists in the first release.</p>
+  </div>
+  <div class="card warn">
+    <h3>Open</h3>
+    <p>The home screen. The owner holds this decision until they have used the prototype for a while.</p>
+    <p>Decisions 4 to 7. They cover where worker questions go, your click for a new specialist, the Bot as an
+    agent session with Drive for its own workers only, and attribution first.</p>
+    <p>The full report also lists open questions 1 and 3 to 9, such as the default budget of a task and how the
+    Bot reaches you when hage web is closed.</p>
+  </div>
+  <div class="card">
+    <h3>First step</h3>
+    <p>Fix two attribution defects (<a href="https://github.com/maxxhuang/hage/issues/757">#757</a>,
+    <a href="https://github.com/maxxhuang/hage/issues/758">#758</a>) before a Bot drives workers. If not, the record
+    would show the Bot's work as yours.</p>
+  </div>
+</div>
+<p>Grilling tickets on map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> decide the open parts: <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> (the task record), <a href="https://github.com/maxxhuang/hage/issues/773">#773</a>
+(Drive for started sessions), <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> (the front door), <a href="https://github.com/maxxhuang/hage/issues/775">#775</a> (wake), <a href="https://github.com/maxxhuang/hage/issues/776">#776</a> (asks) and
+<a href="https://github.com/maxxhuang/hage/issues/777">#777</a> (notices when hage web is closed). The home-screen prototype ticket <a href="https://github.com/maxxhuang/hage/issues/778">#778</a> is held while
+the owner tries the prototype.</p>
+<p class="more">Detail: <a href="../hage-coordinator-bot.html#rules">how this keeps hage's rules</a>,
+<a href="../hage-coordinator-bot.html#order">the order of work</a> and
+<a href="../hage-coordinator-bot.html#questions">the open questions</a> in the full report;
+<a href="../../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>.</p>
+
+<footer>
+  <p>Simplified overview of the coordinator Bot research, 2026-11-30. Built from the design note
+  <a href="../../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a>, section 9 of
+  <a href="../../research/bot-memory-and-learning.md">bot-memory-and-learning.md</a>,
+  <a href="../../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>, and the
+  research results <a href="../../research/assistant-and-bot.md">assistant-and-bot.md</a>,
+  <a href="../../research/agent-evidence.md">agent-evidence.md</a> and
+  <a href="../../research/ag-ui-and-the-bot.md">ag-ui-and-the-bot.md</a>. The full reports:
+  <a href="../hage-coordinator-bot.html">the design</a>,
+  <a href="../bot-memory-and-learning.html">bot memory and learning</a>,
+  <a href="../coordinator-bot-prior-art.html">the prior art</a>,
+  <a href="../assistant-and-bot.html">the Assistant and the Bot</a>,
+  <a href="../agent-evidence.html">agent evidence</a> and
+  <a href="../ag-ui-and-the-bot.html">AG-UI and the Bot</a>. The product overviews:
+  <a href="openbot.html">OpenBot</a> and <a href="openmausbot.html">OpenMausBot</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

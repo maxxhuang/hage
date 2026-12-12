@@ -1,0 +1,8 @@
+@import "./page/base.css";
+@import "./page/table.css";
+@import "./page/agenda.css";
+@import "./page/cards.css";
+@import "./page/form.css";
+@import "./page/form/agenda.css";
+@import "./page/form/cards.css";
+@import "./page/tab.css";

@@ -1,0 +1,1694 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AG-UI, and what it can do for hage</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a6fdb; --green:#2c8a57; --amber:#b45f06; --red:#c8343a; --violet:#7038d8; --teal:#0e7f86; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  h4 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  pre { font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--soft); border-radius: 10px;
+        padding: 12px 14px; overflow-x: auto; margin: 10px 0; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  table.dense { font-size: 14px; }
+  table.dense td, table.dense th { padding: 6px 7px; }
+  table.dense code { font-size: 12.5px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ol, .short ul { margin: 6px 0 0; padding-left: 22px; }
+  .short li { margin: 5px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .t-d { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .t-j { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .t-s { background: color-mix(in srgb, var(--teal) 16%, transparent); color: var(--teal); }
+  .t-u { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .t-r { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .f-good { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .f-part { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .f-ext  { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .f-judg { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .f-gap  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .v-first { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .v-next  { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .v-later { background: color-mix(in srgb, var(--mute) 18%, transparent); color: var(--mute); }
+  .v-defer { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .v-no    { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  .violet { border-left: 4px solid var(--violet); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 7px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 4px; }
+  .legend span { white-space: nowrap; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:6px; border:1.5px solid; }
+  .sw.green  { border-color: var(--green);  background: color-mix(in srgb, var(--green) 14%, var(--card)); }
+  .sw.blue   { border-color: var(--blue);   background: color-mix(in srgb, var(--blue) 14%, var(--card)); }
+  .sw.violet { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, var(--card)); }
+  .sw.teal   { border-color: var(--teal);   background: color-mix(in srgb, var(--teal) 14%, var(--card)); }
+  .sw.amber  { border-color: var(--amber);  background: color-mix(in srgb, var(--amber) 14%, var(--card)); }
+  .sw.red    { border-color: var(--red);    background: color-mix(in srgb, var(--red) 12%, var(--card)); }
+  .sw.mute   { border-color: var(--mute);   background: color-mix(in srgb, var(--mute) 12%, var(--card)); }
+  .note { color: var(--mute); font-size: 14px; }
+  .cap { color: var(--mute); font-size: 14px; margin: 10px 2px 0; }
+  a { color: var(--blue); }
+
+  .opt { margin: 22px 0; }
+  .opt-h { display:flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 4px; }
+  .opt-h h3 { margin: 0; font-size: 19px; }
+  .opt-n { display:inline-flex; width: 30px; height: 30px; border-radius: 50%; background: var(--violet); color: var(--card);
+           font-weight: 700; align-items:center; justify-content:center; flex: none; align-self: center; }
+  .ygc { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 12px 0 8px; }
+  .ygc > div { background: var(--soft); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; }
+  .ygc > div p { margin: 4px 0; }
+  .ygc .k { display:block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+  .ygc .get .k { color: var(--green); } .ygc .cost .k { color: var(--amber); } .ygc .catch .k { color: var(--red); }
+  .proto { font-size: 13.5px; color: var(--mute); margin: 6px 0 0; }
+  .proto code { font-size: 12px; word-break: break-all; }
+
+  .stepper { display:none; gap:8px; align-items:center; margin: 0 0 10px; flex-wrap: wrap; }
+  .js .stepper { display:flex; }
+  .stepper button { font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line);
+                    background: var(--soft); color: var(--ink); cursor: pointer; }
+  .stepper button:hover { border-color: var(--violet); }
+  .stepper .info { color: var(--mute); font-size: 14px; margin-left: 6px; }
+  #run-svg .step { transition: opacity .2s; }
+  #run-svg .step.dim { opacity: .14; }
+  #run-svg .step.cur .rowbg { stroke: var(--violet); stroke-width: 2; }
+
+  .gaps { display:grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr)); gap: 10px; margin: 14px 0; }
+  .gapc { display:grid; grid-template-columns: 26px 1fr; gap: 2px 10px; background: var(--card); border:1px solid var(--line);
+          border-radius: 12px; padding: 12px 14px; }
+  .gapc svg.mark { width: 22px; height: 22px; margin-top: 1px; }
+  .gapc h4 { margin: 0; font-size: 15px; }
+  .gapc p { margin: 3px 0; font-size: 14px; }
+  .gapc .row { grid-column: 2; }
+  .gapc .lbl { color: var(--mute); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+  .chip { display:inline-block; font: 12px ui-monospace, "SF Mono", Menlo, monospace; padding: 1px 7px; border-radius: 6px;
+          border: 1.5px solid; margin: 2px 4px 2px 0; white-space: nowrap; }
+  .c-custom { border-color: var(--violet); color: var(--violet); }
+  .c-act    { border-color: var(--teal); color: var(--teal); }
+  .c-meta   { border-color: var(--blue); color: var(--blue); }
+  .c-call   { border-color: var(--green); color: var(--green); }
+  .c-schema { border-color: var(--amber); color: var(--amber); }
+  .c-std    { border-color: var(--mute); color: var(--ink); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .ev { font: 11px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--ink); }
+  svg .evb { font: 600 11px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--ink); }
+  svg .mt { font: 10px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--ink); }
+  svg .mtb { font: 600 10px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--ink); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .rowbg { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.both { marker-start: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .arrow.amber.both { marker-start: url(#tip-amber); }
+  svg .arrow.blue.both { marker-start: url(#tip-blue); }
+  svg .thick { stroke-width: 2.6; }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .guide { stroke: var(--mute); stroke-width: 1; fill: none; stroke-dasharray: 2 3; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · AG-UI and the hage UX · 2026-11-28</p>
+<h1>AG-UI, and what it can do for hage</h1>
+<p class="lead">AG-UI is an open protocol. It tells a screen what an agent does, as a stream of small typed
+messages. This page explains AG-UI with one example run. Then it shows where AG-UI can plug into
+hage, the five options in order, what each one costs, and what AG-UI cannot do for hage.</p>
+<p class="note">Based on the research note <a href="../research/ag-ui.md">AG-UI and the hage UX</a>
+(2026-11-28). The note read AG-UI at commit <code>ed94ca4a</code> and hage at <code>b3228484</code>.
+Nobody built, ran or measured anything for it. Tags on this page:
+<span class="tag t-d">documented</span> a spec or docs page says it;
+<span class="tag t-r">registry</span> npm, PyPI or GitHub data;
+<span class="tag t-j">we think</span> a judgment, not a fact;
+<span class="tag t-s">in source</span> read in the source code;
+<span class="tag t-u">not confirmed</span> a claim that nobody checked.</p>
+<p class="note">Simplified version: <a href="simplified/ag-ui.html">a short overview of AG-UI and what it can do for hage</a>.</p>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#minute">The one-minute version</a></li>
+    <li><a href="#what">What AG-UI is</a></li>
+    <li><a href="#run">One run, event by event</a></li>
+    <li><a href="#neighbours">AG-UI next to ACP, MCP and A2A</a></li>
+    <li><a href="#hage">How hage works today, and where AG-UI plugs in</a></li>
+    <li><a href="#options">The five options, one by one</a></li>
+    <li><a href="#limit">The honest limit</a></li>
+    <li><a href="#gaps">What AG-UI cannot do for hage</a></li>
+    <li><a href="#unconfirmed">Not confirmed</a></li>
+    <li><a href="#glossary">Glossary</a></li>
+  </ol>
+</div>
+
+<!-- ============================================================ 1 -->
+<h2 id="minute"><span class="num">1.</span>The one-minute version</h2>
+
+<div class="card short">
+  <h3>What AG-UI is</h3>
+  <p>AG-UI (the Agent-User Interaction protocol) is a wire format between an agent and a screen. The
+  agent side sends small typed messages, called <strong>events</strong>: "a reply starts", "here are
+  three more words", "a tool call starts", "the run is done". The screen draws each event when it
+  comes. CopilotKit made AG-UI. It has an MIT license. Its spec 1.0 is frozen since 2026-09-17.</p>
+  <h3 style="margin-top:14px">The verdict <span class="tag t-j">we think</span></h3>
+  <ol>
+    <li><strong>Use AG-UI 1.0 as the wire</strong> between hage's journal and a new native
+      conversation view in hage web.</li>
+    <li><strong>Keep it a view.</strong> hage stays the one writer. Toad stays for driving at first.</li>
+    <li><strong>Do not use AG-UI for the fleet.</strong> Do not take in CopilotKit or the AG-UI client
+      libraries.</li>
+  </ol>
+  <p style="margin-top:12px"><strong>The honest limit.</strong> The main gain is a fast conversation view for
+  every session, with no Toad process. That gain does not need AG-UI. AG-UI adds a defined run model,
+  test fixtures and an open door to outside clients. <a href="#limit">Section 7</a> shows the
+  difference.</p>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 262" role="img" aria-label="The ranked options in three columns. Now: option 1, a native read-only view, do first; option 2, asks as interrupts, do with 1. After 1: option 3, drive from the native view, second step; option 4, shared state, when 1 needs it. Later, or never: option 5, an outside AG-UI endpoint, deferred as an open question; and a reject box with CopilotKit or the AG-UI client in hage web, the fleet as one AG-UI agent, and framework adapters that run the agents.">
+  <text x="20" y="24" class="small b">NOW</text>
+  <text x="320" y="24" class="small b">AFTER OPTION 1</text>
+  <text x="600" y="24" class="small b">LATER, OR NEVER</text>
+
+  <rect class="k-green" x="20" y="36" width="270" height="78" rx="12"/>
+  <text x="36" y="60" class="b">1  Native read-only view</text>
+  <text x="36" y="78" class="small">every session opens at once, no Toad</text>
+  <rect class="s-green" x="36" y="88" width="62" height="18" rx="9"/>
+  <text x="67" y="101" class="tiny mid t-card b">Do first</text>
+
+  <rect class="k-green" x="20" y="126" width="270" height="78" rx="12"/>
+  <text x="36" y="150" class="b">2  Asks as interrupts</text>
+  <text x="36" y="168" class="small">the decision card sits at its tool call</text>
+  <rect class="s-green" x="36" y="178" width="66" height="18" rx="9"/>
+  <text x="69" y="191" class="tiny mid t-card b">Do with 1</text>
+
+  <rect class="k-blue" x="320" y="36" width="250" height="78" rx="12"/>
+  <text x="336" y="60" class="b">3  Drive from the native view</text>
+  <text x="336" y="78" class="small">prompt, steer, stop as hage calls</text>
+  <rect class="s-blue" x="336" y="88" width="78" height="18" rx="9"/>
+  <text x="375" y="101" class="tiny mid t-card b">Second step</text>
+
+  <rect class="k-mute" x="320" y="126" width="250" height="78" rx="12"/>
+  <text x="336" y="150" class="b">4  Shared state</text>
+  <text x="336" y="168" class="small">status, mode, model, context fill</text>
+  <rect class="s-mute" x="336" y="178" width="100" height="18" rx="9"/>
+  <text x="386" y="191" class="tiny mid t-card b">When 1 needs it</text>
+
+  <rect class="k-amber" x="600" y="36" width="250" height="78" rx="12"/>
+  <text x="616" y="60" class="b">5  Outside AG-UI endpoint</text>
+  <text x="616" y="78" class="small">phone, Slack, terminal, CopilotKit</text>
+  <rect class="s-amber" x="616" y="88" width="126" height="18" rx="9"/>
+  <text x="679" y="101" class="tiny mid t-card b">Defer: open question</text>
+
+  <rect class="k-red dashed" x="600" y="126" width="250" height="124" rx="12"/>
+  <text x="616" y="150" class="b t-red">Reject</text>
+  <text x="616" y="172" class="small">CopilotKit or @ag-ui/client</text>
+  <text x="616" y="188" class="small">inside hage web</text>
+  <text x="616" y="210" class="small">the fleet as one AG-UI agent</text>
+  <text x="616" y="232" class="small">adapters that run the agents</text>
+
+  <path class="arrow" d="M292,120 L318,120"/>
+  <path class="arrow dash" d="M572,75 L598,75"/>
+</svg>
+<p class="cap">Options 3, 4 and 5 are possible only after option 1. The order is a judgment
+<span class="tag t-j">we think</span>. Nothing in it is measured.</p>
+</div>
+
+<!-- ============================================================ 2 -->
+<h2 id="what"><span class="num">2.</span>What AG-UI is</h2>
+
+<p><strong>An example first.</strong> An agent fixes a bug. The screen must show its words as they come,
+each tool that it runs, and the end of the work. Every agent framework has its own way to report
+these things. AG-UI gives one shape for each of them, so one screen can show many kinds of agent.</p>
+
+<p>The words:</p>
+<ul>
+  <li>An <strong>event</strong> is one small JSON object with a <code>type</code>. For example, three more
+    words of a reply:
+    <pre>{"type": "TEXT_MESSAGE_CONTENT", "messageId": "m1", "delta": "I will run"}</pre></li>
+  <li>A <strong>run</strong> is one exchange. The screen sends one request, the <code>RunAgentInput</code>.
+    The agent side sends back one ordered stream of events. A run starts with <code>RUN_STARTED</code>.
+    It ends with <code>RUN_FINISHED</code> or <code>RUN_ERROR</code>.</li>
+  <li>A <strong>thread</strong> is one conversation. It holds many runs, in order. The
+    <code>threadId</code> names it.</li>
+  <li>The <strong>producer</strong> writes the events: the agent, or a program in front of it. The
+    <strong>consumer</strong> reads them: the screen.</li>
+</ul>
+
+<div class="card">
+<svg viewBox="0 0 860 328" role="img" aria-label="Left, the agent side, the producer. Right, the UI side, the consumer. Between them, events go one way, from the agent side to the UI side, over HTTP and server-sent events: RUN_STARTED, TEXT_MESSAGE_CONTENT, TOOL_CALL_START, TOOL_CALL_RESULT, STATE_DELTA, RUN_FINISHED. One request goes the other way at the start of each run: RunAgentInput. Below, the 31 event types of spec 1.0 in 8 families: runs and steps 5, text 4, tool calls 5, state 3, reasoning 7, activity 2, subagents 3, passthrough 2.">
+  <rect class="k-green" x="20" y="40" width="200" height="150" rx="12"/>
+  <text x="120" y="68" class="b mid t-green">Agent side</text>
+  <text x="120" y="86" class="small mid">the producer</text>
+  <text x="120" y="112" class="mid">an agent, or a program</text>
+  <text x="120" y="129" class="mid">in front of it</text>
+  <text x="120" y="156" class="small mid">for example LangGraph,</text>
+  <text x="120" y="171" class="small mid">Google ADK, Claude Agent SDK</text>
+
+  <rect class="k-teal" x="640" y="40" width="200" height="150" rx="12"/>
+  <text x="740" y="68" class="b mid t-teal">UI side</text>
+  <text x="740" y="86" class="small mid">the consumer</text>
+  <text x="740" y="112" class="mid">draws each event</text>
+  <text x="740" y="129" class="mid">when it comes</text>
+  <text x="740" y="156" class="small mid">for example CopilotKit,</text>
+  <text x="740" y="171" class="small mid">Slack, a terminal client</text>
+
+  <rect class="k-violet" x="264" y="66" width="78" height="20" rx="5"/>
+  <text x="303" y="80" class="mt mid">RUN_STARTED</text>
+  <rect class="k-teal" x="352" y="66" width="132" height="20" rx="5"/>
+  <text x="418" y="80" class="mt mid">TEXT_MESSAGE_CONTENT</text>
+  <rect class="k-amber" x="494" y="66" width="102" height="20" rx="5"/>
+  <text x="545" y="80" class="mt mid">TOOL_CALL_START</text>
+  <rect class="k-amber" x="285" y="96" width="108" height="20" rx="5"/>
+  <text x="339" y="110" class="mt mid">TOOL_CALL_RESULT</text>
+  <rect class="k-green" x="403" y="96" width="78" height="20" rx="5"/>
+  <text x="442" y="110" class="mt mid">STATE_DELTA</text>
+  <rect class="k-violet" x="491" y="96" width="84" height="20" rx="5"/>
+  <text x="533" y="110" class="mt mid">RUN_FINISHED</text>
+
+  <text x="430" y="130" class="small mid t-violet">events go one way, agent side to UI side (HTTP + SSE)</text>
+  <path class="arrow violet thick" d="M222,138 L636,138"/>
+
+  <path class="arrow teal" d="M638,170 L224,170"/>
+  <text x="430" y="187" class="small mid t-teal">one request in, at the start of each run: RunAgentInput</text>
+  <text x="430" y="202" class="small mid">threadId, runId, messages, plus state, tools, resume …</text>
+
+  <text x="20" y="242" class="small b">31 EVENT TYPES IN 8 FAMILIES (SPEC 1.0)</text>
+  <rect class="k-violet" x="20" y="254" width="96" height="58" rx="8"/>
+  <text x="68" y="272" class="small b mid t-ink">Runs, steps</text>
+  <text x="68" y="287" class="tiny mid">5 events</text>
+  <text x="68" y="303" class="mt mid">RUN_*, STEP_*</text>
+  <rect class="k-teal" x="124" y="254" width="96" height="58" rx="8"/>
+  <text x="172" y="272" class="small b mid t-ink">Text</text>
+  <text x="172" y="287" class="tiny mid">4 events</text>
+  <text x="172" y="303" class="mt mid">TEXT_MESSAGE_*</text>
+  <rect class="k-amber" x="228" y="254" width="96" height="58" rx="8"/>
+  <text x="276" y="272" class="small b mid t-ink">Tool calls</text>
+  <text x="276" y="287" class="tiny mid">5 events</text>
+  <text x="276" y="303" class="mt mid">TOOL_CALL_*</text>
+  <rect class="k-green" x="332" y="254" width="96" height="58" rx="8"/>
+  <text x="380" y="272" class="small b mid t-ink">State</text>
+  <text x="380" y="287" class="tiny mid">3 events</text>
+  <text x="380" y="303" class="mt mid">STATE_*</text>
+  <rect class="k-mute" x="436" y="254" width="96" height="58" rx="8"/>
+  <text x="484" y="272" class="small b mid t-ink">Reasoning</text>
+  <text x="484" y="287" class="tiny mid">7 events</text>
+  <text x="484" y="303" class="mt mid">REASONING_*</text>
+  <rect class="k-green" x="540" y="254" width="96" height="58" rx="8"/>
+  <text x="588" y="272" class="small b mid t-ink">Activity</text>
+  <text x="588" y="287" class="tiny mid">2 events</text>
+  <text x="588" y="303" class="mt mid">ACTIVITY_*</text>
+  <rect class="k-violet" x="644" y="254" width="96" height="58" rx="8"/>
+  <text x="692" y="272" class="small b mid t-ink">Subagents</text>
+  <text x="692" y="287" class="tiny mid">3 events</text>
+  <text x="692" y="303" class="mt mid">SUBAGENT_*</text>
+  <rect class="k-mute dashed" x="748" y="254" width="96" height="58" rx="8"/>
+  <text x="796" y="272" class="small b mid t-ink">Passthrough</text>
+  <text x="796" y="287" class="tiny mid">2 events</text>
+  <text x="796" y="303" class="mt mid">RAW, CUSTOM</text>
+</svg>
+<p class="cap">SSE (server-sent events) is a plain HTTP response that stays open and sends one event at a
+time. The screen POSTs the request, and the events come back on that response.</p>
+</div>
+
+<p>Three rules of AG-UI matter most for hage:</p>
+<div class="grid3">
+  <div class="card violet"><h4>One message the other way</h4>
+    <p>"Exactly one message flows the other way": the request at the start of a run. "The protocol
+    has no mid-run channel from the consumer, so the run does not wait: it ends." So each answer
+    from the person crosses a run boundary. <span class="tag t-d">documented</span></p></div>
+  <div class="card violet"><h4>Tolerant reader, strict writer</h4>
+    <p>A producer MUST send only what the schema defines. A consumer drops unknown events and fields,
+    with a warning. <span class="tag t-d">documented</span></p>
+    <p>So hage must not invent event types. Its own kinds go in <code>CUSTOM</code> or
+    <code>metadata</code>. <span class="tag t-j">we think</span></p></div>
+  <div class="card violet"><h4>No resumption</h4>
+    <p>The HTTP + SSE binding does not resume a broken stream: "a broken stream cannot be re-entered".
+    A screen that loses the stream has a <em>truncated run</em>. It must not invent an end.
+    <span class="tag t-d">documented</span></p></div>
+</div>
+
+<table class="dense">
+  <tr><th style="width:24%">Fact</th><th>Value</th><th style="width:14%">Tag</th></tr>
+  <tr><td>Made by</td><td>CopilotKit: "AG-UI was created by CopilotKit and is developed in the open with the community". GitHub org <code>ag-ui-protocol</code>. The code owners are the CopilotKit team. A search of the repo found no foundation and no governance text.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>License</td><td>MIT. CopilotKit is MIT too.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>Spec</td><td><strong>1.0, frozen</strong> (2026-09-17), "backed by a JSON Schema", SDKs "generated from it", compatible both ways with 0.x. 31 event types.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>Draft 1.1</td><td>Two small additions so far: <code>encryptedValueType</code> and <code>TOOL_CALL_RESULT.error</code>.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>TypeScript SDK</td><td><code>@ag-ui/core</code> and <code>@ag-ui/client</code> <strong>1.0.5</strong> (2026-11-17). <code>@ag-ui/client</code> depends on <code>rxjs</code>, <code>fast-json-patch</code>, <code>uuid</code> and four more packages: 1.29 MB unpacked.</td><td><span class="tag t-r">registry</span></td></tr>
+  <tr><td>Python SDK</td><td><code>ag-ui-protocol</code> <strong>1.0.0</strong> (2026-09-17). Types and an encoder only, no server and no client. One dependency, <code>pydantic&gt;=2.11.2</code>. hage already locks pydantic 2.13.</td><td><span class="tag t-r">registry</span></td></tr>
+  <tr><td>Other SDKs</td><td>.NET (first-party). Community: Kotlin, Go, Java, Dart, Rust, Ruby, C++, Swift.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>Transports</td><td>HTTP + SSE: required for an HTTP implementation. HTTP + Protobuf: optional. WebSocket: an open pull request (#2085).</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>Repo</td><td>Created 2025-05-07. 21,927 stars, 635 open issues. Releases often come 2 to 4 times a week.</td><td><span class="tag t-r">registry</span></td></tr>
+  <tr><td>Integrations</td><td>LangGraph, CrewAI, Microsoft Agent Framework, Google ADK, Google Antigravity, AWS Strands, Mastra, Pydantic AI, Claude Agent SDK, OpenAI Agents, and more.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>Clients</td><td>CopilotKit (React, Angular, Vue, React Native), Slack and Teams, a terminal client, OpenBot.</td><td><span class="tag t-d">documented</span></td></tr>
+  <tr><td>Adoption claim</td><td>"adopted by Google, Microsoft, Amazon, and Oracle". The vendors' own docs were not read.</td><td><span class="tag t-u">not confirmed</span></td></tr>
+</table>
+
+<!-- ============================================================ 3 -->
+<h2 id="run"><span class="num">3.</span>One run, event by event</h2>
+
+<p><strong>The example.</strong> You tell a session: "test_total fails. Fix it." The agent runs the
+test, reads the failure, edits the code, runs the test again and answers. Below is that run as a
+screen sees it. The left column is what the agent does. The middle column is the event on the wire.
+The right column is what you see on the screen.</p>
+
+<div class="card">
+<div class="stepper" aria-label="Step through the run">
+  <button type="button" id="st-prev">Back</button>
+  <button type="button" id="st-next">Next step</button>
+  <button type="button" id="st-all">Show all</button>
+  <span class="info" id="st-info"></span>
+</div>
+<svg id="run-svg" viewBox="0 0 860 622" role="img" aria-label="Nine steps of one run. 1, the run starts: RUN_STARTED with the input; you see your prompt and a working mark. 2, the agent writes a reply: TEXT_MESSAGE_START, CONTENT and END; the words appear one by one. 3, it thinks: REASONING events; a folded Thinking line. 4, it runs pytest: TOOL_CALL_START, ARGS and END; a Bash card that runs. 5, the tool returns: TOOL_CALL_RESULT, 1 failed; the card shows the failure. 6, it edits cart.py: tool call events and a result with the diff; a diff card. 7, the shared state changes: STATE_DELTA with a JSON Patch that sets the context fill to 0.41; a meter moves to 41 percent. 8, it runs the test again and answers: tool call and text events; a green card with 1 passed and the answer. 9, the run ends: RUN_FINISHED with outcome success and token usage; a Done mark.">
+  <text x="52" y="24" class="small b">WHAT THE AGENT DOES</text>
+  <text x="318" y="24" class="small b">THE EVENT ON THE WIRE</text>
+  <text x="612" y="24" class="small b">WHAT YOU SEE</text>
+  <path class="rule" d="M10,32 L850,32"/>
+
+  <g class="step" data-step="1">
+    <rect class="rowbg" x="10" y="40" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="70" r="11"/><text x="31" y="74.5" class="mid b t-card">1</text>
+    <text x="52" y="67">The run starts.</text>
+    <text x="52" y="85" class="small">The screen sent RunAgentInput.</text>
+    <rect class="s-violet" x="306" y="46" width="4" height="48" rx="2"/>
+    <text x="318" y="58" class="evb">RUN_STARTED</text>
+    <text x="318" y="73" class="ev">threadId, runId,</text>
+    <text x="318" y="88" class="ev">input: "test_total fails. Fix it."</text>
+    <rect class="k-teal" x="640" y="46" width="200" height="24" rx="12"/>
+    <text x="652" y="62" class="small t-ink">test_total fails. Fix it.</text>
+    <circle class="s-amber" cx="617" cy="86" r="4"/>
+    <text x="627" y="90" class="small">working</text>
+  </g>
+
+  <g class="step" data-step="2">
+    <rect class="rowbg" x="10" y="104" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="134" r="11"/><text x="31" y="138.5" class="mid b t-card">2</text>
+    <text x="52" y="131">It writes a reply.</text>
+    <text x="52" y="149" class="small">The words come in small pieces.</text>
+    <rect class="s-teal" x="306" y="110" width="4" height="48" rx="2"/>
+    <text x="318" y="122" class="ev">TEXT_MESSAGE_START  role: assistant</text>
+    <text x="318" y="137" class="ev">TEXT_MESSAGE_CONTENT  "I will run…"</text>
+    <text x="318" y="152" class="ev">TEXT_MESSAGE_END</text>
+    <text x="612" y="131">I will run the test first.</text>
+    <text x="612" y="149" class="small">appears word by word</text>
+  </g>
+
+  <g class="step" data-step="3">
+    <rect class="rowbg" x="10" y="168" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="198" r="11"/><text x="31" y="202.5" class="mid b t-card">3</text>
+    <text x="52" y="195">It thinks.</text>
+    <text x="52" y="213" class="small">Its reasoning, if the agent shows it.</text>
+    <rect class="s-mute" x="306" y="174" width="4" height="48" rx="2"/>
+    <text x="318" y="186" class="ev">REASONING_START</text>
+    <text x="318" y="201" class="ev">REASONING_MESSAGE_CONTENT  …</text>
+    <text x="318" y="216" class="ev">REASONING_END</text>
+    <text x="612" y="195" class="t-mute">▸ Thinking</text>
+    <text x="612" y="213" class="small">folded; open it to read</text>
+  </g>
+
+  <g class="step" data-step="4">
+    <rect class="rowbg" x="10" y="232" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="262" r="11"/><text x="31" y="266.5" class="mid b t-card">4</text>
+    <text x="52" y="259">It runs a tool.</text>
+    <text x="52" y="277" class="small">pytest, in its shell.</text>
+    <rect class="s-amber" x="306" y="238" width="4" height="48" rx="2"/>
+    <text x="318" y="250" class="ev">TOOL_CALL_START  toolCallName: "Bash"</text>
+    <text x="318" y="265" class="ev">TOOL_CALL_ARGS  {"command": "pytest …"}</text>
+    <text x="318" y="280" class="ev">TOOL_CALL_END</text>
+    <rect class="box" x="612" y="238" width="228" height="48" rx="8"/>
+    <text x="624" y="257" class="b">Bash</text>
+    <text x="624" y="275" class="ev">pytest tests/test_cart.py</text>
+    <circle class="s-amber" cx="826" cy="252" r="4"/>
+    <text x="816" y="256" class="tiny end">running</text>
+  </g>
+
+  <g class="step" data-step="5">
+    <rect class="rowbg" x="10" y="296" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="326" r="11"/><text x="31" y="330.5" class="mid b t-card">5</text>
+    <text x="52" y="323">The tool returns.</text>
+    <text x="52" y="341" class="small">The test fails.</text>
+    <rect class="s-amber" x="306" y="302" width="4" height="48" rx="2"/>
+    <text x="318" y="314" class="evb">TOOL_CALL_RESULT</text>
+    <text x="318" y="329" class="ev">content: "1 failed:</text>
+    <text x="318" y="344" class="ev">  expected 30, got 27"</text>
+    <rect class="box" x="612" y="302" width="228" height="48" rx="8"/>
+    <text x="624" y="321" class="b">Bash</text>
+    <text x="624" y="339" class="ev t-red">1 failed: expected 30, got 27</text>
+    <circle class="s-red" cx="826" cy="316" r="4"/>
+  </g>
+
+  <g class="step" data-step="6">
+    <rect class="rowbg" x="10" y="360" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="390" r="11"/><text x="31" y="394.5" class="mid b t-card">6</text>
+    <text x="52" y="387">It edits the code.</text>
+    <text x="52" y="405" class="small">The fix goes into cart.py.</text>
+    <rect class="s-amber" x="306" y="366" width="4" height="48" rx="2"/>
+    <text x="318" y="378" class="ev">TOOL_CALL_START  toolCallName: "Edit"</text>
+    <text x="318" y="393" class="ev">TOOL_CALL_ARGS, TOOL_CALL_END</text>
+    <text x="318" y="408" class="ev">TOOL_CALL_RESULT  (the diff, as text)</text>
+    <rect class="box" x="612" y="364" width="228" height="52" rx="8"/>
+    <text x="624" y="381" class="b">Edit  cart.py</text>
+    <text x="624" y="396" class="ev t-red">- price * 0.9 * 0.9</text>
+    <text x="624" y="410" class="ev t-green">+ price * 0.9</text>
+  </g>
+
+  <g class="step" data-step="7">
+    <rect class="rowbg" x="10" y="424" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="454" r="11"/><text x="31" y="458.5" class="mid b t-card">7</text>
+    <text x="52" y="451">The shared state changes.</text>
+    <text x="52" y="469" class="small">Here: how full the model's context is.</text>
+    <rect class="s-green" x="306" y="430" width="4" height="48" rx="2"/>
+    <text x="318" y="442" class="evb">STATE_DELTA</text>
+    <text x="318" y="457" class="ev">[{"op": "replace",</text>
+    <text x="318" y="472" class="ev">  "path": "/contextFill", "value": 0.41}]</text>
+    <text x="612" y="452" class="small">context</text>
+    <rect class="s-line" x="660" y="443" width="170" height="10" rx="5"/>
+    <rect class="s-green" x="660" y="443" width="70" height="10" rx="5"/>
+    <text x="660" y="471" class="small">41 % full</text>
+  </g>
+
+  <g class="step" data-step="8">
+    <rect class="rowbg" x="10" y="488" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="518" r="11"/><text x="31" y="522.5" class="mid b t-card">8</text>
+    <text x="52" y="515">It checks, then answers.</text>
+    <text x="52" y="533" class="small">pytest again; then a summary.</text>
+    <rect class="s-teal" x="306" y="494" width="4" height="48" rx="2"/>
+    <text x="318" y="506" class="ev">TOOL_CALL_*  content: "1 passed"</text>
+    <text x="318" y="521" class="ev">TEXT_MESSAGE_*  "Fixed: the</text>
+    <text x="318" y="536" class="ev">  discount ran twice."</text>
+    <rect class="k-green" x="612" y="494" width="228" height="24" rx="6"/>
+    <text x="624" y="510" class="small t-ink">Bash · 1 passed</text>
+    <text x="612" y="538">Fixed: the discount ran twice.</text>
+  </g>
+
+  <g class="step" data-step="9">
+    <rect class="rowbg" x="10" y="552" width="840" height="60" rx="8"/>
+    <circle class="s-violet" cx="31" cy="582" r="11"/><text x="31" y="586.5" class="mid b t-card">9</text>
+    <text x="52" y="579">The run ends.</text>
+    <text x="52" y="597" class="small">The work is done.</text>
+    <rect class="s-violet" x="306" y="558" width="4" height="48" rx="2"/>
+    <text x="318" y="570" class="evb">RUN_FINISHED</text>
+    <text x="318" y="585" class="ev">outcome: {"type": "success"}</text>
+    <text x="318" y="600" class="ev">usage: tokens for each model</text>
+    <circle class="s-green" cx="621" cy="575" r="9"/>
+    <path d="M616.5,575 L620,578.5 L626,571.5" style="stroke:var(--card);stroke-width:2;fill:none"/>
+    <text x="638" y="580" class="b">Done</text>
+    <text x="612" y="599" class="small">the working mark stops; tokens show</text>
+  </g>
+</svg>
+<div class="legend">
+  <span><i class="sw violet"></i>run lifecycle</span>
+  <span><i class="sw teal"></i>text messages</span>
+  <span><i class="sw mute"></i>reasoning</span>
+  <span><i class="sw amber"></i>tool calls</span>
+  <span><i class="sw green"></i>state</span>
+</div>
+<p class="cap">The test, the file and the numbers are made up for the example. The event names and
+fields are from spec 1.0. The state key <code>contextFill</code> is an example: AG-UI lets the producer
+choose its own state keys.</p>
+</div>
+
+<h3 style="margin-top:26px">How a run ends</h3>
+<p>Every run ends in one of five ways. Three of them are kinds of <code>RUN_FINISHED</code>. The field
+that tells them apart is <code>outcome</code>.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 216" role="img" aria-label="Five ways a run ends. Outcome success: the work is done; in hage, a turn that ended as completed. Outcome interrupt: the run needs outside input; in hage, an open ask, and the answer comes in the next run's resume. Outcome cancelled: the producer stopped the run it ran; in hage, a turn that was interrupted. RUN_ERROR: the run failed, with a message and maybe a code; in hage, a turn that ended in an error. No end event: the stream broke, a truncated run; the UI must not invent a RUN_FINISHED.">
+  <text x="430" y="16" class="b mid">The run ends in one of five ways</text>
+  <path class="rule" d="M430,24 L90,46 M430,24 L260,46 M430,24 L430,46 M430,24 L600,46 M430,24 L770,46"/>
+
+  <rect class="k-green" x="10" y="46" width="160" height="160" rx="10"/>
+  <text x="90" y="70" class="evb mid t-green">outcome: success</text>
+  <text x="90" y="94" class="mid">The work is done.</text>
+  <text x="90" y="112" class="mid">The UI shows the end.</text>
+  <path class="rule" d="M24,128 L156,128"/>
+  <text x="90" y="148" class="small mid">In hage: a turn that</text>
+  <text x="90" y="164" class="small mid">ended as completed</text>
+
+  <rect class="k-amber" x="180" y="46" width="160" height="160" rx="10"/>
+  <text x="260" y="70" class="evb mid t-amber">outcome: interrupt</text>
+  <text x="260" y="94" class="mid">The run needs</text>
+  <text x="260" y="112" class="mid">outside input.</text>
+  <path class="rule" d="M194,128 L326,128"/>
+  <text x="260" y="148" class="small mid">In hage: an open ask.</text>
+  <text x="260" y="164" class="small mid">The answer comes in</text>
+  <text x="260" y="180" class="small mid">the next run's resume.</text>
+
+  <rect class="k-mute" x="350" y="46" width="160" height="160" rx="10"/>
+  <text x="430" y="70" class="evb mid">outcome: cancelled</text>
+  <text x="430" y="94" class="mid">The producer stopped</text>
+  <text x="430" y="112" class="mid">the run it ran.</text>
+  <path class="rule" d="M364,128 L496,128"/>
+  <text x="430" y="148" class="small mid">In hage: a turn that</text>
+  <text x="430" y="164" class="small mid">was interrupted</text>
+
+  <rect class="k-red" x="520" y="46" width="160" height="160" rx="10"/>
+  <text x="600" y="70" class="evb mid t-red">RUN_ERROR</text>
+  <text x="600" y="94" class="mid">The run failed.</text>
+  <text x="600" y="112" class="mid">It has a message.</text>
+  <path class="rule" d="M534,128 L666,128"/>
+  <text x="600" y="148" class="small mid">In hage: a turn that</text>
+  <text x="600" y="164" class="small mid">ended in an error</text>
+  <text x="600" y="180" class="small mid">(it can carry a code)</text>
+
+  <rect class="k-red dashed" x="690" y="46" width="160" height="160" rx="10"/>
+  <text x="770" y="70" class="b mid t-red">No end event</text>
+  <text x="770" y="94" class="mid">The stream broke.</text>
+  <text x="770" y="112" class="mid">A truncated run.</text>
+  <path class="rule" d="M704,128 L836,128"/>
+  <text x="770" y="148" class="small mid">The UI must not</text>
+  <text x="770" y="164" class="small mid">invent a RUN_FINISHED.</text>
+</svg>
+<p class="cap">The "In hage" lines come from the note's mapping table <span class="tag t-j">we think</span>.
+A success can also list <code>pendingToolCallIds</code>: tool calls that the screen must answer. Those are
+"frontend tools". hage's coding agents run their own tools, so a hage view offers none.</p>
+</div>
+
+<h3 style="margin-top:26px">Four ideas from this run, in plain words</h3>
+<div class="grid2">
+  <div class="card"><h4>Interrupt: the run stops to ask</h4>
+    <p><strong>Example:</strong> the agent wants to edit <code>cart.py</code> and needs your yes. The run
+    ends with <code>outcome: interrupt</code>. It lists one <code>Interrupt</code>:</p>
+    <pre>{"id": "i1", "reason": "tool_call",
+ "toolCallId": "t2",
+ "responseSchema": {…}, "expiresAt": "…"}</pre>
+    <p>The screen draws a form from <code>responseSchema</code>. Your answer goes in the <em>next</em>
+    request: <code>resume: [{"interruptId": "i1", "status": "resolved", "payload": …}]</code>.
+    The resume list MUST cover every open interrupt. "Pending interrupts block new input".
+    <code>status: "cancelled"</code> means "abandoned". <span class="tag t-d">documented</span></p>
+    <p class="note">Core reasons: <code>tool_call</code>, <code>input_required</code>,
+    <code>confirmation</code>. Other reasons use <code>&lt;framework&gt;:&lt;name&gt;</code>.
+    "Approve with edits" uses <code>{approved, editedArgs}</code>. A screen MUST NOT answer an
+    expired interrupt.</p></div>
+  <div class="card"><h4>Shared state and JSON Patch</h4>
+    <p><strong>Shared state</strong> is one JSON value that the agent side keeps for the screen. For
+    example: <code>{"mode": "code", "contextFill": 0.38}</code>.</p>
+    <p><code>STATE_SNAPSHOT</code> replaces the whole value. <code>STATE_DELTA</code> changes a part
+    of it with <strong>JSON Patch</strong> (RFC 6902). JSON Patch is a list of small edit steps on a JSON
+    document:</p>
+    <pre>[{"op": "replace", "path": "/contextFill", "value": 0.41}]</pre>
+    <p>This step means "set <code>contextFill</code> to 0.41". State belongs to the run, and it goes
+    back on the next request. The application MUST check state events: they are "remote writes".
+    <span class="tag t-d">documented</span></p></div>
+  <div class="card"><h4>Activity and subagents</h4>
+    <p>An <strong>activity</strong> message (<code>ACTIVITY_SNAPSHOT</code>, <code>ACTIVITY_DELTA</code>)
+    is a live item with an open type, such as "a checklist filling in". JSON Patch changes it. A
+    screen MUST accept types that it does not know.</p>
+    <p><strong>Subagent</strong> events (<code>SUBAGENT_STARTED</code> and others) mark which work belongs
+    to a helper agent inside the run, by <code>subagentRunId</code>. Subagents can nest and run in
+    parallel. <span class="tag t-d">documented</span></p></div>
+  <div class="card"><h4>Replay, CUSTOM and metadata</h4>
+    <p><strong>Replay:</strong> one stream can carry many runs. "A replayed thread is the common case".
+    Earlier runs MUST come back as snapshots (<code>MESSAGES_SNAPSHOT</code>,
+    <code>STATE_SNAPSHOT</code>).</p>
+    <p><strong><code>CUSTOM {name, value}</code></strong> is the open extension point. Every event can
+    also carry an optional <strong><code>metadata</code></strong> object. The key <code>ag-ui</code> in
+    it is reserved. hage's own data would go in <code>metadata.hage</code>.
+    <span class="tag t-d">documented</span></p></div>
+</div>
+
+<!-- ============================================================ 4 -->
+<h2 id="neighbours"><span class="num">4.</span>AG-UI next to ACP, MCP and A2A</h2>
+
+<p>Four protocols have names that look alike. Each one covers a different link. <strong>An example:</strong>
+hage starts a coding agent and talks to it over ACP. The agent can reach a tool over MCP. One agent
+can talk to another agent over A2A. AG-UI is a candidate for the last link: from hage to a screen.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 356" role="img" aria-label="Map of links. A coding agent such as claude, omp, pi, agy or codex talks to hage over ACP, JSON-RPC on stdio, or over codex app-server. hage holds the adapters, daemon, journal, asks and the hage web bridge. hage could talk to a UI, the hage web page or an outside client, over AG-UI, which is a candidate. Below the agent: MCP links the agent to tools and context, and A2A links one agent to another agent. UI payload specs ride inside AG-UI: A2UI, MCP Apps and Open-JSON-UI. Brackets: ACP and codex app-server are how hage talks to agents; AG-UI is how hage could talk to a UI.">
+  <rect class="k-green" x="30" y="60" width="190" height="100" rx="12"/>
+  <text x="125" y="90" class="b mid t-green">Coding agent</text>
+  <text x="125" y="112" class="small mid">claude, omp, pi, agy,</text>
+  <text x="125" y="128" class="small mid">codex …</text>
+
+  <rect class="k-blue" x="335" y="40" width="190" height="150" rx="12"/>
+  <text x="430" y="70" class="big mid t-blue">hage</text>
+  <text x="430" y="94" class="small mid">adapters, daemon,</text>
+  <text x="430" y="110" class="small mid">journal, asks,</text>
+  <text x="430" y="126" class="small mid">hage web bridge</text>
+
+  <rect class="k-teal" x="640" y="60" width="190" height="100" rx="12"/>
+  <text x="735" y="90" class="b mid t-teal">A UI</text>
+  <text x="735" y="112" class="small mid">the hage web page,</text>
+  <text x="735" y="128" class="small mid">or an outside client</text>
+
+  <path class="arrow both" d="M224,92 L331,92"/>
+  <text x="277" y="84" class="b mid">ACP</text>
+  <text x="277" y="108" class="tiny mid">JSON-RPC on stdio</text>
+  <path class="arrow both" d="M224,140 L331,140"/>
+  <text x="277" y="132" class="small b mid">codex app-server</text>
+
+  <path class="arrow violet thick" d="M528,110 L636,110"/>
+  <text x="582" y="100" class="b mid t-violet">AG-UI</text>
+  <text x="582" y="128" class="small mid t-violet">candidate</text>
+
+  <rect class="k-mute" x="20" y="240" width="130" height="60" rx="10"/>
+  <text x="85" y="265" class="b mid">Tools, context</text>
+  <text x="85" y="284" class="small mid">for the agent</text>
+  <path class="arrow both" d="M80,164 L80,236"/>
+  <text x="88" y="205" class="b">MCP</text>
+
+  <rect class="k-mute" x="170" y="240" width="130" height="60" rx="10"/>
+  <text x="235" y="265" class="b mid">Another agent</text>
+  <text x="235" y="284" class="small mid">agent to agent</text>
+  <path class="arrow both" d="M190,164 L222,236"/>
+  <text x="216" y="205" class="b">A2A</text>
+
+  <rect class="k-violet dashed" x="560" y="214" width="280" height="76" rx="10"/>
+  <text x="574" y="236" class="small b t-violet">UI payload specs ride inside AG-UI:</text>
+  <text x="574" y="254" class="small">A2UI (Google), MCP Apps,</text>
+  <text x="574" y="270" class="small">Open-JSON-UI (OpenAI)</text>
+  <text x="574" y="284" class="tiny">they describe a UI, not the run</text>
+  <path class="guide" d="M600,134 L640,214"/>
+
+  <path class="rule" d="M125,318 L125,326 L430,326 L430,318"/>
+  <text x="277" y="344" class="small mid">how hage talks to agents</text>
+  <path class="rule" d="M440,318 L440,326 L735,326 L735,318"/>
+  <text x="587" y="344" class="small mid t-violet">how hage could talk to a UI</text>
+</svg>
+</div>
+
+<table class="dense">
+  <tr><th style="width:15%">Protocol</th><th style="width:20%">Link</th><th>Same as AG-UI</th><th>Not the same</th></tr>
+  <tr><td><strong>ACP</strong> (Agent Client Protocol, from Zed)</td><td>a client to a coding agent, JSON-RPC on stdio</td>
+      <td>streamed agent text, thoughts, tool calls (with kind, status, diffs, locations), plan, permission requests</td>
+      <td>ACP has a request in the middle of a turn (<code>session/request_permission</code>), <code>session/cancel</code>, <code>session/load</code>, and a session in a process that the client starts. AG-UI has none of these. AG-UI adds run outcomes, subagent attribution, state with JSON Patch, activity and token usage.</td></tr>
+  <tr><td><strong>MCP</strong> (Model Context Protocol)</td><td>an agent to tools and context</td>
+      <td>AG-UI middlewares can put MCP tools and MCP Apps UI in front of a screen</td><td>another layer</td></tr>
+  <tr><td><strong>A2A</strong> (Agent to Agent)</td><td>an agent to an agent</td>
+      <td>an AG-UI middleware can put an A2A agent in front of a screen</td><td>A2A has task states (<code>input-required</code>) and push webhooks</td></tr>
+  <tr><td><strong>codex app-server</strong></td><td>a client to codex, JSON-RPC on stdio</td>
+      <td>items and deltas, approvals, turn interrupt, steer</td>
+      <td>one process holds many threads; fork, resume, steer; an approval is a request in the middle of a turn</td></tr>
+</table>
+<p class="note">ACP and codex app-server are how hage talks to agents. AG-UI sits on the other side of
+hage: it is a candidate for how hage talks to a screen. <span class="tag t-j">we think</span></p>
+
+<div class="card warn">
+  <h4>Bridges that exist, and why hage cannot use them as they are</h4>
+  <ul style="margin:6px 0 0;padding-left:20px">
+    <li><code>namanrajpal/acp-to-agui</code> (MIT, 23 stars, last push 2026-05-21). It starts an ACP agent
+      for each session and serves AG-UI over SSE. It is from before 1.0, and it has its own event
+      classes with a type that is not in the standard. It owns the agent process, so by hage's rules it
+      is a second writer. Use it only as a sketch of the message open and close logic.</li>
+    <li><code>ag-ui-claude-sdk</code> and <code>@ag-ui/claude-agent-sdk</code> run the Claude Agent SDK as an
+      AG-UI agent. <code>ag-ui-antigravity</code> drives Antigravity's <code>localharness</code>. Both start
+      and own the agent process.</li>
+    <li>No AG-UI adapter was found for the codex CLI, codex app-server, omp, pi or the Claude Code CLI.</li>
+  </ul>
+</div>
+
+<!-- ============================================================ 5 -->
+<h2 id="hage"><span class="num">5.</span>How hage works today, and where AG-UI plugs in</h2>
+
+<p>First, five hage words. You know them, but this page uses them in an exact sense.</p>
+<div class="grid2">
+  <div class="card"><h4>A session hage drives, and a session hage only watches</h4>
+    <p>hage <strong>drives</strong> a session when hage runs the agent process and talks to it. Only such a
+    session can be prompted, steered, interrupted or stopped from hage.</p>
+    <p>hage only <strong>watches</strong> the other sessions: a foreign session (started outside hage),
+    or a session that runs in a terminal pane. hage sees it and shows its asks. hage can read its
+    transcript from disk. hage cannot prompt it.</p></div>
+  <div class="card"><h4>One writer</h4>
+    <p>A conversation has <strong>one writer at a time</strong> (ADR 0002). Two processes on one
+    conversation never see each other's turns, and they damage its record. So a <strong>view</strong>
+    is never a second agent process. Many views, one writer.</p></div>
+  <div class="card"><h4>Journal</h4>
+    <p>The <strong>journal</strong> is what hage saw of a session it drives, in order, with a mark at
+    each turn's start and end. A view keeps its own place in it, a <strong>cursor</strong>, so it can
+    leave and come back with no gaps. Only a session that hage drives has a journal.</p></div>
+  <div class="card"><h4>Toad view</h4>
+    <p>Toad is the conversation app in hage web's <strong>Conversation tab</strong>. hage web runs one
+    Toad app for each open conversation and shows it in an iframe. Each Toad app has its own
+    <code>hage acp-proxy</code>, which reads the journal and drives the session.</p></div>
+</div>
+
+<h3 style="margin-top:22px">Today</h3>
+<p><strong>The example:</strong> you click two rows in hage web. Row one is a session that hage drives.
+On a cold open, the Conversation tab starts a Toad app, and after 1.2 to 3.8 s you see the
+conversation. Row two is a
+foreign session that hage only watches. The tab says "there is no conversation to show", but hage
+can read that session's transcript from disk.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 352" role="img" aria-label="hage today in five columns. Coding agents: claude, omp, pi, agy and others, with records on disk. Adapter extensions, one for each agent, turn records into ACP-shaped session/update items, the same words for every agent. The hage daemon holds the journal, only for sessions that hage drives, served by session.watch; the transcript read, session.read with peek, for any session with a transcript on disk; and the asks, answered by ask.answer, only by the human. The hage web bridge streams the journal as NDJSON for driven sessions, and runs one Toad app and one hage acp-proxy for each WebSocket. The hage web page: the panel now row and extensions get the push; the Conversation tab shows Toad in an iframe, with a cold open of 1.2 to 3.8 seconds; a session hage does not drive shows there is no conversation to show.">
+  <text x="10" y="24" class="small b">CODING AGENTS</text>
+  <text x="134" y="24" class="small b">ADAPTER EXTENSIONS</text>
+  <text x="286" y="24" class="small b">HAGE DAEMON</text>
+  <text x="500" y="24" class="small b">HAGE WEB BRIDGE</text>
+  <text x="690" y="24" class="small b">HAGE WEB PAGE</text>
+
+  <rect class="k-green" x="10" y="40" width="108" height="28" rx="7"/><text x="64" y="59" class="mid">claude</text>
+  <rect class="k-green" x="10" y="76" width="108" height="28" rx="7"/><text x="64" y="95" class="mid">omp</text>
+  <rect class="k-green" x="10" y="112" width="108" height="28" rx="7"/><text x="64" y="131" class="mid">pi</text>
+  <rect class="k-green" x="10" y="148" width="108" height="28" rx="7"/><text x="64" y="167" class="mid">agy</text>
+  <text x="64" y="196" class="small mid">and others</text>
+  <text x="64" y="224" class="small mid">records on disk,</text>
+  <text x="64" y="239" class="small mid">one format</text>
+  <text x="64" y="254" class="small mid">for each agent</text>
+  <path class="arrow" d="M118,54 L132,70"/>
+  <path class="arrow" d="M118,90 L132,94"/>
+  <path class="arrow" d="M118,126 L132,122"/>
+  <path class="arrow" d="M118,162 L132,146"/>
+
+  <rect class="k-blue" x="134" y="40" width="136" height="260" rx="12"/>
+  <text x="144" y="62" class="b">One per agent</text>
+  <text x="144" y="78" class="small">(ADR 0004)</text>
+  <text x="144" y="100" class="small">A reader turns the</text>
+  <text x="144" y="115" class="small">agent's records into</text>
+  <text x="144" y="130" class="small">ACP-shaped items:</text>
+  <text x="144" y="150" class="mt">agent_message_chunk</text>
+  <text x="144" y="164" class="mt">tool_call</text>
+  <text x="144" y="178" class="mt">tool_call_update</text>
+  <text x="144" y="192" class="mt">permission_requested</text>
+  <text x="144" y="206" class="mt">turn_started</text>
+  <text x="144" y="220" class="mt">turn_end, plan …</text>
+  <text x="144" y="250" class="small">the same words for</text>
+  <text x="144" y="265" class="small">every agent</text>
+
+  <path class="arrow" d="M270,100 L294,100"/>
+  <path class="arrow" d="M270,198 L294,198"/>
+
+  <rect class="k-blue" x="286" y="40" width="190" height="290" rx="12"/>
+  <rect class="box" x="296" y="56" width="170" height="96" rx="9"/>
+  <text x="306" y="76" class="b">Journal</text>
+  <text x="306" y="94" class="small">only for a session that</text>
+  <text x="306" y="108" class="small">hage drives</text>
+  <text x="306" y="126" class="mt">session.watch</text>
+  <text x="306" y="141" class="small">replay, then follow</text>
+  <rect class="box" x="296" y="162" width="170" height="72" rx="9"/>
+  <text x="306" y="182" class="b">Transcript read</text>
+  <text x="306" y="198" class="mt">session.read, peek</text>
+  <text x="306" y="213" class="small">any session with a</text>
+  <text x="306" y="227" class="small">transcript on disk</text>
+  <rect class="box" x="296" y="244" width="170" height="74" rx="9"/>
+  <text x="306" y="264" class="b">Asks</text>
+  <text x="306" y="281" class="small">every open ask</text>
+  <text x="306" y="297" class="mt">ask.answer</text>
+  <text x="306" y="311" class="small">the human only</text>
+
+  <rect class="k-blue" x="500" y="40" width="150" height="290" rx="12"/>
+  <rect class="box" x="510" y="56" width="130" height="78" rx="9"/>
+  <text x="518" y="76" class="mt">GET /api/sessions/</text>
+  <text x="518" y="90" class="mt">{id}/journal</text>
+  <text x="518" y="108" class="small">NDJSON push,</text>
+  <text x="518" y="123" class="small">driven only</text>
+  <rect class="k-amber" x="510" y="150" width="130" height="110" rx="9"/>
+  <text x="518" y="170" class="b">Toad app</text>
+  <text x="518" y="188" class="small">+ hage acp-proxy,</text>
+  <text x="518" y="203" class="small">one pair for each</text>
+  <text x="518" y="218" class="small">WebSocket</text>
+  <text x="518" y="238" class="small">96–366 MiB for</text>
+  <text x="518" y="252" class="small">one app, sampled</text>
+
+  <path class="arrow" d="M466,95 L508,95"/>
+  <path class="arrow amber both" d="M508,205 L488,205 L488,125 L468,125"/>
+
+  <rect class="k-teal" x="690" y="40" width="160" height="300" rx="12"/>
+  <rect class="box" x="698" y="56" width="144" height="78" rx="9"/>
+  <text x="706" y="76" class="b">Panel now row</text>
+  <text x="706" y="93" class="small">and extensions</text>
+  <text x="706" y="110" class="mt">session.journal</text>
+  <text x="706" y="125" class="small">get the push</text>
+  <rect class="k-amber" x="698" y="150" width="144" height="110" rx="9"/>
+  <text x="706" y="170" class="b">Conversation tab</text>
+  <text x="706" y="188" class="small">Toad in an iframe</text>
+  <text x="706" y="212" class="small">cold open:</text>
+  <text x="706" y="232" class="b t-amber">1.2–3.8 s</text>
+  <text x="706" y="250" class="tiny">ADR 0012</text>
+  <rect class="k-red" x="698" y="270" width="144" height="62" rx="9"/>
+  <text x="706" y="288" class="small b t-red">Not driven:</text>
+  <text x="706" y="304" class="tiny">"there is no</text>
+  <text x="706" y="318" class="tiny">conversation to show"</text>
+
+  <path class="arrow" d="M640,95 L696,95"/>
+  <path class="arrow amber both" d="M640,205 L696,205"/>
+</svg>
+<div class="legend">
+  <span><i class="sw green"></i>coding agents</span>
+  <span><i class="sw blue"></i>hage</span>
+  <span><i class="sw teal"></i>the screen</span>
+  <span><i class="sw amber"></i>Toad</span>
+  <span><i class="sw red"></i>a gap</span>
+</div>
+<p class="cap">The adapters already turn every agent's records into one vocabulary, for driven and for
+foreign sessions. The bridge already streams the journal to the page. But the Conversation tab does
+not use that stream. It uses Toad. <span class="tag t-s">in source</span></p>
+</div>
+
+<h3 style="margin-top:22px">With one AG-UI translator</h3>
+<p>The change is one new part: a <strong>translator</strong>. It reads the same ACP-shaped items that
+the adapters make. It writes AG-UI events. A new <strong>native view</strong> in the page draws them with
+plain JavaScript. Toad stays beside it, for driving, at first.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 352" role="img" aria-label="hage with an AG-UI translator. The agents, adapters and daemon are the same as today. A new AG-UI translator, a built-in hage extension or the hage web bridge, reads the items from the journal and from session.read, and writes AG-UI events from one mapping table; it names no agent. The events go to a native view in the page, plain JavaScript with no build: every session, driven ones from the journal and others from session.read; text, tool cards, diffs, plan, subagents and compaction; asks as cards at their tool call. A blue dashed path goes back from the native view to the daemon: hage calls for prompt, steer, stop and ask.answer. Toad and hage acp-proxy stay, and the Conversation tab shows Toad as today.">
+  <text x="10" y="24" class="small b">CODING AGENTS</text>
+  <text x="134" y="24" class="small b">ADAPTER EXTENSIONS</text>
+  <text x="286" y="24" class="small b">HAGE DAEMON</text>
+  <text x="500" y="24" class="small b t-violet">NEW: TRANSLATOR</text>
+  <text x="690" y="24" class="small b">HAGE WEB PAGE</text>
+
+  <rect class="k-green" x="10" y="40" width="108" height="28" rx="7"/><text x="64" y="59" class="mid">claude</text>
+  <rect class="k-green" x="10" y="76" width="108" height="28" rx="7"/><text x="64" y="95" class="mid">omp</text>
+  <rect class="k-green" x="10" y="112" width="108" height="28" rx="7"/><text x="64" y="131" class="mid">pi</text>
+  <rect class="k-green" x="10" y="148" width="108" height="28" rx="7"/><text x="64" y="167" class="mid">agy</text>
+  <text x="64" y="196" class="small mid">and others</text>
+  <path class="arrow" d="M118,54 L132,70"/>
+  <path class="arrow" d="M118,90 L132,94"/>
+  <path class="arrow" d="M118,126 L132,122"/>
+  <path class="arrow" d="M118,162 L132,146"/>
+
+  <rect class="k-blue" x="134" y="40" width="136" height="260" rx="12"/>
+  <text x="144" y="62" class="b">One per agent</text>
+  <text x="144" y="78" class="small">(ADR 0004)</text>
+  <text x="144" y="100" class="small">the same reader,</text>
+  <text x="144" y="115" class="small">the same items,</text>
+  <text x="144" y="130" class="small">no change</text>
+
+  <path class="arrow" d="M270,100 L294,100"/>
+  <path class="arrow" d="M270,198 L294,198"/>
+
+  <rect class="k-blue" x="286" y="40" width="190" height="290" rx="12"/>
+  <rect class="box" x="296" y="56" width="170" height="96" rx="9"/>
+  <text x="306" y="76" class="b">Journal</text>
+  <text x="306" y="94" class="small">driven sessions</text>
+  <text x="306" y="126" class="mt">session.watch</text>
+  <text x="306" y="141" class="small">replay, then follow</text>
+  <rect class="box" x="296" y="162" width="170" height="72" rx="9"/>
+  <text x="306" y="182" class="b">Transcript read</text>
+  <text x="306" y="198" class="mt">session.read, peek</text>
+  <text x="306" y="213" class="small">all other sessions</text>
+  <rect class="box" x="296" y="244" width="170" height="74" rx="9"/>
+  <text x="306" y="264" class="b">Asks</text>
+  <text x="306" y="281" class="small">every open ask</text>
+  <text x="306" y="297" class="mt">ask.answer</text>
+  <text x="306" y="311" class="small">the human only</text>
+
+  <rect class="k-violet" x="500" y="40" width="150" height="190" rx="12"/>
+  <text x="510" y="62" class="b t-violet">AG-UI translator</text>
+  <text x="510" y="80" class="small">a built-in hage</text>
+  <text x="510" y="95" class="small">extension, or the</text>
+  <text x="510" y="110" class="small">hage web bridge</text>
+  <text x="510" y="132" class="small">reads the items;</text>
+  <text x="510" y="147" class="small">writes AG-UI events</text>
+  <text x="510" y="162" class="small">from one mapping</text>
+  <text x="510" y="177" class="small">table</text>
+  <text x="510" y="200" class="small b t-violet">names no agent</text>
+  <text x="510" y="218" class="mt">RUN_*, TEXT_*, TOOL_*</text>
+
+  <path class="arrow" d="M466,95 L498,95"/>
+  <path class="arrow" d="M466,198 L498,198"/>
+
+  <rect class="k-amber" x="500" y="280" width="150" height="60" rx="10"/>
+  <text x="510" y="300" class="b">Toad app</text>
+  <text x="510" y="316" class="small">+ hage acp-proxy,</text>
+  <text x="510" y="331" class="small">kept for driving</text>
+  <path class="arrow amber both" d="M478,310 L498,310"/>
+
+  <rect class="k-teal" x="690" y="40" width="160" height="190" rx="12"/>
+  <text x="700" y="62" class="b t-teal">Native view</text>
+  <text x="700" y="80" class="small">plain JS, no build step</text>
+  <text x="700" y="102" class="small">every session:</text>
+  <text x="700" y="117" class="small">driven: the journal;</text>
+  <text x="700" y="132" class="small">others: session.read</text>
+  <text x="700" y="154" class="small">text, tool cards,</text>
+  <text x="700" y="169" class="small">diffs, plan,</text>
+  <text x="700" y="184" class="small">subagents, compaction</text>
+  <text x="700" y="206" class="small b t-teal">asks as cards</text>
+  <text x="700" y="221" class="small">at their tool call</text>
+
+  <path class="arrow violet thick" d="M652,135 L686,135"/>
+  <text x="669" y="126" class="tiny b mid t-violet">AG-UI</text>
+
+  <rect class="k-amber" x="690" y="280" width="160" height="60" rx="10"/>
+  <text x="700" y="300" class="b">Conversation tab</text>
+  <text x="700" y="318" class="small">Toad, as today</text>
+  <path class="arrow amber both" d="M652,310 L688,310"/>
+
+  <path class="arrow blue dash" d="M770,232 L770,255 L480,255"/>
+  <text x="505" y="271" class="small t-blue">hage calls: prompt, steer, stop, ask.answer</text>
+</svg>
+<div class="legend">
+  <span><i class="sw violet"></i>AG-UI (new)</span>
+  <span><i class="sw teal"></i>the native view (new)</span>
+  <span><i class="sw blue"></i>hage, unchanged</span>
+  <span><i class="sw amber"></i>Toad, unchanged</span>
+</div>
+</div>
+
+<div class="grid2">
+  <div class="card good"><h4>Why it needs no per-agent code (ADR 0004)</h4>
+    <p>Each coding agent is an adapter extension. hage's core names no agent. The adapters already turn
+    each agent's records into the same ACP-shaped items. The translator reads only those items. So one
+    translator serves every session of every agent, with no branch on an agent name.</p></div>
+  <div class="card good"><h4>Why it needs no second writer (ADR 0002)</h4>
+    <p>The native view is a view. It starts no agent process. A prompt from it goes through
+    <code>session.prompt</code>. An answer goes through <code>ask.answer</code>. <code>hage acp-proxy</code>
+    works the same way today. So the one-writer rule does not change.</p></div>
+</div>
+
+<h3 style="margin-top:22px">The run model: how a hage turn becomes an AG-UI run</h3>
+<p>AG-UI expects the screen to start each run with its POST. In hage, the view often did not start
+the turn: the CLI, a schedule or another view started it. The note's answer
+<span class="tag t-j">we think</span>: <strong>one AG-UI run is one hage turn</strong>, and a view
+<strong>attaches</strong> with a POST that has no new message.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 250" role="img" aria-label="Timeline. Top lane, the hage session and its turns: turn 1 and turn 2 are closed; turn 3 is running; turn 4 comes later. You open the view during turn 3 and POST with no new message. The view's AG-UI stream: first a MESSAGES_SNAPSHOT that restates turns 1 and 2; then RUN_STARTED for turn 3 with the events so far, then live. When turn 3 ends: RUN_FINISHED, and the stream ends. The view POSTs again, waits for the next turn, and gets RUN_STARTED for turn 4, live.">
+  <rect class="soft" x="10" y="40" width="840" height="60" rx="10"/>
+  <rect class="soft" x="10" y="146" width="840" height="72" rx="10"/>
+  <text x="22" y="66" class="b">hage session</text>
+  <text x="22" y="83" class="small">its turns</text>
+  <text x="22" y="176" class="b">The view</text>
+  <text x="22" y="193" class="small">its AG-UI stream</text>
+
+  <rect class="k-mute" x="150" y="55" width="90" height="30" rx="7"/><text x="195" y="75" class="mid">turn 1</text>
+  <rect class="k-mute" x="250" y="55" width="90" height="30" rx="7"/><text x="295" y="75" class="mid">turn 2</text>
+  <rect class="k-blue" x="350" y="55" width="250" height="30" rx="7"/><text x="475" y="75" class="mid">turn 3, running</text>
+  <rect class="k-blue" x="700" y="55" width="140" height="30" rx="7"/><text x="770" y="75" class="mid">turn 4</text>
+  <text x="195" y="36" class="tiny mid">closed</text>
+  <text x="295" y="36" class="tiny mid">closed</text>
+
+  <path class="guide" d="M420,30 L420,226"/>
+  <text x="426" y="124" class="small b t-teal">you open the view:</text>
+  <text x="426" y="138" class="small t-teal">POST, no new message</text>
+  <path class="guide" d="M606,30 L606,226"/>
+  <text x="612" y="124" class="small b t-teal">POST again</text>
+
+  <rect class="k-violet" x="424" y="156" width="76" height="52" rx="7"/>
+  <text x="462" y="172" class="mt mid">MESSAGES_</text>
+  <text x="462" y="185" class="mt mid">SNAPSHOT</text>
+  <text x="462" y="200" class="tiny mid">turns 1–2</text>
+  <rect class="k-violet" x="504" y="156" width="96" height="52" rx="7"/>
+  <text x="552" y="172" class="mt mid">RUN_STARTED</text>
+  <text x="552" y="186" class="tiny mid">turn 3: so far,</text>
+  <text x="552" y="199" class="tiny mid">then live</text>
+  <rect class="s-violet" x="598" y="152" width="4" height="60" rx="2"/>
+  <rect class="k-mute dashed" x="612" y="156" width="82" height="52" rx="7"/>
+  <text x="653" y="178" class="tiny mid">waits for the</text>
+  <text x="653" y="192" class="tiny mid">next turn</text>
+  <rect class="k-violet" x="700" y="156" width="140" height="52" rx="7"/>
+  <text x="770" y="176" class="mt mid">RUN_STARTED</text>
+  <text x="770" y="192" class="tiny mid">turn 4, live</text>
+
+  <text x="598" y="240" class="mt mid t-violet">RUN_FINISHED: the stream ends</text>
+  <path class="guide" d="M195,85 L450,156"/>
+  <path class="guide" d="M295,85 L462,156"/>
+  <path class="guide" d="M575,85 L575,156"/>
+  <path class="guide" d="M770,85 L770,156"/>
+</svg>
+<p class="cap">This is valid AG-UI on hage's own page, because hage writes both ends. An outside client
+that expects its own POST to start agent work will not understand it. That is one reason why option 5
+is hard.</p>
+</div>
+
+<h3 style="margin-top:22px">The one mapping table</h3>
+<p>The translator is one table: each hage item on the left becomes the AG-UI events on the right. This
+table is the main cost of AG-UI over hage's own stream. <span class="tag t-j">we think</span></p>
+<table class="dense">
+  <tr><th style="width:30%">hage item (ACP-shaped)</th><th>AG-UI 1.0</th><th style="width:15%">Fit</th></tr>
+  <tr><td><code>turn_started</code> (prompt, origin)</td><td><code>RUN_STARTED</code> with the prompt in <code>input</code>; the origin in <code>metadata.hage</code></td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>user_message_chunk</code></td><td><code>TEXT_MESSAGE_CHUNK</code>, role <code>user</code>; <code>provenance</code> in <code>metadata.hage</code></td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>agent_message_chunk</code></td><td><code>TEXT_MESSAGE_START</code> / <code>_CONTENT</code> / <code>_END</code> live; <code>TEXT_MESSAGE_CHUNK</code> in a folded replay</td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>agent_thought_chunk</code></td><td><code>REASONING_START</code>, <code>REASONING_MESSAGE_*</code>, <code>REASONING_END</code></td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>tool_call</code></td><td><code>TOOL_CALL_START</code> + <code>_ARGS</code> (the raw input as JSON) + <code>_END</code>; ACP kind, title, locations and hage's effect in <code>metadata.hage</code></td><td><span class="tag f-part">partial</span><br><span class="note">no title, kind or location fields</span></td></tr>
+  <tr><td><code>tool_call_update</code></td><td>the final state as one <code>TOOL_CALL_RESULT</code>; progress as <code>ACTIVITY_*</code> or <code>metadata</code>; a failure only by <code>ToolMessage.error</code> in a <code>MESSAGES_SNAPSHOT</code> (1.0) or <code>TOOL_CALL_RESULT.error</code> (draft 1.1)</td><td><span class="tag f-part">partial</span></td></tr>
+  <tr><td><code>plan</code></td><td><code>ACTIVITY_SNAPSHOT</code> / <code>_DELTA</code>, <code>activityType: "hage:plan"</code></td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>usage_update</code></td><td><code>RUN_FINISHED.usage</code> at the run end; the context fill in state</td><td><span class="tag f-part">partial</span></td></tr>
+  <tr><td><code>available_commands_update</code>, <code>current_mode_update</code>, <code>config_update</code>, <code>session_info_update</code></td><td>keys in <code>STATE_SNAPSHOT</code> / <code>STATE_DELTA</code>, or <code>CUSTOM hage:*</code></td><td><span class="tag f-ext">by extension</span></td></tr>
+  <tr><td><code>compaction</code></td><td><code>ACTIVITY_SNAPSHOT</code>, <code>activityType: "hage:compaction"</code></td><td><span class="tag f-ext">by extension</span></td></tr>
+  <tr><td><code>turn_end</code>: completed / interrupted / error</td><td><code>RUN_FINISHED</code> success / <code>RUN_FINISHED</code> cancelled / <code>RUN_ERROR</code></td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>turn_end</code>: inferred / not closed / session stopped; <code>session_exit</code></td><td>inferred: success, with <code>metadata.hage.reason</code>; not closed: <code>RUN_ERROR</code> with a code (a truncated run looks the same as a dead link); session stopped: cancelled; <code>session_exit</code>: the stream closes</td><td><span class="tag f-judg">judgment</span></td></tr>
+  <tr><td>subagent records</td><td><code>SUBAGENT_STARTED</code> / <code>_FINISHED</code> / <code>_ERROR</code>; <code>subagentRunId</code> = the parent tool call id</td><td><span class="tag f-good">good</span><br><span class="note">where the record names its parent call</span></td></tr>
+  <tr><td><code>permission_requested</code> (a Permission)</td><td><code>RUN_FINISHED</code> interrupt, <code>reason: "tool_call"</code>, <code>toolCallId</code>, a <code>responseSchema</code> with the offered options and feedback, <code>expiresAt</code> from the Deadline</td><td><span class="tag f-good">good</span><br><span class="note">with the run-model catch</span></td></tr>
+  <tr><td><code>permission_requested</code> (a Question)</td><td><code>reason: "input_required"</code>; a <code>responseSchema</code> from the choices, Other and Decline</td><td><span class="tag f-good">good</span></td></tr>
+  <tr><td><code>permission_resolved</code>, <code>permission_withdrawn</code>, hand-back, Unreachable</td><td>no event; <code>CUSTOM hage:ask_ended</code>, and the next run restates the state</td><td><span class="tag f-gap">gap</span></td></tr>
+</table>
+
+<!-- ============================================================ 6 -->
+<h2 id="options"><span class="num">6.</span>The five options, one by one</h2>
+
+<p>Each option below has a small diagram, then what <strong>you get</strong>, what <strong>it costs</strong>,
+and <strong>the catch</strong>. The values, costs and risks are judgments <span class="tag t-j">we think</span>.
+Nobody measured them.</p>
+<p class="note">A clickable prototype shows each option. It is on the branch
+<code>prototype/ag-ui-ux</code>. Open <code>docs/research/ag-ui-prototypes/index.html</code> on that branch with
+<code>?variant=0</code> (today) up to <code>?variant=5</code>. Each option names its variant.</p>
+
+<!-- option 1 -->
+<div class="card opt">
+  <div class="opt-h"><span class="opt-n">1</span><h3>A native read-only conversation view</h3><span class="tag v-first">Do first</span></div>
+  <p>A new conversation view in hage web, drawn by plain JavaScript from AG-UI events. It opens at
+  once for every session, also for a session that hage only watches.</p>
+<svg viewBox="0 0 860 252" role="img" aria-label="Two paths from a click on a fleet row. Today, a Toad view: start a Toad app, which costs about 0.8 seconds for the process start and first paint; replay into Toad; ready. A cold open takes 1.2 to 3.8 seconds, and one app took 96 to 366 MiB. A session hage does not drive shows there is no conversation to show. Option 1, a native view: read the record from the journal or session.read; translate to AG-UI events; render in the page. No new process; the time is not measured. Every row opens, also a row that hage does not drive.">
+  <rect class="box" x="10" y="30" width="190" height="190" rx="12"/>
+  <text x="22" y="52" class="b">Fleet</text>
+  <rect class="k-blue" x="20" y="64" width="170" height="42" rx="8"/>
+  <text x="30" y="82" class="b">fix-cart</text>
+  <text x="30" y="98" class="small">hage drives it</text>
+  <rect class="k-mute" x="20" y="114" width="170" height="42" rx="8"/>
+  <text x="30" y="132" class="b">docs-pass</text>
+  <text x="30" y="148" class="small">runs in a terminal pane</text>
+  <rect class="k-mute" x="20" y="164" width="170" height="42" rx="8"/>
+  <text x="30" y="182" class="b">old-refactor</text>
+  <text x="30" y="198" class="small">foreign, exited</text>
+
+  <text x="230" y="22" class="small b t-amber">TODAY: A TOAD VIEW</text>
+  <rect class="k-amber" x="230" y="32" width="170" height="46" rx="9"/>
+  <text x="315" y="52" class="b mid">Start a Toad app</text>
+  <text x="315" y="69" class="small mid">start and paint: ~0.8 s</text>
+  <rect class="k-amber" x="420" y="32" width="140" height="46" rx="9"/>
+  <text x="490" y="52" class="b mid">Replay</text>
+  <text x="490" y="69" class="small mid">into Toad</text>
+  <rect class="k-amber" x="580" y="32" width="120" height="46" rx="9"/>
+  <text x="640" y="52" class="b mid">Ready</text>
+  <text x="640" y="69" class="small mid">it takes input</text>
+  <text x="716" y="50" class="b t-amber">1.2–3.8 s</text>
+  <text x="716" y="66" class="small">cold open</text>
+  <text x="716" y="80" class="small">96–366 MiB per app</text>
+  <path class="arrow" d="M400,55 L418,55"/>
+  <path class="arrow" d="M560,55 L578,55"/>
+  <text x="230" y="100" class="small">Driven rows only. The other rows say "there is no conversation to show".</text>
+
+  <text x="230" y="140" class="small b t-violet">OPTION 1: A NATIVE VIEW</text>
+  <rect class="k-blue" x="230" y="150" width="170" height="46" rx="9"/>
+  <text x="315" y="170" class="b mid">Read the record</text>
+  <text x="315" y="187" class="small mid">journal, or session.read</text>
+  <rect class="k-violet" x="420" y="150" width="140" height="46" rx="9"/>
+  <text x="490" y="170" class="b mid">Translate</text>
+  <text x="490" y="187" class="small mid">to AG-UI events</text>
+  <rect class="k-teal" x="580" y="150" width="120" height="46" rx="9"/>
+  <text x="640" y="170" class="b mid">Render</text>
+  <text x="640" y="187" class="small mid">in the page</text>
+  <text x="716" y="168" class="b t-violet">no new process</text>
+  <text x="716" y="184" class="small">time: not measured</text>
+  <path class="arrow" d="M400,173 L418,173"/>
+  <path class="arrow" d="M560,173 L578,173"/>
+  <text x="230" y="218" class="small">Every row opens, also a row that hage does not drive.</text>
+
+  <path class="arrow amber" d="M200,85 L228,58"/>
+  <path class="arrow violet" d="M200,160 L228,172"/>
+</svg>
+  <div class="ygc">
+    <div class="get"><span class="k">You get</span>
+      <p>A conversation for every row at once, also for the rows that show nothing today.</p>
+      <p>No Toad process. The process start and first paint are about 0.8 s of each Toad cold open
+      (ADR 0012). One Toad app took 96–366 MiB in the samples.</p>
+      <p>A search hit can show in its place in the conversation.</p></div>
+    <div class="cost"><span class="k">It costs: medium</span>
+      <p>The translator (the mapping table). A plain JS renderer for text, reasoning, tool cards,
+      diffs, plan, subagents and compaction.</p>
+      <p>Tests can check the output against a copy of the AG-UI schema and its fixtures. hage has no
+      JSON Schema validator today.</p></div>
+    <div class="catch"><span class="k">The catch</span>
+      <p>Two renderers, Toad and native, can drift apart.</p>
+      <p>Big transcripts need the byte budgets that exist (<code>limit</code>, <code>maxBytes</code>).</p>
+      <p>Model output is untrusted. Draw it as text, never as HTML, as hage does now.</p></div>
+  </div>
+  <p class="note"><strong>Where the data comes from.</strong> A driven session: <code>session.watch</code>.
+  Any other session with a transcript: <code>session.read</code> with <code>peek</code>, again on the 2 s
+  fleet poll or when the session's file changes. Why <code>peek</code>: the human shares one read cursor
+  for each session, and a view must not move it. <strong>Where the code goes.</strong> A built-in hage
+  extension with a page half is a better home than core, if the extension API can reach
+  <code>session.read</code> (not checked). The translator can be Python in the bridge or JS in the page.
+  In Python, the <code>ag-ui-protocol</code> types cost only pydantic. Plain dicts also work.</p>
+  <p class="proto">Prototype: variant 1. <code>docs/research/ag-ui-prototypes/index.html?variant=1</code></p>
+</div>
+
+<!-- option 2 -->
+<div class="card opt">
+  <div class="opt-h"><span class="opt-n">2</span><h3>Asks as AG-UI interrupts, in place</h3><span class="tag v-first">Do with 1</span></div>
+  <p>A permission or a question shows as a card at the tool call that it is about, inside the native
+  view. <strong>The trick:</strong> AG-UI cannot wait in the middle of a run. So hage closes the run, and
+  the agent keeps waiting. Your answer opens the next run.</p>
+<svg viewBox="0 0 860 312" role="img" aria-label="Timeline in three lanes. Agent: working, then blocked while it waits for the answer, then it goes on and the edit runs. hage: permission_requested, hage holds the ask; then RUN_FINISHED with outcome interrupt closes run N; later resume becomes ask.answer. Your view: a card, Edit cart.py, with Allow and Deny plus feedback buttons, built from responseSchema; then a POST of RunAgentInput with resume, interruptId and status resolved. Run N spans the first part; no run is open while you decide; run N+1 starts with the POST.">
+  <rect class="k-violet" x="130" y="12" width="265" height="20" rx="5"/>
+  <text x="262" y="26" class="mt mid">run N</text>
+  <rect class="k-violet" x="670" y="12" width="180" height="20" rx="5"/>
+  <text x="760" y="26" class="mt mid">run N+1</text>
+  <text x="532" y="26" class="small mid">no run is open</text>
+
+  <rect class="soft" x="10" y="42" width="840" height="54" rx="10"/>
+  <text x="22" y="66" class="b">Agent</text>
+  <text x="22" y="82" class="small">the coding agent</text>
+  <rect class="k-green" x="130" y="56" width="45" height="26" rx="5"/>
+  <text x="152" y="73" class="tiny mid t-ink">works</text>
+  <rect class="k-amber dashed" x="175" y="56" width="525" height="26" rx="5"/>
+  <text x="437" y="73" class="small mid t-ink">blocked: it waits for the answer</text>
+  <rect class="k-green" x="700" y="56" width="150" height="26" rx="5"/>
+  <text x="775" y="73" class="small mid t-ink">goes on: the edit runs</text>
+
+  <rect class="soft" x="10" y="104" width="840" height="70" rx="10"/>
+  <text x="22" y="128" class="b">hage</text>
+  <text x="22" y="144" class="small">daemon, translator</text>
+  <rect class="k-blue" x="140" y="112" width="150" height="54" rx="7"/>
+  <text x="150" y="130" class="mt">permission_requested</text>
+  <text x="150" y="146" class="small">hage holds the ask</text>
+  <text x="150" y="160" class="tiny">(as it does now)</text>
+  <rect class="k-violet" x="310" y="112" width="170" height="54" rx="7"/>
+  <text x="320" y="130" class="mtb">RUN_FINISHED</text>
+  <text x="320" y="145" class="mt">outcome: interrupt</text>
+  <text x="320" y="160" class="small">closes run N</text>
+  <rect class="k-blue" x="590" y="112" width="180" height="54" rx="7"/>
+  <text x="600" y="130" class="mt">resume → ask.answer</text>
+  <text x="600" y="146" class="small">the payload becomes</text>
+  <text x="600" y="160" class="small">the answer</text>
+
+  <rect class="soft" x="10" y="182" width="840" height="120" rx="10"/>
+  <text x="22" y="206" class="b">Your view</text>
+  <text x="22" y="222" class="small">the native page</text>
+  <rect class="box" x="330" y="194" width="230" height="98" rx="9" style="stroke:var(--amber)"/>
+  <text x="342" y="213" class="b">Edit cart.py?</text>
+  <text x="342" y="229" class="mt">- price * 0.9 * 0.9</text>
+  <rect class="k-green" x="342" y="240" width="70" height="22" rx="6"/>
+  <text x="377" y="255" class="small mid t-ink">Allow</text>
+  <rect class="k-red" x="420" y="240" width="112" height="22" rx="6"/>
+  <text x="476" y="255" class="small mid t-ink">Deny + feedback</text>
+  <text x="342" y="282" class="tiny">built from responseSchema</text>
+  <rect class="k-teal" x="580" y="204" width="190" height="56" rx="7"/>
+  <text x="590" y="221" class="mtb">POST RunAgentInput</text>
+  <text x="590" y="236" class="mt">resume: [{interruptId,</text>
+  <text x="590" y="250" class="mt">  status: "resolved"}]</text>
+
+  <path class="arrow" d="M175,84 L175,110"/>
+  <path class="arrow" d="M290,139 L308,139"/>
+  <path class="arrow violet" d="M395,168 L395,192"/>
+  <path class="arrow teal" d="M562,232 L578,232"/>
+  <path class="arrow teal" d="M675,202 L675,168"/>
+  <path class="arrow blue" d="M720,110 L720,84"/>
+  <text x="572" y="286" class="small t-teal">you press Allow, then the</text>
+  <text x="572" y="299" class="small t-teal">view sends the next request</text>
+</svg>
+  <div class="ygc">
+    <div class="get"><span class="k">You get</span>
+      <p>The decision shows at the tool call, with its arguments and the agent's text above it.</p>
+      <p>The options come from a <code>responseSchema</code>: allow, deny with feedback, allow always;
+      for a Question, its choices, Other and Decline. <code>expiresAt</code> comes from the Deadline.</p></div>
+    <div class="cost"><span class="k">It costs: low, after option 1</span>
+      <p>The options become a <code>responseSchema</code>. The answer goes to <code>ask.answer</code>.
+      The journal already has <code>permission_requested</code>, <code>_resolved</code> and
+      <code>_withdrawn</code>.</p></div>
+    <div class="catch"><span class="k">The catch</span>
+      <p>The run must close while the turn goes on.</p>
+      <p>"Ended elsewhere" has no event. hage must send <code>CUSTOM hage:ask_ended</code>.</p>
+      <p>Other views keep a stale interrupt (see below).</p>
+      <p>OpenBot hit this: after Allow once, the browser still held the interrupt, and it refused
+      the person's next message ("Thread has 1 pending interrupt(s) not addressed by resume"). OpenBot
+      now drops those interrupts in the browser before the next send. hage's page needs the same
+      step <span class="tag t-j">we think</span>.</p></div>
+  </div>
+  <div class="grid3" style="margin-top:10px">
+    <div class="card warn"><h4>Two views, one ask</h4>
+      <p>"Every view gets each ask; the first answer wins". The second view then holds an interrupt that
+      no longer exists, and AG-UI makes it send a <code>resume</code> before any new input. hage must
+      accept that entry and drop it. The spec allows this: "SHOULD proceed without the entry".</p></div>
+    <div class="card warn"><h4>A steer while an ask is open</h4>
+      <p>In AG-UI, the steer must carry a resume for the open interrupt. hage can read it as
+      "abandoned, then steer".</p></div>
+    <div class="card warn"><h4>"cancelled" is not "deny"</h4>
+      <p><code>status: "cancelled"</code> means "abandoned". It must not mean deny. hage's
+      <strong>Cancelled</strong> ("hage declined to answer") is the closest match.</p></div>
+  </div>
+  <p class="note"><strong>Precedent.</strong> AG-UI's own Antigravity integration does the same: it
+  parks the agent's hook, closes run N, and resolves the hook from run N+1. Its tests used parks of 45 s
+  and 180 s. <span class="tag t-d">documented</span></p>
+  <p class="proto">Prototype: variant 2. <code>docs/research/ag-ui-prototypes/index.html?variant=2</code></p>
+</div>
+
+<!-- option 3 -->
+<div class="card opt">
+  <div class="opt-h"><span class="opt-n">3</span><h3>Drive from the native view</h3><span class="tag v-next">Second step</span></div>
+  <p>You type a prompt, steer, interrupt, or change the mode or model, all in the native view. AG-UI
+  has no input in the middle of a run, so these stay hage calls beside the stream.</p>
+<svg viewBox="0 0 860 200" role="img" aria-label="Two channels between hage and the native view. Top, violet: the AG-UI stream, what comes back: text, tool calls, asks and run ends. Bottom, blue dashed: hage calls, what you send: prompt, steer, interrupt, stop, mode and model. A note: close the stream and only this view loses the run; the agent goes on.">
+  <rect class="k-blue" x="20" y="30" width="220" height="150" rx="12"/>
+  <text x="130" y="96" class="big mid t-blue">hage</text>
+  <text x="130" y="116" class="small mid">daemon and bridge</text>
+  <rect class="k-teal" x="620" y="30" width="220" height="150" rx="12"/>
+  <text x="730" y="96" class="big mid t-teal">Native view</text>
+  <text x="730" y="116" class="small mid">read and write</text>
+
+  <path class="arrow violet thick" d="M242,72 L616,72"/>
+  <text x="430" y="62" class="b mid t-violet">AG-UI stream: what comes back</text>
+  <text x="430" y="90" class="small mid">text, tool calls, asks, run ends</text>
+
+  <path class="arrow blue dash" d="M618,140 L244,140"/>
+  <text x="430" y="130" class="b mid t-blue">hage calls: what you send</text>
+  <text x="430" y="158" class="small mid">prompt · steer · interrupt · stop · mode · model</text>
+  <text x="430" y="190" class="tiny mid">Close the stream, and only this view loses the run. The agent goes on, and other views go on.</text>
+</svg>
+  <div class="ygc">
+    <div class="get"><span class="k">You get</span>
+      <p>One view to read and to write. Toad becomes optional.</p></div>
+    <div class="cost"><span class="k">It costs: medium</span>
+      <p>Prompt, steer, interrupt, stop, mode and model go as the bridge calls that hage web uses now.
+      AG-UI carries only what comes back.</p></div>
+    <div class="catch"><span class="k">The catch</span>
+      <p>Parity with Toad: slash commands, drafts, Up and Down recall.</p>
+      <p>A view that closes its stream MUST NOT stop the agent. A closed stream is a truncated run for
+      that view only.</p></div>
+  </div>
+  <p class="proto">Prototype: variant 3. <code>docs/research/ag-ui-prototypes/index.html?variant=3</code></p>
+</div>
+
+<!-- option 4 -->
+<div class="card opt">
+  <div class="opt-h"><span class="opt-n">4</span><h3>AG-UI shared state</h3><span class="tag v-later">When 1 needs it</span></div>
+  <p>The session's status, attention, mode, model, effort, context fill and open asks travel as AG-UI
+  state. The view header shows them live.</p>
+<svg viewBox="0 0 860 226" role="img" aria-label="hage, where the agent is the source, sends a STATE_SNAPSHOT at attach with status, attention, mode, model, effort, contextFill and openAsks, then STATE_DELTA JSON Patch steps, for example replace attention with blocked-on-you. The view header shows chips. A red dashed path back: state the view sends back, hage ignores it.">
+  <rect class="k-blue" x="20" y="50" width="180" height="120" rx="12"/>
+  <text x="110" y="104" class="big mid t-blue">hage</text>
+  <text x="110" y="124" class="small mid">the agent is the source</text>
+
+  <rect class="k-green" x="250" y="30" width="310" height="70" rx="9"/>
+  <text x="262" y="50" class="mtb">STATE_SNAPSHOT  (at attach)</text>
+  <text x="262" y="68" class="mt">{status, attention, mode, model,</text>
+  <text x="262" y="83" class="mt"> effort, contextFill, openAsks}</text>
+  <rect class="k-green" x="250" y="112" width="310" height="70" rx="9"/>
+  <text x="262" y="132" class="mtb">STATE_DELTA  (JSON Patch)</text>
+  <text x="262" y="150" class="mt">[{"op": "replace", "path": "/attention",</text>
+  <text x="262" y="165" class="mt">  "value": "blocked-on-you"}]</text>
+
+  <rect class="k-teal" x="610" y="50" width="230" height="120" rx="12"/>
+  <text x="622" y="72" class="b t-teal">View header</text>
+  <rect class="k-amber" x="622" y="86" width="104" height="22" rx="11"/>
+  <text x="674" y="101" class="small mid t-ink">blocked on you</text>
+  <rect class="k-mute" x="734" y="86" width="96" height="22" rx="11"/>
+  <text x="782" y="101" class="small mid t-ink">context 41 %</text>
+  <rect class="k-mute" x="622" y="118" width="62" height="22" rx="11"/>
+  <text x="653" y="133" class="small mid t-ink">mode</text>
+  <rect class="k-mute" x="692" y="118" width="62" height="22" rx="11"/>
+  <text x="723" y="133" class="small mid t-ink">model</text>
+  <rect class="k-mute" x="762" y="118" width="68" height="22" rx="11"/>
+  <text x="796" y="133" class="small mid t-ink">effort</text>
+
+  <path class="arrow" d="M200,90 L248,68"/>
+  <path class="arrow" d="M200,130 L248,148"/>
+  <path class="arrow" d="M560,66 L608,88"/>
+  <path class="arrow" d="M560,148 L608,130"/>
+
+  <path class="arrow red dash" d="M725,172 L725,198 L110,198 L110,174"/>
+  <text x="418" y="216" class="small mid t-red">state that the view sends back: hage ignores it</text>
+</svg>
+  <div class="ygc">
+    <div class="get"><span class="k">You get</span>
+      <p>A live header in the view: status, attention, mode, model, effort, context fill and the open
+      asks.</p></div>
+    <div class="cost"><span class="k">It costs: low</span>
+      <p>One <code>STATE_SNAPSHOT</code> at attach, then <code>STATE_DELTA</code> steps.</p></div>
+    <div class="catch"><span class="k">The catch</span>
+      <p>Small gain: the <code>session.list</code> polls already carry most of it.</p>
+      <p>AG-UI sends state back on the next request. hage must ignore it, because the agent is the
+      source.</p></div>
+  </div>
+  <p class="proto">Prototype: variant 4. <code>docs/research/ag-ui-prototypes/index.html?variant=4</code></p>
+</div>
+
+<!-- option 5 -->
+<div class="card opt">
+  <div class="opt-h"><span class="opt-n">5</span><h3>An AG-UI endpoint for outside clients</h3><span class="tag v-defer">Defer: open question</span></div>
+  <p>A route on hage web, such as <code>/agui/sessions/{id}</code>, so that a phone, Slack or Teams, a
+  terminal client or a CopilotKit app can show one session.</p>
+<svg viewBox="0 0 860 236" role="img" aria-label="hage web with a route /agui/sessions/{id}, loopback only, behind the hage web token and the Host check. Between it and the outside clients, a phone browser, Slack or Teams, a terminal client and a CopilotKit app, there are three problems: no attach, because a stock HttpAgent has no connect and pull request 2837 is open; vendor routes, because CopilotKit clients expect /run, /connect, /stop and /threads; and asks are for the human, so an agent client must get a read-only token.">
+  <rect class="k-blue" x="20" y="60" width="210" height="140" rx="12"/>
+  <text x="34" y="86" class="b t-blue">hage web</text>
+  <text x="34" y="106" class="mt">/agui/sessions/{id}</text>
+  <text x="34" y="130" class="small">loopback only</text>
+  <text x="34" y="146" class="small">behind the hage web token</text>
+  <text x="34" y="162" class="small">and the Host check</text>
+
+  <text x="420" y="20" class="small b mid t-red">THREE PROBLEMS ON THE WAY</text>
+  <rect class="k-red" x="290" y="30" width="260" height="58" rx="9"/>
+  <text x="302" y="50" class="b">No attach</text>
+  <text x="302" y="66" class="small">a stock HttpAgent has no connect</text>
+  <text x="302" y="80" class="small">(PR #2837 is open)</text>
+  <rect class="k-red" x="290" y="96" width="260" height="58" rx="9"/>
+  <text x="302" y="116" class="b">Vendor routes</text>
+  <text x="302" y="132" class="small">CopilotKit clients expect</text>
+  <text x="302" y="146" class="mt">/run /connect /stop /threads</text>
+  <rect class="k-red" x="290" y="162" width="260" height="58" rx="9"/>
+  <text x="302" y="182" class="b">Asks are for the human</text>
+  <text x="302" y="198" class="small">a client that is an agent must</text>
+  <text x="302" y="212" class="small">get a read-only token</text>
+
+  <rect class="k-mute" x="610" y="30" width="230" height="38" rx="8"/><text x="725" y="54" class="mid">Phone browser</text>
+  <rect class="k-mute" x="610" y="78" width="230" height="38" rx="8"/><text x="725" y="102" class="mid">Slack or Teams</text>
+  <rect class="k-mute" x="610" y="126" width="230" height="38" rx="8"/><text x="725" y="150" class="mid">Terminal client</text>
+  <rect class="k-mute" x="610" y="174" width="230" height="38" rx="8"/><text x="725" y="198" class="mid">CopilotKit app</text>
+
+  <path class="arrow thick" d="M232,130 L286,130"/>
+  <path class="rule" d="M552,125 L580,125 M580,49 L580,193 M580,49 L606,49 M580,97 L606,97 M580,145 L606,145 M580,193 L606,193"/>
+</svg>
+  <div class="ygc">
+    <div class="get"><span class="k">You get</span>
+      <p>A phone, Slack or terminal view of one session. hage web on a phone may give the same for
+      less.</p></div>
+    <div class="cost"><span class="k">It costs: medium-high</span>
+      <p>Auth, a custom attach, and CopilotKit's own routes for CopilotKit clients. hage must either
+      build that vendor API, or run a CopilotKit runtime with a hage <code>AbstractAgent</code>. Both tie
+      hage to the vendor.</p></div>
+    <div class="catch"><span class="k">The catch</span>
+      <p>A client that is not the human could answer asks. <code>ask.answer</code> is for the human
+      only, and a client through hage web's token counts as the human.</p>
+      <p>CopilotKit changes fast (1.90.x).</p></div>
+  </div>
+  <p class="proto">Prototype: variant 5. <code>docs/research/ag-ui-prototypes/index.html?variant=5</code></p>
+</div>
+
+<h3 style="margin-top:26px">The ranking, and why</h3>
+<table class="dense">
+  <tr><th>#</th><th>Option</th><th>Value to you</th><th>Cost</th><th>Risk</th><th>Verdict</th></tr>
+  <tr><td>1</td><td>Native read-only view</td><td>High: instant open for every session; less memory; no Toad start</td><td>Medium</td><td>Medium: two renderers drift</td><td><span class="tag v-first">Do first</span></td></tr>
+  <tr><td>2</td><td>Asks as interrupts</td><td>Medium-high: the decision at the tool call</td><td>Low after 1</td><td>Medium: the run closes while the turn goes on</td><td><span class="tag v-first">Do with 1</span></td></tr>
+  <tr><td>3</td><td>Drive from the view</td><td>High: one view to read and write</td><td>Medium</td><td>Medium: parity with Toad</td><td><span class="tag v-next">Second step</span></td></tr>
+  <tr><td>4</td><td>Shared state</td><td>Low-medium</td><td>Low</td><td>Low</td><td><span class="tag v-later">When 1 needs it</span></td></tr>
+  <tr><td>5</td><td>Outside endpoint</td><td>Low-medium for one person</td><td>Medium-high</td><td>High: a non-human client could answer asks; vendor churn</td><td><span class="tag v-defer">Defer</span></td></tr>
+</table>
+<p><strong>Why this order</strong> <span class="tag t-j">we think</span>. Option 1 gives the most to you
+for its cost, and every other option needs it. Option 2 costs little once option 1 exists, and the
+decision becomes much clearer at its tool call. Option 3 makes Toad optional, but it needs parity
+work, so it comes second. Option 4 adds little, because the fleet polls already carry most of the
+data. Option 5 adds little for a one-person local tool, and it has the highest risk.</p>
+
+<h3 style="margin-top:26px">What the note rejects</h3>
+<div class="grid3">
+  <div class="card bad"><h4>CopilotKit or <code>@ag-ui/client</code> inside hage web</h4>
+    <p>They need a bundler and a build step, React or Lit, and RxJS. <code>@copilotkit/core</code> is
+    5.6 MB and <code>@copilotkit/react-core</code> 11.3 MB unpacked; <code>react-core</code> pulls in
+    <code>@scarf/scarf</code>. hage web is plain JS with no build step and no bundler.</p></div>
+  <div class="card bad"><h4>The fleet as one AG-UI agent</h4>
+    <p>AG-UI has one thread for each stream. It has no words for a fleet of sessions. All of it would
+    be <code>CUSTOM</code>, so AG-UI would add nothing. <span class="tag t-j">we think</span></p></div>
+  <div class="card bad"><h4>Framework adapters to run hage's agents</h4>
+    <p><code>ag-ui-claude-sdk</code> and <code>ag-ui-antigravity</code> start and own the agent process.
+    That makes a second writer (against ADR 0002). It also puts per-agent code outside the adapter
+    extensions (against ADR 0004).</p></div>
+</div>
+
+<!-- ============================================================ 7 -->
+<h2 id="limit"><span class="num">7.</span>The honest limit</h2>
+
+<p><strong>The main gain does not need AG-UI.</strong> The gain is a fast conversation view for every
+session, with no Toad process. hage web already streams ACP-shaped NDJSON (one JSON object on each
+line). A native view can draw that stream as it is. So the question is: what does AG-UI add on top?</p>
+
+<div class="card">
+<svg viewBox="0 0 860 282" role="img" aria-label="Two ways to feed a native view from hage's record, the journal and session.read. Top: hage's own stream, ACP-shaped NDJSON as today, to a native view; this gives the main gain: every session opens at once, no Toad process, less memory. Bottom: AG-UI events through one translator and one mapping table, to a native view. AG-UI adds on top: a defined run model with success, interrupt and cancelled; token use; subagent attribution; activity and state messages; replay rules; a schema and fixtures for tests; an open door to outside clients.">
+  <rect class="k-blue" x="10" y="60" width="140" height="160" rx="12"/>
+  <text x="80" y="124" class="b mid">hage's record</text>
+  <text x="80" y="144" class="small mid">the journal, and</text>
+  <text x="80" y="159" class="small mid">session.read</text>
+
+  <rect class="k-blue" x="190" y="40" width="230" height="60" rx="10"/>
+  <text x="305" y="64" class="b mid">hage's own stream</text>
+  <text x="305" y="84" class="small mid">ACP-shaped NDJSON, as today</text>
+  <rect class="k-teal" x="460" y="40" width="130" height="60" rx="10"/>
+  <text x="525" y="64" class="b mid">Native view</text>
+  <text x="525" y="84" class="small mid">plain JS</text>
+  <text x="610" y="58" class="small b">Gives the main gain:</text>
+  <text x="610" y="74" class="small">every session opens at once,</text>
+  <text x="610" y="90" class="small">no Toad process, less memory</text>
+
+  <rect class="k-violet" x="190" y="150" width="230" height="80" rx="10"/>
+  <text x="305" y="176" class="b mid t-violet">AG-UI events</text>
+  <text x="305" y="196" class="small mid">one translator and</text>
+  <text x="305" y="212" class="small mid">one mapping table</text>
+  <rect class="k-teal" x="460" y="160" width="130" height="60" rx="10"/>
+  <text x="525" y="184" class="b mid">Native view</text>
+  <text x="525" y="204" class="small mid">the same gain</text>
+
+  <rect class="k-violet" x="610" y="120" width="240" height="154" rx="10"/>
+  <text x="622" y="140" class="small b t-violet">AG-UI adds on top:</text>
+  <text x="622" y="158" class="small t-ink">a defined run model: success,</text>
+  <text x="622" y="174" class="small t-ink">interrupt, cancelled; token use</text>
+  <text x="622" y="190" class="small t-ink">subagent attribution</text>
+  <text x="622" y="206" class="small t-ink">activity and state messages</text>
+  <text x="622" y="222" class="small t-ink">replay rules</text>
+  <text x="622" y="238" class="small t-ink">a schema and fixtures for tests</text>
+  <text x="622" y="254" class="small t-ink">an open door to outside clients</text>
+
+  <path class="arrow" d="M150,110 L188,72"/>
+  <path class="arrow" d="M150,170 L188,188"/>
+  <path class="arrow" d="M420,70 L458,70"/>
+  <path class="arrow violet thick" d="M420,190 L456,190"/>
+</svg>
+<p class="cap">The extra cost of AG-UI over hage's own stream is one mapping table
+(<a href="#hage">section 5</a>). <span class="tag t-j">we think</span></p>
+</div>
+
+<div class="card warn">
+  <h4>So the choice turns on one question</h4>
+  <p>Do you want any outside AG-UI client: a phone, Slack, a terminal client? If not, option 1 can draw
+  hage's own ACP-shaped NDJSON, and AG-UI is optional. If yes, or if the defined run model and the test
+  fixtures are worth one table to you, use AG-UI. This is open question 1 in the note.</p>
+</div>
+
+<!-- ============================================================ 8 -->
+<h2 id="gaps"><span class="num">8.</span>What AG-UI cannot do for hage</h2>
+
+<p>AG-UI 1.0 describes one thread, seen by one screen. hage needs more. Each card below names a hage
+need, what AG-UI 1.0 has for it, and how hage could cover the gap. The covers are of four kinds:</p>
+<div class="legend" style="font-size:14px">
+  <span><span class="chip c-custom">CUSTOM</span> an event <code>{name, value}</code> that hage names</span>
+  <span><span class="chip c-act">ACTIVITY_*</span> a live item with a hage type</span>
+  <span><span class="chip c-meta">metadata</span> a <code>metadata.hage</code> field on an event</span>
+  <span><span class="chip c-call">hage call</span> hage's own call or route, beside the stream</span>
+  <span><span class="chip c-std">event</span> a standard AG-UI event, used in a hage way</span>
+  <span><span class="chip c-schema">responseSchema</span> the open answer form of an interrupt</span>
+</div>
+<div class="legend">
+  <span><svg class="mark" viewBox="0 0 22 22" style="width:16px;height:16px;display:inline-block;vertical-align:-3px"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg> AG-UI has nothing for it</span>
+  <span><svg class="mark" viewBox="0 0 22 22" style="width:16px;height:16px;display:inline-block;vertical-align:-3px"><circle cx="11" cy="11" r="10" style="fill:var(--amber)"/><path d="M6,11 L16,11" style="stroke:var(--card);stroke-width:2.4"/></svg> AG-UI has a part of it</span>
+  <span><svg class="mark" viewBox="0 0 22 22" style="width:16px;height:16px;display:inline-block;vertical-align:-3px"><circle cx="11" cy="11" r="10" style="fill:var(--green)"/><path d="M6.5,11 L10,14.5 L16,8" style="stroke:var(--card);stroke-width:2.4;fill:none"/></svg> AG-UI fits</span>
+</div>
+
+<div class="gaps">
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Many sessions at once (the fleet, Needs you)</h4>
+    <p class="row"><span class="lbl">AG-UI</span>one thread for each stream; no thread list.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-call">session.list</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Watch a turn that someone else started</h4>
+    <p class="row"><span class="lbl">AG-UI</span>no attach; SSE does not resume; <code>connect()</code> is only an SDK hook (PR #2837 is open).</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-call">hage's own attach POST</span> (the run model)</p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--amber)"/><path d="M6,11 L16,11" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Foreign sessions that hage never drove (no journal)</h4>
+    <p class="row"><span class="lbl">AG-UI</span>the producer is the agent; nothing for a read-only copy of someone else's run.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-std">RUN_STARTED.input</span><span class="chip c-std">MESSAGES_SNAPSHOT</span> from <code>session.read</code></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Steer, interrupt, stop, mode, model during a turn</h4>
+    <p class="row"><span class="lbl">AG-UI</span>"no mid-run channel from the consumer"; no cancel request.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-call">hage calls beside the stream</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>An ask that ended elsewhere, was handed back, or is unreachable</h4>
+    <p class="row"><span class="lbl">AG-UI</span>no event takes back an interrupt. A stale one blocks the next input (OpenBot hit this).</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-custom">CUSTOM hage:ask_ended</span> and the next run restates; the page drops the interrupts that hage owns</p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--green)"/><path d="M6.5,11 L10,14.5 L16,8" style="stroke:var(--card);stroke-width:2.4;fill:none"/></svg>
+    <h4>A deny with feedback; allow always; a standing grant that is too wide</h4>
+    <p class="row"><span class="lbl">AG-UI</span><code>responseSchema</code> is open, so all of these fit.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-schema">responseSchema</span><span class="chip c-meta">metadata</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--amber)"/><path d="M6,11 L16,11" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Fork, resume, Take over, Move to a terminal, lineage</h4>
+    <p class="row"><span class="lbl">AG-UI</span><code>parentRunId</code> links runs, not threads; no fork.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-meta">metadata.hage.lineage</span><span class="chip c-custom">CUSTOM</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>An agent message between sessions (sender, recipient, reply wanted)</h4>
+    <p class="row"><span class="lbl">AG-UI</span>no sender except the roles; no message across threads.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-meta">metadata.hage.sender</span> on a user message, or <span class="chip c-custom">CUSTOM</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--amber)"/><path d="M6,11 L16,11" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Tool-call progress, title, kind, diff locations</h4>
+    <p class="row"><span class="lbl">AG-UI</span>one result for each call; no title and no kind.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-meta">metadata</span><span class="chip c-act">ACTIVITY_*</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--amber)"/><path d="M6,11 L16,11" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>A turn that no person typed (a schedule, an extension, an agent)</h4>
+    <p class="row"><span class="lbl">AG-UI</span>only the <code>RUN_STARTED.input</code> echo.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-meta">metadata.hage.origin</span></p>
+  </div>
+  <div class="gapc">
+    <svg class="mark" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" style="fill:var(--red)"/><path d="M7,7 L15,15 M15,7 L7,15" style="stroke:var(--card);stroke-width:2.4"/></svg>
+    <h4>Background jobs, skill uses, artifacts</h4>
+    <p class="row"><span class="lbl">AG-UI</span>nothing.</p>
+    <p class="row"><span class="lbl">Cover</span><span class="chip c-act">ACTIVITY_*</span><span class="chip c-custom">CUSTOM</span></p>
+  </div>
+</div>
+
+<div class="card warn">
+  <h4>The covers work only on hage's own page</h4>
+  <p>The covers are enough for hage's own page, because hage writes both ends <span class="tag t-j">we think</span>.
+  They give no interop. An outside client will drop <code>CUSTOM</code> events and ignore activity types
+  that it does not know. The spec lets it do that. <span class="tag t-d">documented</span></p>
+</div>
+
+<!-- ============================================================ 9 -->
+<h2 id="unconfirmed"><span class="num">9.</span>Not confirmed</h2>
+<p>These points are open, or nobody checked them.</p>
+<table class="dense">
+  <tr><th style="width:4%">#</th><th>Point</th><th style="width:18%">State</th></tr>
+  <tr><td>1</td><td>Do you want any outside AG-UI client (a phone, Slack, a terminal client)? If not, option 1 can draw hage's own NDJSON, and AG-UI is optional.</td><td><span class="tag t-j">your decision</span></td></tr>
+  <tr><td>2</td><td>Is the native view meant to replace Toad in the end (option 3), or to stay a read-only view beside it? The answer sets the parity work.</td><td><span class="tag t-j">your decision</span></td></tr>
+  <tr><td>3</td><td>Can a page-half extension reach <code>session.read</code> with <code>peek</code>? Or does a session that hage does not drive need a new bridge route?</td><td><span class="tag t-u">not checked</span></td></tr>
+  <tr><td>4</td><td>Does each agent's subagent record name its parent tool call (for <code>subagentRunId</code>)? <code>session.subagents</code> exists, but nobody checked the mapping for each agent.</td><td><span class="tag t-u">not checked</span></td></tr>
+  <tr><td>5</td><td>No cost is measured: the translator time for each update, the page render time for a session with 250 and with 1,000 updates, the page memory. Compare them with Toad's numbers in ADR 0012.</td><td><span class="tag t-u">not measured</span></td></tr>
+  <tr><td>6</td><td>Will AG-UI add a standard attach (PR #2837) or stream resumption (#2105)? Either one makes option 5 cheaper. Nobody read the roadmap.</td><td><span class="tag t-u">not checked</span></td></tr>
+  <tr><td>7</td><td>The claim that Google, Microsoft, Amazon and Oracle adopted AG-UI. Their own docs were not read.</td><td><span class="tag t-u">not confirmed</span></td></tr>
+  <tr><td>8</td><td>All values, costs, risks and verdicts in section 6. They are judgments.</td><td><span class="tag t-j">we think</span></td></tr>
+  <tr><td>9</td><td>The prototype's own choices for options 1 to 5: the option kinds in an ask card, the <code>hage:*</code> events, how an outside client joins, and a resume with an empty message history (the spec wants the full history). Its event names match the 1.0 schema.</td><td><span class="tag t-j">we think</span></td></tr>
+</table>
+
+<h2 id="glossary">Glossary</h2>
+<div class="card">
+<dl class="words">
+  <dt>AG-UI</dt><dd>The Agent-User Interaction protocol. An open wire format from an agent to a screen: one request in, one ordered stream of typed events out.</dd>
+  <dt>Event</dt><dd>One small JSON object with a <code>type</code>, such as <code>TEXT_MESSAGE_CONTENT</code>. Spec 1.0 has 31 types in 8 families.</dd>
+  <dt>Run</dt><dd>One exchange: one <code>RunAgentInput</code> in, then events from <code>RUN_STARTED</code> to <code>RUN_FINISHED</code> or <code>RUN_ERROR</code>. The note maps one run to one hage turn.</dd>
+  <dt>Thread</dt><dd>One AG-UI conversation, made of runs. One hage session, as one view sees it.</dd>
+  <dt>Producer, consumer</dt><dd>The producer writes the events (the agent side). The consumer reads them (the screen).</dd>
+  <dt>RunAgentInput</dt><dd>The one request at the start of a run: <code>threadId</code>, <code>runId</code>, <code>messages</code>, and optional <code>state</code>, <code>tools</code>, <code>context</code>, <code>forwardedProps</code>, <code>resume</code>.</dd>
+  <dt>Interrupt</dt><dd>A run end that waits for outside input: <code>RUN_FINISHED</code> with <code>outcome: interrupt</code>. The answer comes in the next run's <code>resume</code>.</dd>
+  <dt>Truncated run</dt><dd>A run whose stream broke with no end event. The screen must not invent an end.</dd>
+  <dt>Shared state</dt><dd>One JSON value that the agent side keeps for the screen. <code>STATE_SNAPSHOT</code> replaces it; <code>STATE_DELTA</code> patches it.</dd>
+  <dt>JSON Patch</dt><dd>RFC 6902. A list of small edit steps on a JSON document, such as <code>{"op": "replace", "path": "/mode", "value": "plan"}</code>.</dd>
+  <dt>Activity</dt><dd>A live item in the conversation with an open type, changed by JSON Patch (<code>ACTIVITY_SNAPSHOT</code>, <code>ACTIVITY_DELTA</code>).</dd>
+  <dt>CUSTOM, metadata</dt><dd>AG-UI's two extension points. <code>CUSTOM {name, value}</code> is an event that the producer names. <code>metadata</code> is an optional object on every event.</dd>
+  <dt>SSE</dt><dd>Server-sent events. An HTTP response that stays open and sends one event at a time. AG-UI's required HTTP binding. It does not resume.</dd>
+  <dt>CopilotKit</dt><dd>The team that made AG-UI. It also makes UI libraries (React, Angular, Vue, React Native) and a server ("runtime") with its own routes for agent apps.</dd>
+  <dt>ACP</dt><dd>The Agent Client Protocol (from Zed). JSON-RPC on stdio between a client and a coding agent that the client starts. hage drives agents over it (agy: over stream-json, ADR 0002).</dd>
+  <dt>MCP</dt><dd>The Model Context Protocol. It links an agent to tools and context.</dd>
+  <dt>A2A</dt><dd>The Agent to Agent protocol. It links one agent to another, with task states and push webhooks.</dd>
+  <dt>codex app-server</dt><dd>codex's own JSON-RPC protocol on stdio. One process holds many threads.</dd>
+  <dt>Drives</dt><dd>hage drives a session when hage runs the agent process and talks to it. Only then can hage prompt, steer, interrupt or stop it.</dd>
+  <dt>Watches</dt><dd>On this page: hage sees a session that it does not drive (a foreign session, or one in a terminal pane). hage can read its transcript, but cannot prompt it.</dd>
+  <dt>One writer</dt><dd>ADR 0002: a conversation has one writer at a time. A view is never a second agent process.</dd>
+  <dt>View</dt><dd>A place where a person sees, and maybe uses, a session: the web panel, a watch in a terminal, an ACP client through hage, or the native view.</dd>
+  <dt>Journal</dt><dd>What hage saw of a session it drives, in order, with a mark at each turn's start and end. A view reads it from its own cursor (<code>session.watch</code>).</dd>
+  <dt>session.read, peek</dt><dd>The daemon call that reads any session's transcript from disk, in the same item vocabulary. <code>peek</code> reads without moving the shared read cursor.</dd>
+  <dt>Toad view</dt><dd>The conversation app in hage web's Conversation tab, in an iframe. One Toad app and one <code>hage acp-proxy</code> for each WebSocket.</dd>
+  <dt>Ask</dt><dd>A question an agent stopped on, waiting for the human: a Permission for one tool call, or the agent's own Question. Only the human answers.</dd>
+  <dt>Adapter extension</dt><dd>A hage extension that teaches hage one coding agent (ADR 0004). hage's core names no agent.</dd>
+  <dt>Translator</dt><dd>On this page: the one new part that turns hage's ACP-shaped items into AG-UI events, by the mapping table.</dd>
+</dl>
+</div>
+
+<p class="note" style="margin-top:28px">Sources: <code>docs/research/ag-ui.md</code> (all facts);
+the AG-UI spec 1.0 in <code>docs/spec/1.0/</code> and <code>spec/1.0/schema.json</code> at
+<code>ed94ca4a</code> (event and field names); <code>GLOSSARY.md</code> (Drives, Turn, Ask, Adapter
+extension); <code>docs/adr/0002</code>, <code>0004</code> and <code>0012</code>.</p>
+
+</main>
+<script>
+(function () {
+  document.documentElement.classList.add('js');
+  var steps = Array.prototype.slice.call(document.querySelectorAll('#run-svg .step'));
+  var info = document.getElementById('st-info');
+  var cur = 0;
+  function show(n) {
+    cur = n;
+    steps.forEach(function (g, i) {
+      var k = i + 1;
+      g.classList.toggle('dim', n > 0 && k > n);
+      g.classList.toggle('cur', n > 0 && k === n);
+    });
+    info.textContent = n > 0 ? 'Step ' + n + ' of ' + steps.length : 'All ' + steps.length + ' steps';
+  }
+  document.getElementById('st-prev').addEventListener('click', function () { show(cur <= 1 ? 1 : cur - 1); });
+  document.getElementById('st-next').addEventListener('click', function () { show(cur === 0 ? 1 : Math.min(cur + 1, steps.length)); });
+  document.getElementById('st-all').addEventListener('click', function () { show(0); });
+  show(0);
+})();
+</script>
+</body>
+</html>

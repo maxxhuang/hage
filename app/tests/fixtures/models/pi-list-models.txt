@@ -1,0 +1,9 @@
+provider      model                     context  max-out  thinking  images
+openai        gpt-4                     8.2K     8.2K     no        no    
+openai        gpt-5.3-chat-latest       128K     16.4K    no        yes   
+openai        gpt-5.3-codex-spark       128K     32K      yes       yes   
+openai        gpt-6-luna                272K     128K     yes       yes   
+openai        gpt-6.1-sol               272K     128K     yes       yes   
+openai-codex  gpt-5.3-codex-spark       128K     128K     yes       no    
+openai-codex  gpt-6-luna                272K     128K     yes       yes   
+openai-codex  gpt-6.1-sol               500K     128K     yes       yes   

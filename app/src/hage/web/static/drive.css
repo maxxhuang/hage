@@ -1,0 +1,58 @@
+/* The prompt box and the drive controls. */
+
+.drive{display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--ink-soft)}
+.dv-head{display:flex;align-items:baseline;gap:10px;justify-content:space-between}
+.dv-to{font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:5px;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-state{font-variant-numeric:tabular-nums;text-align:right}
+.dv-state.turn{color:var(--ink)}
+.dv-state.turn::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;
+  background:var(--ok);vertical-align:1px;animation:dv-beat 1.4s ease-in-out infinite}
+.dv-state.terminal,.dv-state.cannot{color:var(--caution)}
+@keyframes dv-beat{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.dv-state.turn::before{animation:none}}
+
+.dv-write{position:relative}
+.dv-write[hidden]{display:none}
+.dv-in{display:block;width:100%;resize:none;font:400 13.5px/1.45 var(--sf);color:var(--ink);
+  background:var(--card);border:0;border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--rule);padding:8px 10px;min-height:36px}
+.dv-in:disabled{background:var(--sink);color:var(--ink-faint)}
+.dv-in::placeholder{color:var(--ink-faint)}
+.dv-over{display:none;position:absolute;right:9px;bottom:7px;font-weight:600;color:var(--ink)}
+.drive[data-mode="resuming"] .dv-over{display:block}
+.drive[data-mode="turn"] .dv-in{box-shadow:inset 3px 0 0 var(--ok),0 0 0 .5px var(--rule)}
+
+.dv-ctl{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dv-ctl:empty,.dv-trail:empty{display:none}
+.dv-ctl button.act[disabled]{opacity:.45;cursor:default}
+.dv-note{font-size:11.5px;color:var(--ink);background:var(--sink);border-radius:var(--r-s);padding:3px 7px;cursor:help}
+.dv-key{margin-left:auto;font-size:11px;color:var(--ink-faint)}
+.dv-handsay{margin:0;line-height:1.45}
+.dv-state-only .dv-head{align-items:center;justify-content:flex-start;flex-wrap:wrap}
+.dv-state-only .dv-ctl{margin-left:auto}
+
+.dv-trail{list-style:none;margin:0;padding:6px 0 0;border-top:1px dashed var(--rule-soft);display:flex;flex-direction:column;gap:2px}
+.dv-trail li{display:flex;gap:8px;min-width:0;font-size:11.5px}
+.dv-trail li.sig .dv-how{color:var(--signal)}
+.dv-when{font-variant-numeric:tabular-nums;color:var(--ink-faint)}
+.dv-how{white-space:nowrap;color:var(--ink)}
+.dv-what{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Panel: a foot that stays in view while the panel scrolls */
+/* Panel: a foot that stays in view while the panel scrolls */
+.dv-foot{flex:none;padding:10px 14px 12px;border-top:.5px solid var(--rule);background:transparent;border-radius:0 0 var(--r-m) var(--r-m)}
+.ctx-inline .dv-foot{border-radius:0;margin-top:4px}
+
+/* Row: one line on the selected session */
+.dv-row{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.dv-row .dv-write{flex:1 1 260px}
+.dv-row .dv-in{min-height:30px;padding:4px 8px;font-size:13px}
+.dv-row .dv-trail{flex-basis:100%;border-top:0;padding:0}
+.drive.dv-float{position:fixed;z-index:84;padding:6px 8px}
+
+/* Composer: a bar along the bottom of the page */
+#dv-bar{position:fixed;z-index:90;left:50%;transform:translateX(-50%);bottom:18px;width:min(860px,calc(100vw - 32px));
+  border-radius:var(--r-l);padding:10px 12px}
+#dv-bar .dv-in{min-height:48px;font-size:14px}
+.dv-empty{color:var(--ink-faint);font-size:12.5px;padding:4px 2px}
+body.dv-has-bar .wrap{padding-bottom:220px}

@@ -1,0 +1,3 @@
+{"display":"an earlier prompt in another conversation","timestamp":1791370000000,"workspace":"/work/other","conversationId":"11111111-2222-4333-8444-555555555555"}
+{"display":"Fix the failing test","timestamp":1791370800000,"workspace":"/work/fixture","conversationId":"0f1d2c3b-4a59-4687-9a1b-2c3d4e5f6a7b"}
+{"display":"/model","timestamp":1791370900000,"workspace":"/work/fixture","type":"slash_command"}

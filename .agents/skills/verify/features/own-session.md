@@ -1,0 +1,65 @@
+# Own session
+
+An agent sets its own session's description or name with no session id (#583). `hage describe "…"`
+and `hage name --self …` find the session whose agent runs the command: from the first agent
+process above it; `HAGE_SESSION_ID` (which hage puts in the agent's process, with `HAGE_HOME`)
+picks one only when that process runs more than one session. Two sessions in one folder each
+change only their own row. A command means the same in a human's shell and in an agent's shell.
+
+## Sub-features
+
+- `own-describe`: in the agent's shell, `hage describe "<text>"` sets that session's
+  description.
+- `own-describe-walk`: with no `HAGE_SESSION_ID`, the parent processes find the session.
+- `own-describe-inherited`: a `HAGE_SESSION_ID` of another session does not win over the
+  agent process above the command.
+- `own-name`: `hage name --self <name>` in the agent's shell names that session; `hage name`
+  prints it.
+- `own-describe-none`: in a shell of no session, `hage describe` and `hage describe "<text>"`
+  fail with exit 1 and write nothing.
+- `describe-other`: `hage describe --session <session>` prints that session's description;
+  `hage describe <session> "<text>"` sets it; `hage describe --clear <session>` takes it away.
+- `own-home`: the agent's process has `HAGE_HOME` set to the daemon's own home, beside
+  `HAGE_SESSION_ID`.
+
+## How to get to it (user POV)
+
+- An agent runs the command through its shell tool. The fake codex's `run:<command>` turn runs
+  a command as its child, as codex's shell tool does.
+- The page's panel **edit description** writes the same field (`session.describe`).
+
+## Driving it with vh
+
+Preconditions: the baseline in `README.md`. In the commands below,
+`HAGE="$REPO/app/.venv/bin/python -m hage"` (`REPO` and `HV_ROOT` from `$HV_ROOT/instance.env`):
+the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the agent's
+`HAGE_HOME` must take the command to this instance's daemon.
+
+- **Two sessions, one folder.** `A=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work" | tail -1)`
+  and `B=…` the same.
+- **Each describes itself.** `"$VH" record own-a "$VH" hage prompt "$A" "run:$HAGE describe 'left one'"`
+  and the same for `$B` with `'right one'`. `prompt` prints only `stopReason`: the reply is in
+  `"$VH" record own-watch-a "$VH" hage watch "$A" --no-follow`, `s_… left one` with `$A`'s own
+  id. `"$VH" record own-rows "$VH" rpc session.list '{"span":"all","tempCwd":"show"}'` shows each
+  `description` on its own row (`hage ls` has no description column).
+- **Parent walk.** `"$VH" record own-walk "$VH" hage prompt "$A" "run:env -u HAGE_SESSION_ID $HAGE describe walked"`:
+  only `$A` changes.
+- **Inherited variable.** `"$VH" record own-inherited "$VH" hage prompt "$A" "run:env HAGE_SESSION_ID=$B $HAGE describe inherited"`:
+  only `$A` changes.
+- **Name.** `"$VH" record own-name "$VH" hage prompt "$B" "run:$HAGE name --self right-one"`;
+  `hage ls --temp` shows `right-one` on `$B` only.
+- **Other session.** `"$VH" record other-read "$VH" hage describe --session "$A"` prints `$A`'s
+  description; `"$VH" hage describe --clear "$A"` takes it away.
+- **No session.** `"$VH" record own-none "$VH" hage describe "x"` exits 1 with
+  `no hage session runs this command`, and changes no row.
+- **Proof that the variables are in the agent process.** The fake codex's log
+  (`$HV_ROOT/fake-codex.jsonl`) has `hageSession` (the session's own id) and `hageHome` (the
+  instance's home) on each request.
+
+## Gotchas
+
+- `$VH hage` runs with a clean environment: it is a shell of no session, so it cannot prove
+  the own-session path by itself. Drive that path through the agent (`run:`).
+- A Herdr pane gets the variables too (claude, omp, pi, agy; not codex), but `vh` never uses
+  Herdr: the pane path is proven only by the unit tests (`test_terminal.py`, `test_web.py`).
+- iTerm, Terminal.app and no terminal host get no variable: the parent walk finds the session.

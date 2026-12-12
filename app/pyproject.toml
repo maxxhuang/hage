@@ -1,0 +1,69 @@
+[project]
+name = "hage"
+version = "0.1.0"
+description = "Create, prompt, monitor and manage coding-agent sessions."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Max Huang", email = "maxxlife@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "agent-client-protocol==1.0.0",
+    "fastapi>=0.142.2",
+    "pydantic>=2.13",
+    "pygments>=2.21",
+    "uvicorn>=0.54.0",
+    "websockets>=17.2",
+]
+
+[project.optional-dependencies]
+search = ["model2vec>=0.10.0"]
+
+[project.scripts]
+hage = "hage.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.13,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.13.1",
+    "numpy>=2.5.5",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.4",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "real_agent: drives a real agent binary; deselected unless HAGE_REAL_AGENTS=1 or -m real_agent (see tests/REAL_AGENTS.md)",
+    "ask_lifecycle: the ask-lifecycle scenarios on real agents; deselected unless HAGE_ASK_LIFECYCLE=1 or -m ask_lifecycle (see tests/REAL_AGENTS.md)",
+    "real_launchd: loads a LaunchAgent job into the real launchd under a test label; deselected unless HAGE_REAL_LAUNCHD=1 or -m real_launchd (see tests/REAL_AGENTS.md)",
+    "slow: drives a real installed Toad or a headless browser in a subprocess; deselected by just test-fast",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+# Agents run the hook shim with the first `python3` on PATH: macOS's own is 3.9.
+per-file-target-version = { "src/hage/hook_shim.py" = "py39" }
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# The formatter owns line length; it leaves long strings and comments as they are.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests import pytest fixtures from other test modules and take them as arguments.
+"tests/**" = ["F811"]
+# Throwaway design prototypes, not shipped.
+"prototypes/**" = ["B904", "E731", "E741", "UP031"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Body"]

@@ -1,0 +1,267 @@
+/* The Assistant Rail. Each kind takes the hue of its node's status glow (Settings → Look), mixed
+   with the ink to stay readable as text. An ask takes the page's crimson, as a waiting node does. */
+.ext-assistant{
+  --k-ask:var(--signal); --k-assistant:#4B48D6;
+  --k-decision:color-mix(in oklab,var(--glow-hue-decision,#2E9BE0) 72%,var(--ink));
+  --k-error:color-mix(in oklab,var(--glow-hue-error,#DC5A14) 72%,var(--ink));
+  --k-action:color-mix(in oklab,var(--glow-hue-action,#12A87E) 72%,var(--ink));
+  --k-offer:color-mix(in oklab,var(--glow-hue-offer,#D4A800) 72%,var(--ink));
+  --k-running:color-mix(in oklab,var(--glow-hue-running,#6FA80F) 72%,var(--ink));
+  --k-job:color-mix(in oklab,var(--glow-hue-job,#12A87E) 72%,var(--ink));
+  --k-result:color-mix(in oklab,var(--glow-hue-result,#9FB2C8) 72%,var(--ink));
+  --k-approval:var(--k-decision); --k-promoted:var(--k-decision); --k-interrupted:var(--k-error);
+}
+:root[data-theme="dark"] .ext-assistant{--k-assistant:#A3A1FF}
+.ext-assistant .k-ask{--k:var(--k-ask)} .ext-assistant .k-decision{--k:var(--k-decision)}
+.ext-assistant .k-approval{--k:var(--k-approval)} .ext-assistant .k-action{--k:var(--k-action)}
+.ext-assistant .k-error{--k:var(--k-error)} .ext-assistant .k-interrupted{--k:var(--k-interrupted)}
+.ext-assistant .k-offer{--k:var(--k-offer)} .ext-assistant .k-promoted{--k:var(--k-promoted)}
+.ext-assistant .k-running{--k:var(--k-running)} .ext-assistant .k-job{--k:var(--k-job)}
+.ext-assistant .k-result{--k:var(--k-result)}
+
+/* the column: glass, a hairline on its left edge */
+.ext-assistant .ai-rail{position:relative;height:100%;overflow:hidden;color:var(--ink);font-size:14px;
+  background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  box-shadow:inset .5px 0 0 var(--rule),-12px 0 40px var(--shadow-soft)}
+.ext-assistant .ai-defs{position:absolute;width:0;height:0}
+/* the content keeps the expanded width, so a collapse slides it out under the right edge */
+.ext-assistant .ai-in{container-type:inline-size;position:absolute;top:0;bottom:0;left:0;width:var(--ai-full,490px);
+  box-sizing:border-box;padding:14px 14px 16px 16px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.ext-assistant .ai-rail.shut .ai-in{visibility:hidden}
+.ext-assistant .ai-head{display:flex;align-items:center;gap:9px;padding-right:34px}
+.ext-assistant .ai-head h2{font-size:17px;margin:0;letter-spacing:-.01em}
+.ext-assistant .ai-count{font-size:12.5px;color:var(--ink-soft);flex:1;white-space:nowrap}
+.ext-assistant .ai-headparts{display:flex;gap:8px;align-items:center}
+.ext-assistant .ai-queue{flex:1;overflow:auto;min-height:0}
+
+/* the icons */
+.ext-assistant .ai-icon{display:block;flex:none;filter:drop-shadow(0 .5px 1px rgba(0,0,0,.18))}
+.ext-assistant .ai-ask{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--signal) 50%,transparent)) drop-shadow(0 .5px 1px rgba(0,0,0,.2))}
+.ext-assistant .ai-mark{display:inline-flex;vertical-align:-3px;flex:none}
+
+/* the tiers and the rows */
+.ext-assistant .ai-tier h3{display:flex;justify-content:space-between;font-size:12px;font-weight:700;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--k);margin:12px 0 4px}
+.ext-assistant .ai-tier h3 b{font-weight:600}
+.ext-assistant .ai-tier ul{list-style:none;margin:0;padding:0}
+.ext-assistant .ai-row{border-radius:9px;margin:2px 0;transition:margin .2s cubic-bezier(.2,.9,.25,1)}
+.ext-assistant .ai-row > .ai-rowh{box-shadow:inset 3px 0 0 var(--k)}
+.ext-assistant .ai-row.open{background:var(--panel);margin:6px 0;padding-bottom:10px;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--k) 45%,transparent),0 3px 10px var(--shadow-soft)}
+.ext-assistant .ai-row.seen > .ai-rowh{opacity:.5}
+.ext-assistant .ai-row.is-ask > .ai-rowh{background:color-mix(in srgb,var(--signal) 9%,var(--card));
+  box-shadow:inset 3px 0 0 var(--signal),inset 0 0 0 1.5px var(--signal)}
+.ext-assistant .ai-row.is-ask .ai-who,.ext-assistant .ai-row.is-ask .ai-what{color:var(--signal)}
+.ext-assistant .ai-rowh{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;
+  grid-template-columns:auto minmax(0,10em) minmax(0,1fr) auto auto;gap:8px;align-items:center;
+  padding:6px 9px 6px 10px;border-radius:9px;font-size:14px;line-height:1.35}
+.ext-assistant .ai-rowh:hover{background:color-mix(in srgb,var(--k) 8%,transparent)}
+.ext-assistant .ai-rowh:focus-visible{outline:2px solid var(--tint)}
+/* A long title wraps to two lines at most. */
+.ext-assistant .ai-rowh > *{align-self:center}
+.ext-assistant .ai-rowh > .ai-who,.ext-assistant .ai-rowh > .ai-mark{align-self:start}
+.ext-assistant .ai-who{font-weight:600;overflow:hidden;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.ext-assistant .ai-what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-soft)}
+.ext-assistant .ai-age{font-size:12px;color:var(--ink-faint);white-space:nowrap}
+.ext-assistant .ai-unseen{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.ext-assistant .ai-seen{font-size:11px;color:var(--ink-faint)}
+.ext-assistant .ai-agent{width:16px;height:16px;border-radius:4px;object-fit:contain;flex:none}
+.ext-assistant span.ai-agent{display:inline-grid;place-items:center;font-size:10px;font-weight:700;color:#fff}
+@container (max-width: 400px){
+  .ext-assistant .ai-head{flex-wrap:wrap;row-gap:2px}
+  .ext-assistant .ai-count{order:3;flex-basis:100%;padding-left:31px}
+  .ext-assistant .ai-headparts{margin-left:auto}
+  .ext-assistant .ai-rowh{grid-template-columns:auto minmax(0,1fr) auto auto}
+  .ext-assistant .ai-rowh .ai-what{display:none}
+}
+
+/* an open item */
+.ext-assistant .ai-body{padding:6px 12px 0}
+.ext-assistant .ai-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ext-assistant .ai-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px 2px 3px;border-radius:999px;font-size:13px;
+  font-weight:500;border:1px solid color-mix(in srgb,var(--k) 45%,transparent);
+  background:color-mix(in srgb,var(--k) 9%,var(--panel));color:var(--k)}
+.ext-assistant button.ai-chip{font-family:inherit;cursor:pointer}
+.ext-assistant .ai-chip .ai-n{font-weight:700;font-variant-numeric:tabular-nums}
+.ext-assistant .ai-chip.k-ask{background:color-mix(in srgb,var(--signal) 9%,var(--card));border:1.5px solid var(--signal)}
+.ext-assistant .ai-note{color:var(--ink-soft);font-size:12.5px}
+.ext-assistant .ai-quote{margin:9px 0 7px;padding:9px 12px;border-left:3px solid var(--k,var(--rule));background:var(--sink);
+  border-radius:0 8px 8px 0;font:400 13.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;
+  color:var(--ink-soft);max-height:260px;overflow:auto}
+.ext-assistant .ai-row .ai-quote{border-left-color:var(--k)}
+.ext-assistant .ai-quote mark{background:color-mix(in srgb,var(--k) 20%,transparent);color:var(--ink);border-radius:3px;
+  padding:0 2px;box-shadow:inset 0 -1.5px 0 color-mix(in srgb,var(--k) 70%,transparent)}
+.ext-assistant .ai-quote mark[data-n]::before{content:attr(data-n);display:inline-block;min-width:1.4em;margin-right:4px;
+  padding:0 3px;border-radius:999px;background:var(--k);color:var(--card);font:700 10.5px/1.45 var(--sf);text-align:center;vertical-align:1px}
+.ext-assistant .ai-quote mark.lit{background:color-mix(in srgb,var(--k) 42%,transparent);box-shadow:inset 0 -2px 0 var(--k)}
+.ext-assistant .ai-quote mark.k-ask{background:color-mix(in srgb,var(--signal) 16%,transparent)}
+.ext-assistant .ai-ell{color:var(--ink-faint)}
+.ext-assistant .ai-cut{color:var(--k-interrupted);font-weight:600}
+.ext-assistant .ai-prov{font-size:12.5px;color:var(--ink-soft)}
+.ext-assistant .ai-inf{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--ink-soft);border:.5px dashed var(--ink-faint);
+  border-radius:4px;padding:0 4px}
+.ext-assistant .ai-rule{margin-top:4px}
+.ext-assistant .ai-rule q{color:var(--ink)}
+.ext-assistant .ai-label{display:block;font-size:12px;color:var(--ink-soft);margin:9px 0 3px}
+.ext-assistant .ai-draft{width:100%;box-sizing:border-box;font:400 14.5px/1.5 var(--sf);color:var(--ink);background:var(--panel);
+  border:1px solid var(--rule);border-radius:8px;padding:8px 10px;resize:vertical}
+.ext-assistant .ai-draft:focus{outline:2px solid var(--tint);outline-offset:0}
+.ext-assistant .ai-acts{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:7px}
+.ext-assistant .ai-acts button.act{font-size:13px;padding:7px 12px}
+.ext-assistant .ai-sendnote{flex-basis:100%;color:var(--ink-soft);font-size:12.5px}
+.ext-assistant .ai-empty{display:grid;justify-items:center;gap:2px;padding:40px 12px;text-align:center;color:var(--ink-soft)}
+.ext-assistant .ai-empty p{margin:4px 0 0}
+
+/* the Acting switch: one for all acting */
+.ext-assistant .ai-switch{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--ink);white-space:nowrap}
+.ext-assistant .ai-switch i{width:28px;height:16px;border-radius:999px;background:var(--ok);position:relative;flex:none}
+.ext-assistant .ai-switch i::after{content:"";position:absolute;top:2px;left:14px;width:12px;height:12px;border-radius:50%;
+  background:#fff;transition:left .15s}
+.ext-assistant .ai-switch.off i{background:var(--ink-faint)}
+.ext-assistant .ai-switch.off i::after{left:2px}
+.ext-assistant .ai-switch[aria-disabled="true"]{opacity:.7}
+
+/* the chat */
+.ext-assistant .ai-chat{display:flex;flex-direction:column;gap:6px;min-height:0;border-top:.5px solid var(--rule);padding-top:6px}
+.ext-assistant .ai-chathead{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;
+  color:var(--ink-soft);padding:2px 4px;border-radius:6px}
+.ext-assistant .ai-chathead:hover{color:var(--ink)}
+.ext-assistant .ai-chathead:focus-visible{outline:2px solid var(--tint)}
+.ext-assistant .ai-chatchev{width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg);transition:transform .2s cubic-bezier(.2,.9,.25,1)}
+.ext-assistant .ai-chat.open .ai-chatchev{transform:rotate(45deg)}
+.ext-assistant .ai-chatbody{display:flex;flex-direction:column;gap:6px;min-height:0}
+.ext-assistant .ai-chat:not(.open) .ai-chatbody{display:none}
+.ext-assistant .ai-chatlog{overflow:auto;display:flex;flex-direction:column;gap:6px;max-height:220px}
+.ext-assistant .ai-msg{padding:7px 11px;border-radius:12px;font-size:14px;line-height:1.45;max-width:92%;white-space:pre-wrap;
+  overflow-wrap:anywhere}
+.ext-assistant .ai-msg .ai-mark{margin-right:5px}
+.ext-assistant .am-assistant{background:var(--sink);align-self:flex-start}
+.ext-assistant .am-you{background:color-mix(in srgb,var(--tint) 13%,var(--panel));align-self:flex-end}
+.ext-assistant .am-hage{color:var(--failure);font-size:12.5px;align-self:flex-start}
+.ext-assistant .am-wait{color:var(--ink-faint);font-size:12.5px;align-self:flex-start;animation:ai-breathe 1.6s ease-in-out infinite}
+@keyframes ai-breathe{50%{opacity:.4}}
+.ext-assistant .ai-chatform{display:flex;gap:6px}
+.ext-assistant .ai-chatin{flex:1;font:400 14px var(--sf);padding:7px 10px;border-radius:8px;border:1px solid var(--rule);
+  background:var(--panel);color:var(--ink)}
+
+/* the handle on the border between the fleet and the rail */
+.ext-assistant .ai-grip{position:absolute;z-index:2;top:0;bottom:0;left:0;width:10px;cursor:col-resize;touch-action:none;
+  display:grid;place-items:center}
+.ext-assistant .ai-grip::before{content:"";position:absolute;top:0;bottom:0;left:0;width:1px;background:transparent;transition:background .15s}
+.ext-assistant .ai-grip i{width:5px;height:44px;border-radius:3px;background:var(--ink-faint);opacity:0;transform:scaleY(.7);
+  transition:opacity .15s,transform .2s cubic-bezier(.2,.9,.25,1)}
+.ext-assistant .ai-grip:hover i,.ext-assistant .ai-grip:focus-visible i,.ext-assistant .ai-grip.drag i{opacity:.85;transform:scaleY(1)}
+.ext-assistant .ai-grip:hover::before,.ext-assistant .ai-grip.drag::before{background:var(--tint)}
+.ext-assistant .ai-grip.drag i{background:var(--tint)}
+.ext-assistant .ai-grip:focus-visible{outline:none}
+.ext-assistant .ai-grip:focus-visible i{background:var(--tint);box-shadow:0 0 0 3px color-mix(in srgb,var(--tint) 30%,transparent)}
+
+/* ONE toggle at the column's top-right, the same place in both states; only its chevron turns */
+.ext-assistant .ai-toggle{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;z-index:3;top:12px;right:12px;width:28px;height:28px;
+  display:grid;place-items:center;border-radius:8px;color:var(--ink-soft);transition:transform .1s ease-out}
+.ext-assistant .ai-toggle:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.ext-assistant .ai-toggle:active{transform:scale(.92)}
+.ext-assistant .ai-toggle:focus-visible{outline:2px solid var(--tint)}
+.ext-assistant .ai-chev{transform-box:fill-box;transform-origin:center;transition:transform .38s cubic-bezier(.2,.9,.25,1)}
+.ext-assistant .ai-rail.shut .ai-chev{transform:rotate(180deg)}
+
+/* the collapsed strip */
+.ext-assistant .ai-strip{position:absolute;top:0;right:0;bottom:0;width:52px;display:none;flex-direction:column;align-items:center;
+  gap:6px;padding:52px 0 20px;box-sizing:border-box}
+.ext-assistant .ai-rail.shut .ai-strip{display:flex}
+.ext-assistant .ai-strip-ai,.ext-assistant .ai-strip-k{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:grid;
+  place-items:center;width:40px;height:40px;border-radius:10px;transition:transform .1s ease-out}
+.ext-assistant .ai-strip-ai:hover,.ext-assistant .ai-strip-k:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.ext-assistant .ai-strip-ai:active,.ext-assistant .ai-strip-k:active{transform:scale(.93)}
+.ext-assistant .ai-strip-ai:focus-visible,.ext-assistant .ai-strip-k:focus-visible{outline:2px solid var(--tint)}
+.ext-assistant .ai-strip-n{font:700 15px/1 var(--sf);font-variant-numeric:tabular-nums;color:var(--ink);padding:3px 8px;
+  border-radius:999px;background:color-mix(in srgb,var(--k-assistant) 14%,transparent);margin:-2px 0 6px}
+.ext-assistant .ai-strip-n.pulse{animation:ai-strip-pulse 1.4s cubic-bezier(.2,.8,.3,1) both}
+@keyframes ai-strip-pulse{
+  0%{transform:scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--k-assistant) 55%,transparent)}
+  18%{transform:scale(1.22);background:var(--k-assistant);color:#fff}
+  60%{transform:scale(1);box-shadow:0 0 0 10px transparent}
+}
+.ext-assistant .ai-strip-kinds{display:flex;flex-direction:column;gap:4px;align-items:center}
+.ext-assistant .ai-strip-k.seen{opacity:.55}
+.ext-assistant .ai-strip-c{position:absolute;right:-1px;bottom:-1px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;
+  border-radius:999px;font:700 10.5px/16px var(--sf);text-align:center;color:#fff;background:var(--k);box-shadow:0 0 0 1.5px var(--panel)}
+.ext-assistant .ai-strip-k.k-ask .ai-strip-c{color:var(--on-signal);background:var(--signal)}
+.ext-assistant .ai-strip-dot{position:absolute;left:2px;top:2px;width:8px;height:8px;border-radius:50%;background:var(--ink);
+  box-shadow:0 0 0 1.5px var(--panel)}
+
+@media (prefers-reduced-motion: reduce){
+  .ext-assistant .ai-chev,.ext-assistant .ai-row,.ext-assistant .ai-grip i{transition:none}
+  .ext-assistant .ai-strip-n.pulse{animation:ai-fade .4s ease both;background:var(--k-assistant);color:#fff}
+  .ext-assistant .am-wait{animation:none}
+}
+@keyframes ai-fade{from{opacity:0}}
+
+/* the Desk: a full page over the fleet, the Rail too */
+.xlayer-modal[data-ext="assistant"][data-key="desk"]{padding:0;background:var(--paper)}
+.xlayer-modal[data-ext="assistant"][data-key="desk"] > .xlayer-box{width:100%;height:100%;max-height:none;border-radius:0;
+  background:var(--paper);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.ext-assistant .ai-desk{max-width:940px;width:100%;margin:0 auto;height:100%;box-sizing:border-box;display:flex;flex-direction:column;
+  padding:16px 20px 14px;gap:10px;font-size:15px;color:var(--ink);transition:opacity .18s ease}
+.ext-assistant .ai-desk.out{opacity:0}
+.ext-assistant .ai-deskh{display:flex;align-items:center;gap:12px;border-bottom:.5px solid var(--rule);padding-bottom:10px}
+.ext-assistant .ai-deskh h2{margin:0;font-size:19px;letter-spacing:-.015em}
+.ext-assistant .ai-tabs{display:flex;gap:4px}
+.ext-assistant .ai-tabs .act.on{background:color-mix(in srgb,var(--k-assistant) 14%,transparent);color:var(--ink);font-weight:600}
+.ext-assistant .ai-at{flex:1;font-size:13px;color:var(--ink-soft)}
+.ext-assistant .ai-tabbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.ext-assistant .ai-stream{flex:1;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:6px 4px}
+.ext-assistant .ai-stream .ai-msg{font-size:15.5px}
+.ext-assistant .ai-card{background:var(--card);border-radius:14px;padding:16px 20px;box-sizing:border-box;
+  box-shadow:0 0 0 .5px var(--hair),0 4px 16px var(--shadow-soft)}
+.ext-assistant .ai-card.live{border-top:4px solid var(--k)}
+.ext-assistant .ai-card.k-ask{background:color-mix(in srgb,var(--signal) 9%,var(--card));box-shadow:0 0 0 1.5px var(--signal),0 4px 16px var(--shadow-soft)}
+.ext-assistant .ai-card.small{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;font-size:14px;opacity:.55}
+.ext-assistant .ai-cardh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ext-assistant .ai-cardh h3{margin:0;font-size:18px;letter-spacing:-.01em}
+.ext-assistant .ai-ctx{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 4px;font-size:13.5px}
+.ext-assistant .ai-ctx dt{color:var(--ink-faint)}
+.ext-assistant .ai-ctx dd{margin:0;overflow-wrap:anywhere}
+.ext-assistant .ai-card .ai-body{padding:0}
+.ext-assistant .ai-card .ai-quote{font-size:15px;max-height:none}
+.ext-assistant .ai-card .ai-draft{font-size:15.5px}
+.ext-assistant .ai-card .ai-chip{font-size:14px}
+.ext-assistant .ai-card .ai-prov{font-size:13.5px}
+.ext-assistant .ai-keys{font-size:12.5px;color:var(--ink-faint);text-align:center}
+.ai-backpill.ext-assistant{all:unset;box-sizing:border-box;cursor:pointer;position:fixed;left:50%;top:12px;transform:translateX(-50%);
+  z-index:115;display:flex;align-items:center;gap:8px;padding:7px 14px 7px 12px;border-radius:999px;font:600 14px var(--sf);color:var(--ink);
+  background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  box-shadow:0 0 0 .5px var(--hair),0 8px 24px var(--shadow);animation:ai-pill-in .32s cubic-bezier(.2,.9,.25,1) both}
+.ai-backpill.ext-assistant:hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--k-assistant) 45%,transparent),0 10px 28px var(--shadow)}
+.ai-backpill.ext-assistant:active{transform:translateX(-50%) scale(.97)}
+.ai-backpill.ext-assistant:focus-visible{outline:2px solid var(--tint);outline-offset:3px}
+.ai-backpill .ai-backn{font-weight:500;color:var(--ink-soft)}
+@keyframes ai-pill-in{from{opacity:0;transform:translate(-50%,-8px)}}
+@media (prefers-reduced-motion: reduce){
+  .ext-assistant .ai-desk{transition:none}
+  .ai-backpill.ext-assistant{animation:ai-fade .2s ease both}
+}
+
+/* Acting rules: the Settings tab and the "Make a rule from this reply" modal. */
+.acting-rule{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:start;margin:8px 0}
+.acting-fields,.acting-make{display:grid;gap:6px}
+.acting-line{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.acting-fields textarea,.acting-make textarea{width:100%;box-sizing:border-box}
+.acting-make{padding:16px;min-width:min(560px,90vw)}
+.acting-buttons{display:flex;gap:8px}
+/* Acting as the human: the acting line, the switch as a button, Done as you. */
+.ext-assistant button.ai-switch{background:none;border:0;padding:2px 4px;cursor:pointer;font:inherit}
+.ext-assistant .ai-acting{flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;
+  padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.ext-assistant .ai-acting.a-blocked{background:color-mix(in srgb,#E5480B 10%,transparent)}
+.ext-assistant .ai-acting.a-capped{background:color-mix(in srgb,#7D5DB5 12%,transparent)}
+.ext-assistant .ai-acting .ai-acttext{flex:1 1 auto;min-width:0}
+.ext-assistant .ai-struck{color:var(--ink-soft)}
+.ext-assistant .ai-fold{margin:10px 0 4px}
+.ext-assistant .ai-fold>summary{cursor:pointer;font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px}
+.ext-assistant .ai-did{border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:10px;padding:8px 10px;
+  margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.ext-assistant .ai-didh{display:flex;align-items:center;gap:6px}
+.ext-assistant .ai-donelist{max-width:760px;margin:0 auto;padding:12px 16px;overflow:auto}

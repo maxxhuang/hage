@@ -1,0 +1,31 @@
+name: Feature
+description: A change to hage that the maintainer asked for, or that comes from a real failure.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New ideas start in [Discussions](https://github.com/maxxhuang/hage/discussions/categories/ideas), not here. Open this form only after the maintainer asks for an issue, or when you describe a real failure. See [CONTRIBUTING.md](https://github.com/maxxhuang/hage/blob/main/CONTRIBUTING.md).
+  - type: textarea
+    id: failure
+    attributes:
+      label: What went wrong
+      description: What you ran, what hage did, and what you expected. Add a link to the discussion if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change you want
+      description: One short paragraph. Describe the problem. The maintainer designs the fix.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I read [SCOPE.md](https://github.com/maxxhuang/hage/blob/main/SCOPE.md) and the files in `.out-of-scope/`.
+          required: true
+        - label: This issue is about one change.
+          required: true

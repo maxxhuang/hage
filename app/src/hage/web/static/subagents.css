@@ -1,0 +1,18 @@
+/* ---- subagents in core (#225): the Tray marks and the legend. Never crimson: a subagent never needs a human. ---- */
+/* The marks on a node's edge, their card and their list are the `subagents` extension's (#341). */
+/* the marks: violet runs; grey for done and stopped (a dot, a square); ink with a cut for failed; a ring when nothing recorded the end */
+.sm-running{fill:var(--act-ink)}
+.sm-done,.sm-stopped{fill:var(--ink-faint)}
+.sm-failed{fill:var(--ink)}
+.sm-cut{stroke:var(--card);fill:none;stroke-linecap:round}
+.sm-ended{fill:var(--card);stroke:var(--ink-faint);stroke-width:1.2}
+.sm-icon{flex:none;vertical-align:-1px;overflow:visible}
+.starfield .subs-tray text.sub-more{fill:var(--ink-soft)}
+
+/* the legend */
+.legend .sub-key{gap:10px}
+.legend .sub-key > span{gap:4px}
+
+@media (prefers-contrast:more){
+  .sm-done,.sm-stopped{fill:var(--ink-soft)}
+}

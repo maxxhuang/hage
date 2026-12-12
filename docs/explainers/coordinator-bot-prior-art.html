@@ -1,0 +1,1409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prior art for a coordinator bot above sessions</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .documented { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .insource   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .demo       { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .inferred   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unverified { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .cite { font-size: 13px; color: var(--mute); }
+  .cite .tag { font-size: 11px; padding: 1px 7px; vertical-align: 1px; }
+  .tablewrap { overflow-x: auto; margin: 8px 0; }
+  table.data { font-size: 14px; }
+  table.sum { font-size: 13px; }
+  table.sum code { font-size: 12px; overflow-wrap: anywhere; }
+  table.sum th, table.sum td { padding: 7px 6px; }
+  .jump { display:flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; padding: 0; list-style: none; }
+  .jump a { display:inline-block; font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 7px;
+            padding: 2px 9px; text-decoration: none; }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · Coordinator bot · Prior art · 2026-11-28, report 2026-11-29</p>
+<h1>Prior art for a coordinator bot above sessions</h1>
+<p class="lead">How do commercial bots, frameworks, protocols and two open-source bots take a request, route the
+work, track its state, decide that it is done, ask the person and show the work? And what do the numbers say
+about when to ask, and about specialists against one generalist? This page is the full report of the research
+note.</p>
+<p class="note">Based on the research note <a href="../research/coordinator-bot-prior-art.md">Prior art for a
+coordinator bot above sessions</a> (2026-11-28). The design that uses this evidence is in the report
+<a href="hage-coordinator-bot.html">A coordinator bot above hage sessions</a> and in its
+<a href="../research/hage-coordinator-bot.md">design note</a>. Map
+<a href="https://github.com/maxxhuang/hage/issues/769">#769</a> tracks the work. Section numbers 1 to 6 follow
+the note. Each claim keeps the evidence tag and the source of the note.</p>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#short">The short version</a></li>
+    <li><a href="#question">The goal and the question</a></li>
+    <li><a href="#summary">Summary across the systems</a></li>
+    <li><a href="#s1">1. Commercial bots</a></li>
+    <li><a href="#s2">2. Frameworks and protocols</a></li>
+    <li><a href="#s3">3. OpenBot and OpenMausBot</a></li>
+    <li><a href="#s4">4. Clarification and the policy</a></li>
+    <li><a href="#s5">5. Specialists against one generalist</a></li>
+    <li><a href="#s6">6. What this means for hage</a></li>
+    <li><a href="#unchecked">Not checked</a></li>
+    <li><a href="#sources">Sources and related pages</a></li>
+  </ol>
+</div>
+
+<h2 id="short">The short version <span class="tag caveat">Research, nothing built or run</span></h2>
+<p class="note">Simplified version: <a href="simplified/hage-coordinator-bot.html">a short overview of the
+coordinator Bot design and the research behind it</a>.</p>
+<p class="note">Map of all bot research pages: <a href="bot-research-index.html">the research and design map</a>.</p>
+<div class="card short">
+  <ul>
+    <li><strong>One coordinator sits in front.</strong> The products that fit the owner's model best put one
+      coordinator in front. They are Cursor Projects, Claude Code Projects, Devin Bots, Factory Workstreams,
+      GitHub Copilot app Projects, OpenAI dots and Grok Bot. Most keep the workers one click away, folded, not
+      hidden.</li>
+    <li><strong>Workers are tools that return a result.</strong> Every framework that keeps one owner of the
+      conversation works this way. A handoff gives the person a chat with a worker. That is the design that
+      missed.</li>
+    <li><strong>State lives in records.</strong> The state that survives a reset lives in records, not in one
+      long context. Magentic-One keeps a Task Ledger, and taking the ledgers out cost 31% on GAIA.</li>
+    <li><strong>A false "done" is a common error.</strong> The products answer it in two ways. Done needs
+      evidence, or only the person closes. Every product has a "needs you" state, and it sorts first
+      <span class="tag inferred">Inferred</span>.</li>
+    <li><strong>Ask early, ask once, ask little.</strong> Ask only when two readings lead to different work, or
+      when a fact that only the person has is missing. A separate check before the work scored 69.40%. One agent
+      with an ask tool scored 61.20%.</li>
+    <li><strong>One generalist does the writes.</strong> For coding, one worker does all the writes. A fresh
+      worker with no shared context does reviews. A specialist comes only when the same kind of work comes back
+      and no existing profile fits.</li>
+    <li><strong>One warning sign stays.</strong> OpenBot 1.1.0 made every Bot hand each request to a task thread.
+      1.1.2 turned task threads off by default, 1.1.3 hid the Agents pages and 1.2.0 removed them. The changelog
+      gives no measured complaint.</li>
+    <li><strong>For hage, an agent session fits best.</strong> Built as an agent session, the coordinator breaks
+      few hage rules. Built as hage code, it breaks core premises. The design proposes the agent session, and that
+      is its open decision 6. Four rules must not bend in any design.</li>
+  </ul>
+</div>
+
+<h2 id="question">The goal and the question</h2>
+<p><strong>Goal.</strong> The owner of hage wants a coordinator bot above sessions. The person talks to one bot about requests and requirements. The bot sends each part of the work to a worker (a session, or a specialist bot). It tracks the status and progress of each task and moves the work toward the goal. It asks the person only when something is unclear. An earlier design showed sessions to the person and missed this goal.</p>
+<p><strong>Question.</strong> How do commercial products, frameworks, protocols and two open-source bots do six things? The six are intake, routing, work states, the decision that work is done, clarification, and the person's view. What do the numbers say about when to ask the person, and about specialists against one generalist?</p>
+<div class="card">
+  <h3>Evidence tags</h3>
+<dl class="words">
+  <dt><span class="tag documented">documented</span></dt><dd>A vendor doc, blog, help article, changelog, paper or API spec says so. The page was fetched.</dd>
+  <dt><span class="tag insource">read-in-source</span></dt><dd>Read in the code. The path and the function or constant are given.</dd>
+  <dt><span class="tag demo">observed-in-demo</span></dt><dd>Seen in a vendor video, screenshot or mockup on a vendor page.</dd>
+  <dt><span class="tag inferred">inferred</span></dt><dd>A reading of the sources, not stated by the vendor or the paper.</dd>
+  <dt><span class="tag unverified">unverified</span></dt><dd>A search extract only, or a page that could not be fetched.</dd>
+</dl>
+</div>
+<p>Nothing was built or run for this note. It joins four research reports made on 2026-11-28. Each claim keeps the citation of its report, which is a URL, or a repo-relative path and a function.</p>
+<div class="note"><p>Date: 2026-11-28. Related: the design <a href="../research/hage-coordinator-bot.md"><code>docs/research/hage-coordinator-bot.md</code></a> (its section "What the research says" cites this note), the broad note <a href="../research/bot-memory-and-learning.md"><code>docs/research/bot-memory-and-learning.md</code></a>, and the deep dives <a href="../research/openbot-memory-and-learning.md"><code>docs/research/openbot-memory-and-learning.md</code></a> and <a href="../research/openmausbot-memory-and-learning.md"><code>docs/research/openmausbot-memory-and-learning.md</code></a>. hage issues: the Assistant (<a href="https://github.com/maxxhuang/hage/issues/254">#254</a>), the scheduler (<a href="https://github.com/maxxhuang/hage/issues/644">#644</a>), Sessions use hage (<a href="https://github.com/maxxhuang/hage/issues/397">#397</a>), and the attribution defects (<a href="https://github.com/maxxhuang/hage/issues/757">#757</a>, <a href="https://github.com/maxxhuang/hage/issues/758">#758</a>).</p></div>
+
+<h2 id="summary">Summary across the systems</h2>
+<p>The cells are short. Each section below gives the evidence, the tag and the source.</p>
+<div class="tablewrap"><table class="data sum">
+  <tr><th>System</th><th>Intake</th><th>Routing</th><th>Work states</th><th>Who sets done</th><th>Clarification</th><th>What the person sees</th></tr>
+  <tr><td><strong>Grok Bot (xAI)</strong></td><td>Message the primary Bot; no plan step</td><td>Primary Bot passes work to specialist Bots, and may create one</td><td>Per Bot, not per task (idle, thinking, working, waiting, blocked, done)</td><td>The Bot replies with what it did; no close step for the person</td><td>Judgment calls and approval cards; "Ask first" rules win</td><td>Sidebar of Bots; status in the avatar; boards rejected</td></tr>
+  <tr><td><strong>OpenAI dots</strong></td><td>A responsibility; the dot names tasks</td><td>Background agents (hidden), cloud threads and Work or Codex tasks (visible)</td><td>In progress, Scheduled, Completed; chats Running, Needs input, Ready, Blocked</td><td>The person; "a completed run doesn't by itself confirm" the result</td><td>The person sets the threshold; four rules per action</td><td>One thread with the dot, and an Activity view</td></tr>
+  <tr><td><strong>Claude Duet</strong></td><td>One thread; a whole to-do list in one message</td><td>Tools and connectors; one agent</td><td>Tasks tab that highlights what needs you</td><td>Two Anthropic pages disagree (only you, or Duet with reopen)</td><td>Gate before send, pay, sign, delete; tuned against approval fatigue</td><td>A quiet main thread and a Tasks tab; no live browser</td></tr>
+  <tr><td><strong>Lindy</strong></td><td>Plain words; open loops in one line</td><td>Skills by name and description</td><td>No task states documented</td><td>Not documented</td><td>Depends on the action and saved settings</td><td>Home with the chat, not "a dashboard of buttons to configure"</td></tr>
+  <tr><td><strong>Devin</strong></td><td>Bots get "an outcome to own, not a task to finish"</td><td>A coordinator session starts managed Devins; a Bot starts sessions</td><td><code>status_detail</code>; Bots show Needs you, Working, Done</td><td>Agent reports <code>finished</code>; the person merges and files "Mark done"</td><td>Typed "Needs you" items; a Decision marks the recommended option</td><td>Bot chat, Needs you list; child sessions one click away</td></tr>
+  <tr><td><strong>Manus</strong></td><td>A task request; plan approval for websites only</td><td>Wide Research controller with general sub-agents; Parallel Tasks with a main task</td><td><code>running</code>, <code>stopped</code>, <code>waiting</code>, <code>error</code></td><td>The agent (<code>stop_reason</code> "finish")</td><td>Typed waits with options; a new message skips a pending confirmation</td><td>A task chat; the main task reports on parallel tasks</td></tr>
+  <tr><td><strong>Factory</strong></td><td>A brief with "what done looks like"; Missions iterate on a plan</td><td>Orchestrator starts Droid sessions; Missions add workers and validators</td><td>Waiting on you, Agents working, Waiting on agents, Done, with sub-states</td><td>Validation contract; the person merges</td><td>"Asks you when a decision is yours"; asks most at the start</td><td>Orchestrator chat and a Tasks tab grouped by who waits</td></tr>
+  <tr><td><strong>Cursor Projects</strong></td><td>Describe it; the coordinator plans; no gate</td><td>Coordinator writes no code; it directs workers</td><td>For Review, In Progress, Queued, Done, Canceled; only the coordinator sets them</td><td>Coordinator closes tasks on PR evidence; the person merges</td><td>Cloud agents end the turn and wait; pushes only for asks</td><td>Coordinator chat and a task tracker</td></tr>
+  <tr><td><strong>GitHub Copilot</strong></td><td>An issue or a prompt; plan only if asked; app Projects take a goal</td><td>None for the cloud agent; <code>/fleet</code> and Projects coordinate</td><td>Projects show Needs input, Open, Working, Done</td><td>The person merges; Copilot's approval does not count</td><td>Cloud agent never asks ("ask" is treated as "deny")</td><td>Issue and PR; Projects Overview</td></tr>
+  <tr><td><strong>Google Jules</strong></td><td>Plan for approval; auto-approve on a timer</td><td>None; one task, one agent, with a Planning Critic</td><td><code>QUEUED</code> to <code>COMPLETED</code> or <code>FAILED</code>, 8 states</td><td>Jules marks <code>COMPLETED</code>; the person publishes</td><td>At the plan, and <code>AWAITING_USER_FEEDBACK</code></td><td>Task page with the plan, a feed and a diff</td></tr>
+  <tr><td><strong>OpenAI Codex</strong></td><td>Chat to cloud task; <code>/plan</code>; goals</td><td>Subagents when asked; proactive only with Ultra</td><td>Running, Needs input, Ready, Blocked; goals active, paused, complete, budget-limited</td><td>A goal is complete only on evidence; the person reviews</td><td>Non-interactive runs fail an approval back to the parent</td><td>Chat status, sorted needs input first</td></tr>
+  <tr><td><strong>Claude Code Projects</strong></td><td>One conversation; a go-ahead preference</td><td>The coordinator routes each message to a reply, a new thread or an existing thread</td><td>Ready for review, Waiting on you, Working, Landing, Idle, Resolved</td><td>The person, Claude after the person merges, or a week idle</td><td><code>AskUserQuestion</code>; subagents cannot ask; thread approvals stay in the thread</td><td>Conversation and Overview; thread steps hidden</td></tr>
+  <tr><td><strong>Amazon Kiro</strong></td><td>Specs with approval per phase; Quick Spec has no gates</td><td>Sub-agents for research, code and verification</td><td>Queued, In progress, Needs attention, Completed, Cancelled</td><td>"Completed" means PRs are open</td><td>Specs ask at each phase; Needs attention mid-task</td><td>Spec files and task states</td></tr>
+  <tr><td><strong>Microsoft 365 Copilot Cowork</strong></td><td>A request that Cowork breaks into steps; plan shown only in GCC</td><td>Copilot Studio routes by description</td><td>Needs your input, In progress, Complete, Failed</td><td>Cowork marks Complete; "you make the decisions"</td><td>Choices with Skip</td><td>Task filters led by "Needs your input"</td></tr>
+  <tr><td><strong>Magentic-One</strong></td><td>Task Ledger (facts, guesses, plan)</td><td>LLM picks <code>next_speaker</code> from names and descriptions</td><td>Ledger step each round; re-plan at the stall limit</td><td>The orchestrator (<code>is_request_satisfied</code>)</td><td>None</td><td>Not a product (MAF emits events)</td></tr>
+  <tr><td><strong>Magentic-UI</strong></td><td>A directed question, then a plan to Accept</td><td>As Magentic-One</td><td>"Input needed" indicator per session</td><td>The orchestrator proposes; the person verifies</td><td>"As little as possible"; asked in 4% to 10% of tasks</td><td>Plan, steps and action guards</td></tr>
+  <tr><td><strong>Anthropic research system</strong></td><td>The lead plans and saves the plan to memory</td><td>The lead writes briefs for subagents</td><td>Not published</td><td>The lead, on diminishing returns</td><td>Never asks</td><td>Not a product</td></tr>
+  <tr><td><strong>Anthropic long-running harness</strong></td><td>Initializer writes a feature list</td><td>One coding agent per session</td><td>Feature <code>passes</code> false or true</td><td>Agent flips <code>passes</code> only after an end-to-end test</td><td>Not covered</td><td>Progress file, git log</td></tr>
+  <tr><td><strong>A2A protocol</strong></td><td>A <code>Task</code> once work is committed</td><td>Client picks from Agent Card skills</td><td>submitted, working, input-required, auth-required, completed, failed, canceled, rejected</td><td>The serving agent; terminal tasks never restart</td><td><code>input-required</code> with a status message</td><td>Not a product</td></tr>
+  <tr><td><strong>OpenAI Agents SDK, LangGraph, ADK</strong></td><td>Varies</td><td>Manager calls workers as tools; handoffs pass control</td><td>Varies</td><td>Manager, or the active agent</td><td>ADK task mode asks "for clarification only"</td><td>Manager keeps the person; handoffs give a worker chat</td></tr>
+  <tr><td><strong>OpenBot</strong></td><td>The Bot answers or calls <code>delegate</code></td><td>Up to 20 agents by description and A2A skills</td><td><code>needs_input</code>, <code>working</code>, <code>ready_for_review</code>, <code>failed</code>, <code>resolved</code></td><td>Bot reaches <code>ready_for_review</code>; only the person sets <code>resolved</code></td><td>Closed ask test; unattended runs never ask</td><td>Task card in the chat; folded subagents; Needs you board</td></tr>
+  <tr><td><strong>OpenMausBot</strong></td><td>Chief of Staff takes the request</td><td>Chief picks from a roster; <code>create_bot</code> without asking, with Undo</td><td><code>Assignment</code> tree, 8 states and 12 outcomes</td><td>The assignee's turn sets <code>completed</code></td><td>Worker asks the requester bot; <code>personOnly()</code> goes to the person</td><td>"Sent to" row; worker threads only while they need attention</td></tr>
+</table></div>
+
+<div class="card short">
+<p><strong>Main result.</strong> The products that fit the owner's model best (Cursor Projects, Claude Code Projects, Devin Bots, Factory Workstreams, GitHub Copilot app Projects, OpenAI dots and Grok Bot) put one coordinator in front. Most keep its workers one click away, folded, not hidden; dots hides only its background agents <span class="cite"><span class="tag inferred">Inferred</span> from section 1</span>. Every framework that keeps one owner of the conversation turns workers into tools that return a result. Handoffs give the person a chat with a worker, which is the design that missed. The state that survives a reset lives in records, not in one long context. Magentic-One keeps a Task Ledger, and taking the ledgers out cost 31% on GAIA. A false "done" is a common error. Magentic-One names it as its second most common error, and the products answer it in two ways. Done needs evidence (Codex goals, Claude Code <code>/goal</code> with a fresh judge, Factory validators, OpenMausBot harness evidence), or only the person closes (OpenBot <code>resolved</code>, OpenAI "You remain responsible", merge rights in GitHub and Devin). Every product has a "needs you" state, and it sorts first <span class="cite"><span class="tag inferred">Inferred</span></span>. On clarification the evidence is strong. Ask early, ask once, ask little, and only when two readings lead to different work or a fact only the person has is missing. On routing the evidence is also strong. For coding, one generalist does all the writes. A fresh worker with no shared context does reviews. A specialist comes only when the same kind of work comes back and no existing profile fits. One warning sign stays. OpenBot 1.1.0 made every Bot hand each request to a task thread, and 1.1.2 turned task threads off by default so that "every Bot does the work in the conversation". The entry names a defect as the trigger, 1.1.3 hid the Agents pages and 1.2.0 removed them; the changelog gives no measured complaint. How each product serves a request from the person's seat is in <a href="../research/openbot-request-journey.md"><code>openbot-request-journey.md</code></a> and <a href="../research/openmausbot-request-journey.md"><code>openmausbot-request-journey.md</code></a>.</p>
+</div>
+
+<p>Two diagrams draw the main result. The first shows who holds the conversation with the person. The second
+shows the two answers to a false "done".</p>
+
+<div class="card">
+<h3>Who holds the person</h3>
+<svg viewBox="0 0 860 360" role="img" aria-label="Three shapes. One, one coordinator in front. You talk to the coordinator. It sends work to workers, which are folded one click down, and each worker returns a result. Cursor Projects, Claude Code Projects, Devin Bots, Factory Workstreams, GitHub Copilot app Projects, OpenAI dots and Grok Bot use this shape. dots hides only its background agents, which is inferred. Two, a handoff. A first agent hands off to a specialist, which becomes the active agent. It sees the whole earlier conversation and does not hand back. You now chat with a worker, which is the design that missed. This is the handoff of the OpenAI Agents SDK. Three, one task and one agent, with no coordinator. The GitHub Copilot cloud agent works on one task, one branch and one PR. In Google Jules one task is one agent. The person merges or publishes.">
+  <rect class="box" x="10" y="10" width="272" height="340" rx="14" style="stroke:var(--green)"/>
+  <text x="24" y="36" class="big t-green">One coordinator in front</text>
+  <text x="24" y="54" class="small">Workers are tools that return a result.</text>
+  <rect class="k-blue" x="96" y="70" width="80" height="34" rx="10"/>
+  <text x="136" y="92" class="b mid t-blue">You</text>
+  <path class="arrow blue" d="M126,106 L126,127"/>
+  <path class="arrow violet" d="M146,128 L146,107"/>
+  <text x="154" y="121" class="tiny">talk</text>
+  <rect class="k-violet" x="66" y="130" width="140" height="40" rx="10"/>
+  <text x="136" y="155" class="b mid t-violet">Coordinator</text>
+  <rect class="box dashed" x="22" y="186" width="240" height="72" rx="10" style="stroke:var(--mute)"/>
+  <path class="arrow violet" d="M100,172 L72,194"/>
+  <path class="arrow violet" d="M136,172 L136,194"/>
+  <path class="arrow violet" d="M172,172 L200,194"/>
+  <rect class="box" x="34" y="196" width="64" height="30" rx="6"/><text x="66" y="215" class="tiny mid">worker</text>
+  <rect class="box" x="104" y="196" width="64" height="30" rx="6"/><text x="136" y="215" class="tiny mid">worker</text>
+  <rect class="box" x="174" y="196" width="64" height="30" rx="6"/><text x="206" y="215" class="tiny mid">worker</text>
+  <text x="34" y="248" class="tiny">folded, one click down; each returns a result</text>
+  <text x="24" y="278" class="small">Cursor Projects, Claude Code Projects,</text>
+  <text x="24" y="293" class="small">Devin Bots, Factory Workstreams,</text>
+  <text x="24" y="308" class="small">GitHub Copilot app Projects,</text>
+  <text x="24" y="323" class="small">OpenAI dots and Grok Bot</text>
+  <text x="24" y="341" class="tiny">dots hides only its background agents (inferred)</text>
+
+  <rect class="box" x="294" y="10" width="272" height="340" rx="14" style="stroke:var(--red); stroke-dasharray:6 4"/>
+  <text x="308" y="36" class="big t-red">A handoff</text>
+  <text x="308" y="54" class="small">The worker becomes the active agent.</text>
+  <rect class="k-blue" x="390" y="70" width="80" height="34" rx="10"/>
+  <text x="430" y="92" class="b mid t-blue">You</text>
+  <path class="arrow dash" d="M410,106 L374,138"/>
+  <text x="386" y="120" class="tiny end">before</text>
+  <path class="arrow red" d="M450,106 L486,138"/>
+  <text x="474" y="120" class="tiny">after</text>
+  <rect class="k-mute" x="306" y="140" width="106" height="40" rx="10"/>
+  <text x="359" y="165" class="b mid">First agent</text>
+  <rect class="k-amber" x="448" y="140" width="106" height="40" rx="10"/>
+  <text x="501" y="165" class="b mid t-amber">Specialist</text>
+  <path class="arrow amber" d="M414,160 L446,160"/>
+  <text x="430" y="198" class="tiny mid">hands off</text>
+  <text x="308" y="226" class="xs">It sees the whole earlier conversation</text>
+  <text x="308" y="242" class="xs">and does not hand back.</text>
+  <text x="308" y="272" class="b t-red">You now chat with a worker.</text>
+  <text x="308" y="290" class="small">This is the design that missed.</text>
+  <text x="308" y="323" class="small">OpenAI Agents SDK, handoffs</text>
+  <text x="308" y="341" class="tiny">documented</text>
+
+  <rect class="box" x="578" y="10" width="272" height="340" rx="14"/>
+  <text x="592" y="36" class="big">One task, one agent</text>
+  <text x="592" y="54" class="small">No coordinator.</text>
+  <rect class="k-blue" x="674" y="70" width="80" height="34" rx="10"/>
+  <text x="714" y="92" class="b mid t-blue">You</text>
+  <path class="arrow blue" d="M714,106 L714,137"/>
+  <rect class="k-mute" x="654" y="140" width="120" height="40" rx="10"/>
+  <text x="714" y="165" class="b mid">One agent</text>
+  <path class="arrow" d="M714,182 L714,203"/>
+  <rect class="box" x="654" y="206" width="120" height="32" rx="8"/>
+  <text x="714" y="226" class="xs mid">one branch, one PR</text>
+  <text x="592" y="272" class="sm b">GitHub Copilot cloud agent</text>
+  <text x="592" y="288" class="small">One task, one branch and one PR.</text>
+  <text x="592" y="310" class="sm b">Google Jules</text>
+  <text x="592" y="326" class="small">One task is one agent.</text>
+  <text x="592" y="342" class="tiny">The person merges or publishes.</text>
+</svg>
+</div>
+
+<div class="card">
+<h3>Two answers to a false "done"</h3>
+<svg viewBox="0 0 860 300" role="img" aria-label="A false done is a common error. Magentic-One names it as its second most common error code, insufficient-verification-steps. The products answer it in two ways. Answer one, done needs evidence. Codex goals, where a goal is complete only on evidence. Claude Code /goal, where a fresh model decides completion. Factory, with a validation contract and validators that do not fix. OpenMausBot, where the harness evidence goes with each report. Answer two, only the person closes. OpenBot, where only the person sets resolved. OpenAI dots, which says You remain responsible. GitHub, where the person merges and the approval of Copilot does not count. Devin, where merge stays with the person. The design note keeps both, done with evidence and a person.">
+  <rect class="k-red" x="200" y="10" width="460" height="66" rx="12"/>
+  <text x="430" y="34" class="b mid t-red">A false "done" is a common error</text>
+  <text x="430" y="52" class="small mid">Magentic-One names it as its second most common error code</text>
+  <text x="430" y="68" class="xs mid mono">insufficient-verification-steps</text>
+  <path class="arrow teal" d="M330,78 L230,106"/>
+  <path class="arrow blue" d="M530,78 L630,106"/>
+  <rect class="k-teal" x="10" y="108" width="410" height="150" rx="12"/>
+  <text x="26" y="132" class="b t-teal">Answer 1. Done needs evidence</text>
+  <text x="26" y="158" class="sm">Codex goals. A goal is complete only on evidence.</text>
+  <text x="26" y="182" class="sm">Claude Code /goal. A fresh model decides completion.</text>
+  <text x="26" y="206" class="sm">Factory. A validation contract, and validators that do not fix.</text>
+  <text x="26" y="230" class="sm">OpenMausBot. The harness evidence goes with each report.</text>
+  <rect class="k-blue" x="440" y="108" width="410" height="150" rx="12"/>
+  <text x="456" y="132" class="b t-blue">Answer 2. Only the person closes</text>
+  <text x="456" y="158" class="sm">OpenBot. Only the person sets <tspan class="mono">resolved</tspan>.</text>
+  <text x="456" y="182" class="sm">OpenAI dots. "You remain responsible"</text>
+  <text x="456" y="206" class="sm">GitHub. The person merges. Copilot's approval does not count.</text>
+  <text x="456" y="230" class="sm">Devin. Merge stays with the person.</text>
+  <rect class="soft" x="10" y="270" width="840" height="24" rx="12"/>
+  <text x="430" y="286" class="small mid">The design note keeps both. Done with evidence and a person (section 6).</text>
+</svg>
+</div>
+
+<h2 id="s1"><span class="num">1.</span>Commercial bots</h2>
+<p>Where the sources allow it, each product follows the same order. Intake, routing, states, done, clarification, failure, the person's view. Agent HQ (GitHub) has no current docs page in the reports; section 1.8 gives the little that the sources say.</p>
+<ul class="jump">
+  <li><a href="#s1-1">1.1 Grok Bot</a></li>
+  <li><a href="#s1-2">1.2 OpenAI dots</a></li>
+  <li><a href="#s1-3">1.3 Claude Duet</a></li>
+  <li><a href="#s1-4">1.4 ChatGPT Work and Goal mode</a></li>
+  <li><a href="#s1-5">1.5 Devin</a></li>
+  <li><a href="#s1-6">1.6 Manus</a></li>
+  <li><a href="#s1-7">1.7 Cursor Projects</a></li>
+  <li><a href="#s1-8">1.8 GitHub Copilot</a></li>
+  <li><a href="#s1-9">1.9 Google Jules</a></li>
+  <li><a href="#s1-10">1.10 OpenAI Codex cloud</a></li>
+  <li><a href="#s1-11">1.11 Claude Code</a></li>
+  <li><a href="#s1-12">1.12 Factory</a></li>
+  <li><a href="#s1-13">1.13 Amazon Kiro</a></li>
+  <li><a href="#s1-14">1.14 Microsoft 365 Copilot</a></li>
+  <li><a href="#s1-15">1.15 Lindy</a></li>
+  <li><a href="#s1-16">1.16 Patterns</a></li>
+</ul>
+<div class="card" id="s1-1">
+<h3>1.1 Grok Bot (xAI)</h3>
+<ul class="plain">
+  <li>A primary Bot "checks in with you on its own and coordinates your other Bots". It is "your main point of contact". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.x.ai/grok-bot/how-grok-bot-works">docs.x.ai/grok-bot/how-grok-bot-works</a>, <a href="https://docs.x.ai/grok-bot/bots">docs.x.ai/grok-bot/bots</a></span></li>
+  <li>The pattern is "A chief of staff sits on top, with a specialist for each lane". <span class="cite"><span class="tag documented">Documented</span> <a href="https://x.ai/news/introducing-grok-bot">x.ai/news/introducing-grok-bot</a></span></li>
+  <li>A job gets its own Bot when the same kind of request keeps coming back with its own sources, rules or schedule. "Your primary Bot can also create one." To keep the roster small, "Ask before creating several Bots". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.x.ai/grok-bot/how-grok-bot-works">docs.x.ai/grok-bot/how-grok-bot-works</a>, <a href="https://docs.x.ai/grok-bot/bots">docs.x.ai/grok-bot/bots</a></span></li>
+  <li>Coordinating Bots route "so the user isn't the dispatcher". Each role keeps its own context and memory. Tools and skills are shared at account level. <span class="cite"><span class="tag documented">Documented</span> <a href="https://x.ai/news/designing-grok-bot">x.ai/news/designing-grok-bot</a></span></li>
+  <li>No plan or brief step is documented. The gate is per action (approval cards), not per plan. <span class="cite"><span class="tag inferred">Inferred</span> <a href="https://docs.x.ai/grok-bot/how-grok-bot-works">docs.x.ai/grok-bot/how-grok-bot-works</a>, <a href="https://docs.x.ai/grok-bot/chat-and-collaboration">docs.x.ai/grok-bot/chat-and-collaboration</a></span></li>
+  <li>Status is per Bot, not per task. The avatar shows "idle, thinking, working, waiting, blocked, or done". The sidebar has "Needs attention" and "Unread activity". <span class="cite"><span class="tag documented">Documented</span> <a href="https://x.ai/news/designing-grok-bot">x.ai/news/designing-grok-bot</a>, <a href="https://docs.x.ai/grok-bot/settings-and-notifications">docs.x.ai/grok-bot/settings-and-notifications</a></span></li>
+  <li>The designers tried "dashboards, assignment boards, and explicit handoff controls" and dropped them, because "each one gave the user more coordination work". Their test is "Did this help someone delegate, or did it give them one more thing to manage?" <span class="cite"><span class="tag documented">Documented</span> <a href="https://x.ai/news/designing-grok-bot">x.ai/news/designing-grok-bot</a></span></li>
+  <li>When a job ends, the Bot "replies with everything it did" and the avatar goes to "done". No close step for the person is documented. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.x.ai/grok-bot/how-grok-bot-works">docs.x.ai/grok-bot/how-grok-bot-works</a>, <a href="https://x.ai/news/designing-grok-bot">x.ai/news/designing-grok-bot</a></span></li>
+  <li>Bots pull the person in when "a decision requires judgment". "Ask first" rules always stop a matching action. No limit on how often a Bot may ask is documented. <span class="cite"><span class="tag documented">Documented</span> <a href="https://x.ai/news/designing-grok-bot">x.ai/news/designing-grok-bot</a>, <a href="https://docs.x.ai/grok-bot/settings-and-notifications">docs.x.ai/grok-bot/settings-and-notifications</a></span></li>
+  <li>In a group chat the docs recommend "one owner per stage", because parallel handoffs "create duplicate work and noisy updates". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.x.ai/grok-bot/chat-and-collaboration">docs.x.ai/grok-bot/chat-and-collaboration</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-2">
+<h3>1.2 OpenAI dots</h3>
+<ul class="plain">
+  <li>A dot is for "an ongoing responsibility". It can "figure out next steps as things change". Each member has one personal dot. <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots">learn.chatgpt.com/docs/dots</a>, <a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">help.openai.com/…/articles/20001530-getting-started-with-your-dot</a></span></li>
+  <li>The dot names its tasks back to the person ("I'm investigating the issue and related reports in these tasks"). There is no plan document and no plan approval step. <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots/tasks-and-memory">learn.chatgpt.com/…/dots/tasks-and-memory</a></span></li>
+  <li>It "can use background agents, start new cloud threads, and create Work or Codex tasks". Background agents are hidden. Cloud threads are "separate, visible threads". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots">learn.chatgpt.com/docs/dots</a>, <a href="https://learn.chatgpt.com/docs/dots/tasks-and-memory">learn.chatgpt.com/…/dots/tasks-and-memory</a></span></li>
+  <li>Each task "receives instructions and context from your dot for that work". It does not get every earlier conversation. <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots/tasks-and-memory">learn.chatgpt.com/…/dots/tasks-and-memory</a></span></li>
+  <li>The dot "can check results and send follow-up instructions to tasks it created". It "can decide when to pause and wake up to continue work". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots">learn.chatgpt.com/docs/dots</a></span></li>
+  <li>"A completed run doesn't by itself confirm that the requested result was achieved or delivered." "You remain responsible for deciding whether the work is ready to use." <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots/tasks-and-memory">learn.chatgpt.com/…/dots/tasks-and-memory</a>, <a href="https://learn.chatgpt.com/docs/working-with-agents">learn.chatgpt.com/docs/working-with-agents</a></span></li>
+  <li>The person sees one thread with the dot and an Activity view with "In progress", "Scheduled" and "Completed". <span class="cite"><span class="tag documented">Documented</span> <a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">help.openai.com/…/articles/20001530-getting-started-with-your-dot</a></span></li>
+  <li>The person sets the threshold, for example "only if a deadline is at risk or you need a decision". The rules per action are "Take action without asking", "Take action when you say so", "Ask before taking action" and "Hand off to you". The help article names the second one "Take action if pre-approved". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/dots/controls">learn.chatgpt.com/…/dots/controls</a>, <a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">help.openai.com/…/articles/20001530-getting-started-with-your-dot</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-3">
+<h3>1.3 Claude Duet (Anthropic)</h3>
+<ul class="plain">
+  <li>The person uses one main thread. "Give it your whole to-do list." Duet "can answer the quick questions right away and turn the rest into tasks". <span class="cite"><span class="tag documented">Documented</span> <a href="https://academy.claude.com/tutorials/use-claude-duet">academy.claude.com/tutorials/use-claude-duet</a></span></li>
+  <li>No page describes a plan that the person approves. Gates sit at single risky actions. No page mentions sub-agents; routing goes to tools and connectors. <span class="cite"><span class="tag inferred">Inferred</span> absence in <a href="https://support.claude.com/en/articles/17631495-get-started-with-claude-duet">support.claude.com/…/articles/17631495-get-started-with-claude-duet</a> and <a href="https://claude.com/blog/claude-duet">claude.com/blog/claude-duet</a></span></li>
+  <li>The Tasks tab "shows what Claude Duet is working on and highlights tasks that need your input". Each task has its own page, and the person can steer it mid-task. <span class="cite"><span class="tag documented">Documented</span> <a href="https://support.claude.com/en/articles/17631495-get-started-with-claude-duet">support.claude.com/…/articles/17631495-get-started-with-claude-duet</a>, <a href="https://claude.com/resources/articles/claude-duet-safety-privacy-and-security">claude.com/…/articles/claude-duet-safety-privacy-and-security</a></span></li>
+  <li>Two primary sources disagree on who closes a task. The help centre says "only you can mark a task as completed". The academy says "it can close the task for you" and "you can reopen it". Both have a step where Duet suggests done. <span class="cite"><span class="tag documented">Documented</span> <a href="https://support.claude.com/en/articles/17631495-get-started-with-claude-duet">support.claude.com/…/articles/17631495-get-started-with-claude-duet</a>, <a href="https://academy.claude.com/tutorials/use-claude-duet">academy.claude.com/tutorials/use-claude-duet</a></span></li>
+  <li>Duet stops before it "sends a message, makes a payment, signs a document, or deletes anything". "Approval fatigue is a serious issue, because too many requests teach people to tap through them." <span class="cite"><span class="tag documented">Documented</span> <a href="https://claude.com/resources/articles/claude-duet-safety-privacy-and-security">claude.com/…/articles/claude-duet-safety-privacy-and-security</a></span></li>
+  <li>An approval that waits does not stop the task. Duet "finishes the rest of the task and brings the approval back to you later". <span class="cite"><span class="tag documented">Documented</span> <a href="https://support.claude.com/en/articles/17631495-get-started-with-claude-duet">support.claude.com/…/articles/17631495-get-started-with-claude-duet</a></span></li>
+  <li>Duet posts in the main thread only "when a task is done or needs a decision from you". "You can't watch Claude Duet work in its browser or take over the browser." <span class="cite"><span class="tag documented">Documented</span> <a href="https://support.claude.com/en/articles/17631495-get-started-with-claude-duet">support.claude.com/…/articles/17631495-get-started-with-claude-duet</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-4">
+<h3>1.4 ChatGPT agent, Work and Goal mode (OpenAI)</h3>
+<ul class="plain">
+  <li>The old agent is retired ("ChatGPT agent is no longer available"). ChatGPT Work runs one delegated task. Scheduled tasks run work again. dots track responsibilities (section 1.2). <span class="cite"><span class="tag documented">Documented</span> <a href="https://help.openai.com/en/articles/11752874-chatgpt-agent">help.openai.com/…/articles/11752874-chatgpt-agent</a>, <a href="https://learn.chatgpt.com/docs/get-started-with-work">learn.chatgpt.com/docs/get-started-with-work</a></span></li>
+  <li>The brief template has four parts. "Task", "Context", "Actions" ("What may it do independently, what needs approval, and when should it pause or stop?") and "Output". A plan before work is optional, and the person picks it. <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/working-with-agents">learn.chatgpt.com/docs/working-with-agents</a></span></li>
+  <li>In Goal mode, "/goal" makes the goal text "both the first prompt and the completion criteria". If the goal is unclear, "/plan" lets ChatGPT "interview you". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/long-running-work">learn.chatgpt.com/docs/long-running-work</a></span></li>
+  <li>Chats show "Running", "Needs input", "Ready" and "Blocked". The order is needs input, then blocked, ready and running. <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/pets">learn.chatgpt.com/docs/pets</a></span></li>
+  <li>Work "will always ask for confirmation before consequential actions". "Spoken approval is not supported." <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/browser">learn.chatgpt.com/docs/browser</a>, <a href="https://help.openai.com/articles/20001275">help.openai.com/articles/20001275</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-5">
+<h3>1.5 Devin (Cognition)</h3>
+<ul class="plain">
+  <li>With managed Devins, any session can be "the coordinator" that "scopes the work, monitors progress, resolves conflicts, and compiles results" <span class="cite"><span class="tag documented">Documented</span> <a href="https://cognition.com/blog/devin-can-now-manage-devins">cognition.com/blog/devin-can-now-manage-devins</a></span>. Devin Bots are told "Give a Bot an outcome to own, not a task to finish" <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/work-with-devin/bots.md">docs.devin.ai/work-with-devin/bots.md</a></span>.</li>
+  <li>The coordinator tools are "Spin up", "Message", "Monitor ACUs", "Sleep or terminate" and "Self-scheduled messages". Each child is "a full Devin, running in its own isolated virtual machine". Child sessions start without confirmation by default. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/work-with-devin/advanced-capabilities.md">docs.devin.ai/work-with-devin/advanced-capabilities.md</a></span></li>
+  <li>The coordinator is woken when a child "finishes or needs input", "even if it is asleep". It does not poll. No automatic stuck detection is described. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/work-with-devin/advanced-capabilities.md">docs.devin.ai/work-with-devin/advanced-capabilities.md</a></span></li>
+  <li>API v3 <code>status_detail</code> has <code>working</code>, <code>waiting_for_user</code>, <code>waiting_for_approval</code> and <code>finished</code>. The sidebar groups are Working, Ready, Blocked, Inactive. The Bots view shows "Needs you", "Working", "Done" and sorts "Needs you first". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/v3-openapi.json">docs.devin.ai/v3-openapi.json</a>, <a href="https://docs.devin.ai/release-notes/2026.md">docs.devin.ai/release-notes/2026.md</a>, <a href="https://docs.devin.ai/work-with-devin/bots/all-bots.md">docs.devin.ai/…/bots/all-bots.md</a></span></li>
+  <li>"Mark done" moves a session to the Done folder "while it keeps running". It is the person's filing act. Merge stays with the person ("Review PR", "Merge PR"). <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/release-notes/2026.md">docs.devin.ai/release-notes/2026.md</a>, <a href="https://docs.devin.ai/work-with-devin/bots.md">docs.devin.ai/work-with-devin/bots.md</a></span></li>
+  <li>"Needs you" item types are "Decision" ("Pick one of the options. The Bot marks the one it recommends."), "Review PR", "Merge PR", "Permission request", "Report" and "FYI". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/work-with-devin/bots.md">docs.devin.ai/work-with-devin/bots.md</a></span></li>
+  <li>"A Devin session can propose a new Bot". The Bot is made only after the person approves. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/work-with-devin/bots.md">docs.devin.ai/work-with-devin/bots.md</a></span></li>
+  <li>No rule says when to ask during a task. The docs name the main stall cause. "Devin can get stuck without a clear path or when faced with too many interpretations." <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.devin.ai/essential-guidelines/instructing-devin-effectively.md">docs.devin.ai/essential-guidelines/instructing-devin-effectively.md</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-6">
+<h3>1.6 Manus</h3>
+<ul class="plain">
+  <li>"Manus plans the task and runs each step in its sandbox." Plan approval exists only for website builds. Mail Manus sends "a confirmation email before starting complex tasks". <span class="cite"><span class="tag documented">Documented</span> <a href="https://manus.im/docs/introduction/quickstart.md">manus.im/…/introduction/quickstart.md</a>, <a href="https://manus.im/docs/website-builder/getting-started.md">manus.im/…/website-builder/getting-started.md</a>, <a href="https://manus.im/docs/features/mail-manus.md">manus.im/…/features/mail-manus.md</a></span></li>
+  <li>In Wide Research a "main controller" splits work into parallel sub-tasks. Each sub-agent is "a fully capable, general-purpose Manus instance", with no fixed roles. It is not for "small tasks (fewer than 10 items)" or "deeply sequential tasks". <span class="cite"><span class="tag documented">Documented</span> <a href="https://manus.im/blog/introducing-wide-research">manus.im/blog/introducing-wide-research</a>, <a href="https://manus.im/docs/features/wide-research.md">manus.im/…/features/wide-research.md</a></span></li>
+  <li>In Parallel Tasks, "The task where you make the request is the main task. It stays in charge of the work." "The main task cannot approve actions for another task." <span class="cite"><span class="tag documented">Documented</span> <a href="https://manus.im/docs/features/parallel-tasks.md">manus.im/…/features/parallel-tasks.md</a></span></li>
+  <li>API states are <code>running</code>, <code>stopped</code>, <code>waiting</code>, <code>error</code>. <code>stop_reason</code> is "finish" or "ask". "<code>stopped</code> is not always final." The agent decides that it is done. <span class="cite"><span class="tag documented">Documented</span> <a href="https://open.manus.ai/docs/v2/task-lifecycle.md">open.manus.ai/…/v2/task-lifecycle.md</a>, <a href="https://open.manus.ai/docs/v2/webhooks-overview.md">open.manus.ai/…/v2/webhooks-overview.md</a></span></li>
+  <li>A waiting task names its reason (a question, a confirmation, a card), and a question can carry <code>options</code>. "Sending any ordinary message while a confirmation is pending skips that action." <span class="cite"><span class="tag documented">Documented</span> <a href="https://open.manus.ai/docs/v2/task-lifecycle.md">open.manus.ai/…/v2/task-lifecycle.md</a>, <a href="https://open.manus.ai/docs/v2/webhooks-overview.md">open.manus.ai/…/v2/webhooks-overview.md</a></span></li>
+  <li>Inside a task Manus keeps a <code>todo.md</code> that it rewrites at each step, "reciting its objectives into the end of the context". "Erasing failure removes evidence." <span class="cite"><span class="tag documented">Documented</span> <a href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus">manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-7">
+<h3>1.7 Cursor Projects</h3>
+<ul class="plain">
+  <li>A Project is "a coordinator agent [that] plans the work and delegates it to other agents". "The coordinator doesn't write code itself but directs other agents that do", so it "is never blocked". No approval step before workers start is documented. <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/docs/cloud-agent/api/endpoints">cursor.com/…/api/endpoints</a>, <a href="https://cursor.com/blog/projects">cursor.com/blog/projects</a> <span class="tag inferred">Inferred</span> for the gate</span></li>
+  <li>The task tracker has "For Review, In Progress, Queued, Done, Canceled". A parent task "takes the status of its most active subtask". Only the coordinator changes a status; workers can read the tracker. <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/help/ai-features/projects">cursor.com/…/ai-features/projects</a>, <a href="https://cursor.com/docs/release-notes">cursor.com/docs/release-notes</a></span></li>
+  <li>The coordinator closes tasks "once other work has delivered them", and tracked tasks pick up merged or closed PRs. The help guide says "Never merge or deploy", and the coordinator checks readiness itself instead of trusting a worker's report. <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/docs/release-notes">cursor.com/docs/release-notes</a>, <a href="https://cursor.com/help/ai-features/projects">cursor.com/…/ai-features/projects</a></span></li>
+  <li>A cloud agent that "asks a question, needs MCP sign-in, or requests access" ends its turn and keeps the card open. A question "writes what it found and why in its message first". <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/docs/release-notes/cloud-agents">cursor.com/…/release-notes/cloud-agents</a>, <a href="https://cursor.com/docs/release-notes">cursor.com/docs/release-notes</a></span></li>
+  <li>"Agents no longer push a turn-finished notification. You still get pushes when an agent asks a question or needs approval." Subscribed agents do not wake for passing CI or their own pushes, and "No-action events end the turn quietly". <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/docs/release-notes/cloud-agents">cursor.com/…/release-notes/cloud-agents</a></span></li>
+  <li>A message from another coordinator is "untrusted input to weigh, not as a request from the person it works for". <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/docs/agent/projects">cursor.com/…/agent/projects</a></span></li>
+  <li>The help guide says "More than two redirects, or a backlog of queued steers, means stop it and start fresh". No timeout for a quiet worker is documented. <span class="cite"><span class="tag documented">Documented</span> <a href="https://cursor.com/help/ai-features/projects">cursor.com/…/ai-features/projects</a> <span class="tag inferred">Inferred</span> for the absence</span></li>
+</ul>
+</div>
+<div class="card" id="s1-8">
+<h3>1.8 GitHub Copilot coding agent, app Projects and Agent HQ</h3>
+<ul class="plain">
+  <li>The cloud agent works on one task, one branch and one PR, with no coordinator. It reads the issue at the start and "will not be aware of ... any further comments". A plan before code comes when the prompt asks for one. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github">docs.github.com/…/cloud-agent/use-cloud-agent-on-github</a>, <a href="https://github.blog/changelog/2026-04-01-research-plan-and-code-with-copilot-cloud-agent/">github.blog/changelog/2026-04-01-research-plan-and-code-with-copilot-cloud-agent</a></span></li>
+  <li>With <code>/fleet</code>, "the main Copilot agent analyzes the prompt and determines whether it can be divided into smaller subtasks". It can pick a custom agent by its description. Subagents "cannot create other subagents". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/speed-up-task-completion">docs.github.com/…/use-copilot-cli/speed-up-task-completion</a>, <a href="https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-subagents">docs.github.com/…/use-copilot-agents/use-subagents</a></span></li>
+  <li>App Projects say "Give Copilot a goal and let it coordinate the work". The Overview groups are "Needs input", "Open", "Working" and "Done". No plan approval is documented, and the page does not say who marks Done. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.github.com/en/copilot/how-tos/github-copilot-app/working-with-projects">docs.github.com/…/github-copilot-app/working-with-projects</a> <span class="tag inferred">Inferred</span> for the gaps</span></li>
+  <li>The cloud agent never asks. "Under cloud agent there is no user, so <code>ask_user</code> does not produce a useful result." A decision of "ask" "is treated as "deny"". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.github.com/en/copilot/reference/hooks-reference">docs.github.com/…/reference/hooks-reference</a></span></li>
+  <li>The person merges. "your approval of a Copilot pull request won't count." Agent Merge "does not remove the need for human review". Stall detection is the person's job. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/review-copilot-prs">docs.github.com/…/cloud-agent/review-copilot-prs</a>, <a href="https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/watch-and-fix-pull-requests">docs.github.com/…/use-copilot-agents/watch-and-fix-pull-requests</a>, <a href="https://github.blog/ai-and-ml/github-copilot/how-to-orchestrate-agents-using-mission-control/">github.blog/…/github-copilot/how-to-orchestrate-agents-using-mission-control</a></span></li>
+  <li>Agent HQ has no current docs page in the reports. Mission control is "a unified interface for managing GitHub Copilot coding agent tasks" across repos <span class="cite"><span class="tag documented">Documented</span> <a href="https://github.blog/ai-and-ml/github-copilot/how-to-orchestrate-agents-using-mission-control/">github.blog/…/github-copilot/how-to-orchestrate-agents-using-mission-control</a></span>. Claude and Codex as agents that a person can assign come from a search extract only <span class="cite"><span class="tag unverified">Unverified</span> <a href="https://github.blog/changelog/2026-02-04-claude-and-codex-are-now-available-in-public-preview-on-github/">github.blog/changelog/2026-02-04-claude-and-codex-are-now-available-in-public-preview-on-github</a></span>.</li>
+</ul>
+</div>
+<div class="card" id="s1-9">
+<h3>1.9 Google Jules</h3>
+<ul class="plain">
+  <li>"Jules will wind down on December 31, 2026." One task is one agent; there is no coordinator. <span class="cite"><span class="tag documented">Documented</span> <a href="https://jules.google/docs/changelog">jules.google/docs/changelog</a>, <a href="https://jules.google/docs/tasks-repos/">jules.google/docs/tasks-repos</a></span></li>
+  <li>The person can "review and approve it before any code changes are made". If the person leaves, Jules "will eventually auto-approve the plan". In the API, plans are auto-approved unless <code>requirePlanApproval</code> is set. <span class="cite"><span class="tag documented">Documented</span> <a href="https://jules.google/docs/review-plan/">jules.google/docs/review-plan</a>, <a href="https://jules.google/docs/api/reference/sessions/">jules.google/…/reference/sessions</a></span></li>
+  <li>A Planning Critic reviews "all plans that do not require human intervention". It cut task failure rates by 9.5%. <span class="cite"><span class="tag documented">Documented</span> <a href="https://jules.google/docs/changelog/2026-01-26-1/">jules.google/…/changelog/2026-01-26-1</a></span></li>
+  <li>The states are <code>QUEUED</code>, <code>PLANNING</code>, <code>AWAITING_PLAN_APPROVAL</code>, <code>AWAITING_USER_FEEDBACK</code>, <code>IN_PROGRESS</code>, <code>PAUSED</code>, <code>COMPLETED</code> and <code>FAILED</code>. Jules retries failed steps, and "After multiple retries" marks the task failed. The task page has the plan, an activity feed and a diff. <span class="cite"><span class="tag documented">Documented</span> <a href="https://jules.google/docs/api/reference/sessions/">jules.google/…/reference/sessions</a>, <a href="https://jules.google/docs/errors/">jules.google/docs/errors</a>, <a href="https://jules.google/docs/code/">jules.google/docs/code</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-10">
+<h3>1.10 OpenAI Codex cloud</h3>
+<ul class="plain">
+  <li>A cloud task starts from a chat. "/plan" lets Codex "investigate and propose an approach before editing". The CLI option "Yes, clear context and implement" "hands the full approved plan to the fresh session". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/cloud">learn.chatgpt.com/docs/cloud</a>, <a href="https://learn.chatgpt.com/docs/prompting">learn.chatgpt.com/docs/prompting</a>, <a href="https://learn.chatgpt.com/docs/changelog">learn.chatgpt.com/docs/changelog</a></span></li>
+  <li>Subagents run when the person asks; with "Ultra", Codex "can proactively delegate". "Codex waits until all requested results are available, then returns a consolidated response." <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.chatgpt.com/docs/agent-configuration/subagents">learn.chatgpt.com/…/agent-configuration/subagents</a></span></li>
+  <li>"A Goal can be active, paused, complete, or budget-limited." "A Goal should not be marked complete because the model believes it is probably done." "Reaching a budget limit is not the same as completing the objective." <span class="cite"><span class="tag documented">Documented</span> <a href="https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex">developers.openai.com/…/codex/using_goals_in_codex</a></span></li>
+  <li>After a continuation turn with no tool call, the next continuation is suppressed "so Codex does not spin". In non-interactive runs, an action that needs new approval fails and goes back to the parent. <span class="cite"><span class="tag documented">Documented</span> <a href="https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex">developers.openai.com/…/codex/using_goals_in_codex</a>, <a href="https://learn.chatgpt.com/docs/agent-configuration/subagents">learn.chatgpt.com/…/agent-configuration/subagents</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-11">
+<h3>1.11 Claude Code subagents, agent teams and Projects</h3>
+<ul class="plain">
+  <li>Projects is "one ongoing conversation where Claude coordinates a stream of related work". The docs call it the "coordinator" and the threads "the workers". <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a></span></li>
+  <li>The coordinator routes each message. A quick question gets a reply in place. New work goes "to a new thread or to a thread already working in that area, and Claude tells you which". It "sees what threads report back, not every step they take". <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a></span></li>
+  <li>The go-ahead is a preference that the person sets. The two options are "Propose threads and wait for my go-ahead" and "Start these now without asking me to confirm". <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a></span></li>
+  <li>Overview groups are "Ready for review", "Waiting on you" (failed threads too), "Working", "Landing", "Idle" and "Resolved". "Resolved" is set "by you from the thread's menu, by Claude once you've taken the last step, such as merging its pull request, or automatically after a week with no activity". <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a></span></li>
+  <li>The conversation "works from recent messages, recent threads, and project memory rather than its full history". <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a></span></li>
+  <li>With <code>/goal</code>, "completion is decided by a fresh model rather than the one doing the work". A check-in is due after 30 minutes of waiting, then after 1 hour, then every 2 hours, with at most three idle check-ins. <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/goal.md">code.claude.com/…/en/goal.md</a></span></li>
+  <li>Subagents cannot ask; <code>AskUserQuestion</code> is removed from their tools. A thread's approval waits inside the thread. "Telling Claude in the project conversation to go ahead doesn't reach it." A message from another agent "doesn't count as your approval". <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/sub-agents">code.claude.com/…/en/sub-agents</a>, <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a>, <a href="https://code.claude.com/docs/en/agent-teams">code.claude.com/…/en/agent-teams</a></span></li>
+  <li>In agent teams, "The lead can stop early too, deciding the team is finished before all tasks are actually complete." "Task status can lag." <span class="cite"><span class="tag documented">Documented</span> <a href="https://code.claude.com/docs/en/agent-teams">code.claude.com/…/en/agent-teams</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-12">
+<h3>1.12 Factory (Droids)</h3>
+<ul class="plain">
+  <li>The Workstream brief asks the person to "Describe the goal, the constraints, and what done looks like", with "Decisions you want to make yourself". In Missions, "Droid will push back, ask questions, and iterate with you until the plan is solid". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.factory.com/workstreams/quickstart.md">docs.factory.com/workstreams/quickstart.md</a>, <a href="https://docs.factory.com/missions/planning.md">docs.factory.com/missions/planning.md</a></span></li>
+  <li>Missions write a "validation contract", "a finite checklist of testable behavioral assertions". The roles are an orchestrator, workers with fresh context, and validators that do not fix. The fix loop took 2-4 rounds per milestone in the case study. <span class="cite"><span class="tag documented">Documented</span> <a href="https://factory.com/news/missions-architecture">factory.com/news/missions-architecture</a></span></li>
+  <li>The Tasks tab groups "Waiting on you", "Agents working", "Waiting on agents" and "Done", each with sub-states such as "Plan needs approval", "PR ready to merge" and "Fix failed". Merge is the person's by default. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.factory.com/workstreams/tasks.md">docs.factory.com/workstreams/tasks.md</a></span></li>
+  <li>The orchestrator "asks you when a decision is yours". An agent asks the person "only when the question is yours alone to answer". Mission worker permission requests "are now auto-denied". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.factory.com/workstreams/steer.md">docs.factory.com/workstreams/steer.md</a>, <a href="https://docs.factory.com/changelog/release-notes.md">docs.factory.com/changelog/release-notes.md</a></span></li>
+  <li>"Subagents now automatically stop after 3 minutes of inactivity." The main Droid can create a specialist with <code>GenerateDroid</code>; a custom droid cannot. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.factory.com/changelog/release-notes.md">docs.factory.com/changelog/release-notes.md</a>, <a href="https://docs.factory.com/harness/subagents.md">docs.factory.com/harness/subagents.md</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-13">
+<h3>1.13 Amazon Kiro</h3>
+<ul class="plain">
+  <li>A spec has three files and "You approve each one before the next begins". Quick Spec has no gates. <span class="cite"><span class="tag documented">Documented</span> <a href="https://kiro.dev/blog/faster-smarter-specs/">kiro.dev/blog/faster-smarter-specs</a>, <a href="https://kiro.dev/docs/specs/">kiro.dev/docs/specs</a></span></li>
+  <li>The autonomous agent "Coordinates specialized sub-agents: one handles research and planning, another writes code, and a verification agent checks output before moving forward". <span class="cite"><span class="tag documented">Documented</span> <a href="https://kiro.dev/blog/introducing-kiro-autonomous-agent/">kiro.dev/blog/introducing-kiro-autonomous-agent</a></span></li>
+  <li>Its states are Queued, In progress, Needs attention, Completed ("finished the work and opened pull requests") and Cancelled. No Failed state is defined. <span class="cite"><span class="tag documented">Documented</span> <a href="https://kiro.dev/docs/web/using-the-agent/creating-tasks/">kiro.dev/…/using-the-agent/creating-tasks</a></span></li>
+  <li>The Kiro Crew task runner allows up to 3 retries per step and up to 2 re-plans per run. Three identical errors mark the step "Loop detected". An independent reviewer session checks each step. For subagents, "Silence alone is not treated as proof that work ended". <span class="cite"><span class="tag documented">Documented</span> <a href="https://kiro.dev/docs/crew/features/task-runner/">kiro.dev/…/features/task-runner</a>, <a href="https://kiro.dev/docs/crew/features/subagents/">kiro.dev/…/features/subagents</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-14">
+<h3>1.14 Microsoft 365 Copilot</h3>
+<ul class="plain">
+  <li>"Cowork carries out the work; you make the decisions." Cowork breaks a request into steps and starts at once. It shows the plan first only in GCC. <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.microsoft.com/en-us/training/modules/delegate-work-copilot-cowork/3-how-cowork-works">learn.microsoft.com/…/delegate-work-copilot-cowork/3-how-cowork-works</a>, <a href="https://learn.microsoft.com/en-us/copilot/cowork/use-cowork">learn.microsoft.com/…/cowork/use-cowork</a></span></li>
+  <li>Task filters are "Needs your input", "In progress", "Complete", "Automations" and "Unread"; the FAQ adds "Failed". A question shows choices, and "Skip" means "Cowork continues with the information it already has". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.microsoft.com/en-us/copilot/cowork/use-cowork">learn.microsoft.com/…/cowork/use-cowork</a>, <a href="https://learn.microsoft.com/en-us/copilot/cowork/cowork-faq">learn.microsoft.com/…/cowork/cowork-faq</a></span></li>
+  <li>In Copilot Studio, "The agent selects child and connected agents based on their description". The docs say to split into connected agents past "30 to 40 choices of action". A child agent in a loop must not ask, because "An unanswered question pauses the loop". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/advanced-generative-actions">learn.microsoft.com/…/microsoft-copilot-studio/advanced-generative-actions</a>, <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/authoring-add-other-agents">learn.microsoft.com/…/microsoft-copilot-studio/authoring-add-other-agents</a>, <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/add-agent-child-agent">learn.microsoft.com/…/microsoft-copilot-studio/add-agent-child-agent</a></span></li>
+  <li>"A missing or incomplete conversational response doesn't establish whether an external operation completed." <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/orchestrator">learn.microsoft.com/…/extensibility/orchestrator</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-15">
+<h3>1.15 Lindy</h3>
+<ul class="plain">
+  <li>"Tell Lindy what you want back and which files or tools to use." "Ask it anything and it takes the request on as a task." Open loops go in one line, as in "Hand it the loop, then forget it." <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.lindy.ai/index.md">docs.lindy.ai/index.md</a>, <a href="https://docs.lindy.ai/teammate/home.md">docs.lindy.ai/teammate/home.md</a>, <a href="https://docs.lindy.ai/start-here/best-practices.md">docs.lindy.ai/start-here/best-practices.md</a></span></li>
+  <li>"A precise brief tells Lindy when it's done; an open-ended one doesn't." <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.lindy.ai/account-billing/usage.md">docs.lindy.ai/account-billing/usage.md</a></span></li>
+  <li>"Lindy uses a skill's name and description to decide when to read its instructions." No task states are documented. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.lindy.ai/teammate/skills.md">docs.lindy.ai/teammate/skills.md</a> <span class="tag inferred">Inferred</span> for the absence</span></li>
+  <li>Home is "where you talk to Lindy and see what it's been doing for you", not "a dashboard of buttons to configure". No page says who marks a task done. <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.lindy.ai/teammate/home.md">docs.lindy.ai/teammate/home.md</a> <span class="tag inferred">Inferred</span> for the absence</span></li>
+  <li>"The more it knows about you, the less it has to ask." Whether it asks "depends on the action, where the job runs, and any saved approval settings". <span class="cite"><span class="tag documented">Documented</span> <a href="https://docs.lindy.ai/start-here/best-practices.md">docs.lindy.ai/start-here/best-practices.md</a>, <a href="https://docs.lindy.ai/integrations/overview.md">docs.lindy.ai/integrations/overview.md</a></span></li>
+</ul>
+</div>
+<div class="card" id="s1-16">
+<h3>1.16 Patterns across the products</h3>
+<p>These are inferred from the bullets above.</p>
+<ul class="plain">
+  <li>A "needs you" state exists in every product, and it sorts first or has its own filter.</li>
+  <li>Approvals gate single actions (send, pay, delete, merge), not plans. A plan gate exists in some products (Jules, Kiro specs, Factory Missions, Magentic-UI in section 2). Jules and Kiro also give a way around it (the auto-approve timer, Quick Spec).</li>
+  <li>A waiting approval does not block the rest of the work (Duet, dots).</li>
+  <li>The coding products keep merge with the person. A review state is tied to an open PR (Claude Code "Ready for review", Cursor "For Review", Devin "Ready", Kiro "Completed").</li>
+  <li>Stall handling is weak in the docs. Explicit rules exist mainly in Claude Code <code>/goal</code>, Kiro Crew, Codex goals, Factory and the Cursor help guide.</li>
+</ul>
+</div>
+
+<div class="card">
+<h3>The "needs you" state in each product's list</h3>
+<p class="note">The status lists from the bullets above, side by side. A blue chip waits on the person. The
+diagram adds no fact. The claim that the state sorts first or has its own filter is inferred.</p>
+<svg viewBox="0 0 860 370" role="img" aria-label="The &quot;needs you&quot; state in the status lists of ten products. Chips keep the order of the source. ChatGPT chats, stated order: Needs input, Blocked, Ready, Running. Devin Bots view, stated order: Needs you, Working, Done. OpenBot Needs you board, stated order: ready for review, needs input, failed, working. Microsoft 365 Cowork filters: Needs your input, In progress, Complete, Automations, Unread, and Failed from the FAQ. Factory Tasks tab: Waiting on you, Agents working, Waiting on agents, Done. GitHub Copilot app Projects: Needs input, Open, Working, Done. Claude Code Projects Overview: Ready for review, Waiting on you, Working, Landing, Idle, Resolved. Cursor Projects tracker: For Review, In Progress, Queued, Done, Canceled. Amazon Kiro: Queued, In progress, Needs attention, Completed, Cancelled. Grok Bot sidebar: Needs attention, Unread activity. States that wait on the person are marked blue. Review states tied to an open PR are marked violet, which is inferred.">
+  <rect class="k-blue" x="10" y="10" width="16" height="16" rx="4"/>
+  <text x="32" y="23" class="xs">waits on the person</text>
+  <rect class="k-violet" x="170" y="10" width="16" height="16" rx="4"/>
+  <text x="192" y="23" class="xs">a review state tied to an open PR (inferred, section 1.16)</text>
+  <rect class="box" x="520" y="10" width="16" height="16" rx="4"/>
+  <text x="542" y="23" class="xs">another state</text>
+  <text x="850" y="23" class="tiny end">order in the source</text>
+  <text x="10" y="59" class="sm b">ChatGPT chats</text>
+  <rect class="k-blue" x="236" y="44" width="85" height="22" rx="11"/>
+  <text x="278.5" y="59" class="xs b mid t-blue">Needs input</text>
+  <rect class="box" x="327" y="44" width="61" height="22" rx="11"/>
+  <text x="357.5" y="59" class="xs mid">Blocked</text>
+  <rect class="box" x="394" y="44" width="48" height="22" rx="11"/>
+  <text x="418" y="59" class="xs mid">Ready</text>
+  <rect class="box" x="448" y="44" width="61" height="22" rx="11"/>
+  <text x="478.5" y="59" class="xs mid">Running</text>
+  <text x="850" y="59" class="tiny end">stated order</text>
+  <text x="10" y="89" class="sm b">Devin Bots view</text>
+  <rect class="k-blue" x="236" y="74" width="73" height="22" rx="11"/>
+  <text x="272.5" y="89" class="xs b mid t-blue">Needs you</text>
+  <rect class="box" x="315" y="74" width="61" height="22" rx="11"/>
+  <text x="345.5" y="89" class="xs mid">Working</text>
+  <rect class="box" x="382" y="74" width="42" height="22" rx="11"/>
+  <text x="403" y="89" class="xs mid">Done</text>
+  <text x="850" y="89" class="tiny end">stated order</text>
+  <text x="10" y="119" class="sm b">OpenBot Needs you board</text>
+  <rect class="box" x="236" y="104" width="116" height="22" rx="11"/>
+  <text x="294" y="119" class="xs mid">ready for review</text>
+  <rect class="k-blue" x="358" y="104" width="85" height="22" rx="11"/>
+  <text x="400.5" y="119" class="xs b mid t-blue">needs input</text>
+  <rect class="box" x="449" y="104" width="55" height="22" rx="11"/>
+  <text x="476.5" y="119" class="xs mid">failed</text>
+  <rect class="box" x="510" y="104" width="61" height="22" rx="11"/>
+  <text x="540.5" y="119" class="xs mid">working</text>
+  <text x="850" y="119" class="tiny end">stated order</text>
+  <text x="10" y="149" class="sm b">Microsoft 365 Cowork filters</text>
+  <rect class="k-blue" x="236" y="134" width="116" height="22" rx="11"/>
+  <text x="294" y="149" class="xs b mid t-blue">Needs your input</text>
+  <rect class="box" x="358" y="134" width="85" height="22" rx="11"/>
+  <text x="400.5" y="149" class="xs mid">In progress</text>
+  <rect class="box" x="449" y="134" width="67" height="22" rx="11"/>
+  <text x="482.5" y="149" class="xs mid">Complete</text>
+  <rect class="box" x="522" y="134" width="85" height="22" rx="11"/>
+  <text x="564.5" y="149" class="xs mid">Automations</text>
+  <rect class="box" x="613" y="134" width="55" height="22" rx="11"/>
+  <text x="640.5" y="149" class="xs mid">Unread</text>
+  <rect class="box" x="674" y="134" width="91" height="22" rx="11"/>
+  <text x="719.5" y="149" class="xs mid">Failed (FAQ)</text>
+  <text x="850" y="149" class="tiny end">list order</text>
+  <text x="10" y="179" class="sm b">Factory Tasks tab</text>
+  <rect class="k-blue" x="236" y="164" width="103" height="22" rx="11"/>
+  <text x="287.5" y="179" class="xs b mid t-blue">Waiting on you</text>
+  <rect class="box" x="345" y="164" width="103" height="22" rx="11"/>
+  <text x="396.5" y="179" class="xs mid">Agents working</text>
+  <rect class="box" x="454" y="164" width="122" height="22" rx="11"/>
+  <text x="515" y="179" class="xs mid">Waiting on agents</text>
+  <rect class="box" x="582" y="164" width="42" height="22" rx="11"/>
+  <text x="603" y="179" class="xs mid">Done</text>
+  <text x="850" y="179" class="tiny end">list order</text>
+  <text x="10" y="209" class="sm b">GitHub Copilot app Projects</text>
+  <rect class="k-blue" x="236" y="194" width="85" height="22" rx="11"/>
+  <text x="278.5" y="209" class="xs b mid t-blue">Needs input</text>
+  <rect class="box" x="327" y="194" width="42" height="22" rx="11"/>
+  <text x="348" y="209" class="xs mid">Open</text>
+  <rect class="box" x="375" y="194" width="61" height="22" rx="11"/>
+  <text x="405.5" y="209" class="xs mid">Working</text>
+  <rect class="box" x="442" y="194" width="42" height="22" rx="11"/>
+  <text x="463" y="209" class="xs mid">Done</text>
+  <text x="850" y="209" class="tiny end">list order</text>
+  <text x="10" y="239" class="sm b">Claude Code Projects Overview</text>
+  <rect class="k-violet" x="236" y="224" width="116" height="22" rx="11"/>
+  <text x="294" y="239" class="xs b mid t-violet">Ready for review</text>
+  <rect class="k-blue" x="358" y="224" width="103" height="22" rx="11"/>
+  <text x="409.5" y="239" class="xs b mid t-blue">Waiting on you</text>
+  <rect class="box" x="467" y="224" width="61" height="22" rx="11"/>
+  <text x="497.5" y="239" class="xs mid">Working</text>
+  <rect class="box" x="534" y="224" width="61" height="22" rx="11"/>
+  <text x="564.5" y="239" class="xs mid">Landing</text>
+  <rect class="box" x="601" y="224" width="42" height="22" rx="11"/>
+  <text x="622" y="239" class="xs mid">Idle</text>
+  <rect class="box" x="649" y="224" width="67" height="22" rx="11"/>
+  <text x="682.5" y="239" class="xs mid">Resolved</text>
+  <text x="850" y="239" class="tiny end">list order</text>
+  <text x="10" y="269" class="sm b">Cursor Projects tracker</text>
+  <rect class="k-violet" x="236" y="254" width="79" height="22" rx="11"/>
+  <text x="275.5" y="269" class="xs b mid t-violet">For Review</text>
+  <rect class="box" x="321" y="254" width="85" height="22" rx="11"/>
+  <text x="363.5" y="269" class="xs mid">In Progress</text>
+  <rect class="box" x="412" y="254" width="55" height="22" rx="11"/>
+  <text x="439.5" y="269" class="xs mid">Queued</text>
+  <rect class="box" x="473" y="254" width="42" height="22" rx="11"/>
+  <text x="494" y="269" class="xs mid">Done</text>
+  <rect class="box" x="521" y="254" width="67" height="22" rx="11"/>
+  <text x="554.5" y="269" class="xs mid">Canceled</text>
+  <text x="850" y="269" class="tiny end">list order</text>
+  <text x="10" y="299" class="sm b">Amazon Kiro tasks</text>
+  <rect class="box" x="236" y="284" width="55" height="22" rx="11"/>
+  <text x="263.5" y="299" class="xs mid">Queued</text>
+  <rect class="box" x="297" y="284" width="85" height="22" rx="11"/>
+  <text x="339.5" y="299" class="xs mid">In progress</text>
+  <rect class="k-blue" x="388" y="284" width="110" height="22" rx="11"/>
+  <text x="443" y="299" class="xs b mid t-blue">Needs attention</text>
+  <rect class="k-violet" x="504" y="284" width="73" height="22" rx="11"/>
+  <text x="540.5" y="299" class="xs b mid t-violet">Completed</text>
+  <rect class="box" x="583" y="284" width="73" height="22" rx="11"/>
+  <text x="619.5" y="299" class="xs mid">Cancelled</text>
+  <text x="850" y="299" class="tiny end">list order</text>
+  <text x="10" y="329" class="sm b">Grok Bot sidebar</text>
+  <rect class="k-blue" x="236" y="314" width="110" height="22" rx="11"/>
+  <text x="291" y="329" class="xs b mid t-blue">Needs attention</text>
+  <rect class="box" x="352" y="314" width="110" height="22" rx="11"/>
+  <text x="407" y="329" class="xs mid">Unread activity</text>
+  <text x="850" y="329" class="tiny end">list order</text>
+  <text x="10" y="358" class="small">Chips keep the order in which the source lists them. Three sources state a sort order.</text>
+</svg>
+</div>
+
+<h2 id="s2"><span class="num">2.</span>Frameworks and protocols</h2>
+<ul class="jump">
+  <li><a href="#s2-1">2.1 Magentic-One</a></li>
+  <li><a href="#s2-2">2.2 Magentic-UI</a></li>
+  <li><a href="#s2-3">2.3 Anthropic research system</a></li>
+  <li><a href="#s2-4">2.4 Anthropic long-running harnesses</a></li>
+  <li><a href="#s2-5">2.5 A2A</a></li>
+  <li><a href="#s2-6">2.6 Supervisor and handoff</a></li>
+  <li><a href="#s2-7">2.7 Google ADK task mode</a></li>
+</ul>
+<div class="card" id="s2-1">
+<h3>2.1 Magentic-One ledgers, five questions and a stall counter</h3>
+<p>The sources are the paper (<a href="https://arxiv.org/html/2411.04468">arXiv 2411.04468</a>) and the autogen source folder <code>python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_magentic_one/</code> in <a href="https://github.com/microsoft/autogen">github.com/microsoft/autogen</a>.</p>
+<ul class="plain">
+  <li>An outer loop builds the <strong>Task Ledger</strong>. An inner loop fills a <strong>Progress Ledger</strong> at each step. <span class="cite"><span class="tag documented">Documented</span> paper §4</span></li>
+  <li>The Task Ledger has fixed fact headings. "GIVEN OR VERIFIED FACTS", "FACTS TO LOOK UP", "FACTS TO DERIVE", "EDUCATED GUESSES". Then a short bullet plan, with "no requirement to involve all team members". <span class="cite"><span class="tag insource">Read in source</span> <code>_prompts.py</code> <code>ORCHESTRATOR_TASK_LEDGER_FACTS_PROMPT</code>, <code>ORCHESTRATOR_TASK_LEDGER_PLAN_PROMPT</code></span></li>
+  <li>The Progress Ledger asks five questions at each step <span class="cite"><span class="tag insource">Read in source</span> <code>_prompts.py</code> <code>ORCHESTRATOR_PROGRESS_LEDGER_PROMPT</code></span>.<ol class="qs"><li>"Is the request fully satisfied?"</li><li>"Are we in a loop where we are repeating the same requests and / or getting the same responses as before?"</li><li>"Are we making forward progress?"</li><li>"Who should speak next?"</li><li>"What instruction or question would you give this team member?"</li></ol></li>
+  <li>The answer is strict JSON. Each field holds <code>reason</code> before <code>answer</code>, so the model reasons before it commits (pydantic <code>LedgerEntry</code>). <span class="cite"><span class="tag insource">Read in source</span> <code>_prompts.py</code></span></li>
+  <li>The stall counter goes up 1 when there is no progress, else up 1 when the team is in a loop, else down 1 (never below 0). At <code>max_stalls</code> the orchestrator re-plans. If <code>is_request_satisfied</code> is true, it writes the final answer; it alone decides "done". <span class="cite"><span class="tag insource">Read in source</span> <code>_magentic_one_orchestrator.py</code> <code>_orchestrate_step</code></span> The defaults are <code>max_turns = 20</code> and <code>max_stalls = 3</code> <span class="cite"><span class="tag insource">Read in source</span> <code>_magentic_one_group_chat.py</code> <code>MagenticOneGroupChat.__init__</code></span>; the paper used "≤2 in our experiments" <span class="cite"><span class="tag documented">Documented</span> §4</span>.</li>
+  <li>A re-plan must name "the root cause of the failure" and add or update "at least one educated guess". Then every agent gets <code>GroupChatReset</code>, and only the new ledger carries over. <span class="cite"><span class="tag insource">Read in source</span> <code>_prompts.py</code> <code>ORCHESTRATOR_TASK_LEDGER_PLAN_UPDATE_PROMPT</code>, <code>_magentic_one_orchestrator.py</code> <code>_reenter_outer_loop</code></span></li>
+  <li>Without the ledgers, "performance drops by 31%" on GAIA validation. The top error codes are <code>persistent-inefficient-actions</code> and <code>insufficient-verification-steps</code> (a task marked complete "although necessary criteria were unverified"). <span class="cite"><span class="tag documented">Documented</span> §5.3, §5.4</span></li>
+  <li>Magentic-One has no step that asks the user. The paper says a system "should be designed to pause, and to seek human input" before a high-cost or irreversible action. <span class="cite"><span class="tag documented">Documented</span> §6.3</span></li>
+  <li>Microsoft Agent Framework keeps this manager and adds <code>max_reset_count</code>, a cap on re-plans (sample values 10, 3, 2 for rounds, stalls, resets). The person can review a plan, also after a stall re-plan. It warns that "it is untested how well the Magentic orchestration will perform outside of the original Magentic-One design". <span class="cite"><span class="tag documented">Documented</span> <a href="https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/magentic">learn.microsoft.com/…/orchestrations/magentic</a></span></li>
+</ul>
+</div>
+
+<div class="card">
+<h3>The Magentic-One loop</h3>
+<svg viewBox="0 0 860 478" role="img" aria-label="The Magentic-One loop. The outer loop builds the Task Ledger, with four fixed fact headings, given or verified facts, facts to look up, facts to derive and educated guesses, then a short bullet plan. The inner loop fills a Progress Ledger at each step with five questions. Is the request fully satisfied? Are we in a loop? Are we making forward progress? Who should speak next? What instruction or question would you give this team member? The answer is strict JSON, with reason before answer. If the request is satisfied, the orchestrator writes the final answer and alone decides done. If not, the stall counter goes up 1 when there is no progress, else up 1 when the team is in a loop, else down 1, never below 0. Under max_stalls, the chosen team member gets the instruction and the next step starts. At max_stalls, the orchestrator re-plans. It names the root cause of the failure, adds or updates an educated guess, and every agent gets GroupChatReset. The outer loop then builds a new Task Ledger. Magentic-One has no step that asks the user. Defaults are max_turns 20 and max_stalls 3; the paper used 2 or less. Without the ledgers, performance drops by 31 percent on GAIA validation. Microsoft Agent Framework adds max_reset_count, a cap on re-plans.">
+  <rect class="k-violet" x="10" y="10" width="262" height="230" rx="12"/>
+  <text x="24" y="34" class="b t-violet">Task Ledger, outer loop</text>
+  <text x="24" y="52" class="small">Fixed fact headings, then a plan</text>
+  <text x="24" y="80" class="xs mono">GIVEN OR VERIFIED FACTS</text>
+  <text x="24" y="98" class="xs mono">FACTS TO LOOK UP</text>
+  <text x="24" y="116" class="xs mono">FACTS TO DERIVE</text>
+  <text x="24" y="134" class="xs mono">EDUCATED GUESSES</text>
+  <line x1="24" y1="148" x2="258" y2="148" class="rule"/>
+  <text x="24" y="168" class="xs">Then a short bullet plan. Not every</text>
+  <text x="24" y="184" class="xs">team member must take part.</text>
+  <text x="24" y="210" class="xs">After a re-plan, only the new</text>
+  <text x="24" y="226" class="xs">ledger carries over.</text>
+  <path class="arrow violet" d="M274,60 L288,60"/>
+
+  <rect class="k-teal" x="290" y="10" width="282" height="230" rx="12"/>
+  <text x="304" y="34" class="b t-teal">Progress Ledger, each step</text>
+  <text x="304" y="52" class="small">Five questions, inner loop</text>
+  <text x="304" y="80" class="xs">1. Is the request fully satisfied?</text>
+  <text x="304" y="100" class="xs">2. Are we in a loop, with the same requests?</text>
+  <text x="304" y="120" class="xs">3. Are we making forward progress?</text>
+  <text x="304" y="140" class="xs">4. Who should speak next?</text>
+  <text x="304" y="160" class="xs">5. What instruction or question would you</text>
+  <text x="317" y="176" class="xs">give this team member?</text>
+  <line x1="304" y1="190" x2="558" y2="190" class="rule"/>
+  <text x="304" y="210" class="xs">Strict JSON. Each field holds <tspan class="mono">reason</tspan></text>
+  <text x="304" y="226" class="xs">before <tspan class="mono">answer</tspan>.</text>
+  <path class="arrow green" d="M574,45 L588,45"/>
+  <path class="arrow amber" d="M574,160 L588,160"/>
+
+  <rect class="k-green" x="590" y="10" width="260" height="70" rx="12"/>
+  <text x="604" y="32" class="b t-green">Request satisfied?</text>
+  <text x="604" y="52" class="xs">Yes. The orchestrator writes the final</text>
+  <text x="604" y="68" class="xs">answer. It alone decides done.</text>
+  <rect class="k-amber" x="590" y="100" width="260" height="140" rx="12"/>
+  <text x="604" y="122" class="b t-amber">No. The stall counter</text>
+  <text x="604" y="144" class="xs">Up 1 when there is no progress.</text>
+  <text x="604" y="162" class="xs">Else up 1 when the team is in a loop.</text>
+  <text x="604" y="180" class="xs">Else down 1, never below 0.</text>
+  <text x="604" y="206" class="xs">Defaults <tspan class="mono">max_turns = 20</tspan> and</text>
+  <text x="604" y="222" class="xs"><tspan class="mono">max_stalls = 3</tspan> (the paper used ≤2).</text>
+
+  <path class="arrow blue" d="M600,242 L560,268"/>
+  <path class="arrow red" d="M760,242 L760,268"/>
+  <rect class="k-mute" x="10" y="270" width="262" height="74" rx="12"/>
+  <text x="24" y="292" class="b">No step asks the user</text>
+  <text x="24" y="312" class="xs">The paper says a system should pause</text>
+  <text x="24" y="328" class="xs">before a high-cost or irreversible act.</text>
+  <rect class="k-blue" x="290" y="270" width="282" height="74" rx="12"/>
+  <text x="304" y="292" class="b t-blue">Under <tspan class="mono">max_stalls</tspan></text>
+  <text x="304" y="312" class="xs">The chosen team member gets the</text>
+  <text x="304" y="328" class="xs">instruction. The next step starts.</text>
+  <path class="arrow blue" d="M431,268 L431,243"/>
+  <rect class="k-red" x="590" y="270" width="260" height="88" rx="12"/>
+  <text x="604" y="292" class="b t-red">At <tspan class="mono">max_stalls</tspan>, re-plan</text>
+  <text x="604" y="312" class="xs">Name the root cause of the failure.</text>
+  <text x="604" y="328" class="xs">Add or update an educated guess.</text>
+  <text x="604" y="344" class="xs">Every agent gets <tspan class="mono">GroupChatReset</tspan>.</text>
+  <path class="arrow red" d="M720,360 L720,378 L281,378 L281,222 L275,222"/>
+  <text x="500" y="392" class="tiny mid">the outer loop builds a new Task Ledger</text>
+
+  <rect class="soft" x="10" y="398" width="840" height="70" rx="12"/>
+  <text x="24" y="418" class="small">Without the ledgers, performance drops by 31% on GAIA validation (documented, §5.3). The top error codes are</text>
+  <text x="24" y="436" class="small"><tspan class="mono">persistent-inefficient-actions</tspan> and <tspan class="mono">insufficient-verification-steps</tspan> (documented, §5.4).</text>
+  <text x="24" y="454" class="small">Microsoft Agent Framework adds <tspan class="mono">max_reset_count</tspan>, a cap on re-plans (documented).</text>
+</svg>
+</div>
+
+<div class="card" id="s2-2">
+<h3>2.2 Magentic-UI, the same orchestrator with a person in the loop</h3>
+<ul class="plain">
+  <li>The orchestrator first checks if the task is clear. If not, it sends a "directed question". Then it shows a plan, and the person must "Accept" it. A re-plan goes back to the person. <span class="cite"><span class="tag documented">Documented</span> <a href="https://arxiv.org/html/2507.22358">arXiv 2507.22358</a> §3, §6.2</span></li>
+  <li>The policy is to "interrupt the user as little as possible and only when necessary". The authors note "the lack of ground truth signals for when is the right time to interrupt the user". <span class="cite"><span class="tag documented">Documented</span> §4, §6.3</span></li>
+  <li>Each action has an irreversibility level set by the developer. "Always" needs approval, "never" runs, "maybe" goes to an LLM judge. <span class="cite"><span class="tag documented">Documented</span> §6.4</span></li>
+  <li>With a simulated GPT-4o user, GAIA completion went from 30.3% to 51.9%. Help was asked in about 10% of tasks, about 1.1 times each. With an o4-mini user, 42.6%, help in 4.3% of tasks, 1.7 times each. Some users found approvals after plan changes "excessive". <span class="cite"><span class="tag documented">Documented</span> §7.3, §7.4</span></li>
+</ul>
+</div>
+<div class="card" id="s2-3">
+<h3>2.3 Anthropic multi-agent research system</h3>
+<ul class="plain">
+  <li>The lead saves its plan to Memory, because "if the context window exceeds 200,000 tokens it will be truncated". <span class="cite"><span class="tag documented">Documented</span> <a href="https://www.anthropic.com/engineering/multi-agent-research-system">anthropic.com/engineering/multi-agent-research-system</a></span></li>
+  <li>The lead must "coordinate, guide, and synthesize - NOT to conduct primary research yourself". It must "NEVER create a subagent to generate the final report". It is told "No clarifications will be given ... do not attempt to ask the user questions." <span class="cite"><span class="tag insource">Read in source</span> <a href="https://github.com/anthropics/anthropic-cookbook/blob/main/patterns/agents/prompts/research_lead_agent.md">github.com/anthropics/anthropic-cookbook/…/research_lead_agent.md</a></span></li>
+  <li>"Each subagent needs an objective, an output format, guidance on the tools and sources to use, and clear task boundaries." A vague brief made subagents repeat each other's searches. <span class="cite"><span class="tag documented">Documented</span></span></li>
+  <li>Done is the lead's judgment on diminishing returns, confidence and time, not a checklist. <span class="cite"><span class="tag insource">Read in source</span> <code>research_lead_agent.md</code> <code>&lt;important_guidelines&gt;</code></span></li>
+  <li>Multi-agent beat single-agent Opus 4 by 90.2% on an internal research eval, at about 15 times the tokens of a chat. "Most coding tasks involve fewer truly parallelizable tasks than research." <span class="cite"><span class="tag documented">Documented</span></span></li>
+</ul>
+</div>
+<div class="card" id="s2-4">
+<h3>2.4 Anthropic long-running harnesses</h3>
+<ul class="plain">
+  <li>"Each new session begins with no memory of what came before." The two failures are to do everything at once and to declare the job done too soon. <span class="cite"><span class="tag documented">Documented</span> <a href="https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents">anthropic.com/engineering/effective-harnesses-for-long-running-agents</a></span></li>
+  <li>The harness keeps <code>claude-progress.txt</code>, a JSON feature list with <code>passes</code> (all start false), and git commits. Agents may change only <code>passes</code>, and only after an end-to-end test "as a human user would". JSON is used because the model "is less likely to inappropriately change or overwrite JSON files". <span class="cite"><span class="tag documented">Documented</span> same page</span></li>
+  <li>The 2026 harness agrees a "sprint contract" on what done means before any code. Agents "reliably skew positive when grading their own work". "Tuning a standalone evaluator to be skeptical turns out to be far more tractable." One app cost 20 min and $9 solo, and 6 h and $200 with the full harness. <span class="cite"><span class="tag documented">Documented</span> <a href="https://www.anthropic.com/engineering/harness-design-long-running-apps">anthropic.com/engineering/harness-design-long-running-apps</a></span></li>
+  <li>ADaPT splits a task only when the executor fails, and beat ReAct by up to 28.3 points on ALFWorld. <span class="cite"><span class="tag documented">Documented</span> <a href="https://arxiv.org/html/2311.05772">arXiv 2311.05772</a> §3, §5</span></li>
+</ul>
+</div>
+<div class="card" id="s2-5">
+<h3>2.5 A2A task states and Agent Cards</h3>
+<p>The sources are <code>specification/a2a.proto</code>, <code>docs/specification.md</code> and <code>docs/topics/life-of-a-task.md</code> in <a href="https://github.com/a2aproject/A2A">github.com/a2aproject/A2A</a>, and <a href="https://a2a-protocol.org/v0.3.0/specification/">a2a-protocol.org/v0.3.0/specification</a>.</p>
+<ul class="plain">
+  <li>v1.0 states are <code>TASK_STATE_SUBMITTED</code>, <code>WORKING</code>, <code>INPUT_REQUIRED</code>, <code>AUTH_REQUIRED</code>, <code>COMPLETED</code>, <code>FAILED</code>, <code>CANCELED</code> and <code>REJECTED</code> (plus <code>UNSPECIFIED</code>). v0.3 used strings such as "input-required". There are three groups. In progress (submitted, working), interrupted (input-required, auth-required) and terminal (the other four). <span class="cite"><span class="tag insource">Read in source</span> <code>a2a.proto</code> <code>enum TaskState</code> <span class="tag documented">Documented</span> v0.3.0 spec</span></li>
+  <li>The serving (worker) agent sets the state. The client can only request <code>CancelTask</code>. <span class="cite"><span class="tag documented">Documented</span> <code>specification.md</code> §3.1</span></li>
+  <li>"Once a task reaches a terminal state ... it cannot restart. Any subsequent interaction related to that task, such as a refinement, must initiate a new task within the same <code>contextId</code>." <span class="cite"><span class="tag documented">Documented</span> <code>life-of-a-task.md</code></span></li>
+  <li>An agent asks for more input by moving the task to <code>input-required</code>. The life-of-a-task doc uses it for ambiguity. <span class="cite"><span class="tag documented">Documented</span> <code>specification.md</code> §3.4.3, <code>life-of-a-task.md</code></span></li>
+  <li>A "hybrid" agent uses messages to agree the scope, and creates a <code>Task</code> "once there is committed work to execute and observe". <span class="cite"><span class="tag documented">Documented</span> <code>life-of-a-task.md</code></span></li>
+  <li>An <code>AgentCard</code> holds <code>name</code>, <code>description</code>, <code>capabilities</code> and <code>skills</code>. An <code>AgentSkill</code> holds <code>id</code>, <code>name</code>, <code>description</code>, <code>tags</code> and <code>examples</code>. A2A does not say how a client picks an agent. <span class="cite"><span class="tag insource">Read in source</span> <code>a2a.proto</code> <span class="tag documented">Documented</span> <code>agent-discovery.md</code></span></li>
+</ul>
+</div>
+
+<div class="card">
+<h3>A2A task states in three groups</h3>
+<svg viewBox="0 0 860 306" role="img" aria-label="A2A task states in three groups. In progress, submitted then working. A hybrid agent agrees the scope in messages, and creates a Task once there is committed work. Interrupted, input-required and auth-required. An agent asks for more input by moving the task to input-required, and one doc uses it for ambiguity. Terminal, completed, failed, canceled and rejected. A terminal task never restarts. The serving agent sets the state, and the client can only request CancelTask. After a terminal state, a refinement must start a new task within the same contextId. An AgentCard holds name, description, capabilities and skills, and A2A does not say how a client picks an agent.">
+  <path class="arrow" d="M198,80 L198,26 L720,26 L720,38"/>
+  <text x="458" y="20" class="tiny mid">ends in a terminal state</text>
+  <rect class="k-blue" x="10" y="40" width="260" height="150" rx="12"/>
+  <text x="24" y="64" class="b t-blue">In progress</text>
+  <rect class="box" x="24" y="82" width="104" height="30" rx="15"/>
+  <text x="76" y="101" class="xs mono mid">submitted</text>
+  <path class="arrow" d="M130,97 L144,97"/>
+  <rect class="box" x="146" y="82" width="104" height="30" rx="15"/>
+  <text x="198" y="101" class="xs mono mid">working</text>
+  <text x="24" y="138" class="xs">A hybrid agent agrees the scope in</text>
+  <text x="24" y="154" class="xs">messages. It creates a Task once there</text>
+  <text x="24" y="170" class="xs">is committed work.</text>
+  <path class="arrow amber" d="M252,97 L312,97"/>
+  <rect class="k-amber" x="300" y="40" width="260" height="150" rx="12"/>
+  <text x="314" y="64" class="b t-amber">Interrupted</text>
+  <rect class="box" x="314" y="82" width="114" height="30" rx="15"/>
+  <text x="371" y="101" class="xs mono mid">input-required</text>
+  <rect class="box" x="436" y="82" width="110" height="30" rx="15"/>
+  <text x="491" y="101" class="xs mono mid">auth-required</text>
+  <text x="314" y="138" class="xs">An agent asks for more input by</text>
+  <text x="314" y="154" class="xs">moving the task to input-required.</text>
+  <text x="314" y="170" class="xs">One doc uses it for ambiguity.</text>
+  <rect class="k-mute" x="590" y="40" width="260" height="150" rx="12"/>
+  <text x="604" y="64" class="b">Terminal</text>
+  <rect class="box" x="604" y="82" width="112" height="30" rx="15"/>
+  <text x="660" y="101" class="xs mono mid">completed</text>
+  <rect class="box" x="724" y="82" width="112" height="30" rx="15"/>
+  <text x="780" y="101" class="xs mono mid">failed</text>
+  <rect class="box" x="604" y="118" width="112" height="30" rx="15"/>
+  <text x="660" y="137" class="xs mono mid">canceled</text>
+  <rect class="box" x="724" y="118" width="112" height="30" rx="15"/>
+  <text x="780" y="137" class="xs mono mid">rejected</text>
+  <text x="604" y="172" class="xs">A terminal task never restarts.</text>
+  <rect class="soft" x="10" y="206" width="840" height="90" rx="12"/>
+  <text x="24" y="228" class="small">The serving (worker) agent sets the state. The client can only request <tspan class="mono">CancelTask</tspan>.</text>
+  <text x="24" y="246" class="small">After a terminal state, a refinement must start a new task within the same <tspan class="mono">contextId</tspan>.</text>
+  <text x="24" y="264" class="small">An <tspan class="mono">AgentCard</tspan> holds name, description, capabilities and skills. A2A does not say how a client picks an agent.</text>
+  <text x="24" y="284" class="tiny">The names are the ones in the summary table. v1.0 uses enum names such as TASK_STATE_SUBMITTED.</text>
+</svg>
+</div>
+
+<div class="card" id="s2-6">
+<h3>2.6 Supervisor and handoff patterns</h3>
+<ul class="plain">
+  <li>OpenAI Agents SDK. With <strong>agents as tools</strong>, "A manager agent keeps control of the conversation and calls specialist agents". With a <strong>handoff</strong>, the specialist "becomes the active agent", sees "the entire previous conversation history", and does not hand back. <span class="cite"><span class="tag documented">Documented</span> <a href="https://github.com/openai/openai-agents-python/blob/main/docs/multi_agent.md">github.com/openai/openai-agents-python/…/multi_agent.md</a>, <code>docs/handoffs.md</code></span></li>
+  <li>The OpenAI practical guide calls the manager pattern "ideal for workflows where you only want one agent to control workflow execution and have access to the user". It says "maximize a single agent's capabilities first". It names two triggers for human help, failure thresholds and high-risk actions; "For a coding agent, this means handing control back to the user". <span class="cite"><span class="tag documented">Documented</span> <a href="https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf">cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf</a> pp. 16-18, 31</span></li>
+  <li>The <code>langgraph-supervisor</code> library is archived. Its README recommends "the supervisor pattern directly via tools". LangChain subagents are "stateless by design", and "All routing passes through the main agent". <span class="cite"><span class="tag insource">Read in source</span> <a href="https://github.com/langchain-ai/langgraph-supervisor-py">github.com/langchain-ai/langgraph-supervisor-py</a> <span class="tag documented">Documented</span> <a href="https://docs.langchain.com/oss/python/langchain/multi-agent">docs.langchain.com/…/langchain/multi-agent</a></span></li>
+  <li>The CrewAI delegate tool says "they know nothing about the task, so share absolutely everything you know". <span class="cite"><span class="tag insource">Read in source</span> <a href="https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/translations/en.json">github.com/crewAIInc/crewAI/…/en.json</a></span></li>
+  <li>Across these frameworks, one owner of the conversation turns workers into tools that return. Every LLM router picks from names and descriptions. Only Magentic-One and MAF keep a structured status record at each step. <span class="cite"><span class="tag inferred">Inferred</span> from the frameworks above</span></li>
+</ul>
+</div>
+<div class="card" id="s2-7">
+<h3>2.7 Google ADK task mode</h3>
+<p>ADK 2.0 gives a sub-agent one of three modes <span class="cite"><span class="tag documented">Documented</span> <a href="https://github.com/google/adk-docs/blob/main/docs/workflows/collaboration.md">github.com/google/adk-docs/…/collaboration.md</a></span>.</p>
+<div class="tablewrap"><table class="data">
+  <tr><th>Mode</th><th>Person in the loop</th><th>Return to the parent</th></tr>
+  <tr><td><code>chat</code> (default)</td><td>Full interaction</td><td>Manual (<code>transfer_to_agent</code>)</td></tr>
+  <tr><td><code>task</code></td><td>"For clarification only"</td><td>Automatic, at <code>finish_task</code></td></tr>
+  <tr><td><code>single_turn</code></td><td>None</td><td>Automatic, with the result</td></tr>
+</table></div>
+<p>A task-mode agent runs "in its own isolated session branch" and "must be leaf agents". A coordinator picks sub-agents by their <code>description</code>. A loop ends at <code>max_iterations</code> or when a checker sets <code>escalate=True</code>. <span class="cite"><span class="tag documented">Documented</span> <code>collaboration.md</code>, <code>docs/workflows/patterns.md</code></span></p>
+</div>
+
+<h2 id="s3"><span class="num">3.</span>OpenBot and OpenMausBot coordinator mechanics</h2>
+<p>OpenBot at commit <code>8b185ee1</code>, OpenMausBot at commit <code>9d271c6b9</code>. Paths are repo-relative. Nothing was run.</p>
+<p class="note">Two later notes follow one request through each product from the person's seat:
+<a href="../research/openbot-request-journey.md">openbot-request-journey.md</a> and
+<a href="../research/openmausbot-request-journey.md">openmausbot-request-journey.md</a>, with their reports
+<a href="openbot-request-journey.html">OpenBot request journey</a> and
+<a href="openmausbot-request-journey.html">OpenMausBot request journey</a>.</p>
+<div class="card" id="s3-1">
+<h3>3.1 OpenBot (CopilotKit)</h3>
+<ul class="plain">
+  <li><strong>Warning.</strong> The server is closed, so the task state machine and the <code>delegate</code> body are not in the repo. Point-of-contact task threads shipped in 1.1.0 and are off by default since 1.1.2. "Task threads are off unless you turn them on. No Bot hands a person's request to a task thread any more ... Set <code>OPENBOT_TASK_THREADS=on</code>". The app agrees (<code>TASK_THREADS_OFFERED: boolean = false</code>). The same entry says that "since 1.1.0 every Bot, the General and Personal Assistants included, handed requests in a person's own conversation to task threads even with Hand work to agents off". So it names a defect as the trigger, and the fix turned task threads off for every Bot. 1.1.3 hid the Agents pages, and 1.2.0 removed them. It gives no measured complaint. The likely lesson <span class="cite"><span class="tag inferred">Inferred</span></span> is that a task thread for every request was too much ceremony. <span class="cite"><span class="tag documented">Documented</span> <code>CHANGELOG.md</code> 1.1.2, 1.1.3, 1.2.0 <span class="tag insource">Read in source</span> <code>app/src/lib/bot-agents/queries.ts</code></span></li>
+  <li>A <code>Task</code> has <code>status</code>, <code>next</code> ("One line on what comes next"), <code>failure</code>, <code>canTryAgain</code>, <code>tryingAgainAt</code> and <code>resolvedAt</code> ("When the person marked it done"). The states are <code>needs_input</code>, <code>working</code>, <code>ready_for_review</code>, <code>failed</code> and <code>resolved</code>. <span class="cite"><span class="tag insource">Read in source</span> <code>api/openapi/conversations.yaml</code> <code>Task</code>, <code>TaskStatus</code></span></li>
+  <li>The Bot can reach <code>ready_for_review</code> and no further. Only the person sets <code>resolved</code> (<code>resolveTask</code>), and "a new turn in its conversation opens it again". <span class="cite"><span class="tag insource">Read in source</span> <code>resolveTask</code>, <code>reopenTask</code></span></li>
+  <li>The model never sees the raw status. <code>taskStands</code> maps <code>ready_for_review</code> and <code>resolved</code> both to "done", because "Told <code>ready_for_review</code>, a Bot said a finished task 'may be waiting on you'". <span class="cite"><span class="tag insource">Read in source</span> <code>shared/orchestration.ts</code> <code>taskStands</code></span></li>
+  <li>There is no coordinator loop in the code. Each turn, the Bot answers "in exactly one of these two ways, never both". It gives a direct answer, or one line and a <code>delegate</code> call. <code>DelegateResult.next</code> tells the model "what happens next, so it neither waits nor does the work itself". <span class="cite"><span class="tag insource">Read in source</span> <code>shared/orchestration.ts</code> <code>DELEGATING_GUIDANCE</code></span></li>
+  <li>Each goal run is a fresh turn built from stored fields only. The instruction, "Success criteria", "Progress so far", the trigger and the event data, with no summary of earlier runs. A run records progress with <code>report_goal_progress</code>. <span class="cite"><span class="tag insource">Read in source</span> <code>shared/responsibility-turn.ts</code> <code>buildResponsibilityTurn</code></span></li>
+  <li>An orchestrating Bot has 1 to 20 agents, each with a <code>description</code> and skills in the A2A Agent Card shape. The model picks; no code scores agents. No tool lets a Bot create a Bot. <span class="cite"><span class="tag insource">Read in source</span> <code>api/openapi/agents.yaml</code> <code>BotDelegation</code>, <code>BotAgentSkill</code> <span class="tag documented">Documented</span> <code>CHANGELOG.md</code> 1.1.0</span></li>
+  <li>The report frame says "Your last message is your report". For make, change or send work it asks for "one paragraph of at most four sentences". Claude reports fell from 166-252 words to 81-114. <span class="cite"><span class="tag insource">Read in source</span> <code>shared/orchestration.ts</code> <code>BRIEF_FRAME</code>, <code>BRIEF_CLOSE</code> and the comment above it</span></li>
+  <li>The ask test says to ask "only when you cannot go on without them". A wrong guess would be hard to undo, the readings "would lead to materially different work", or only the person knows. "Otherwise make the most reasonable choice, say what you assumed, and carry on." The comment names the failure it fixes. "A routine that needed twenty lookups kept stopping to ask its person which issue mattered more, and never delivered." <span class="cite"><span class="tag insource">Read in source</span> <code>shared/bot-prompt.ts</code> <code>ASK_TEST_LINES</code></span></li>
+  <li>Unattended runs never ask. "Nobody is watching this run ... make the most reasonable choice, say what you assumed, and keep going." <span class="cite"><span class="tag insource">Read in source</span> <code>shared/bot-prompt.ts</code> <code>ROUTINE_RUN_LINES</code></span></li>
+  <li>The <code>delegate</code> call is drawn as the task's card, "updated in place". Subagents fold into one line, because three cards beside a search "put five boxes between a question and its answer". The Needs you board lists open tasks in the order ready for review, needs input, failed, working. <span class="cite"><span class="tag insource">Read in source</span> <code>app/src/lib/copilot/orchestration-tools.tsx</code>, <code>app/src/components/channels/tool-activity.tsx</code> <code>foldable</code>, <code>app/src/components/needs-you/needs-you.tsx</code></span></li>
+</ul>
+</div>
+<div class="card" id="s3-2">
+<h3>3.2 OpenMausBot</h3>
+<ul class="plain">
+  <li>The Chief of Staff is the person's "one point of contact. The bots that report to &lt;person&gt; ... are your team: you direct their work, and their incidents come to you". <span class="cite"><span class="tag insource">Read in source</span> <code>server/chief-of-staff.ts</code> <code>chiefOfStaffPrompt</code></span></li>
+  <li>One <code>Assignment</code> record holds every hand-off, as a tree (<code>rootId</code>, <code>parentId</code>, <code>depth</code>). It has <code>origin</code> ("never changed"), <code>requester</code>, <code>assignee</code>, <code>brief</code>, <code>doneWhen</code>, <code>status</code>, <code>result</code>, <code>evidence</code> ("What the harness observed ... Never model text") and a question block. An append-only event log and one inbox ("The one wake lane") sit beside it. <span class="cite"><span class="tag insource">Read in source</span> <code>server/runtime/types.ts</code> <code>Assignment</code> <span class="tag documented">Documented</span> <code>docs/runtime-contract.md</code> §1</span></li>
+  <li>The states are <code>queued</code>, <code>running</code>, <code>needs_input</code>, <code>waiting</code>, <code>resume</code>, <code>completed</code>, <code>failed</code> and <code>cancelled</code>, with 12 outcomes. No terminal state is the person's alone. <code>completed</code> comes from the assignee's turn. <span class="cite"><span class="tag insource">Read in source</span> <code>Status</code>, <code>server/runtime/runtime.ts</code></span></li>
+  <li>"Wakes happen on terminal outcomes, <code>needs_input</code> and <code>stalled</code>, never on progress." A parent wakes once, with all child reports. A reply of 600 characters or less with no tool call goes to a small model that decides ACK or NEEDS; an ACK does not wake the parent. <span class="cite"><span class="tag documented">Documented</span> contract §2 I9 <span class="tag insource">Read in source</span> <code>server/runtime/status-reply.ts</code></span></li>
+  <li>Each report carries an evidence line ("3 commands, 2 files changed ...") and "That is @bot's own account, not verification ... check claims against what was observed". <span class="cite"><span class="tag insource">Read in source</span> <code>server/runtime/envelope.ts</code> <code>composeResume</code>, <code>composeReport</code></span></li>
+  <li>The Chief is told "Say that work is assigned, not completed" and "Do not poll or wait". <span class="cite"><span class="tag insource">Read in source</span> <code>server/chief-of-staff.ts</code> <code>delegation</code></span></li>
+  <li>Hard limits are depth 4; per root 64 requests, 96 executions and 48 wakes since the last progress; 300 turns and 5 failed hand-offs in a row per tree; 4 h with no durable progress; 24 h for queued work that never starts. <span class="cite"><span class="tag insource">Read in source</span> <code>server/runtime/types.ts</code> <code>DEFAULT_LIMITS</code>, <code>server/runtime-coordinator.ts</code> <code>REQUESTS_PER_ROOT</code>, <code>EXECUTIONS_PER_ROOT</code>, <code>server/runtime/handoff-limits.ts</code></span></li>
+  <li>The goal run is a bounded lead loop of 13 turns, "Odd so the final bounded turn always falls to the coordinator". The lead ends each turn with a private JSON envelope (<code>continue</code> with <code>next</code> and <code>instruction</code>, or <code>completed</code>, <code>needs-input</code>, <code>blocked</code>). "Do not claim completion unless the requested deliverable or answer is present in the conversation." The same assignment 3 times gives <code>blocked</code>. <span class="cite"><span class="tag insource">Read in source</span> <code>server/group-goal-run.ts</code> <code>runGoalRun</code></span></li>
+  <li>The Chief picks from a roster of up to 40 bots. It may "add one with create_bot without asking first, then tell the person in one line; they can undo it ... Never add a bot just to look busy". At most four per turn. <span class="cite"><span class="tag insource">Read in source</span> <code>server/peer-roster.ts</code>, <code>server/chief-of-staff.ts</code> <code>SPECIALISTS</code>, <code>server/drivers/agents-catalog.ts</code></span></li>
+  <li><code>coordinate_bots</code> takes 1 to 4 bots, a <code>message</code> of up to 12,000 characters, <code>done_when</code> ("the teammate is held to it") and a <code>reason</code> chip for the person. <span class="cite"><span class="tag insource">Read in source</span> <code>server/drivers/agents-catalog.ts</code></span></li>
+  <li>At Full access, a worker's question goes to the requesting bot (<code>requesterDecides</code>). A <code>personOnly()</code> question (sign-in, password, API key, payment and similar) always goes to the person. The worker ends with <code>NEEDS INPUT:</code>, the question and <code>Default:</code>. <span class="cite"><span class="tag insource">Read in source</span> <code>server/runtime/questions.ts</code>, <code>server/runtime/envelope.ts</code></span></li>
+  <li>Work parked on the person gets one reminder at 24 h and expires at 72 h; "expired is never completed". "A sibling waiting on the person does not hold its sibling." <span class="cite"><span class="tag insource">Read in source</span> <code>server/runtime-coordinator.ts</code> <span class="tag documented">Documented</span> contract §2</span></li>
+  <li>Two continuations with no good tool call, or 3 identical errors, fail as stalled. A laptop sleep is not a stall, because the clock is monotonic. A cut turn reruns once, and never after an outward act. <span class="cite"><span class="tag insource">Read in source</span> <code>server/runtime/tree.ts</code> <span class="tag documented">Documented</span> contract §5</span></li>
+  <li>The person sees a "Sent to &lt;bot&gt;" row with the reason chip. A thread that a bot opened shows in the sidebar only while it works, waits on the person or has an unread reply. <span class="cite"><span class="tag insource">Read in source</span> <code>src/components/sidebar-thread-labels.ts</code></span></li>
+  <li>Incidents go to the Chief's "Problems to look at" thread, with at most 2 retries, a mute after 5 per hour and 6 Chief incident turns per hour. <span class="cite"><span class="tag insource">Read in source</span> <code>server/incidents.ts</code></span></li>
+</ul>
+</div>
+
+<div class="card">
+<h3>Who closes, and where a question goes</h3>
+<svg viewBox="0 0 860 440" role="img" aria-label="Two panels. Left, OpenBot, who sets each task status. The Bot can set needs_input, working, failed and ready_for_review, and can reach ready_for_review and no further. Only the person sets resolved, with resolveTask. A new turn opens it again, with reopenTask. The model never sees the raw status; taskStands maps ready_for_review and resolved both to done. Each turn the Bot gives a direct answer, or one line and a delegate call, never both. Unattended runs never ask. An orchestrating Bot picks among 1 to 20 agents. Right, OpenMausBot, where a question goes. A worker ends with NEEDS INPUT, the question and a Default. If it is a personOnly question, such as sign-in, password, API key or payment, it goes to the person, with one reminder at 24 hours, and it expires at 72 hours; expired is never completed. If not, at Full access, the requesting bot decides. Wakes happen on terminal outcomes, needs_input and stalled, never on progress, and a parent wakes once with all child reports. Each report carries an evidence line and is the bot's own account, not verification. A sibling waiting on the person does not hold its sibling. Depth is at most 4, and the Chief may add a bot that the person can undo.">
+  <rect class="box" x="10" y="10" width="410" height="420" rx="14"/>
+  <text x="26" y="36" class="big">OpenBot. Who sets each task status</text>
+  <rect class="k-violet" x="26" y="52" width="378" height="142" rx="10"/>
+  <text x="40" y="74" class="b t-violet">The Bot can set</text>
+  <rect class="box" x="40" y="86" width="104" height="24" rx="12"/><text x="92" y="102" class="xs mono mid">needs_input</text>
+  <rect class="box" x="152" y="86" width="80" height="24" rx="12"/><text x="192" y="102" class="xs mono mid">working</text>
+  <rect class="box" x="240" y="86" width="70" height="24" rx="12"/><text x="275" y="102" class="xs mono mid">failed</text>
+  <rect class="box" x="40" y="122" width="150" height="24" rx="12" style="stroke:var(--violet)"/><text x="115" y="138" class="xs mono mid">ready_for_review</text>
+  <text x="112" y="176" class="xs">It can reach <tspan class="mono">ready_for_review</tspan> and no further.</text>
+  <path class="arrow blue" d="M100,148 L100,233"/>
+  <text x="108" y="218" class="tiny">resolveTask</text>
+  <path class="arrow dash" d="M250,236 L250,197"/>
+  <text x="258" y="222" class="tiny">a new turn</text>
+  <rect class="k-blue" x="26" y="236" width="378" height="80" rx="10"/>
+  <text x="40" y="258" class="b t-blue">Only the person sets</text>
+  <rect class="box" x="40" y="270" width="90" height="24" rx="12" style="stroke:var(--blue)"/><text x="85" y="286" class="xs mono mid">resolved</text>
+  <text x="146" y="287" class="xs">A new turn opens it again (<tspan class="mono">reopenTask</tspan>).</text>
+  <text x="26" y="342" class="xs">The model never sees the raw status. <tspan class="mono">taskStands</tspan> maps</text>
+  <text x="26" y="358" class="xs"><tspan class="mono">ready_for_review</tspan> and <tspan class="mono">resolved</tspan> both to "done".</text>
+  <text x="26" y="382" class="xs">Each turn the Bot gives a direct answer, or one line and</text>
+  <text x="26" y="398" class="xs">a <tspan class="mono">delegate</tspan> call, never both. Unattended runs never ask.</text>
+  <text x="26" y="418" class="xs">An orchestrating Bot picks among 1 to 20 agents.</text>
+
+  <rect class="box" x="440" y="10" width="410" height="420" rx="14"/>
+  <text x="456" y="36" class="big">OpenMausBot. Where a question goes</text>
+  <rect class="k-green" x="456" y="52" width="378" height="54" rx="10"/>
+  <text x="470" y="74" class="b t-green">A worker asks</text>
+  <text x="470" y="94" class="xs">It ends with <tspan class="mono">NEEDS INPUT:</tspan>, the question and <tspan class="mono">Default:</tspan></text>
+  <path class="arrow" d="M645,108 L645,122"/>
+  <rect class="k-amber" x="456" y="124" width="378" height="56" rx="10"/>
+  <text x="470" y="146" class="b t-amber">Is it a <tspan class="mono">personOnly()</tspan> question?</text>
+  <text x="470" y="166" class="xs">Sign-in, password, API key, payment and similar</text>
+  <path class="arrow blue" d="M600,182 L560,206"/>
+  <text x="566" y="196" class="tiny end">yes</text>
+  <path class="arrow violet" d="M690,182 L730,206"/>
+  <text x="724" y="196" class="tiny">no</text>
+  <rect class="k-blue" x="456" y="208" width="180" height="88" rx="10"/>
+  <text x="470" y="230" class="b t-blue">The person</text>
+  <text x="470" y="250" class="xs">One reminder at 24 h.</text>
+  <text x="470" y="266" class="xs">Expires at 72 h.</text>
+  <text x="470" y="282" class="xs">Expired is never completed.</text>
+  <rect class="k-violet" x="654" y="208" width="180" height="88" rx="10"/>
+  <text x="668" y="230" class="b t-violet">At Full access</text>
+  <text x="668" y="250" class="xs">The requesting bot decides</text>
+  <text x="668" y="266" class="xs mono">requesterDecides</text>
+  <text x="456" y="322" class="xs">Wakes happen on terminal outcomes, <tspan class="mono">needs_input</tspan> and <tspan class="mono">stalled</tspan>,</text>
+  <text x="456" y="338" class="xs">never on progress. A parent wakes once, with all child reports.</text>
+  <text x="456" y="362" class="xs">Each report carries an evidence line. It is the bot's own</text>
+  <text x="456" y="378" class="xs">account, not verification.</text>
+  <text x="456" y="402" class="xs">A sibling waiting on the person does not hold its sibling.</text>
+  <text x="456" y="418" class="xs">Depth is at most 4. The person can undo a bot that the Chief adds.</text>
+</svg>
+</div>
+
+<h2 id="s4"><span class="num">4.</span>Clarification evidence and the distilled policy</h2>
+<p>All rows are documented in the paper or page named, unless the row says otherwise.</p>
+<div class="tablewrap"><table class="data">
+  <tr><th>Finding</th><th>Numbers</th><th>Source</th></tr>
+  <tr><td>Asking helps on vague coding tasks</td><td>Up to 74% better than no talk; Claude Sonnet 4 recovers 89% of its full-issue score</td><td>Ambig-SWE, <a href="https://arxiv.org/html/2502.13069v3">arXiv 2502.13069v3</a></td></tr>
+  <tr><td>Left alone, models do not ask</td><td>"models almost never interact" without a prompt to ask</td><td>Ambig-SWE §4</td></tr>
+  <tr><td>A pushed model over-asks</td><td>Sonnet 3.5 false-ask rate 0.00, 0.24, 0.36 as the prompt gets stronger</td><td>Ambig-SWE Table 2</td></tr>
+  <tr><td>A separate "is this under-specified?" step wins</td><td>Sonnet 4.5 full 70.80%, vague 54.80%, one agent with an ask tool 61.20%, separate detector 69.40%, "ask up front" 70.40% with 1.02 questions</td><td>Ask or Assume, <a href="https://arxiv.org/html/2603.26233">arXiv 2603.26233</a></td></tr>
+  <tr><td>One agent that decides mid-task asks late</td><td>43.9% of its questions late, after code changes</td><td>Ask or Assume Table 2</td></tr>
+  <tr><td>A good asker scales with task size</td><td>Ask rate 62.4% under 15 min, 78.6% at 1-4 h, 100% over 4 h</td><td>Ask or Assume Table 3</td></tr>
+  <tr><td>Over-asking costs accuracy</td><td>One agent asked on 72.73% of items; its pass rate on clear problems fell from 65.58% to 27.45%</td><td>HumanEvalComm, <a href="https://arxiv.org/html/2406.00215v3">arXiv 2406.00215v3</a></td></tr>
+  <tr><td>Missing facts are seen, two readings are not</td><td>ChatGPT asks on 31.68% of incomplete items, 5.84% of ambiguous items</td><td>HumanEvalComm Table 4</td></tr>
+  <tr><td>Self-judged ambiguity is near chance</td><td>ChatGPT best accuracy 57.38</td><td>CLAMBER, <a href="https://arxiv.org/html/2405.12063v2">arXiv 2405.12063v2</a></td></tr>
+  <tr><td>The decision to ask is the bottleneck</td><td>64-91% with all blockers answered; 2-38% when the agent must decide when to ask</td><td>HiL-Bench, <a href="https://arxiv.org/html/2604.09408v2">arXiv 2604.09408v2</a></td></tr>
+  <tr><td>Goal facts must come early</td><td>Goal pass@3 0.78 at 10% of the run (oracle 0.80, none 0.40); 0.39 at 70-90%</td><td>Ask Early, Ask Late, <a href="https://arxiv.org/html/2605.07937">arXiv 2605.07937</a></td></tr>
+  <tr><td>Late answers can hurt</td><td>Input answer at 90% scores 0.25, below no answer (0.33); wasted compute 38.4% to 52.9%</td><td>Ask Early, Ask Late Table 4, §5.2</td></tr>
+  <tr><td>A behaviour test is a better trigger</td><td>ClarifyGPT (sample solutions, ask if they disagree) took GPT-4 from 68.02% to 75.75%; KnowNo needs 10-24% less help</td><td><a href="https://arxiv.org/abs/2310.10996">arXiv 2310.10996</a>, <a href="https://ar5iv.labs.arxiv.org/html/2307.01928">arXiv 2307.01928</a></td></tr>
+  <tr><td>Why a real coding agent stops</td><td>Choice of approach 35%, diagnostics 21%, vague request 13%, credentials 12%, approval 11%; humans interrupt most for missing context (32%)</td><td><a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic.com/research/measuring-agent-autonomy</a></td></tr>
+  <tr><td>Real agents rarely ask</td><td>Claude Code asks in 3.0-3.2% of turns</td><td>SWE-chat, <a href="https://arxiv.org/html/2604.20779">arXiv 2604.20779</a></td></tr>
+  <tr><td>A few questions go far</td><td>Magentic-UI asked in 4-10% of tasks and lifted GAIA from 30.3% to 42.6-51.9%</td><td><a href="https://arxiv.org/html/2507.22358">arXiv 2507.22358</a> §7.3</td></tr>
+  <tr><td>People tire, and their answers are noisy</td><td>Users answered 11-21 questions; 12-17% of answers were wrong</td><td><a href="https://arxiv.org/abs/2008.00279">arXiv 2008.00279</a></td></tr>
+  <tr><td>The question tool is built for batches</td><td><code>AskUserQuestion</code> takes 1-4 questions, 2-4 options each, plus "Other"</td><td><a href="https://code.claude.com/docs/en/agent-sdk/user-input">code.claude.com/…/agent-sdk/user-input</a></td></tr>
+</table></div>
+
+<div class="card">
+<h3>The clarification numbers as charts</h3>
+<svg viewBox="0 0 860 760" role="img" aria-label="Six charts on clarification. One, Ask or Assume with Claude Sonnet 4.5. Vague task 54.80 percent, one agent with an ask tool 61.20, a separate detector first 69.40, ask up front with 1.02 questions 70.40, full task text 70.80. One agent that decides mid-task asks 43.9 percent of its questions late. Two, Ask Early, Ask Late, goal pass at 3. No answer 0.40, goal fact at 10 percent of the run 0.78, at 70 to 90 percent 0.39, oracle 0.80. An input answer at 90 percent scores 0.25, below no answer at 0.33. Three, HumanEvalComm. One agent that asked on 72.73 percent of items fell from 65.58 to 27.45 percent on clear problems. ChatGPT asks on 31.68 percent of incomplete items and 5.84 percent of ambiguous items. Four, HiL-Bench. 64 to 91 percent with all blockers answered, 2 to 38 percent when the agent decides when to ask. Five, why a real coding agent stops. Choice of approach 35 percent, diagnostics 21, vague request 13, credentials 12, approval 11. Six, ask rate by task size. Under 15 minutes 62.4 percent, 1 to 4 hours 78.6, over 4 hours 100.">
+  <rect class="box" x="10" y="10" width="415" height="240" rx="12"/>
+  <text x="24" y="34" class="b">Ask or Assume, Claude Sonnet 4.5</text>
+  <text x="24" y="50" class="small">Score in percent on the same tasks</text>
+  <text x="168" y="79" class="xs end">Vague task, no help</text>
+  <rect class="s-red" x="176.0" y="66" width="130.2" height="18" rx="3"/>
+  <text x="312.1" y="79" class="xs b">54.80%</text>
+  <text x="168" y="109" class="xs end">One agent with an ask tool</text>
+  <rect class="s-amber" x="176.0" y="96" width="145.3" height="18" rx="3"/>
+  <text x="327.4" y="109" class="xs b">61.20%</text>
+  <text x="168" y="139" class="xs end">Separate detector first</text>
+  <rect class="s-green" x="176.0" y="126" width="164.8" height="18" rx="3"/>
+  <text x="346.8" y="139" class="xs b">69.40%</text>
+  <text x="168" y="169" class="xs end">Ask up front, 1.02 questions</text>
+  <rect class="s-green" x="176.0" y="156" width="167.2" height="18" rx="3"/>
+  <text x="349.2" y="169" class="xs b">70.40%</text>
+  <text x="168" y="199" class="xs end">Full task text</text>
+  <rect class="s-blue" x="176.0" y="186" width="168.2" height="18" rx="3"/>
+  <text x="350.1" y="199" class="xs b">70.80%</text>
+  <text x="24" y="236" class="tiny">One agent that decides mid-task asks 43.9% of its questions late.</text>
+  <rect class="box" x="435" y="10" width="415" height="240" rx="12"/>
+  <text x="449" y="34" class="b">Ask Early, Ask Late</text>
+  <text x="449" y="50" class="small">Goal pass@3, by when the goal fact comes</text>
+  <text x="593" y="79" class="xs end">No answer</text>
+  <rect class="s-mute" x="601.0" y="66" width="76.0" height="18" rx="3"/>
+  <text x="683" y="79" class="xs b">0.40</text>
+  <text x="593" y="109" class="xs end">Goal fact at 10% of the run</text>
+  <rect class="s-green" x="601.0" y="96" width="148.2" height="18" rx="3"/>
+  <text x="755.2" y="109" class="xs b">0.78</text>
+  <text x="593" y="139" class="xs end">Goal fact at 70% to 90%</text>
+  <rect class="s-red" x="601.0" y="126" width="74.1" height="18" rx="3"/>
+  <text x="681.1" y="139" class="xs b">0.39</text>
+  <text x="593" y="169" class="xs end">Oracle</text>
+  <rect class="s-blue" x="601.0" y="156" width="152.0" height="18" rx="3"/>
+  <text x="759" y="169" class="xs b">0.80</text>
+  <text x="449" y="206" class="xs">An input answer at 90% scores 0.25, below no answer (0.33).</text>
+  <text x="449" y="236" class="tiny">Wasted compute 38.4% to 52.9%.</text>
+  <rect class="box" x="10" y="260" width="415" height="240" rx="12"/>
+  <text x="24" y="284" class="b">HumanEvalComm</text>
+  <text x="24" y="300" class="small">Over-asking, and what models notice</text>
+  <text x="24" y="322" class="tiny">Pass rate on clear problems, one agent</text>
+  <text x="168" y="343" class="xs end">Before</text>
+  <rect class="s-blue" x="176.0" y="330" width="155.8" height="18" rx="3"/>
+  <text x="337.8" y="343" class="xs b">65.58%</text>
+  <text x="168" y="371" class="xs end">Asking on 72.73% of items</text>
+  <rect class="s-red" x="176.0" y="358" width="65.2" height="18" rx="3"/>
+  <text x="247.2" y="371" class="xs b">27.45%</text>
+  <text x="24" y="402" class="tiny">How often ChatGPT asks</text>
+  <text x="168" y="423" class="xs end">On incomplete items</text>
+  <rect class="s-green" x="176.0" y="410" width="75.2" height="18" rx="3"/>
+  <text x="257.2" y="423" class="xs b">31.68%</text>
+  <text x="168" y="451" class="xs end">On ambiguous items</text>
+  <rect class="s-amber" x="176.0" y="438" width="13.9" height="18" rx="3"/>
+  <text x="195.9" y="451" class="xs b">5.84%</text>
+  <text x="24" y="486" class="tiny">CLAMBER. ChatGPT judges ambiguity near chance (best 57.38).</text>
+  <rect class="box" x="435" y="260" width="415" height="240" rx="12"/>
+  <text x="449" y="284" class="b">HiL-Bench</text>
+  <text x="449" y="300" class="small">Success in percent, as ranges</text>
+  <text x="615" y="329" class="xs end">All blockers answered</text>
+  <rect class="s-green" x="728.6" y="316" width="44.5" height="18" rx="3"/>
+  <text x="779.1" y="329" class="xs b">64% to 91%</text>
+  <text x="615" y="359" class="xs end">The agent decides when to ask</text>
+  <rect class="s-red" x="626.3" y="346" width="59.4" height="18" rx="3"/>
+  <text x="691.7" y="359" class="xs b">2% to 38%</text>
+  <text x="449" y="400" class="xs">The decision to ask is the bottleneck.</text>
+  <text x="449" y="426" class="xs">Real agents rarely ask. Claude Code asks in</text>
+  <text x="449" y="442" class="xs">3.0% to 3.2% of turns (SWE-chat).</text>
+  <text x="449" y="486" class="tiny">Users answered 11 to 21 questions, and 12% to 17% of answers were wrong.</text>
+  <rect class="box" x="10" y="510" width="415" height="240" rx="12"/>
+  <text x="24" y="534" class="b">Why a real coding agent stops</text>
+  <text x="24" y="550" class="small">Share of stops in percent (Anthropic)</text>
+  <text x="168" y="579" class="xs end">Choice of approach</text>
+  <rect class="s-violet" x="176.0" y="566" width="166.2" height="18" rx="3"/>
+  <text x="348.2" y="579" class="xs b">35%</text>
+  <text x="168" y="609" class="xs end">Diagnostics</text>
+  <rect class="s-mute" x="176.0" y="596" width="99.8" height="18" rx="3"/>
+  <text x="281.8" y="609" class="xs b">21%</text>
+  <text x="168" y="639" class="xs end">Vague request</text>
+  <rect class="s-amber" x="176.0" y="626" width="61.8" height="18" rx="3"/>
+  <text x="243.8" y="639" class="xs b">13%</text>
+  <text x="168" y="669" class="xs end">Credentials</text>
+  <rect class="s-blue" x="176.0" y="656" width="57.0" height="18" rx="3"/>
+  <text x="239" y="669" class="xs b">12%</text>
+  <text x="168" y="699" class="xs end">Approval</text>
+  <rect class="s-blue" x="176.0" y="686" width="52.2" height="18" rx="3"/>
+  <text x="234.2" y="699" class="xs b">11%</text>
+  <text x="24" y="736" class="tiny">Humans interrupt most for missing context (32%).</text>
+  <rect class="box" x="435" y="510" width="415" height="240" rx="12"/>
+  <text x="449" y="534" class="b">A good asker scales with task size</text>
+  <text x="449" y="550" class="small">Ask rate in percent (Ask or Assume Table 3)</text>
+  <text x="593" y="579" class="xs end">Under 15 min</text>
+  <rect class="s-teal" x="601.0" y="566" width="112.3" height="18" rx="3"/>
+  <text x="719.3" y="579" class="xs b">62.4%</text>
+  <text x="593" y="609" class="xs end">1 h to 4 h</text>
+  <rect class="s-teal" x="601.0" y="596" width="141.5" height="18" rx="3"/>
+  <text x="748.5" y="609" class="xs b">78.6%</text>
+  <text x="593" y="639" class="xs end">Over 4 h</text>
+  <rect class="s-teal" x="601.0" y="626" width="180.0" height="18" rx="3"/>
+  <text x="787" y="639" class="xs b">100%</text>
+  <text x="449" y="676" class="xs">Magentic-UI asked in 4% to 10% of tasks and lifted</text>
+  <text x="449" y="692" class="xs">GAIA from 30.3% to 42.6% to 51.9%.</text>
+  <text x="449" y="736" class="tiny">All numbers are from the papers. Nothing was run.</text>
+</svg>
+</div>
+
+<div class="card warn">
+<p>No source tests one batch against one question at a time, and no source puts a money or time price on one question. The batching rules rest on indirect evidence (see Not checked).</p>
+</div>
+
+<div class="card good">
+<p><strong>The distilled policy.</strong> These rules distil the findings above. Each rule names the number that supports it.</p>
+<ol class="qs">
+  <li>Before delegating, run an explicit "is this under-specified?" check (69.40% against 61.20%).</li>
+  <li>Ask about the goal and hard constraints up front (0.78 at 10% of the run, nothing at 70%).</li>
+  <li>Write down the possible readings. Ask only if two lead to different results (5.84% against 31.68%; CLAMBER near chance). Prefer a behaviour test, such as two plans that disagree.</li>
+  <li>Ask before an irreversible or high-stakes act, and after repeated failure (OpenAI guide; Magentic-UI action guards).</li>
+  <li>Ask for what only the person has. That is credentials, access, preferences, or a real trade-off (35%, 12% and 11% of stops).</li>
+  <li>Scale the ask rate with size and stakes. Show the plan for a big goal, not for a small one.</li>
+  <li>Do not ask what a read-only check can find in the repository, the logs or an earlier answer.</li>
+  <li>Do not ask on a clear task just to be safe (65.58% to 27.45%).</li>
+  <li>Late in a run, pick a default, say so, and go on (0.25 against 0.33).</li>
+  <li>Send one batch up front, at most 3 or 4 questions, in the order goal, constraints, inputs (1.02 questions matched the best scaffold).</li>
+  <li>Mid-run, ask at once only for a goal, a constraint or an irreversible act. Queue the rest with a stated default.</li>
+  <li>Never block other work on a question. Park only the blocked task.</li>
+  <li>Phrase each question as a decision with 2 to 4 options, a marked default, and what happens with no answer.</li>
+  <li>Do not ask the same thing twice. Store the answers.</li>
+  <li>Restate the resolved spec in one line in the brief, because asking well and using the answer well are separate skills (ClarifyCoder, <a href="https://arxiv.org/html/2504.16331v2">arXiv 2504.16331v2</a>).</li>
+</ol>
+</div>
+
+<h2 id="s5"><span class="num">5.</span>Specialists against one generalist</h2>
+<p>All rows are documented in the source named.</p>
+<div class="tablewrap"><table class="data">
+  <tr><th>Finding</th><th>Numbers</th><th>Source</th></tr>
+  <tr><td>Multi-agent gives no general gain</td><td>260 configurations, mean change -0.3%</td><td>Kim et al., <a href="https://arxiv.org/html/2512.08296">arXiv 2512.08296</a></td></tr>
+  <tr><td>Coding and sequential work get worse</td><td>SWE-bench Verified -2.1% to -14.9% for every multi-agent setup; PlanCraft -39.1% to -70.0%</td><td>Kim et al. §4.2</td></tr>
+  <tr><td>Parallel work gets better</td><td>Finance-Agent +80.8% (centralized); BrowseComp-Plus +9.2% (decentralized)</td><td>Kim et al. §4.2</td></tr>
+  <tr><td>A strong single agent saturates</td><td>Above about 45% single-agent success, more agents give negative returns</td><td>Kim et al. §4.3</td></tr>
+  <tr><td>A single agent is cheaper</td><td>Successes per 1K tokens 67.7 single against 21.5 centralized; overhead 58% to 515%</td><td>Kim et al. Table 5</td></tr>
+  <tr><td>Research is the exception</td><td>+90.2% over single Opus 4 at about 15 times the tokens of chat</td><td><a href="https://www.anthropic.com/engineering/multi-agent-research-system">anthropic.com/engineering/multi-agent-research-system</a></td></tr>
+  <tr><td>Verification fails often</td><td>About 23.5% of failures are verification; an objective check added +15.6%</td><td>MAST, <a href="https://arxiv.org/html/2503.13657">arXiv 2503.13657</a></td></tr>
+  <tr><td>Writes stay single-threaded</td><td>Extra agents "contribute intelligence rather than actions"; a reviewer with no shared context finds about 2 bugs per PR, 58% severe</td><td><a href="https://cognition.com/blog/multi-agents-working">cognition.com/blog/multi-agents-working</a></td></tr>
+  <tr><td>One agent with skills matches a team</td><td>Average +0.7% accuracy, -53.7% tokens</td><td><a href="https://arxiv.org/html/2601.04748v1">arXiv 2601.04748v1</a></td></tr>
+  <tr><td>Too many or look-alike skills break routing</td><td>Over 95% right at 20 skills, about 20% at 200; one look-alike cuts 7-30%; two-stage routing keeps 72-85%</td><td>Same paper §5</td></tr>
+  <tr><td>Tool overload has no fixed number</td><td>Some manage "more than 15 well-defined, distinct tools", others fail with "fewer than 10 overlapping tools"</td><td>OpenAI practical guide p. 16</td></tr>
+  <tr><td>A library of specialists pays</td><td>GAIA 18.18 with no library, 29.09 with agents, 40.60 with agents and tools</td><td>Captain Agent, <a href="https://arxiv.org/html/2405.19425">arXiv 2405.19425</a></td></tr>
+  <tr><td>Captain Agent creates only on a miss</td><td>Embedding top-k per role, then an LLM picks one or says "None"; only "None" creates a new agent</td><td>Captain Agent</td></tr>
+  <tr><td>A long, warm context degrades</td><td>Multi-turn performance 39% lower than single-turn</td><td><a href="https://arxiv.org/abs/2505.06120">arXiv 2505.06120</a></td></tr>
+  <tr><td>Warm and fresh both have a gain</td><td>Stateful patterns "save 40-50% of calls on repeat requests"; stateless subagents use "67% fewer tokens"</td><td><a href="https://docs.langchain.com/oss/python/langchain/multi-agent">docs.langchain.com/…/langchain/multi-agent</a></td></tr>
+</table></div>
+
+<div class="card">
+<h3>The specialist numbers as charts</h3>
+<svg viewBox="0 0 860 530" role="img" aria-label="Four charts on specialists. One, Kim et al., change in score for teams against one agent. Mean of 260 configurations minus 0.3 percent. SWE-bench Verified, every multi-agent setup, minus 2.1 to minus 14.9 percent. PlanCraft, sequential work, minus 39.1 to minus 70.0 percent. BrowseComp-Plus, decentralized, plus 9.2 percent. Finance-Agent, centralized, plus 80.8 percent. Two, one agent is cheaper. Successes per 1K tokens 67.7 for a single agent and 21.5 for a centralized team, with 58 to 515 percent overhead. One agent with skills matches a team with 0.7 percent more accuracy and 53.7 percent fewer tokens. Research is the exception, plus 90.2 percent at about 15 times the tokens. Three, routing. Over 95 percent right at 20 skills, about 20 percent at 200 skills, and two-stage routing keeps 72 to 85 percent. Four, Captain Agent on GAIA. 18.18 with no library, 29.09 with agents, 40.60 with agents and tools.">
+  <rect class="box" x="10" y="10" width="415" height="250" rx="12"/>
+  <text x="24" y="34" class="b">Kim et al., teams against one agent</text>
+  <text x="24" y="50" class="small">Change in score in percent</text>
+  <line class="axis" x1="260" y1="62" x2="260" y2="220"/>
+  <text x="260" y="232" class="tiny mid">0</text>
+  <text x="150" y="79" class="xs end">Mean</text>
+  <text x="150" y="91" class="tiny end">260 configurations</text>
+  <rect class="s-mute" x="259.6" y="68" width="2.0" height="16" rx="3"/>
+  <text x="266" y="80" class="xs b">-0.3%</text>
+  <text x="150" y="109" class="xs end">SWE-bench Verified</text>
+  <text x="150" y="121" class="tiny end">every multi-agent setup</text>
+  <rect class="s-red" x="240.1" y="98" width="17.1" height="16" rx="3"/>
+  <text x="266" y="110" class="xs b">-2.1% to -14.9%</text>
+  <text x="150" y="139" class="xs end">PlanCraft</text>
+  <text x="150" y="151" class="tiny end">sequential work</text>
+  <rect class="s-red" x="166.7" y="128" width="41.2" height="16" rx="3"/>
+  <text x="266" y="140" class="xs b">-39.1% to -70.0%</text>
+  <text x="150" y="169" class="xs end">BrowseComp-Plus</text>
+  <text x="150" y="181" class="tiny end">decentralized</text>
+  <rect class="s-green" x="260.0" y="158" width="12.3" height="16" rx="3"/>
+  <text x="277.3" y="170" class="xs b">+9.2%</text>
+  <text x="150" y="199" class="xs end">Finance-Agent</text>
+  <text x="150" y="211" class="tiny end">centralized</text>
+  <rect class="s-green" x="260.0" y="188" width="107.7" height="16" rx="3"/>
+  <text x="372.7" y="200" class="xs b">+80.8%</text>
+  <text x="24" y="248" class="tiny">Above about 45% single-agent success, more agents give negative returns.</text>
+  <rect class="box" x="435" y="10" width="415" height="250" rx="12"/>
+  <text x="449" y="34" class="b">One agent is cheaper</text>
+  <text x="449" y="50" class="small">Successes per 1K tokens (Kim et al. Table 5)</text>
+  <text x="593" y="79" class="xs end">Single agent</text>
+  <rect class="s-blue" x="601.0" y="66" width="160.8" height="18" rx="3"/>
+  <text x="767.8" y="79" class="xs b">67.7</text>
+  <text x="593" y="109" class="xs end">Centralized team</text>
+  <rect class="s-mute" x="601.0" y="96" width="51.1" height="18" rx="3"/>
+  <text x="658.1" y="109" class="xs b">21.5</text>
+  <text x="449" y="146" class="xs">Team overhead 58% to 515%.</text>
+  <text x="449" y="176" class="xs">One agent with skills matches a team. Average</text>
+  <text x="449" y="192" class="xs">+0.7% accuracy with 53.7% fewer tokens.</text>
+  <text x="449" y="222" class="xs">Research is the exception. +90.2% over single Opus 4,</text>
+  <text x="449" y="238" class="xs">at about 15 times the tokens of chat.</text>
+  <rect class="box" x="10" y="270" width="415" height="250" rx="12"/>
+  <text x="24" y="294" class="b">Too many skills break routing</text>
+  <text x="24" y="310" class="small">Right picks in percent (arXiv 2601.04748)</text>
+  <text x="168" y="339" class="xs end">20 skills</text>
+  <rect class="s-green" x="176.0" y="326" width="161.5" height="18" rx="3"/>
+  <text x="343.5" y="339" class="xs b">over 95%</text>
+  <text x="168" y="369" class="xs end">200 skills</text>
+  <rect class="s-red" x="176.0" y="356" width="34.0" height="18" rx="3"/>
+  <text x="216" y="369" class="xs b">about 20%</text>
+  <text x="168" y="399" class="xs end">Two-stage routing</text>
+  <rect class="s-blue" x="298.4" y="386" width="22.1" height="18" rx="3"/>
+  <text x="326.5" y="399" class="xs b">72% to 85%</text>
+  <text x="24" y="436" class="xs">One look-alike skill cuts 7% to 30%.</text>
+  <text x="24" y="466" class="xs">Tool overload has no fixed number. Some agents manage</text>
+  <text x="24" y="482" class="xs">more than 15 distinct tools, others fail with fewer</text>
+  <text x="24" y="498" class="xs">than 10 overlapping tools (OpenAI guide).</text>
+  <rect class="box" x="435" y="270" width="415" height="250" rx="12"/>
+  <text x="449" y="294" class="b">Captain Agent on GAIA</text>
+  <text x="449" y="310" class="small">Score with a library of specialists</text>
+  <text x="593" y="339" class="xs end">No library</text>
+  <rect class="s-mute" x="601.0" y="326" width="69.1" height="18" rx="3"/>
+  <text x="676.1" y="339" class="xs b">18.18</text>
+  <text x="593" y="369" class="xs end">Agents</text>
+  <rect class="s-violet" x="601.0" y="356" width="110.5" height="18" rx="3"/>
+  <text x="717.5" y="369" class="xs b">29.09</text>
+  <text x="593" y="399" class="xs end">Agents and tools</text>
+  <rect class="s-violet" x="601.0" y="386" width="154.3" height="18" rx="3"/>
+  <text x="761.3" y="399" class="xs b">40.60</text>
+  <text x="449" y="436" class="xs">It takes an embedding top-k for each role, then an</text>
+  <text x="449" y="452" class="xs">LLM picks one or says None. Only None creates a</text>
+  <text x="449" y="468" class="xs">new agent.</text>
+  <text x="449" y="498" class="tiny">Multi-turn performance is 39% lower than single-turn.</text>
+</svg>
+</div>
+
+<div class="card good">
+<p><strong>The distilled routing policy.</strong> These rules distil the findings above.</p>
+<ol class="qs">
+  <li>Start with one worker that has tools and skills. For coding, keep all writes in one worker.</li>
+  <li>Before a split, try one prompt template and clearer, distinct skill descriptions.</li>
+  <li>Spawn a fresh worker for an independent review with only the diff and the goal, for self-contained read-heavy side work, or when the warm context is long or polluted.</li>
+  <li>Reuse the warm worker for follow-ups on the same files and decisions. After a re-plan, reset or re-brief it.</li>
+  <li>Keep a library of specialist profiles. Create a new one only when none fits, and merge look-alikes.</li>
+  <li>A separate specialist is worth it only for a different model, a context it must not see, private or long-lived memory, tool limits, or a skill set so large that one worker picks wrong.</li>
+  <li>Keep a specialist's name, definition, skills and notes. Start its context fresh for each task.</li>
+  <li>Route by an LLM over short, distinct descriptions. Past a few dozen, route in two stages.</li>
+</ol>
+</div>
+
+<div class="card">
+<h3>The routing policy as a flow</h3>
+<p class="note">The eight rules above, drawn in the order that a coordinator meets them. The numbers in the
+boxes are the rule numbers.</p>
+<svg viewBox="0 0 860 486" role="img" aria-label="The routing policy as a flow. Rule 1, start with one worker that has tools and skills; for coding it keeps all the writes. Then a check. Is it an independent review, self-contained read-heavy side work, or a warm context that is long or polluted? If yes, rule 3, spawn a fresh worker; a review gets only the diff and the goal. If no, is it a follow-up on the same files and decisions? If yes, rule 4, reuse the warm worker, and after a re-plan reset or re-brief it. If no, rule 2, before a split, try one prompt template and clearer, distinct skill descriptions. If a split is still wanted, rule 6, is a separate specialist worth it? Only for a different model, a context it must not see, private or long-lived memory, tool limits, or a skill set so large that one worker picks wrong. If not, keep one worker. If yes, rules 5 and 7, use the library of profiles. Create a new profile only when none fits, merge look-alikes, keep its name, definition, skills and notes, and start its context fresh for each task. Rule 8, route by an LLM over short, distinct descriptions, and past a few dozen route in two stages.">
+  <rect class="k-violet" x="10" y="10" width="400" height="58" rx="10"/>
+  <text x="24" y="32" class="b t-violet">1. Start with one worker</text>
+  <text x="24" y="52" class="xs">It has tools and skills. For coding, it keeps all the writes.</text>
+  <path class="arrow" d="M210,70 L210,88"/>
+  <rect class="k-amber" x="10" y="90" width="400" height="74" rx="10"/>
+  <text x="24" y="112" class="b">Is it one of these?</text>
+  <text x="24" y="132" class="xs">An independent review. Self-contained, read-heavy side work.</text>
+  <text x="24" y="148" class="xs">A warm context that is long or polluted.</text>
+  <path class="arrow green" d="M412,127 L448,127"/>
+  <text x="430" y="120" class="tiny mid">yes</text>
+  <rect class="k-green" x="450" y="90" width="400" height="74" rx="10"/>
+  <text x="464" y="112" class="b t-green">3. Spawn a fresh worker</text>
+  <text x="464" y="132" class="xs">A review gets only the diff and the goal.</text>
+  <text x="464" y="148" class="xs">A fresh worker with no shared context does reviews.</text>
+  <path class="arrow" d="M210,166 L210,184"/>
+  <text x="218" y="179" class="tiny">no</text>
+  <rect class="k-amber" x="10" y="186" width="400" height="48" rx="10"/>
+  <text x="24" y="215" class="b">A follow-up on the same files and decisions?</text>
+  <path class="arrow teal" d="M412,210 L448,210"/>
+  <text x="430" y="203" class="tiny mid">yes</text>
+  <rect class="k-teal" x="450" y="186" width="400" height="48" rx="10"/>
+  <text x="464" y="206" class="b t-teal">4. Reuse the warm worker</text>
+  <text x="464" y="224" class="xs">After a re-plan, reset or re-brief it.</text>
+  <path class="arrow" d="M210,236 L210,254"/>
+  <text x="218" y="249" class="tiny">no</text>
+  <rect class="k-mute" x="10" y="256" width="400" height="56" rx="10"/>
+  <text x="24" y="278" class="b">2. Before a split</text>
+  <text x="24" y="298" class="xs">Try one prompt template and clearer, distinct skill descriptions.</text>
+  <path class="arrow" d="M210,314 L210,332"/>
+  <text x="218" y="327" class="tiny">still a split</text>
+  <rect class="k-amber" x="10" y="334" width="400" height="100" rx="10"/>
+  <text x="24" y="356" class="b">6. Is a separate specialist worth it?</text>
+  <text x="24" y="376" class="xs">Only for a different model, a context it must not see,</text>
+  <text x="24" y="392" class="xs">private or long-lived memory, tool limits, or a skill set</text>
+  <text x="24" y="408" class="xs">so large that one worker picks wrong.</text>
+  <text x="24" y="426" class="tiny">If not, keep one worker.</text>
+  <path class="arrow violet" d="M412,384 L448,384"/>
+  <text x="430" y="377" class="tiny mid">yes</text>
+  <rect class="k-violet" x="450" y="334" width="400" height="100" rx="10"/>
+  <text x="464" y="356" class="b t-violet">5 and 7. Use the library of profiles</text>
+  <text x="464" y="376" class="xs">Create a new profile only when none fits. Merge look-alikes.</text>
+  <text x="464" y="392" class="xs">Keep its name, definition, skills and notes.</text>
+  <text x="464" y="408" class="xs">Start its context fresh for each task.</text>
+  <rect class="soft" x="10" y="446" width="840" height="30" rx="12"/>
+  <text x="24" y="465" class="small">8. Route by an LLM over short, distinct descriptions. Past a few dozen, route in two stages.</text>
+</svg>
+</div>
+
+<div class="card warn">
+<p>No source compares a persistent named specialist with a per-task worker on the same tasks, and no source gives a tested context length for "spawn fresh" (see Not checked).</p>
+</div>
+
+<h2 id="s6"><span class="num">6.</span>What this means for hage</h2>
+<p>The design <a href="../research/hage-coordinator-bot.md"><code>docs/research/hage-coordinator-bot.md</code></a> turns this evidence into a proposal. Its eleven findings in "What the research says" (numbered 0 to 10) map to this note. Coding tools already ship this shape (sections 1.5, 1.7, 1.11, 1.12). One owner and workers that return (2.6, 2.7). State in records (2.1, 2.4, 3.1). The five questions and the stall counter (2.1). Done with evidence and a person (1, 2.4, 3). Evidence beside the worker's words (3.2). Clarification (4). Specialists (5). A worker's approval stays with that worker (1.6, 1.7, 1.11). Folded workers (1, 3). The OpenBot warning (3.1).</p>
+<table>
+  <tr><th>Finding in the design note</th><th>Sections of this note</th></tr>
+  <tr><td>0. Coding tools already ship this shape</td><td><a href="#s1-5">1.5</a>, <a href="#s1-7">1.7</a>, <a href="#s1-11">1.11</a>, <a href="#s1-12">1.12</a></td></tr>
+  <tr><td>1. One owner and workers that return</td><td><a href="#s2-6">2.6</a>, <a href="#s2-7">2.7</a></td></tr>
+  <tr><td>2. State in records</td><td><a href="#s2-1">2.1</a>, <a href="#s2-4">2.4</a>, <a href="#s3-1">3.1</a></td></tr>
+  <tr><td>3. The five questions and the stall counter</td><td><a href="#s2-1">2.1</a></td></tr>
+  <tr><td>4. Done with evidence and a person</td><td><a href="#s1">1</a>, <a href="#s2-4">2.4</a>, <a href="#s3">3</a></td></tr>
+  <tr><td>5. Evidence beside the worker's words</td><td><a href="#s3-2">3.2</a></td></tr>
+  <tr><td>6. Clarification</td><td><a href="#s4">4</a></td></tr>
+  <tr><td>7. Specialists</td><td><a href="#s5">5</a></td></tr>
+  <tr><td>8. A worker's approval stays with that worker</td><td><a href="#s1-6">1.6</a>, <a href="#s1-7">1.7</a>, <a href="#s1-11">1.11</a></td></tr>
+  <tr><td>9. Folded workers</td><td><a href="#s1">1</a>, <a href="#s3">3</a></td></tr>
+  <tr><td>10. The OpenBot warning</td><td><a href="#s3-1">3.1</a></td></tr>
+</table>
+<p>The hage rules study (32 rules, with code paths) gives this net result. A coordinator built as an <strong>agent session</strong> breaks few rules. It needs a Drive grant for one session only, honest attribution of its Drive prompts (sender and hop), and a goal record that stores only the person's words. A coordinator built as <strong>hage code</strong> breaks core premises. Assistant code would direct sessions, hage code would store model output, triggers would come from more than the clock (<a href="../adr/0010-hage-may-act-on-a-clock-with-no-human-present.md">ADR 0010</a>), and hage would stop being "a gate, not a policy engine" (<a href="https://github.com/maxxhuang/hage/issues/29">#29</a>). The design proposes the agent session, and that is its open decision 6. Four rules must not bend in any design. Only the person answers an ask, or an acting rule that the person wrote, for a Question ask (<a href="../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">ADR 0006</a>). hage never decides that work is done, and only the person closes a task (<a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>). No stored inference as fact. The person sees every agent message.</p>
+<p>Two later research results on map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> continue this section. For finding 5, <a href="agent-evidence.html">What each agent's records show as evidence of work</a> (<a href="https://github.com/maxxhuang/hage/issues/770">#770</a>, closed) recommends hage's own git check against a base commit taken when an assignment starts, shown beside what the agent's records show. The grilling <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides. For the Assistant, <a href="assistant-and-bot.html">What the Assistant does today, and what each part becomes if it merges into the Bot</a> (<a href="https://github.com/maxxhuang/hage/issues/771">#771</a>, closed) recommends one front door with two roles. The Bot session is the only voice. The Assistant's code stays, and it keeps its work for the sessions that you run yourself. The grilling <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides.</p>
+<p>At the charting of map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, the owner decided that the first release has no specialists. One generalist worker does the writes, as rule 1 of the routing policy in <a href="#s5">section 5</a> says.</p>
+
+<div class="card">
+<h3>An agent session or hage code</h3>
+<svg viewBox="0 0 860 370" role="img" aria-label="Two ways to build the coordinator, from the hage rules study of 32 rules with code paths. As an agent session, it breaks few rules. It needs three things. A Drive grant for one session only. Honest attribution of its Drive prompts, with sender and hop. A goal record that stores only the person's words. As hage code, it breaks core premises. Assistant code would direct sessions. hage code would store model output. Triggers would come from more than the clock, against ADR 0010. hage would stop being a gate, not a policy engine, from issue 29. Below both, four rules must not bend in any design. Only the person answers an ask, or an acting rule that the person wrote, for a Question ask, from ADR 0006. hage never decides that work is done, and only the person closes a task, from ADR 0013. No stored inference as fact. The person sees every agent message.">
+  <rect class="k-green" x="10" y="10" width="410" height="196" rx="12"/>
+  <text x="26" y="36" class="big t-green">As an agent session</text>
+  <text x="26" y="54" class="small">Breaks few rules. It needs three things.</text>
+  <text x="26" y="82" class="xs">1. A Drive grant for one session only.</text>
+  <text x="26" y="106" class="xs">2. Honest attribution of its Drive prompts</text>
+  <text x="40" y="122" class="xs">(sender and hop).</text>
+  <text x="26" y="146" class="xs">3. A goal record that stores only the</text>
+  <text x="40" y="162" class="xs">person's words.</text>
+  <rect class="k-red" x="440" y="10" width="410" height="196" rx="12"/>
+  <text x="456" y="36" class="big t-red">As hage code</text>
+  <text x="456" y="54" class="small">Breaks core premises.</text>
+  <text x="456" y="82" class="xs">1. Assistant code would direct sessions.</text>
+  <text x="456" y="106" class="xs">2. hage code would store model output.</text>
+  <text x="456" y="130" class="xs">3. Triggers would come from more than the</text>
+  <text x="470" y="146" class="xs">clock (ADR 0010).</text>
+  <text x="456" y="170" class="xs">4. hage would stop being "a gate, not a policy engine" (#29).</text>
+  <rect class="k-blue" x="10" y="226" width="840" height="134" rx="12"/>
+  <text x="26" y="252" class="big t-blue">Four rules must not bend in any design</text>
+  <rect class="box" x="26" y="268" width="196" height="60" rx="10"/>
+  <text x="124" y="286" class="sm b mid">Only the person answers</text>
+  <text x="124" y="302" class="sm b mid">an ask, or the person's</text>
+  <text x="124" y="318" class="sm b mid">acting rule (Question ask)</text>
+  <rect class="box" x="232" y="268" width="196" height="60" rx="10"/>
+  <text x="330" y="286" class="sm b mid">hage never decides done</text>
+  <text x="330" y="302" class="sm b mid">and only the person</text>
+  <text x="330" y="318" class="sm b mid">closes a task</text>
+  <rect class="box" x="438" y="268" width="196" height="60" rx="10"/>
+  <text x="536" y="293" class="sm b mid">No stored inference</text>
+  <text x="536" y="311" class="sm b mid">as fact</text>
+  <rect class="box" x="644" y="268" width="196" height="60" rx="10"/>
+  <text x="742" y="293" class="sm b mid">The person sees</text>
+  <text x="742" y="311" class="sm b mid">every agent message</text>
+  <text x="26" y="350" class="small">From the hage rules study (32 rules, with code paths).</text>
+</svg>
+</div>
+
+<h2 id="unchecked">Not checked</h2>
+<div class="card warn">
+<ul class="plain">
+  <li>Agent HQ (GitHub). No current docs page under that name; only the mission control blog and a search extract. Grok Bot routing, where one page says the primary Bot "can pass work to a specialist Bot" and the Bots page describes no automatic routing.</li>
+  <li>Products. Devin MultiDevin (the page returns 404) and whether a Devin Bot can delegate to another Bot. Manus task states in the app, sub-agent failure handling and the Manus 2.0 year. Factory named droids (third-party pages only) and Mission retry numbers. Cursor's full status list and how a coordinator sees a quiet worker. GitHub <code>/fleet</code> internals and who marks a Projects item Done. The Jules auto-approve timer. Codex current cloud task states. Kiro autonomous "Failed" state and its notifications. Push notifications for Cowork. Lindy Goals and To-dos. Duet's closing rule (two pages disagree).</li>
+  <li>Frameworks. Magentic-UI orchestrator prompts (the paper only, read in part). MAF from the doc page, not the source. The Anthropic research "Memory" format (not published). Claude Code cross-session task lists (third-party only).</li>
+  <li>Clarification. ClarEval, AskToAct and HumanAgencyBench numbers (snippets only). A direct test of one batch against one question at a time. A price for one question.</li>
+  <li>Routing. A head-to-head test of a persistent specialist against a per-task worker. A tested context length for "spawn fresh".</li>
+  <li>OpenBot. The closed server holds the <code>delegate</code>, <code>follow_up</code> and <code>stop</code> bodies. Not known are whether a task report starts a Bot turn, who writes <code>Task.next</code>, the retry and expiry rules, and any measured complaint behind turning task threads off in 1.1.2.</li>
+  <li>OpenMausBot. The Team Board code (docs only), the room decision model internals, and <code>runtime.ts</code> line by line.</li>
+  <li>Nothing was built, run or measured. The numbers are source constants, doc text or paper tables. The repos' measured figures (report word counts) are their own comments, not reproduced.</li>
+</ul>
+</div>
+
+<h2 id="sources">Sources and related pages</h2>
+<p>Read on 2026-11-28. Each claim above names its own URL or path; this list joins them.</p>
+<p><strong>Commercial products.</strong></p>
+<ul class="plain">
+  <li>Grok Bot. <a href="https://x.ai/news/introducing-grok-bot">x.ai/news/introducing-grok-bot</a>, <a href="https://x.ai/news/designing-grok-bot">x.ai/news/designing-grok-bot</a>, <a href="https://docs.x.ai/grok-bot/how-grok-bot-works">docs.x.ai/grok-bot/how-grok-bot-works</a>, <a href="https://docs.x.ai/grok-bot/bots">docs.x.ai/grok-bot/bots</a>, <a href="https://docs.x.ai/grok-bot/chat-and-collaboration">docs.x.ai/grok-bot/chat-and-collaboration</a>, <a href="https://docs.x.ai/grok-bot/settings-and-notifications">docs.x.ai/grok-bot/settings-and-notifications</a></li>
+  <li>OpenAI dots, ChatGPT and Codex. <a href="https://learn.chatgpt.com/docs/dots">learn.chatgpt.com/docs/dots</a>, <a href="https://learn.chatgpt.com/docs/dots/tasks-and-memory">learn.chatgpt.com/…/dots/tasks-and-memory</a>, <a href="https://learn.chatgpt.com/docs/dots/controls">learn.chatgpt.com/…/dots/controls</a>, <a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">help.openai.com/…/articles/20001530-getting-started-with-your-dot</a>, <a href="https://help.openai.com/en/articles/11752874-chatgpt-agent">help.openai.com/…/articles/11752874-chatgpt-agent</a>, <a href="https://help.openai.com/articles/20001275">help.openai.com/articles/20001275</a>, <a href="https://learn.chatgpt.com/docs/get-started-with-work">learn.chatgpt.com/docs/get-started-with-work</a>, <a href="https://learn.chatgpt.com/docs/working-with-agents">learn.chatgpt.com/docs/working-with-agents</a>, <a href="https://learn.chatgpt.com/docs/long-running-work">learn.chatgpt.com/docs/long-running-work</a>, <a href="https://learn.chatgpt.com/docs/pets">learn.chatgpt.com/docs/pets</a>, <a href="https://learn.chatgpt.com/docs/browser">learn.chatgpt.com/docs/browser</a>, <a href="https://learn.chatgpt.com/docs/cloud">learn.chatgpt.com/docs/cloud</a>, <a href="https://learn.chatgpt.com/docs/prompting">learn.chatgpt.com/docs/prompting</a>, <a href="https://learn.chatgpt.com/docs/changelog">learn.chatgpt.com/docs/changelog</a>, <a href="https://learn.chatgpt.com/docs/agent-configuration/subagents">learn.chatgpt.com/…/agent-configuration/subagents</a>, <a href="https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex">developers.openai.com/…/codex/using_goals_in_codex</a></li>
+  <li>Claude Duet. <a href="https://academy.claude.com/tutorials/use-claude-duet">academy.claude.com/tutorials/use-claude-duet</a>, <a href="https://support.claude.com/en/articles/17631495-get-started-with-claude-duet">support.claude.com/…/articles/17631495-get-started-with-claude-duet</a>, <a href="https://claude.com/resources/articles/claude-duet-safety-privacy-and-security">claude.com/…/articles/claude-duet-safety-privacy-and-security</a>, <a href="https://claude.com/blog/claude-duet">claude.com/blog/claude-duet</a></li>
+  <li>Lindy. <a href="https://docs.lindy.ai/index.md">docs.lindy.ai/index.md</a>, <a href="https://docs.lindy.ai/teammate/home.md">docs.lindy.ai/teammate/home.md</a>, <a href="https://docs.lindy.ai/start-here/best-practices.md">docs.lindy.ai/start-here/best-practices.md</a>, <a href="https://docs.lindy.ai/account-billing/usage.md">docs.lindy.ai/account-billing/usage.md</a>, <a href="https://docs.lindy.ai/teammate/skills.md">docs.lindy.ai/teammate/skills.md</a>, <a href="https://docs.lindy.ai/integrations/overview.md">docs.lindy.ai/integrations/overview.md</a></li>
+  <li>Devin. <a href="https://cognition.com/blog/devin-can-now-manage-devins">cognition.com/blog/devin-can-now-manage-devins</a>, <a href="https://docs.devin.ai/work-with-devin/bots.md">docs.devin.ai/work-with-devin/bots.md</a>, <a href="https://docs.devin.ai/work-with-devin/bots/all-bots.md">docs.devin.ai/…/bots/all-bots.md</a>, <a href="https://docs.devin.ai/work-with-devin/advanced-capabilities.md">docs.devin.ai/work-with-devin/advanced-capabilities.md</a>, <a href="https://docs.devin.ai/v3-openapi.json">docs.devin.ai/v3-openapi.json</a>, <a href="https://docs.devin.ai/release-notes/2026.md">docs.devin.ai/release-notes/2026.md</a>, <a href="https://docs.devin.ai/essential-guidelines/instructing-devin-effectively.md">docs.devin.ai/essential-guidelines/instructing-devin-effectively.md</a></li>
+  <li>Manus. <a href="https://manus.im/docs/introduction/quickstart.md">manus.im/…/introduction/quickstart.md</a>, <a href="https://manus.im/docs/website-builder/getting-started.md">manus.im/…/website-builder/getting-started.md</a>, <a href="https://manus.im/docs/features/mail-manus.md">manus.im/…/features/mail-manus.md</a>, <a href="https://manus.im/blog/introducing-wide-research">manus.im/blog/introducing-wide-research</a>, <a href="https://manus.im/docs/features/wide-research.md">manus.im/…/features/wide-research.md</a>, <a href="https://manus.im/docs/features/parallel-tasks.md">manus.im/…/features/parallel-tasks.md</a>, <a href="https://open.manus.ai/docs/v2/task-lifecycle.md">open.manus.ai/…/v2/task-lifecycle.md</a>, <a href="https://open.manus.ai/docs/v2/webhooks-overview.md">open.manus.ai/…/v2/webhooks-overview.md</a>, <a href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus">manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus</a></li>
+  <li>Cursor. <a href="https://cursor.com/docs/agent/projects">cursor.com/…/agent/projects</a>, <a href="https://cursor.com/blog/projects">cursor.com/blog/projects</a>, <a href="https://cursor.com/docs/cloud-agent/api/endpoints">cursor.com/…/api/endpoints</a>, <a href="https://cursor.com/docs/release-notes">cursor.com/docs/release-notes</a>, <a href="https://cursor.com/docs/release-notes/cloud-agents">cursor.com/…/release-notes/cloud-agents</a>, <a href="https://cursor.com/help/ai-features/projects">cursor.com/…/ai-features/projects</a></li>
+  <li>GitHub Copilot and Agent HQ. <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github">docs.github.com/…/cloud-agent/use-cloud-agent-on-github</a>, <a href="https://github.blog/changelog/2026-04-01-research-plan-and-code-with-copilot-cloud-agent/">github.blog/changelog/2026-04-01-research-plan-and-code-with-copilot-cloud-agent</a>, <a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/speed-up-task-completion">docs.github.com/…/use-copilot-cli/speed-up-task-completion</a>, <a href="https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-subagents">docs.github.com/…/use-copilot-agents/use-subagents</a>, <a href="https://docs.github.com/en/copilot/how-tos/github-copilot-app/working-with-projects">docs.github.com/…/github-copilot-app/working-with-projects</a>, <a href="https://docs.github.com/en/copilot/reference/hooks-reference">docs.github.com/…/reference/hooks-reference</a>, <a href="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/review-copilot-prs">docs.github.com/…/cloud-agent/review-copilot-prs</a>, <a href="https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/watch-and-fix-pull-requests">docs.github.com/…/use-copilot-agents/watch-and-fix-pull-requests</a>, <a href="https://github.blog/ai-and-ml/github-copilot/how-to-orchestrate-agents-using-mission-control/">github.blog/…/github-copilot/how-to-orchestrate-agents-using-mission-control</a>, <a href="https://github.blog/changelog/2026-02-04-claude-and-codex-are-now-available-in-public-preview-on-github/">github.blog/changelog/2026-02-04-claude-and-codex-are-now-available-in-public-preview-on-github</a> (search extract)</li>
+  <li>Jules. <a href="https://jules.google/docs/changelog">jules.google/docs/changelog</a>, <a href="https://jules.google/docs/tasks-repos/">jules.google/docs/tasks-repos</a>, <a href="https://jules.google/docs/review-plan/">jules.google/docs/review-plan</a>, <a href="https://jules.google/docs/api/reference/sessions/">jules.google/…/reference/sessions</a>, <a href="https://jules.google/docs/changelog/2026-01-26-1/">jules.google/…/changelog/2026-01-26-1</a>, <a href="https://jules.google/docs/errors/">jules.google/docs/errors</a>, <a href="https://jules.google/docs/code/">jules.google/docs/code</a></li>
+  <li>Claude Code. <a href="https://code.claude.com/docs/en/claude-projects.md">code.claude.com/…/en/claude-projects.md</a>, <a href="https://code.claude.com/docs/en/goal.md">code.claude.com/…/en/goal.md</a>, <a href="https://code.claude.com/docs/en/sub-agents">code.claude.com/…/en/sub-agents</a>, <a href="https://code.claude.com/docs/en/agent-teams">code.claude.com/…/en/agent-teams</a>, <a href="https://code.claude.com/docs/en/agent-sdk/user-input">code.claude.com/…/agent-sdk/user-input</a></li>
+  <li>Factory. <a href="https://docs.factory.com/workstreams/quickstart.md">docs.factory.com/workstreams/quickstart.md</a>, <a href="https://docs.factory.com/missions/planning.md">docs.factory.com/missions/planning.md</a>, <a href="https://factory.com/news/missions-architecture">factory.com/news/missions-architecture</a>, <a href="https://docs.factory.com/workstreams/tasks.md">docs.factory.com/workstreams/tasks.md</a>, <a href="https://docs.factory.com/workstreams/steer.md">docs.factory.com/workstreams/steer.md</a>, <a href="https://docs.factory.com/changelog/release-notes.md">docs.factory.com/changelog/release-notes.md</a>, <a href="https://docs.factory.com/harness/subagents.md">docs.factory.com/harness/subagents.md</a></li>
+  <li>Kiro. <a href="https://kiro.dev/docs/specs/">kiro.dev/docs/specs</a>, <a href="https://kiro.dev/blog/faster-smarter-specs/">kiro.dev/blog/faster-smarter-specs</a>, <a href="https://kiro.dev/blog/introducing-kiro-autonomous-agent/">kiro.dev/blog/introducing-kiro-autonomous-agent</a>, <a href="https://kiro.dev/docs/web/using-the-agent/creating-tasks/">kiro.dev/…/using-the-agent/creating-tasks</a>, <a href="https://kiro.dev/docs/crew/features/task-runner/">kiro.dev/…/features/task-runner</a>, <a href="https://kiro.dev/docs/crew/features/subagents/">kiro.dev/…/features/subagents</a></li>
+  <li>Microsoft 365 Copilot. <a href="https://learn.microsoft.com/en-us/copilot/cowork/use-cowork">learn.microsoft.com/…/cowork/use-cowork</a>, <a href="https://learn.microsoft.com/en-us/copilot/cowork/cowork-faq">learn.microsoft.com/…/cowork/cowork-faq</a>, <a href="https://learn.microsoft.com/en-us/training/modules/delegate-work-copilot-cowork/3-how-cowork-works">learn.microsoft.com/…/delegate-work-copilot-cowork/3-how-cowork-works</a>, <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/advanced-generative-actions">learn.microsoft.com/…/microsoft-copilot-studio/advanced-generative-actions</a>, <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/authoring-add-other-agents">learn.microsoft.com/…/microsoft-copilot-studio/authoring-add-other-agents</a>, <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/add-agent-child-agent">learn.microsoft.com/…/microsoft-copilot-studio/add-agent-child-agent</a>, <a href="https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/orchestrator">learn.microsoft.com/…/extensibility/orchestrator</a></li>
+</ul>
+<p><strong>Frameworks and protocols.</strong> <a href="https://arxiv.org/html/2411.04468">arXiv 2411.04468</a>; <a href="https://github.com/microsoft/autogen">github.com/microsoft/autogen</a> (<code>_magentic_one/_prompts.py</code>, <code>_magentic_one_orchestrator.py</code>, <code>_magentic_one_group_chat.py</code>); <a href="https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/magentic">learn.microsoft.com/…/orchestrations/magentic</a>; <a href="https://arxiv.org/html/2507.22358">arXiv 2507.22358</a>; <a href="https://www.anthropic.com/engineering/multi-agent-research-system">anthropic.com/engineering/multi-agent-research-system</a>; <a href="https://github.com/anthropics/anthropic-cookbook/blob/main/patterns/agents/prompts/research_lead_agent.md">github.com/anthropics/anthropic-cookbook/…/research_lead_agent.md</a>; <a href="https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents">anthropic.com/engineering/effective-harnesses-for-long-running-agents</a>; <a href="https://www.anthropic.com/engineering/harness-design-long-running-apps">anthropic.com/engineering/harness-design-long-running-apps</a>; <a href="https://arxiv.org/html/2311.05772">arXiv 2311.05772</a>; <a href="https://github.com/a2aproject/A2A">github.com/a2aproject/A2A</a> (<code>specification/a2a.proto</code>, <code>docs/specification.md</code>, <code>docs/topics/life-of-a-task.md</code>, <code>docs/topics/agent-discovery.md</code>); <a href="https://a2a-protocol.org/v0.3.0/specification/">a2a-protocol.org/v0.3.0/specification</a>; <a href="https://github.com/openai/openai-agents-python">github.com/openai/openai-agents-python</a> (<code>docs/multi_agent.md</code>, <code>docs/handoffs.md</code>); <a href="https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf">cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf</a>; <a href="https://github.com/langchain-ai/langgraph-supervisor-py">github.com/langchain-ai/langgraph-supervisor-py</a>; <a href="https://docs.langchain.com/oss/python/langchain/multi-agent">docs.langchain.com/…/langchain/multi-agent</a>; <a href="https://github.com/crewAIInc/crewAI">github.com/crewAIInc/crewAI</a> (<code>lib/crewai/src/crewai/translations/en.json</code>); <a href="https://github.com/google/adk-docs">github.com/google/adk-docs</a> (<code>docs/workflows/collaboration.md</code>, <code>docs/workflows/patterns.md</code>).</p>
+<p><strong>Clarification.</strong> <a href="https://arxiv.org/html/2502.13069v3">arXiv 2502.13069v3</a>; <a href="https://arxiv.org/html/2603.26233">arXiv 2603.26233</a>; <a href="https://arxiv.org/html/2406.00215v3">arXiv 2406.00215v3</a>; <a href="https://arxiv.org/html/2405.12063v2">arXiv 2405.12063v2</a>; <a href="https://arxiv.org/html/2604.09408v2">arXiv 2604.09408v2</a>; <a href="https://arxiv.org/html/2605.07937">arXiv 2605.07937</a>; <a href="https://arxiv.org/abs/2310.10996">arXiv 2310.10996</a>; <a href="https://ar5iv.labs.arxiv.org/html/2307.01928">arXiv 2307.01928</a>; <a href="https://arxiv.org/html/2504.16331v2">arXiv 2504.16331v2</a>; <a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic.com/research/measuring-agent-autonomy</a>; <a href="https://arxiv.org/html/2604.20779">arXiv 2604.20779</a>; <a href="https://arxiv.org/abs/2008.00279">arXiv 2008.00279</a>.</p>
+<p><strong>Specialists.</strong> <a href="https://arxiv.org/html/2512.08296">arXiv 2512.08296</a>; <a href="https://arxiv.org/html/2503.13657">arXiv 2503.13657</a>; <a href="https://cognition.com/blog/multi-agents-working">cognition.com/blog/multi-agents-working</a>; <a href="https://arxiv.org/html/2601.04748v1">arXiv 2601.04748v1</a>; <a href="https://arxiv.org/html/2405.19425">arXiv 2405.19425</a>; <a href="https://arxiv.org/abs/2505.06120">arXiv 2505.06120</a>.</p>
+<p><strong>Repos.</strong> <a href="https://github.com/CopilotKit/OpenBot">github.com/CopilotKit/OpenBot</a> at <code>8b185ee1</code>, with <code>CHANGELOG.md</code> (1.1.0, 1.1.2, 1.1.3, 1.2.0), <code>api/openapi/conversations.yaml</code>, <code>api/openapi/agents.yaml</code>, <code>shared/orchestration.ts</code>, <code>shared/responsibility-turn.ts</code>, <code>shared/bot-prompt.ts</code>, <code>app/src/lib/bot-agents/queries.ts</code>, <code>app/src/lib/copilot/orchestration-tools.tsx</code>, <code>app/src/components/channels/tool-activity.tsx</code> and <code>app/src/components/needs-you/needs-you.tsx</code>. OpenMausBot at <code>9d271c6b9</code>, with <code>docs/runtime-contract.md</code>, <code>server/chief-of-staff.ts</code>, <code>server/runtime/types.ts</code>, <code>server/runtime/runtime.ts</code>, <code>server/runtime/status-reply.ts</code>, <code>server/runtime/envelope.ts</code>, <code>server/runtime/questions.ts</code>, <code>server/runtime/tree.ts</code>, <code>server/runtime/handoff-limits.ts</code>, <code>server/runtime-coordinator.ts</code>, <code>server/group-goal-run.ts</code>, <code>server/peer-roster.ts</code>, <code>server/drivers/agents-catalog.ts</code>, <code>server/incidents.ts</code> and <code>src/components/sidebar-thread-labels.ts</code>.</p>
+<p><strong>hage.</strong> <a href="../research/hage-coordinator-bot.md"><code>docs/research/hage-coordinator-bot.md</code></a>, <a href="../../GLOSSARY.md"><code>GLOSSARY.md</code></a>, <a href="../adr/0002-drive-any-session-one-writer-at-a-time.md">ADR 0002</a>, <a href="../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">0006</a>, <a href="../adr/0008-the-session-ask-restates-the-human-and-infers-no-goal.md">0008</a>, <a href="../adr/0010-hage-may-act-on-a-clock-with-no-human-present.md">0010</a> and <a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">0013</a>, <a href="../../app/src/hage/grants.py"><code>app/src/hage/grants.py</code></a>; issues (<a href="https://github.com/maxxhuang/hage/issues/29">#29</a>), (<a href="https://github.com/maxxhuang/hage/issues/163">#163</a>), (<a href="https://github.com/maxxhuang/hage/issues/254">#254</a>), (<a href="https://github.com/maxxhuang/hage/issues/397">#397</a>), (<a href="https://github.com/maxxhuang/hage/issues/757">#757</a>), (<a href="https://github.com/maxxhuang/hage/issues/758">#758</a>).</p>
+
+<div class="card">
+  <h3>Related pages</h3>
+  <ul class="plain">
+    <li><a href="../research/coordinator-bot-prior-art.md">docs/research/coordinator-bot-prior-art.md</a>, the
+      research note behind this page, with every claim and its evidence tag</li>
+    <li><a href="hage-coordinator-bot.html">A coordinator bot above hage sessions</a>, the design report that uses
+      this evidence</li>
+    <li><a href="../research/hage-coordinator-bot.md">docs/research/hage-coordinator-bot.md</a>, the design note,
+      with its findings in "What the research says"</li>
+    <li>Map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>, the wayfinder map for the coordinator
+      Bot</li>
+    <li><a href="simplified/hage-coordinator-bot.html">The simplified overview</a> of the coordinator Bot design</li>
+    <li>The request journeys, <a href="openbot-request-journey.html">OpenBot</a> and
+      <a href="openmausbot-request-journey.html">OpenMausBot</a>, and the broad report
+      <a href="bot-memory-and-learning.html">How always-on bots remember and learn</a></li>
+    <li><a href="agent-evidence.html">What each agent's records show as evidence of work</a>, the research result
+      for finding 5 (<a href="https://github.com/maxxhuang/hage/issues/770">#770</a>)</li>
+    <li><a href="assistant-and-bot.html">What the Assistant does today, and what each part becomes if it merges
+      into the Bot</a>, the research result on the Assistant (<a href="https://github.com/maxxhuang/hage/issues/771">#771</a>)</li>
+  </ul>
+</div>
+
+<footer>
+  Report for the research note <a href="../research/coordinator-bot-prior-art.md">coordinator-bot-prior-art.md</a>,
+  2026-11-28. Report written 2026-11-29. Nothing was built, run or measured for the note. The numbers are source
+  constants, doc text or paper tables. The diagrams draw facts from the note and add none.
+</footer>
+
+</main>
+</body>
+</html>

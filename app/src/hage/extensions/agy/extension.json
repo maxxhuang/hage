@@ -1,0 +1,8 @@
+{
+  "id": "agy",
+  "name": "agy",
+  "description": "The agy (Antigravity CLI) coding agent: hage drives it over `agy -p` stream-json, and answers the asks of an agy it did not start through hage's agy hook. A change takes effect at the next daemon start.",
+  "api": 73,
+  "daemon": "daemon.py",
+  "agents": ["agy"]
+}

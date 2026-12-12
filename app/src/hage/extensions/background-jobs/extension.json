@@ -1,0 +1,9 @@
+{
+  "id": "background-jobs",
+  "name": "Background jobs",
+  "description": "The picked session's background jobs in its panel, after its subagents; the running ones on the session row",
+  "api": 127,
+  "page": "page.js",
+  "style": "page.css",
+  "daemon": "daemon.py"
+}

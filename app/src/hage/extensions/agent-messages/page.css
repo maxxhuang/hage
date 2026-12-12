@@ -1,0 +1,46 @@
+/* A message row: who, the id, the delivery and reply state on one line, the text under it. */
+.ext-agent-messages{word-break:normal;font-size:12px}
+.ext-agent-messages .am-switch{display:block;font-size:11px;color:var(--ink-soft);margin-bottom:3px}
+.ext-agent-messages .am-list{list-style:none;margin:0;padding:0}
+.ext-agent-messages .am-l{min-width:0;padding:1px 0 4px}
+.ext-agent-messages .am-indent{margin-left:14px;padding-left:6px;border-left:1px solid var(--rule)}
+.ext-agent-messages .am-top{display:flex;gap:8px;min-width:0;align-items:baseline;flex-wrap:wrap}
+.ext-agent-messages .am-dir{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.ext-agent-messages .am-id{flex:none;font-size:10.5px;color:var(--ink-faint)}
+.ext-agent-messages .am-state,.ext-agent-messages .am-reply,.ext-agent-messages .am-answers{flex:none;font-size:11px;color:var(--ink-soft)}
+.ext-agent-messages .am-in .am-state{color:var(--ink)}
+.ext-agent-messages .am-refused .am-state{flex:0 1 auto;white-space:normal}
+.ext-agent-messages .am-deliver{margin-left:auto;font-size:11px}
+.ext-agent-messages .am-discard{font-size:11px}
+/* Discard keeps to the right when it is the only button. */
+.ext-agent-messages .am-discard:first-of-type{margin-left:auto}
+.ext-agent-messages .am-body{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft);font-size:11.5px}
+.ext-agent-messages .am-body.am-whole{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12em;overflow:auto}
+/* The Messages tab. */
+.ext-agent-messages .am-group{margin-top:8px}
+.ext-agent-messages .am-h{font-size:11px;color:var(--ink-soft);margin-bottom:3px}
+.ext-agent-messages .am-none{margin:0;font-size:11px;color:var(--ink-faint)}
+/* The strip over the Conversation. */
+.ext-agent-messages .am-strip{font-size:11.5px;color:var(--ink-soft)}
+/* The card a wire or a turn mark opens: the card is the popover's one scroller, and its corner resizes it. */
+.xlayer-popover:has(> .ext-agent-messages > .am-card){max-width:none;max-height:none;overflow:visible;padding:0}
+.ext-agent-messages .am-card{width:480px;max-width:calc(100vw - 16px);max-height:min(60vh,520px);min-width:280px;min-height:120px;
+  overflow:auto;resize:both;font-size:var(--am-size,13px)}
+/* After a drag of the corner (an inline height), the card may grow to the window. */
+.ext-agent-messages .am-card[style*="height"]{max-height:calc(100vh - 16px)}
+.ext-agent-messages .am-cardh{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:4px;padding:8px 12px 7px;
+  font-size:12px;font-weight:600;color:var(--ink-soft);background:var(--glass-thick);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-bottom:.5px solid var(--rule-soft)}
+.ext-agent-messages .am-cardt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-agent-messages .am-size{font:600 11px var(--sf);padding:1px 7px}
+.ext-agent-messages .am-card .am-list{padding:2px 12px 10px}
+.ext-agent-messages .am-card .am-l{padding:8px 0 9px;border-bottom:.5px solid var(--rule-soft)}
+.ext-agent-messages .am-card .am-l:last-child{border-bottom:0}
+.ext-agent-messages .am-card .am-dir{font-weight:600}
+.ext-agent-messages .am-card .am-id{font-size:.88em}
+.ext-agent-messages .am-card .am-state,.ext-agent-messages .am-card .am-reply,.ext-agent-messages .am-card .am-answers,
+.ext-agent-messages .am-card .am-deliver,.ext-agent-messages .am-card .am-discard{font-size:.92em}
+.ext-agent-messages .am-text{margin-top:3px;font-size:1em;line-height:1.5;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.ext-agent-messages .am-fold{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.ext-agent-messages .am-more{border:0;background:none;padding:2px 0;color:var(--tint);font:inherit;font-size:.92em;cursor:pointer}
+.ext-agent-messages .am-more[hidden]{display:none}

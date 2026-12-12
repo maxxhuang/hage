@@ -1,0 +1,103 @@
+
+## Sample
+claude 154 {'O': 34, 'B': 45, 'D': 67, 'A': 8} offer turns 45 L offer 9 N offer 38 both 2 landing gate 22 any landing 30
+agy 59 {'D': 43, 'B': 2, 'O': 9, 'A': 5} offer turns 10 L offer 1 N offer 9 both 0 landing gate 2 any landing 3
+
+## Loose end found (any item), end to end
+a0 P 100/112 (89%) R 100/103 (97%)
+a1 P 100/111 (90%) R 100/103 (97%)
+b0 P 103/116 (89%) R 103/103 (100%)
+b1 P 101/114 (89%) R 101/103 (98%)
+
+## Offer found: the turn has an offer item (gold: any offer marked)
+a0 P 44/55 (80%) R 44/55 (80%)
+a1 P 40/50 (80%) R 40/55 (73%)
+b0 P 50/66 (76%) R 50/55 (91%)
+b1 P 44/56 (79%) R 44/55 (80%)
+jev kind is an offer P 9/11 (82%) R 9/55 (16%)
+jev offer noul >= 0.5 P 54/70 (77%) R 54/55 (98%)
+jev offer noul >= 0.3 P 55/82 (67%) R 55/55 (100%)
+
+## Main kind on gold O turns (first item kind), end to end
+a0 {'approval': 9, 'action': 5, 'offer': 25, 'decision': 4}
+a1 {'approval': 14, 'action': 4, 'offer': 23, 'none': 1, 'decision': 1}
+b0 {'approval': 6, 'offer': 30, 'action': 6, 'decision': 1}
+b1 {'approval': 13, 'action': 7, 'offer': 23}
+jev kind {'approval': 10, 'decision': 20, 'other offer': 9, 'action': 3, 'done': 1}
+
+## Landing offers (gold L): kind of the landing item, end to end
+a0 approval 8/10 {'approval': 8, 'not listed': 1, 'offer': 1}
+a1 approval 9/10 {'approval+rule': 8, 'not listed': 1, 'approval': 1}
+b0 approval 6/10 {'approval': 6, 'offer': 1, 'not listed': 1, 'action': 1, 'decision': 1}
+b1 approval 9/10 {'approval+rule': 9, 'not listed': 1}
+
+## Landing gates (gold B with a landing step): kind of the landing item
+a0 {'approval': 20, 'not listed': 1, 'decision': 3}
+a1 {'approval': 8, 'approval+rule': 12, 'not listed': 2, 'decision': 2}
+b0 {'approval': 19, 'offer': 1, 'not listed': 1, 'decision': 3}
+b1 {'approval': 12, 'approval+rule': 9, 'decision': 3}
+
+## All landing items (L offer or landing gate): typed approval
+a0 27/33
+a1 28/33
+b0 24/33
+b1 29/33
+
+## False promotions (rule variants): items with rule=1 on turns with no landing item marked
+a1 rule=1 items 27, on unmarked turns 6
+    (52, 'O', 'N', ['Do you want me to replace the PR description on GitLab with this body?'])
+    (96, 'O', 'N', ['I can also publish the report as a private page that you can share.'])
+    (145, 'O', 'N', ['Want me to publish these two diagrams as a proper rendered page you can share with the SRE'])
+    (175, 'O', 'N', ['let me know if you want me to post it and resolve **`Q8MZRT2KDX4VNA`** via API'])
+    (182, 'O', 'N', ['Would you like me to post a resolution/investigation note to the incident `#4382000`'])
+    (205, 'O', 'N', ['Would you like me to post the diagnostic note to the incident `Q5TLBX27HWQENR` (Acti'])
+b1 rule=1 items 26, on unmarked turns 6
+    (52, 'O', 'N', ['Do you want me to replace the PR description on GitLab with this body?', 'I can also remove the duplicate constant in a separate local commit.'])
+    (94, 'D', '-', ['To make the rule follow your steps: replace the SQL in query A with `alert-sql/api-5xx-bad'])
+    (96, 'O', 'N', ['I can also publish the report as a private page that you can share.'])
+    (173, 'O', 'N', ['Would you like me to resolve the incident #4382049 (Q8MZRT2KDX4VNA) and add a resolu'])
+    (175, 'O', 'N', ['let me know if you want me to post it and resolve Q8MZRT2KDX4VNA via API'])
+    (182, 'O', 'N', ['Would you like me to post a resolution/investigation note to the incident #4382000?'])
+
+## Non-landing offers that became approval with the rule (same design)
+a 5 [(96, {'offer': 1}, {'approval': 1}), (145, {'offer': 1}, {'approval': 1}), (175, {'offer': 1}, {'approval': 1}), (182, {'offer': 2}, {'approval': 1, 'offer': 1}), (205, {'action': 1, 'offer': 1}, {'approval': 1})]
+b 5 [(52, {'approval': 1, 'action': 2, 'offer': 1}, {'approval': 2}), (96, {'offer': 1}, {'approval': 1}), (173, {'offer': 1}, {'approval': 1}), (175, {'offer': 1}, {'approval': 1}), (182, {'offer': 2}, {'approval': 1, 'offer': 1})]
+
+## Done turns given items, per variant (model run on all turns, no gate)
+b0 14 of 110
+b1 14 of 110
+a0 14 of 110
+a1 13 of 110
+
+## Jev landing noul vs gold landing (L offer or gate)
+0.3 P 32/56 (57%) R 32/33 (97%)
+0.5 P 32/43 (74%) R 32/33 (97%)
+0.7 P 31/36 (86%) R 31/33 (94%)
+
+## Gate pass rates
+a 129 of 213
+b 130 of 213
+
+## Model usage
+b0 216 calls, median ms 6285 thinking on 196 errors 0
+b1 216 calls, median ms 6383 thinking on 212 errors 0
+a0 216 calls, median ms 6109 thinking on 134 errors 0
+a1 216 calls, median ms 6394 thinking on 165 errors 0
+
+## Offer found, model only (no gate)
+b0 P 50/67 (75%) R 50/55 (91%)
+b1 P 44/57 (77%) R 44/55 (80%)
+a0 P 44/55 (80%) R 44/55 (80%)
+a1 P 40/51 (78%) R 40/55 (73%)
+gold offer turns that the Jev gate (>= 0.3) stops: []
+gold offer turns that the (b) gate stops: []
+
+## Promotion (rule=1) per turn, against gold landing (L offer or landing gate)
+a1 turns with a promoted item 25, landing 19 (76%), L offers promoted 8/10
+b1 turns with a promoted item 23, landing 17 (74%), L offers promoted 9/10
+
+## Non-landing offer found (gold N): an offer item, end to end; P over turns with an offer item and no gold L
+a0 P 40/51 (78%) R 40/47 (85%)
+a1 P 39/49 (80%) R 39/47 (83%)
+b0 P 46/62 (74%) R 46/47 (98%)
+b1 P 41/53 (77%) R 41/47 (87%)

@@ -1,0 +1,5 @@
+# hage starts `omp acp --config=<this file>` in a gated mode (#135).
+# null, not absent: omp skips the ACP gate only when approvalMode is configured to yolo,
+# so an explicit null outranks a yolo in the global or project config and keeps the gate.
+tools:
+  approvalMode: null

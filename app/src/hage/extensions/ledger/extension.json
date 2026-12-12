@@ -1,0 +1,8 @@
+{
+  "id": "ledger",
+  "name": "Ledger",
+  "description": "The Ledger view: every session in a table per task, with its spawned sessions and the extensions' rows (subagents) under it",
+  "api": 123,
+  "page": "page.js",
+  "style": "page.css"
+}

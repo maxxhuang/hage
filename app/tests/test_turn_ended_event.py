@@ -1,0 +1,745 @@
+"""What `turn.ended` carries for an extension: the turn's id, its final text and how it
+ended, for driven and foreign sessions, once per turn (#490, decided in #256)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import threading
+import time
+from datetime import UTC, datetime
+
+import pytest
+from conftest import FakeAdapter, call, running_daemon
+from test_drive import until
+from test_extension_daemon import no_builtins, probe, seen  # noqa: F401
+from test_turn_index import FileAdapter, calls, said, write
+
+from hage.adapters import transcripts
+from hage.adapters.base import Discovered, ProcessHandle
+from hage.extensions.pi.hook import PiHook
+from hage.turns import FINAL_TEXT_KEPT
+
+
+def chunk(text):
+    return {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}
+
+
+def ends(reason="completed", stop=None, at=None):
+    end = {"sessionUpdate": "turn_end", "reason": reason}
+    if stop is not None:
+        end["stopReason"] = stop
+    if at is not None:
+        end["timestamp"] = datetime.fromtimestamp(at, UTC).isoformat()
+    return end
+
+
+def foreign(tmp_path, adapter=None):
+    path = tmp_path / "a.jsonl"
+    write(path, said("fix it"), chunk("first"), ends())
+    found = Discovered(
+        agent_session_id="a-1", path=str(path), cwd="/work", last_activity_at=time.time(), pid=7
+    )
+    adapter = adapter or FileAdapter()
+    adapter.on_disk = [found]
+    adapter.processes = {7: found}
+    return adapter, path
+
+
+async def settle(daemon):
+    await daemon.sweep()
+    await daemon.turns.drain()
+
+
+async def turn_events(paths, daemon):
+    return [(n, p) for n, p in await seen(paths, daemon) if n.startswith("turn.")]
+
+
+@pytest.mark.parametrize(
+    ("updates", "ended", "stop"),
+    [
+        ([ends("completed", "end_turn")], "completed", "end_turn"),
+        ([ends("interrupted", "aborted")], "interrupted", "aborted"),
+        ([ends("error", "error"), said("again")], "error", "error"),
+        ([ends("inferred")], "unknown", None),
+    ],
+)
+async def test_a_foreign_turn_end_carries_its_id_text_and_how_it_ended(
+    paths, tmp_path, updates, ended, stop
+):
+    adapter, path = foreign(tmp_path)
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        start = path.stat().st_size
+        write(path, said("and test it"), chunk("Look"), calls(), chunk("All "), chunk("done."))
+        write(path, *updates)
+        await settle(d)
+        events = await turn_events(paths, d)
+    sid = events[0][1]["sessionId"]
+    started = next(p for n, p in events if n == "turn.started")
+    end = next(p for n, p in events if n == "turn.ended")
+    assert started["turnId"] == end["turnId"] == f"{sid}:{start}"
+    assert (end["priorText"], end["finalText"], end["ended"], end["stopReason"], end["late"]) == (
+        "Look",
+        "All done.",
+        ended,
+        stop,
+        False,
+    )
+
+
+async def test_the_final_text_is_its_last_characters(paths, tmp_path):
+    adapter, path = foreign(tmp_path)
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        write(path, said("long"), chunk("a" * FINAL_TEXT_KEPT), chunk("tail"), ends())
+        await settle(d)
+        end = next(p for n, p in await turn_events(paths, d) if n == "turn.ended")
+    assert len(end["finalText"]) == FINAL_TEXT_KEPT and end["finalText"].endswith("atail")
+
+
+async def test_a_turn_that_ended_while_the_daemon_was_down_is_late(paths, tmp_path):
+    adapter, path = foreign(tmp_path)
+    handles = [ProcessHandle(7, ("fake",))]
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: handles) as d:
+        await settle(d)
+    write(path, said("while down"), chunk("did it"), ends(at=time.time() - 5))
+    async with running_daemon(paths, adapter, scan=lambda: handles) as d:
+        await settle(d)
+        write(path, said("now"), chunk("again"), ends())
+        await settle(d)
+        ends_seen = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+    assert [(e["finalText"], e["late"]) for e in ends_seen] == [
+        ("did it", True),
+        ("again", False),
+    ]
+
+
+async def test_a_reopened_turn_ends_only_once(paths, tmp_path):
+    adapter, path = foreign(tmp_path)
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        write(path, said("go"), chunk("part"), ends("inferred"))
+        await settle(d)
+        write(path, calls(), chunk("more"), ends("inferred"))
+        await settle(d)
+        ends_seen = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+    assert len(ends_seen) == 1
+
+
+def thought(text):
+    return {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": text}}
+
+
+def message_end(message_id):
+    return {**ends("completed", "end_turn"), "messageId": message_id}
+
+
+async def test_an_end_message_read_in_two_parts_is_told_with_its_full_final_text(paths, tmp_path):
+    """claude writes one record per content block, each with the end: thinking, then text."""
+    adapter, path = foreign(tmp_path)
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        write(path, said("go"), thought("hm"), message_end("m1"))
+        await settle(d)
+        write(path, chunk("Want me to file it?"), message_end("m1"))
+        await settle(d)
+        ends_seen = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+    assert ends_seen[-1]["finalText"] == "Want me to file it?"
+    assert len({e["turnId"] for e in ends_seen}) == 1
+
+
+async def test_an_end_message_read_in_one_part_is_told_once(paths, tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="hage.daemon")
+    adapter, path = foreign(tmp_path)
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        write(path, said("go"), thought("hm"), message_end("m1"))
+        write(path, chunk("Want me to file it?"), message_end("m1"))
+        await settle(d)
+        ends_seen = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+    assert [e["finalText"] for e in ends_seen] == ["Want me to file it?"]
+    assert f"turn.ended {ends_seen[0]['turnId']}: final text 19 chars" in caplog.text
+
+
+class HookedAdapter(FileAdapter):
+    hook = PiHook()
+
+
+async def test_a_turn_end_hook_tells_the_end_before_the_next_sweep(paths, tmp_path):
+    adapter, path = foreign(tmp_path, HookedAdapter())
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        write(path, said("go"), chunk("done by hook"), ends("completed", "stop"))
+        await call(
+            paths,
+            "hook.permission",
+            {"agent": "fake", "event": "agent_end", "payload": {"sessionId": "a-1"}},
+        )
+        for _ in range(100):
+            by_hook = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+            if by_hook:
+                break
+            await asyncio.sleep(0.02)
+        await settle(d)
+        after_sweep = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+    assert [e["finalText"] for e in by_hook] == ["done by hook"]
+    assert after_sweep == by_hook
+
+
+async def test_a_turn_end_hook_before_the_transcript_has_the_end_still_tells_it(paths, tmp_path):
+    """claude runs its Stop hook before it writes the turn's last records (measured, 2.1.316)."""
+    adapter, path = foreign(tmp_path, HookedAdapter())
+    probe(paths)
+    async with running_daemon(paths, adapter, scan=lambda: [ProcessHandle(7, ("fake",))]) as d:
+        await settle(d)
+        write(path, said("go"))
+        await call(
+            paths,
+            "hook.permission",
+            {"agent": "fake", "event": "agent_end", "payload": {"sessionId": "a-1"}},
+        )
+        await asyncio.sleep(0.3)
+        write(path, chunk("written after the hook"), ends("completed", "stop"))
+        for _ in range(150):
+            by_hook = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+            if by_hook:
+                break
+            await asyncio.sleep(0.02)
+    assert [e["finalText"] for e in by_hook] == ["written after the hook"]
+
+
+async def _driven_end(paths, adapter, finish):
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        agent.emit(chunk("thinking aloud"))
+        agent.emit({"sessionUpdate": "tool_call", "toolCallId": "t", "status": "pending"})
+        agent.emit(chunk("Final "))
+        agent.emit(chunk("answer."))
+        await asyncio.sleep(0.02)
+        finish(held)
+        for _ in range(100):
+            if not d.live[sid].turns:
+                break
+            await asyncio.sleep(0.01)
+        return await turn_events(paths, d)
+
+
+class StoreOnly(FakeAdapter):
+    """A chat with no transcript: its store is one JSONL file the test writes."""
+
+    def __init__(self, store) -> None:
+        super().__init__()
+        self.store = store
+
+    def read_path_for(self, agent_session_id: str) -> str | None:
+        return str(self.store) if self.store.exists() else None
+
+    def read_session(self, path, cursor, budget=None):
+        return transcripts.read_delta(path, cursor, lambda r: [r], budget)
+
+
+async def test_an_acp_turn_end_closes_the_turn_of_a_chat_with_no_transcript(paths, tmp_path):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        write(store, said("go"), calls())
+        held.set_result("end_turn")
+        for _ in range(200):
+            turns = d.store.turns(sid)
+            if turns and turns[-1]["end_offset"] is not None:
+                break
+            await asyncio.sleep(0.01)
+        [turn] = d.store.turns(sid)
+        assert turn["end_reason"] == "completed"
+
+
+async def test_an_acp_turn_end_closes_a_turn_whose_store_appeared_after_a_missed_lookup(
+    paths, tmp_path
+):
+    store = tmp_path / "store.jsonl"
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        # A lookup before the store exists holds a miss for a few seconds.
+        await call(paths, "session.activity", {"sessionId": sid, "limit": 5})
+        write(store, said("go"), calls())
+        held.set_result("end_turn")
+        entries = []
+        for _ in range(200):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+        assert entries and entries[-1]["endReason"] == "completed"
+
+
+async def test_an_acp_turn_end_closes_a_turn_whose_store_is_written_after_it(paths, tmp_path):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        held.set_result("end_turn")
+        # The end is read from the empty store first; the turn's records come after it.
+        await asyncio.sleep(0.3)
+        write(store, said("go"), calls())
+        entries = []
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+        assert entries and entries[-1]["endReason"] == "completed"
+
+
+async def test_an_errored_turn_whose_store_lags_is_open_until_its_store_is_read(paths, tmp_path):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        # The records are stamped inside the turn, as the agent writes them while it runs.
+        stamp = time.time()
+        held.set_exception(RuntimeError("boom"))
+        shown = []
+        for _ in range(30):
+            shown.append(
+                (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))["entries"]
+            )
+            await asyncio.sleep(0.01)
+        write(store, *[{**u, "_meta": {"timestamp": stamp}} for u in (said("go"), calls())])
+        entries = []
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+    assert not any(e.get("journal") and not e["open"] for page in shown for e in page)
+    assert any(e.get("journal") and e["open"] for page in shown for e in page)
+    assert [(e["endReason"], e.get("journal")) for e in entries] == [("error", None)]
+
+
+async def test_an_errored_turn_whose_store_never_lands_is_refused_once_its_end_poll_gives_up(
+    paths, tmp_path, monkeypatch
+):
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 0.5)
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        held.set_exception(RuntimeError("boom"))
+        entries = []
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and not entries[-1]["open"]:
+                break
+            await asyncio.sleep(0.01)
+    assert [(e["endReason"], e.get("journal")) for e in entries] == [("error", True)]
+
+
+async def test_a_later_turn_whose_store_lags_its_end_closes_after_an_earlier_turn_closed(
+    paths, tmp_path
+):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        write(store, said("go"), calls())
+        held.set_result("end_turn")
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "again", "wait": False})
+        await until(lambda: agent.prompts == ["go", "again"], "the prompts")
+        held.set_result("end_turn")
+        await asyncio.sleep(0.3)
+        write(store, said("again"), calls())
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if len(entries) == 2 and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+        assert [e["endReason"] for e in entries] == ["completed", "completed"]
+
+
+class GatedStoreOnly(StoreOnly):
+    """A store whose first read after `read_gate` is set waits until the test releases it. Its
+    positions are its size, as a real store's are."""
+
+    def __init__(self, store) -> None:
+        super().__init__(store)
+        self.read_gate: tuple[threading.Event, threading.Event] | None = None
+
+    def journal_position(self, path: str) -> int:
+        return os.path.getsize(path)
+
+    def read_session(self, path, cursor, budget=None):
+        if self.read_gate is not None:
+            entered, release = self.read_gate
+            self.read_gate = None
+            entered.set()
+            release.wait(10)
+        return super().read_session(path, cursor, budget)
+
+
+async def test_a_newer_turn_read_during_an_end_scan_is_not_closed_by_that_end(paths, tmp_path):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = GatedStoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        write(store, said("go"), calls())
+        entered, release = threading.Event(), threading.Event()
+        adapter.read_gate = (entered, release)
+        held.set_result("end_turn")
+        assert await asyncio.to_thread(entered.wait, 10)
+        newer = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "again", "wait": False})
+        await until(lambda: agent.prompts == ["go", "again"], "the prompts")
+        write(store, said("again"), calls())
+        release.set()
+        await asyncio.gather(*list(d._turn_end_scans))
+        entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))["entries"]
+        assert [e["endReason"] for e in entries] == ["completed", None]
+        newer.set_result("end_turn")
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if len(entries) == 2 and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+        assert [e["endReason"] for e in entries] == ["completed", "completed"]
+
+
+async def activity_until(paths, sid: str, reasons: list) -> list:
+    """The session's activity entries once their end reasons are `reasons` (or the last read)."""
+    entries = []
+    for _ in range(300):
+        entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))["entries"]
+        if [e["endReason"] for e in entries] == reasons:
+            break
+        await asyncio.sleep(0.01)
+    return entries
+
+
+@pytest.mark.parametrize(
+    "older_first", [True, False], ids=["below-newer-start", "above-newer-start"]
+)
+async def test_an_errored_turn_whose_records_land_after_a_newer_turn_starts_ends_with_its_error(
+    paths, tmp_path, monkeypatch, older_first
+):
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 5.0)
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = GatedStoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        failed = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "old", "wait": False})
+        await until(lambda: agent.prompts == ["old"], "the prompts")
+        stamp = time.time()
+        entered, release = threading.Event(), threading.Event()
+        adapter.read_gate = (entered, release)
+        failed.set_exception(RuntimeError("boom"))
+        assert await asyncio.to_thread(entered.wait, 10)
+        older = [{**u, "_meta": {"timestamp": stamp}} for u in (said("old"), calls())]
+        if older_first:
+            write(store, *older)
+        newer = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "new", "wait": False})
+        await until(lambda: agent.prompts == ["old", "new"], "the prompts")
+        if not older_first:
+            write(store, *older)
+        release.set()
+        entries = await activity_until(paths, sid, ["error"])
+        assert [e["endReason"] for e in entries] == ["error"]
+        write(store, said("new"), calls())
+        await d.turns.scan(sid, adapter, str(store), live=True)
+        assert [t["end_reason"] for t in d.store.turns(sid)] == ["error", None]
+        newer.set_result("end_turn")
+        entries = await activity_until(paths, sid, ["error", "completed"])
+        assert [e["endReason"] for e in entries] == ["error", "completed"]
+
+
+async def test_an_errored_turn_takes_its_own_end_when_a_newer_turn_ends_before_its_records_land(
+    paths, tmp_path, monkeypatch
+):
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 5.0)
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = GatedStoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        failed = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "old", "wait": False})
+        await until(lambda: agent.prompts == ["old"], "the prompts")
+        stamp = time.time()
+        failed.set_exception(RuntimeError("boom"))
+        await asyncio.sleep(0.3)
+        newer = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "new", "wait": False})
+        await until(lambda: agent.prompts == ["old", "new"], "the prompts")
+        newer.set_result("end_turn")
+        await asyncio.sleep(0.3)
+        write(store, *[{**u, "_meta": {"timestamp": stamp}} for u in (said("old"), calls())])
+        write(store, said("new"), calls())
+        entries = await activity_until(paths, sid, ["error", "completed"])
+    assert [e["endReason"] for e in entries] == ["error", "completed"]
+
+
+async def test_a_failed_store_scan_keeps_an_errored_turn_awaited_until_its_deadline(
+    paths, tmp_path, monkeypatch
+):
+    import hage.turns as turns_module
+
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 2.0)
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = GatedStoreOnly(store)
+    real_scan = turns_module.scan_transcript
+    scans = []
+
+    def unreadable_once(*args, **kwargs):
+        scans.append(1)
+        if len(scans) == 1:
+            raise RuntimeError("store unreadable")
+        return real_scan(*args, **kwargs)
+
+    monkeypatch.setattr("hage.turns.scan_transcript", unreadable_once)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        failed = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "old", "wait": False})
+        await until(lambda: agent.prompts == ["old"], "the prompts")
+        failed.set_exception(RuntimeError("boom"))
+        await asyncio.sleep(0.3)
+        shown = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))["entries"]
+        assert [(e.get("journal"), e["open"]) for e in shown] == [(True, True)]
+        entries = await activity_until(paths, sid, ["error"])
+    assert [e["endReason"] for e in entries] == ["error"]
+
+
+async def test_a_turn_started_inside_the_end_poll_of_a_refused_turn_is_closed_by_its_own_end(
+    paths, tmp_path
+):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        refused = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "refused", "wait": False})
+        await until(lambda: agent.prompts == ["refused"], "the prompts")
+        refused.set_result("refusal")
+        await asyncio.sleep(0.3)
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["refused", "go"], "the prompts")
+        await asyncio.sleep(0.5)
+        write(store, said("go"), calls())
+        await asyncio.sleep(0.5)
+        held.set_result("end_turn")
+        entries = []
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and entries[-1]["endReason"] == "completed":
+                break
+            await asyncio.sleep(0.01)
+        assert entries and entries[-1]["endReason"] == "completed"
+
+
+def shows_prompt(update: dict, text: str) -> bool:
+    """A read update that carries the prompt: a journal turn's start, or a stored user record."""
+    return update.get("prompt") == text or (update.get("content") or {}).get("text") == text
+
+
+@pytest.mark.parametrize("earlier_turn", [False, True], ids=["empty-store", "store-with-a-turn"])
+async def test_an_errored_turn_whose_store_lags_is_not_refused_when_a_newer_turn_starts(
+    paths, tmp_path, monkeypatch, earlier_turn
+):
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 5.0)
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    if earlier_turn:
+        write(store, said("first"), calls(), ends())
+    adapter = StoreOnly(store)
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        failed = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "old", "wait": False})
+        await until(lambda: agent.prompts == ["old"], "the prompts")
+        stamp = time.time()
+        failed.set_exception(RuntimeError("boom"))
+        await asyncio.sleep(0.3)
+        newer = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "new", "wait": False})
+        await until(lambda: agent.prompts == ["old", "new"], "the prompts")
+        shown_entries, shown_reads = [], []
+        for _ in range(20):
+            shown_entries.append(
+                (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))["entries"]
+            )
+            shown_reads.append((await call(paths, "session.read", {"sessionId": sid}))["updates"])
+            await asyncio.sleep(0.01)
+        write(store, *[{**u, "_meta": {"timestamp": stamp}} for u in (said("old"), calls())])
+        read = (await call(paths, "session.read", {"sessionId": sid}))["updates"]
+        write(store, said("new"), calls())
+        newer.set_result("end_turn")
+        for _ in range(300):
+            entries = (await call(paths, "session.activity", {"sessionId": sid, "limit": 5}))[
+                "entries"
+            ]
+            if entries and entries[-1]["endReason"] is not None:
+                break
+            await asyncio.sleep(0.01)
+    assert not any(e.get("journal") and not e["open"] for page in shown_entries for e in page)
+    read_once = [u for page in [*shown_reads, read] for u in page if shows_prompt(u, "old")]
+    assert len(read_once) == 1
+
+
+async def test_a_session_stop_ends_the_store_lookups_of_a_refused_turns_poll(paths, tmp_path):
+    store = tmp_path / "store.jsonl"
+    adapter = StoreOnly(store)
+    looked: list[str] = []
+    found = adapter.read_path_for
+    adapter.read_path_for = lambda chat: (looked.append(chat), found(chat))[1]
+    probe(paths)
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        agent = adapter.created[0]
+        refused = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "refused", "wait": False})
+        await until(lambda: agent.prompts == ["refused"], "the prompts")
+        refused.set_result("refusal")
+        await asyncio.sleep(0.3)
+        await call(paths, "session.stop", {"sessionId": sid})
+        await asyncio.sleep(0.5)
+        looked.clear()
+        await asyncio.sleep(1.0)
+    assert looked == []
+
+
+async def test_a_store_path_found_once_is_not_looked_for_again_by_a_poll(paths, tmp_path):
+    store = tmp_path / "store.jsonl"
+    store.touch()
+    adapter = StoreOnly(store)
+    looked: list[str] = []
+    found = adapter.read_path_for
+    adapter.read_path_for = lambda chat: (looked.append(chat), found(chat))[1]
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        row = d.store.get(sid)
+        assert d._read_path_fresh(row) == str(store)
+        looked.clear()
+        d._read_path_fresh(row)
+        d._read_path_fresh(row)
+    assert looked == []
+
+
+@pytest.mark.parametrize(
+    ("finish", "ended", "stop"),
+    [
+        (lambda f: f.set_result("end_turn"), "completed", "end_turn"),
+        (lambda f: f.set_result("cancelled"), "interrupted", "cancelled"),
+        (lambda f: f.set_result("max_tokens"), "error", "max_tokens"),
+        (lambda f: f.set_result("refusal"), "error", "refusal"),
+        (lambda f: f.set_exception(RuntimeError("boom")), "error", None),
+        (lambda f: f.cancel(), "interrupted", None),
+    ],
+)
+async def test_a_driven_turn_end_carries_its_id_text_and_how_it_ended(
+    paths, adapter, finish, ended, stop
+):
+    events = await _driven_end(paths, adapter, finish)
+    started = next(p for n, p in events if n == "turn.started")
+    end = next(p for n, p in events if n == "turn.ended")
+    assert started["turnId"] == end["turnId"] and end["turnId"].startswith(end["sessionId"])
+    assert (end["priorText"], end["finalText"], end["ended"], end["stopReason"], end["late"]) == (
+        "echo:gothinking aloud",
+        "Final answer.",
+        ended,
+        stop,
+        False,
+    )

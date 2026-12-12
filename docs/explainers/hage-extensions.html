@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hage extensions — the architecture</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff;
+          --blue:#0a84ff; --green:#30a46c; --amber:#d97706; --violet:#7c3aed; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; letter-spacing: -0.02em; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; letter-spacing: -0.01em; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 8px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 12px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; }
+  .done { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .open { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .out  { background: color-mix(in srgb, var(--mute) 18%, transparent); color: var(--mute); }
+  svg { width:100%; height:auto; display:block; }
+  svg text { fill: var(--ink); font: 13px -apple-system, system-ui, sans-serif; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .daemon { stroke: var(--blue); }
+  svg .page { stroke: var(--violet); }
+  svg .ext { fill: color-mix(in srgb, var(--green) 10%, var(--card)); stroke: var(--green); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  ol.steps li { margin: 6px 0; }
+  a { color: var(--blue); }
+  .note { color: var(--mute); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<p class="eyebrow">Explainer · hage extensions · 2026-10-19</p>
+<h1>hage, built on its own extensions</h1>
+<p class="lead">Most of hage becomes small parts that plug in through one public API. The session
+node on the web page is one of them. You can write a new part, or replace one, without
+changing hage's core.</p>
+<p class="note">Map: <a href="https://github.com/maxxhuang/hage/issues/245">hage extensions: hage built on its
+own extension system</a>. <span class="tag done">Decided</span> marks a decision that is made.
+<span class="tag open">Open</span> marks a proposal that a ticket will decide.</p>
+
+<h2>1. The words</h2>
+<table>
+  <tr><th>Word</th><th>Means</th></tr>
+  <tr><td><strong>Hage extension</strong></td><td>A unit of hage behaviour that is added through the extension API, not written into core.</td></tr>
+  <tr><td><strong>Agent extension</strong></td><td>A file that hage installs <em>into an agent</em>, such as <code>hage.ts</code> in omp. It is a different thing. It extends the agent, not hage.</td></tr>
+  <tr><td><strong>Daemon half</strong></td><td>The Python part of an extension. It runs in the hage daemon.</td></tr>
+  <tr><td><strong>Page half</strong></td><td>The JavaScript part of an extension. It runs in the hage web page.</td></tr>
+  <tr><td><strong>Built-in extension</strong></td><td>An extension that ships with hage, such as the session node.</td></tr>
+  <tr><td><strong>Local extension</strong></td><td>An extension that you or your agents write, in a folder on this machine.</td></tr>
+</table>
+
+<h2>2. The shape: one extension, two halves <span class="tag done">Decided</span></h2>
+<p>An extension has <strong>one</strong> id, one manifest and one on/off switch. It can have a daemon
+half, a page half, or both. <strong>The daemon is the only loader.</strong> It tells the page which page
+halves to load. The page gets a page half only when that extension's daemon half has loaded.</p>
+
+<div class="card">
+<svg viewBox="0 0 800 330" role="img" aria-label="Diagram: the daemon loads extensions and serves page halves to the web page">
+  <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--mute)"/></marker></defs>
+
+  <rect class="box" x="10" y="20" width="170" height="120" rx="12"/>
+  <text x="24" y="46"><tspan font-weight="600">Extension folders</tspan></text>
+  <text x="24" y="72">built-in (in hage)</text>
+  <text x="24" y="94">local (yours)</text>
+  <text class="small" x="24" y="122">a local one can replace a built-in</text>
+
+  <rect class="box daemon" x="230" y="10" width="250" height="300" rx="14"/>
+  <text x="246" y="36" font-weight="600">hage daemon (Python)</text>
+  <text class="small" x="246" y="54">the only loader</text>
+  <rect class="ext" x="246" y="70" width="218" height="46" rx="9"/>
+  <text x="258" y="92">session-node · daemon half</text>
+  <text class="small" x="258" y="108">gives the data for each plate</text>
+  <rect class="ext" x="246" y="126" width="218" height="46" rx="9"/>
+  <text x="258" y="148">a daemon-only extension</text>
+  <text class="small" x="258" y="164">sends UI as data</text>
+  <rect class="box" x="246" y="186" width="218" height="54" rx="9"/>
+  <text x="258" y="208">Core: sessions, tasks, asks</text>
+  <text class="small" x="258" y="226">behind one API object</text>
+  <text class="small" x="246" y="270">lists page halves for the page</text>
+  <text class="small" x="246" y="286">serves their files</text>
+
+  <rect class="box page" x="530" y="10" width="260" height="300" rx="14"/>
+  <text x="546" y="36" font-weight="600">hage web page (JS)</text>
+  <text class="small" x="546" y="54">loads the listed page halves</text>
+  <rect class="ext" x="546" y="70" width="228" height="46" rx="9"/>
+  <text x="558" y="92">session-node · page half</text>
+  <text class="small" x="558" y="108">draws the plate</text>
+  <rect class="box" x="546" y="126" width="228" height="46" rx="9"/>
+  <text x="558" y="148">page draws data as UI</text>
+  <text class="small" x="558" y="164">badges, rows, status, dialogs</text>
+  <rect class="box" x="546" y="186" width="228" height="80" rx="9"/>
+  <text x="558" y="208">Mount points</text>
+  <text class="small" x="558" y="228">plate · Ledger row · panel section</text>
+  <text class="small" x="558" y="244">header strip · settings tab …</text>
+
+  <path class="arrow" d="M180,80 L228,80"/>
+  <path class="arrow" d="M464,93 L544,93"/>
+  <text class="small" x="472" y="86">calls ↔</text>
+  <path class="arrow" d="M464,149 L544,149"/>
+  <text class="small" x="472" y="142">data</text>
+</svg>
+</div>
+
+<p><strong>Why two halves?</strong> Rich UI cannot cross from one process to another. pi and openclaw
+both found this. The daemon can only send data: status, rows, badges and dialogs. The page draws
+them. A real view, such as the session node, needs its own page half.</p>
+<p><strong>Most extensions need no page half.</strong> In openclaw, only 7 of 175 plugins ship their own UI.</p>
+
+<h2>3. The life of an extension</h2>
+<ol class="steps">
+  <li>The daemon finds the extension in the built-in folder or in your local folder. <span class="tag open">Open</span></li>
+  <li>It reads the manifest: id, API version, and the entry of each half. <span class="tag open">Open</span></li>
+  <li>It loads the daemon half. The daemon half <strong>registers</strong> what it adds, for example RPC methods and event handlers.
+      <strong>All or nothing:</strong> if the load fails, the daemon discards everything that extension registered, and the other extensions continue.</li>
+  <li>The page asks the daemon for its list of page halves, and loads each one.</li>
+  <li>Each page half registers views on named <strong>mount points</strong>. The page half and its daemon half talk through the daemon.</li>
+</ol>
+
+<h2>4. Today and after</h2>
+<table>
+  <tr><th></th><th>Today</th><th>After this map</th></tr>
+  <tr><td>Web page</td><td>22 script files share global variables. A feature extends another feature by <em>monkey-patching</em> (it replaces a function in <code>fleet.js</code> with a wrapper).</td>
+      <td>Page halves get <strong>one API object</strong> and fill named mount points. They never reach into <code>fleet.js</code>.</td></tr>
+  <tr><td>Session node</td><td>A fixed function chain in <code>fleet.js</code>: <code>constellation → plate</code>.</td>
+      <td>A built-in extension. A local extension can replace it, or add to it.</td></tr>
+  <tr><td>Daemon</td><td>The adapters are a fixed list. A web page can call only the RPC methods in an allowlist.</td>
+      <td>A daemon half registers its methods, event handlers and checks through the API.</td></tr>
+</table>
+
+<h2>5. Five rules from the research</h2>
+<table>
+  <tr><th>Rule</th><th>Why</th></tr>
+  <tr><td>Build hage's own features on the public API from the first day.</td><td>oh-my-pi did not, and its features never moved out of core.</td></tr>
+  <tr><td>The one API object is the only contract. Extensions do not import hage internals.</td><td>oh-my-pi exposed its internals, and now it keeps about 2,300 lines of shims.</td></tr>
+  <tr><td>Load each extension all or nothing. Keep a failure inside its extension.</td><td>One broken extension must not stop hage. (pi, oh-my-pi)</td></tr>
+  <tr><td>Version the API. Accept event names that are not known.</td><td>The API will grow. (oh-my-pi)</td></tr>
+  <tr><td>Full trust, no sandbox.</td><td>Only you and your agents write extensions. openclaw needs its heavy trust machinery only for third-party code.</td></tr>
+</table>
+
+<h2>6. The test for every decision</h2>
+<div class="card">
+<p style="margin:0">Can the <strong>Project → Task → SubTask</strong> view (a task spans many sessions, across agents)
+be built as an extension, <strong>with no change to core</strong>? This map does not build that view.
+It only uses the view to test the API. Other cases can be used when they fit better.</p>
+</div>
+
+<h2>7. Decided and open</h2>
+<table>
+  <tr><th>Question</th><th>State</th></tr>
+  <tr><td>Destination: build the host, the session node and one daemon-side proof, plus a migration checklist</td><td><span class="tag done">Decided</span></td></tr>
+  <tr><td>One identity, two optional halves; the daemon is the only loader</td><td><span class="tag done">Decided</span></td></tr>
+  <tr><td>Built-in and local extensions, full trust</td><td><span class="tag done">Decided</span></td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/246">The shape of a hage extension</a>: manifest, folders, replace, entry, failure, version</td><td><span class="tag open">Open · next</span></td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/247">The contract between an extension's two halves</a>: calls, pushed events, UI as data</td><td><span class="tag open">Open</span></td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/248">Prototype: the page's mount points, with the session node as an extension</a></td><td><span class="tag open">Open</span></td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/249">How a page half loads beside the global scripts</a>: modules, no build step</td><td><span class="tag open">Open</span></td></tr>
+  <tr><td><a href="https://github.com/maxxhuang/hage/issues/250">The daemon's extension points, and the daemon-side proof</a></td><td><span class="tag open">Open</span></td></tr>
+  <tr><td>The Project → Task view, third-party extensions, moving every remaining feature</td><td><span class="tag out">Out of scope</span></td></tr>
+</table>
+
+<p class="note">Sources: the research notes <code>docs/research/{pi,omp,openclaw}-extensions.md</code>
+on the local <code>research/*</code> branches; the glossary in <code>GLOSSARY.md</code>.</p>
+
+</main>
+</body>
+</html>

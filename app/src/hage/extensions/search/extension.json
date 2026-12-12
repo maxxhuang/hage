@@ -1,0 +1,45 @@
+{
+  "id": "search",
+  "name": "Search",
+  "description": "Find sessions, tasks, messages and artifacts by text, and by meaning with the hage[search] extra, in the ⌘K Palette: their labels, the Session ask, the task names, the text of messages and of artifact files, in search.db (a derived index in the hage home), brought up to date by each search. Also the sessions On disk: their labels from the last scan, the content of the ones the person picked (the index set), read without adopting them, and Resume with a model and effort. Undo after a forget, and Resume and Archive in the session panel",
+  "api": 126,
+  "version": 2,
+  "daemon": "daemon.py",
+  "page": "page.js",
+  "style": "page.css",
+  "commands": {
+    "search": "cli"
+  },
+  "access": {
+    "commands": {
+      "search": {"*": "read", "context": "read", "index": "organise", "unindex": "organise", "resume": "drive"}
+    },
+    "methods": {
+      "search": "read",
+      "context": "read",
+      "disk": "read",
+      "rescan": "organise",
+      "check": "read",
+      "index": "organise",
+      "unindex": "organise",
+      "resume": "drive"
+    }
+  },
+  "settings": [
+    {"key": "filtersLayout", "label": "Filters layout", "kind": "choice",
+     "says": "Where the Palette's State, Last activity, Task and Scope filters show.",
+     "options": [["fold", "Row under the field, folding", "The filters show as one row under the search field, open at first; ▾ folds it to one line of its chips and ▸ opens it again."],
+                 ["popover", "Popover", "A Filters button right of the kinds; its popover opens under it."],
+                 ["inline", "Row under the field", "The filters always show as one row under the search field; no button."],
+                 ["button", "Button under the field", "The Filters button comes first under the search field; its popover opens under it."],
+                 ["band", "Band under the field", "The Filters button stays on the right; its popover opens as a full-width band under the search field."]]},
+    {"key": "chipsSide", "label": "Filter chips", "kind": "choice",
+     "says": "Which side of the text in the search field the chips of the active filters show.",
+     "options": [["left", "Left of the text", "The chips come first, then the words you type."],
+                 ["right", "Right of the text", "The words you type come first, then the chips."]]},
+    {"key": "meaning", "label": "Meaning search", "kind": "switch", "default": true,
+     "says": "Also find items by what they mean, not only by their words. A small model (potion-base-32M, about 130 MB) is fetched on the first search and kept in the hage home. Needs the hage[search] extra. Off, or with model summaries off (HAGE_INFERENCE=off), search gives word matches only."},
+    {"key": "meaningCut", "label": "Meaning match score", "kind": "number", "min": 45, "max": 70, "step": 5, "default": 50,
+     "says": "A meaning match must be at least this similar to your words. 45–70 %. Lower finds more, with more unrelated hits; higher finds fewer. Word matches are not affected."}
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "agent-messages",
+  "name": "Agent messages",
+  "description": "Sessions and the Assistant send each other messages through hage: hage message, delivery into an idle session as a new turn, and the messages in hage web (a Messages tab, wires on the Constellation and the Lanes, marks on Activity turns)",
+  "api": 113,
+  "wants": ["history"],
+  "daemon": "daemon.py",
+  "page": "page.js",
+  "style": "page.css",
+  "commands": {
+    "message": "cli"
+  },
+  "access": {
+    "commands": {
+      "message": {"help": "read", "send": "talk", "reply": "talk", "withdraw": "talk", "ls": "read", "show": "read"}
+    }
+  },
+  "settings": [
+    {
+      "key": "messagesTab",
+      "label": "Messages tab",
+      "kind": "switch",
+      "default": true,
+      "says": "A Messages tab in the session panel: the agent messages to and from the session, replies under what they answer, their states, the refused sends, Deliver now and Discard. Off: the Activity tab still has the turn marks, the not-delivered messages with their actions, and the ✉ mark on the node."
+    },
+    {
+      "key": "wires",
+      "label": "Agent message wires",
+      "kind": "switch",
+      "default": true,
+      "says": "On the Constellation and the Lanes, one wire from each sending session to each recipient, with a count. In the Lanes a wire goes to the first card of each session that is in view; a session whose card is scrolled out of view or not drawn (in a collapsed group) has none, and the Lanes' Message wires choice hides them there. Its line is the most urgent state on the pair: failed (dotted), then held (dashed), then delivered. Held, failed and open messages stay; the others go after an hour. A press on a wire lists the pair's messages."
+    },
+    {
+      "key": "standing",
+      "label": "Tell sessions about agent messages",
+      "kind": "switch",
+      "default": true,
+      "says": "At each create and resume, a session of an agent that takes standing text gets a short text in its system prompt that says how to send an agent message. A change reaches a session at its next create or resume."
+    },
+    {
+      "key": "queueInTurn",
+      "label": "Queue agent messages behind a running turn",
+      "kind": "switch",
+      "default": false,
+      "says": "Off: a message to a live session in a terminal or a pane waits while a turn runs, and a live session whose agent has only a queue gets none (no channel). On: it goes into the agent's own follow-up queue at once and is delivered (queued in the agent); you see, edit or clear it in the pane, and it runs after the turn even if you have a draft. An agent that has only a queue gets every message in that queue, also when it is idle; you may not see or clear that queue, and the agent keeps your draft. The README says what each agent does. Not for sessions hage drives: hage holds those itself."
+    },
+    {
+      "key": "expiryDays",
+      "label": "Held messages expire after (days)",
+      "kind": "number",
+      "min": 1,
+      "max": 365,
+      "default": 7,
+      "says": "A message that is still held this long after it was sent is expired and never delivered; a reply it wanted is withdrawn. A message to the Assistant does not expire. A change applies to the messages held now too."
+    },
+    {
+      "key": "maxWoken",
+      "label": "Most processes woken by agent messages",
+      "kind": "number",
+      "min": 0,
+      "max": 20,
+      "default": 3,
+      "says": "The Assistant and triggers can wake an exited session to deliver a message. Past this many woken processes alive, another wake is held (wake limit). Deliver now always works, and a woken session you use counts no more."
+    },
+    {
+      "key": "wakeIdleMinutes",
+      "label": "Stop a woken session idle for (minutes)",
+      "kind": "number",
+      "min": 1,
+      "max": 1440,
+      "default": 15,
+      "says": "A process an agent message woke, that has had no turn and no ask for this long and that you did not use, is stopped: the session is exited again."
+    },
+    {
+      "key": "maxBodyKiB",
+      "label": "Largest message body (KiB)",
+      "kind": "number",
+      "min": 1,
+      "max": 1024,
+      "default": 32,
+      "says": "A larger body is refused; the sender is told to write it to a file and send the path. Measured after hage escapes the body's frame lines."
+    }
+  ]
+}

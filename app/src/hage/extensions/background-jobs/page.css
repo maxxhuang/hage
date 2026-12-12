@@ -1,0 +1,33 @@
+/* A session's background jobs after its subagents: label and state on one line, how and output under it. */
+.ext-background-jobs{word-break:normal;font-size:12px;margin-bottom:6px}
+.ext-background-jobs .job-list{list-style:none;margin:0;padding:0}
+.ext-background-jobs .job-l{min-width:0;padding:1px 0 3px}
+.ext-background-jobs .job-top,.ext-background-jobs .job-bottom{display:flex;gap:8px;min-width:0;align-items:baseline}
+.ext-background-jobs .job-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.ext-background-jobs .job-state{flex:none;font-size:11px;color:var(--ink-soft)}
+.ext-background-jobs .job-exit,.ext-background-jobs .job-how,.ext-background-jobs .job-kind,.ext-background-jobs .job-sub,.ext-background-jobs .job-age{flex:none;font-size:10.5px;color:var(--ink-faint)}
+.ext-background-jobs .job-exit:empty,.ext-background-jobs .job-how:empty,.ext-background-jobs .job-age:empty,.ext-background-jobs .job-out:empty{display:none}
+.ext-background-jobs .job-age{margin-left:auto}
+.ext-background-jobs .job-running .job-state{color:var(--act-ink)}
+.ext-background-jobs .job-failed .job-state{color:var(--ink);font-weight:600}
+.ext-background-jobs .job-ended .job-state{font-style:italic}
+.ext-background-jobs .job-out{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;color:var(--ink-soft);font-size:11px}
+.ext-background-jobs .job-note{font-size:11px;color:var(--ink-faint);font-style:italic}
+.ext-background-jobs .job-err{font-size:11px;color:var(--caution);padding-top:2px}
+
+/* ---- the job rail on a session node (#586): square pills on one line in the job glow's hue,
+   apart from the subagents' round pills on a double hairline ---- */
+.ext-background-jobs .jobs .under{fill:var(--card);stroke:none}
+.ext-background-jobs .jrail,.ext-background-jobs .jrail-stub{fill:none;stroke:color-mix(in oklab,var(--glow-hue-job) 55%,var(--ink-faint));stroke-width:1.2}
+.ext-background-jobs .jrail-end{fill:none;stroke:color-mix(in oklab,var(--glow-hue-job) 55%,var(--ink-faint));stroke-width:1.6;stroke-linecap:round}
+.ext-background-jobs .jpill{fill:var(--card);stroke:color-mix(in oklab,var(--glow-hue-job) 60%,var(--rule));stroke-width:.9}
+.ext-background-jobs .jmark{fill:none;stroke:color-mix(in oklab,var(--glow-hue-job) 72%,var(--ink));stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.ext-background-jobs g.jobn:hover .jpill{stroke:var(--ink-soft)}
+.ext-background-jobs g.jobn:active,.ext-background-jobs g.jobx:active{opacity:.7}
+.ext-background-jobs .jn-hit{fill:transparent}
+.ext-background-jobs text.jn-name{fill:var(--ink);font-weight:500}
+.ext-background-jobs text.jn-age,.ext-background-jobs text.jn-more{fill:var(--ink-soft)}
+.ext-background-jobs g.jobx:hover text{fill:var(--ink)}
+.jobcard-m{color:var(--ink-soft);font-size:11.5px;margin-top:2px}
+@media (prefers-contrast:more){.ext-background-jobs .jrail,.ext-background-jobs .jrail-stub,.ext-background-jobs .jrail-end{stroke:var(--ink-soft)}}
+@media (prefers-reduced-motion:reduce){.ext-background-jobs g.jobn:active,.ext-background-jobs g.jobx:active{opacity:1}}

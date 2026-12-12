@@ -1,0 +1,9 @@
+{
+  "id": "lanes",
+  "name": "Lanes",
+  "description": "The Lanes view: a column per kind of loose end or per task, chosen on its own toolbar; in each a group per task or per kind, each family one block",
+  "api": 116,
+  "wants": ["artifacts"],
+  "page": "page.js",
+  "style": "page.css"
+}

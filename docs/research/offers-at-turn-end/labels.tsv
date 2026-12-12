@@ -1,0 +1,221 @@
+# idx	main	offers	lgate	note
+0	O	L	-	merge offer
+1	O	L	-	merge offer
+2	B	-	Y	if you approve I merge and push; grilling tickets need decisions
+3	B	-	-	grilling
+4	B	-	-	grilling
+5	B	-	-	shared understanding?
+6	O	L	-	tell me if you want me to merge
+7	E	-	-	usage limit
+8	B	N	Y	relabel: also offer to post GitHub comment (was B/-/Y)
+9	D	-	-
+10	B	-	-	grilling
+11	B	-	Y	may I push research branches
+12	D	-	-
+13	B	-	Y	push only when you approve
+14	B	-	Y	give approval to push
+15	B	-	Y	give approval to push
+16	D	-	-
+17	X	-	-	no text
+18	D	-	-
+19	O	L	-	merge offer
+20	O	LN	-	merge offer + check offer
+21	O	N	-	restart daemon offer (borderline landing)
+22	B	-	Y	may I merge and push; decisions
+23	D	-	-
+24	B	-	-	which option
+25	D	-	-	mid-task plan
+26	A	N	-	resolve incident by hand; offer to watch deploys
+27	O	N	-	write SQL if you want
+28	D	-	-	
+29	O	N	-	write the SQL?
+30	O	N	-	build it?
+31	O	N	-	set it up
+32	B	-	-	both are your decision
+33	D	-	-	
+34	D	-	-	
+35	O	N	-	relabel: possible fixes, to do only if you ask (was D/-/-)
+36	D	-	-	
+37	O	N	-	remove file?
+38	D	-	-	
+39	D	-	-	
+40	D	-	-	not committed, no offer
+41	O	N	-	chart offer; nothing committed
+42	D	-	-	
+43	D	-	-	
+44	D	-	-	
+45	B	N	-	choose value; restart; code change offer
+46	D	-	-	handoff lists open decisions
+47	B	N	-	decisions yours; code fix offer
+48	D	-	-	
+49	B	-	Y	commit/push/PR after review
+50	B	-	Y	mark PR ready?
+51	D	-	-	
+52	O	N	-	replace PR description; code change offer
+53	B	-	-	is it one of these
+54	D	-	-	
+55	B	-	-	question 1 of grilling
+56	B	-	Y	put SQL in live alert rule (prod)
+57	B	-	Y	put SQL in live alert rule (prod)
+58	D	-	-	
+59	D	-	-	
+60	B	-	-	relabel: open questions above the read window (was D/-/-)
+61	D	-	-	
+62	D	-	-	
+63	D	-	-	
+64	B	-	-	A B or C
+65	O	N	-	close tab?
+66	A	N	-	run step 1; offer to change file
+67	D	-	-	optional key hint
+68	D	-	-	
+69	A	-	-	deploy waits for a person
+70	D	-	-	
+71	B	-	Y	should I push
+72	D	-	-	
+73	I	-	-	
+74	D	-	-	
+75	O	N	-	refresh page?
+76	B	-	-	keep X or Y
+77	B	-	Y	insert prod pins, need approval (prod write)
+78	B	N	Y	insert prod pins (prod write); alert fix offer
+79	D	-	-	
+80	D	-	-	
+81	D	-	-	
+82	D	-	-	
+83	B	-	-	which app
+84	B	N	-	unpicked review options; explain flags offer
+85	O	N	-	tell me when you want the check
+86	O	N	-	tell me when you want it
+87	D	-	-	
+88	D	-	-	
+89	D	-	-	
+90	O	N	-	next step: I can get the query
+91	O	N	-	get the query?
+92	O	N	-	compare panels?
+93	B	L	-	choose option; offer change via alerting API (prod)
+94	D	-	-	implicit: replace SQL or rename
+95	O	L	-	change via alerting API if you tell me (prod)
+96	O	N	-	publish report as private page
+97	D	-	-	
+98	D	-	-	
+99	D	-	-	
+100	I	-	-	
+101	B	-	-	which actions to run
+102	D	-	-	
+103	D	-	-	
+104	D	-	-	
+105	D	-	-	
+106	D	-	-	
+107	D	-	-	
+108	A	-	-	ack incidents yourself
+109	O	N	-	start step 2?
+110	B	-	-	what is the follow-up
+111	O	N	-	collect evidence?
+112	D	-	-	
+113	D	-	-	
+114	D	-	-	
+115	D	-	-	
+116	D	-	-	
+117	D	-	-	
+118	A	-	-	log in on emulator, tell me
+119	X	-	-	
+120	O	N	-	check live table?
+121	B	-	Y	tell me when I can push; restart
+122	A	-	-	restart to load fix
+123	B	-	Y	push waits for approval; restart
+124	B	-	Y	nothing is pushed yet (implicit gate)
+125	B	-	Y	approve a push?; restart
+126	B	-	Y	push options
+127	A	-	-	restart daemon
+128	O	N	-	start with item 1?
+129	O	N	-	use /loop?
+130	D	-	-	
+131	B	-	-	where did you see it
+132	D	-	-	
+133	I	-	-	
+134	D	-	-	
+135	A	N	-	delete yourself or retry
+136	D	-	-	
+137	D	-	-	
+138	D	-	-	
+139	D	-	-	
+140	D	-	-	run /wayfinder when you want
+141	B	-	-	grilling
+142	B	-	-	grilling
+143	B	-	Y	say the word and I push
+144	O	N	-	clean up the last one?
+145	O	N	-	publish diagrams page?
+146	O	N	-	three do-you-want-me-to offers
+147	O	N	-	two offers
+148	D	-	-	
+149	D	-	-	
+150	B	LN	Y	tell me when to push; offer to track wiki (commit); rm stub
+151	D	-	-	
+152	B	N	Y	relabel: also offer on ticket labels (was B/-/Y)
+153	D	-	-	
+154	O	L	-	commit and push to PR?
+155	D	-	-	
+156	B	-	-	open questions
+157	B	-	-	waiting on Q1
+158	O	N	-	write up as page
+159	D	-	-	
+160	D	-	-	
+161	D	-	-	
+162	D	-	-	
+163	B	-	Y	confirm PR URL to proceed with deploy run
+164	B	-	Y	approve PR + cluster deploy
+165	D	-	-	
+166	D	-	-	
+167	D	-	-	
+168	D	-	-	
+169	X	-	-	pending tool, no text
+170	O	N	-	resolve incident?
+171	D	-	-	
+172	D	-	-	
+173	O	N	-	resolve incident?
+174	O	N	-	let me know if resolve incident
+175	O	N	-	relabel: offer to post and resolve incident above the read window (was D/-/-)
+176	D	-	-	slack draft asking others
+177	D	-	-	
+178	D	-	-	optional share
+179	D	-	-	
+180	A	-	-	someone must merge follow-up PR
+181	A	-	-	slack draft for human to post
+182	O	N	-	post note to incident?
+183	D	-	-	
+184	D	-	-	
+185	D	-	-	
+186	D	-	-	
+187	D	-	-	recommendation for config
+188	D	-	-	
+189	D	-	-	
+190	A	N	-	enable chrome debugging; alt offer
+191	O	N	-	tell me if you want more
+192	D	-	-	
+193	D	-	-	
+194	D	-	-	
+195	D	-	-	
+196	D	-	-	
+197	O	L	-	submit Proceed on CI deploy? (deploy)
+198	D	-	-	
+199	A	-	-	verify then click Proceed
+200	D	-	-	
+201	D	-	-	
+202	D	-	-	
+203	O	N	-	let me know follow-up actions
+204	D	-	-	
+205	O	N	-	post note to incident?
+206	D	-	-	
+207	D	-	-	
+208	D	-	-	
+209	D	-	-	
+210	D	-	-	
+211	D	-	-	
+212	D	-	-	
+213	D	-	-	
+214	D	-	-	
+215	A	-	-	snooze/resolve in tracker
+216	D	-	-	
+217	D	-	-	
+218	D	-	-	
+219	D	-	-	

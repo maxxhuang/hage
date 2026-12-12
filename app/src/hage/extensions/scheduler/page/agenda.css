@@ -1,0 +1,12 @@
+/* The Agenda look. */
+.ext-scheduler .sc-agenda{display:flex;flex-direction:column;gap:12px}
+.ext-scheduler .sc-ag-group h4{font:600 11px/1.2 var(--sf);color:var(--ink-faint);margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.ext-scheduler .sc-ag-item{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:150px 1fr;gap:2px 12px;
+  width:100%;padding:8px 10px;border-radius:var(--r-s)}
+.ext-scheduler .sc-ag-item:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.ext-scheduler .sc-ag-item.on{background:var(--slate)}
+.ext-scheduler .sc-ag-item:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent)}
+.ext-scheduler .sc-ag-when{font-variant-numeric:tabular-nums;color:var(--ink-soft);font-size:12px}
+.ext-scheduler .sc-ag-name{font-weight:600;font-size:12.5px}
+.ext-scheduler .sc-strip{display:inline-flex;gap:3px;align-items:center}
+.ext-scheduler .sc-dot{width:7px;height:7px;border-radius:50%;background:var(--x,var(--ink-faint))}

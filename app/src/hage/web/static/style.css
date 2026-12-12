@@ -1,0 +1,970 @@
+:root{
+  --mainw:94%;
+  color-scheme:light;
+  --sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+  --paper:#F5F5F7; --panel:#FFFFFF; --sink:#E8E8ED; --card:#FFFFFF;
+  --ink:#1D1D1F; --ink-soft:#6E6E73; --ink-faint:#8E8E93;
+  --rule:rgba(60,60,67,.20); --rule-soft:rgba(60,60,67,.11);
+  /* crimson (the ask) means only: a human is required. blue means only: selected, and the actions you can take. */
+  --signal:#B5123A; --on-signal:#fff;
+  --signal-wash:rgba(181,18,58,.09); --signal-wash-hover:rgba(181,18,58,.14);
+  /* a failure or a warning that needs no human */
+  --failure:#E5342A;
+  --tint:#007AFF; --slate:rgba(0,122,255,.11); --slate-edge:#007AFF; --wash:rgba(120,120,128,.14);
+  /* red tint: an action that stops or removes; not crimson, which a human is needed for */
+  --stop:#D70015; --on-tint:#fff; --tint-sheen:rgba(255,255,255,.35);
+  --on-brand:#fff;
+  --ok:#248A3D; --on-ok:#fff; --caution:#B25000; --cut-ink:#C62828;
+  /* violet means only: it wrote since the last poll */
+  --halo:#AF52DE;
+  /* the status glow's swatches: hues in the gaps between the task colours, crimson and violet */
+  --swatch-lime:#6FA80F; --swatch-gold:#D4A800; --swatch-ember:#DC5A14; --swatch-rose:#D9408F;
+  --swatch-mint:#12A87E; --swatch-sky:#2E9BE0; --swatch-lavender:#855BCD; --swatch-pearl:#8A8F98; --swatch-silver:#9FB2C8;
+  --shadow:rgba(0,0,0,.14); --shadow-soft:rgba(0,0,0,.08); --scrim:rgba(0,0,0,.32);
+  /* glass: what floats over the page; the bigger the surface, the thicker */
+  --glass:rgba(255,255,255,.72); --glass-thick:rgba(250,250,252,.84); --glass-edge:rgba(255,255,255,.55);
+  --hair:rgba(0,0,0,.08); --blur:blur(30px) saturate(180%);
+  --r-s:7px; --r-m:12px; --r-l:16px;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#0B0B0D; --panel:#1C1C1E; --sink:#2C2C2E; --card:#1C1C1E;
+  --ink:#F5F5F7; --ink-soft:#AEAEB2; --ink-faint:#8E8E93;
+  --rule:rgba(84,84,88,.65); --rule-soft:rgba(84,84,88,.36);
+  --signal:#FF375F; --on-signal:#000;
+  --signal-wash:rgba(255,55,95,.15); --signal-wash-hover:rgba(255,55,95,.22);
+  --failure:#FF453A;
+  --tint:#0A84FF; --slate:rgba(10,132,255,.22); --slate-edge:#0A84FF; --wash:rgba(120,120,128,.24);
+  --stop:#FF6961; --on-tint:#fff; --tint-sheen:rgba(255,255,255,.22);
+  --on-brand:#fff;
+  --ok:#30D158; --on-ok:#000; --caution:#FF9F0A; --cut-ink:#FF6B6B;
+  --halo:#BF5AF2;
+  --swatch-lime:#A4E24A; --swatch-gold:#FFD60A; --swatch-ember:#FF8040; --swatch-rose:#FF70BE;
+  --swatch-mint:#4BE0B0; --swatch-sky:#5AC8FA; --swatch-lavender:#B07CFF; --swatch-pearl:#E8ECF2; --swatch-silver:#C8D6E6;
+  --shadow:rgba(0,0,0,.55); --shadow-soft:rgba(0,0,0,.35); --scrim:rgba(0,0,0,.5);
+  --glass:rgba(30,30,32,.68); --glass-thick:rgba(36,36,38,.82); --glass-edge:rgba(255,255,255,.09);
+  --hair:rgba(255,255,255,.07);
+}
+/* the selected session's look */
+:root{--pick:var(--slate); --pick-edge:var(--slate-edge)}
+:root[data-highlight="wash"]{--pick:var(--wash); --pick-edge:var(--ink)}
+:root[data-highlight="lift"]{--pick:var(--card); --pick-edge:var(--ink)}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper); color:var(--ink);
+  font:400 13px/1.45 var(--sf);letter-spacing:-.003em;
+  -webkit-font-smoothing:antialiased;
+}
+#root{overflow-x:clip}
+.mono{font-family:var(--mono);font-variant-ligatures:none;letter-spacing:0}
+button{font:inherit}
+/* the focus ring is the accent: crimson stays for a human who is needed */
+:focus-visible{outline-color:var(--tint)}
+
+/* ---- chrome ---- */
+.top{
+  display:flex;align-items:baseline;gap:20px;flex-wrap:wrap;
+  width:var(--mainw);min-width:520px;max-width:calc(100vw - 32px);margin:0 auto;
+  padding:20px 0 14px;border-bottom:1px solid var(--rule);
+}
+.top h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.022em}
+.top .sub{font-size:12.5px;color:var(--ink-soft)}
+.top .sub b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+/* folded, the bar is one short row, so a short window keeps its height for the page; the tab
+   that folds it sits across the bar's bottom edge, centred, and adds no height */
+.top{position:relative}
+.top button.fold{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;z-index:61;top:calc(100% - 6px);
+  left:calc(50% - 20px);width:40px;height:12px;display:grid;place-items:center;border-radius:6px;
+  background:var(--panel);box-shadow:0 0 0 .5px var(--rule),0 1px 2px var(--shadow-soft)}
+.top button.fold:hover{background:color-mix(in srgb,var(--ink) 6%,var(--panel))}
+.top button.fold:focus-visible{outline:2px solid var(--tint);outline-offset:1px}
+/* an SVG: a rotated bordered box drew a stray diagonal line on a Retina GPU */
+.fold-chev{width:10px;height:6px;fill:none;stroke:var(--ink-soft);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.top.folded{padding:8px 0 7px}
+.warn{color:var(--ink-soft);font-size:12.5px}
+.warn.sig{color:var(--failure)}
+.wrap{position:relative;width:var(--mainw);min-width:520px;max-width:calc(100vw - 32px);margin:0 auto;padding:0 0 80px}
+body.stale .wrap > :not(.callout):not(.waits-strip){opacity:.45}
+
+/* the one loud thing */
+.callout{
+  display:flex;align-items:flex-start;gap:14px;margin:18px 0 6px;
+  padding:16px 18px;background:var(--signal-wash);border-radius:var(--r-m);
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--signal) 40%,transparent);
+}
+.callout .n{font:700 22px/1.1 var(--sf);letter-spacing:-.02em;color:var(--signal)}
+.callout .what{font-size:13.5px;flex:1;min-width:0}
+.callout .what b{font-weight:600}
+.callout ul,li.need.stopped ul{margin:6px 0 0;padding:0;list-style:none;font-size:12.5px}
+.callout li,li.need.stopped li{display:flex;gap:10px;align-items:baseline;padding:5px 8px;margin:0 -8px;border-radius:var(--r-s)}
+.callout li .p,li.need.stopped li .p{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.callout .cmd{margin-left:auto;font-size:12px;color:var(--signal);white-space:nowrap}
+.quiet-box{margin:18px 0 6px;padding:13px 16px;border-radius:var(--r-m);background:var(--panel);box-shadow:0 0 0 .5px var(--rule);font-size:13px;color:var(--ink-soft)}
+
+/* Needs you, folded: a strip over the list, or a badge in the header */
+.waits-chev{flex:none;width:5px;height:5px;margin:0 3px 3px;border:solid var(--ink-faint);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.waits-chev.up{transform:rotate(-135deg);margin:3px 3px 0}
+.waits-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok);opacity:.7}
+@keyframes waits-arrive{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--signal) 55%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+@keyframes waits-ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--signal) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+@keyframes waits-breathe{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 14px 2px color-mix(in srgb,var(--signal) 55%,transparent)}}
+.waits-strip{margin:12px 0 4px;border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--rule)}
+.waits-strip.hot{background:var(--signal-wash);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--signal) 45%,transparent)}
+.waits-strip.arrived{animation:waits-arrive 1.6s ease-out 1 both}
+.waits-head{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:9px;width:100%;min-height:34px;
+  padding:7px 12px;font-size:12.5px;color:var(--ink-soft);border-radius:var(--r-m)}
+.waits-head:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.waits-head:focus-visible{outline:2px solid var(--tint);outline-offset:1px}
+.waits-say{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.waits-strip.open .waits-say{white-space:normal}
+.waits-strip.hot .waits-say{flex:none;color:var(--ink);font-weight:600}
+.waits-strip.hot .waits-chev{border-color:var(--signal)}
+.waits-n{flex:none;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;display:grid;place-items:center;
+  font:700 12px/1 var(--sf);background:var(--signal);color:var(--on-signal);animation:waits-ping 1.8s ease-out infinite}
+.waits-who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--ink-soft)}
+.waits-hint{margin-left:auto;flex:none;font-size:11.5px;color:var(--signal)}
+.waits-body{padding:0 12px 10px}
+.waits-body .callout{margin:0;padding:4px 0 0;background:none;box-shadow:none}
+.waits-body .callout .n,.waits-body .callout .what > b{display:none}
+.waits-badge-at{position:relative;align-self:center}
+.waits-badge{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 11px;
+  border-radius:13px;font:500 12px/1 var(--sf);color:var(--ink-soft);background:var(--panel);box-shadow:0 0 0 .5px var(--rule)}
+.waits-badge:hover{box-shadow:0 0 0 .5px var(--ink-faint)}
+.waits-badge:focus-visible{outline:2px solid var(--tint);outline-offset:2px}
+.waits-badge.calm .waits-dot{background:var(--ink-faint);opacity:.6}
+.waits-badge.hot{background:var(--signal);color:var(--on-signal);font-weight:600;box-shadow:none;animation:waits-breathe 2.4s ease-in-out infinite}
+.waits-badge.hot.arrived{animation:waits-arrive 1.6s ease-out 1,waits-breathe 2.4s ease-in-out infinite}
+.waits-badge.hot .waits-dot{background:var(--on-signal);opacity:1}
+.waits-badge.hot .waits-chev{border-color:var(--on-signal)}
+/* Problems with no ask: amber, so the badge is seen; crimson stays for asks */
+.waits-badge.warn{color:var(--caution);font-weight:600;background:color-mix(in srgb,var(--caution) 14%,var(--panel));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--caution) 55%,transparent)}
+.waits-badge.warn:hover{box-shadow:0 0 0 1px var(--caution)}
+.waits-badge.warn .waits-dot,.waits-strip.warn .waits-dot{width:8px;height:8px;background:var(--caution);opacity:1}
+.waits-badge.warn .waits-chev{border-color:var(--caution)}
+.waits-strip.warn{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--caution) 45%,transparent);
+  background:color-mix(in srgb,var(--caution) 7%,transparent)}
+.waits-strip.warn .waits-hint{color:var(--caution)}
+.waits-pop{position:absolute;left:0;top:calc(100% + 8px);z-index:90;width:min(560px,80vw);padding:12px 14px;border-radius:var(--r-l);
+  background:var(--glass-thick);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:0 0 0 .5px var(--rule),0 12px 32px var(--shadow)}
+.waits-pop .callout{margin:0;padding:0;background:none;box-shadow:none}
+.waits-pop .callout .cmd{display:none}
+.waits-pop .quiet-box{margin:0;padding:0;background:none;box-shadow:none}
+:root[data-layout="focus"] .waits-body .callout.waits .what > b{display:none}
+@media (prefers-reduced-motion:reduce){.waits-n,.waits-badge.hot,.waits-strip.arrived,.waits-badge.hot.arrived{animation:none}}
+
+/* certainty: fill = observed, outline = unknown */
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.dot.obs{background:var(--ink)}
+.dot.gone{background:var(--ink-faint)}
+.dot.unk{background:transparent;border:1.5px solid var(--ink-faint)}
+.dot.sig{background:var(--signal)}
+
+/* ---- controls ---- */
+.ctl{display:flex;align-items:center;gap:7px 16px;flex-wrap:wrap;margin:14px 0 2px;font-size:12px;color:var(--ink-soft)}
+/* buttons: blue text for an action, filled blue for the one thing to do, a red tint for what stops
+   or removes, ink for the page's own furniture. Each answers a press. */
+button.act,.settings button,.retry{all:unset;box-sizing:border-box;cursor:pointer;font:500 12px/1 var(--sf);color:var(--tint);
+  border-radius:var(--r-s);padding:6px 11px;background:var(--panel);white-space:nowrap;
+  box-shadow:0 0 0 .5px var(--rule),0 1px 1.5px var(--shadow-soft);transition:transform .1s ease-out,background-color .15s,filter .15s}
+button.act:hover,.settings button:hover{background:color-mix(in srgb,var(--tint) 7%,var(--panel))}
+button.act.plain{color:var(--ink)}
+button.act.plain:hover{background:color-mix(in srgb,var(--ink) 5%,var(--panel))}
+button.act.fill:not([disabled]){color:var(--on-tint);background:linear-gradient(180deg,color-mix(in srgb,var(--tint) 82%,var(--on-tint)),var(--tint));
+  box-shadow:inset 0 .5px 0 var(--tint-sheen),0 1px 3px color-mix(in srgb,var(--tint) 45%,transparent)}
+button.act.fill:not([disabled]):hover{filter:brightness(1.06)}
+button.act.stop{color:var(--stop);background:color-mix(in srgb,var(--stop) 12%,var(--panel));
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--stop) 32%,transparent)}
+button.act.stop:hover{background:color-mix(in srgb,var(--stop) 19%,var(--panel))}
+button.act.on,.settings button.on{color:var(--tint);font-weight:600;background:var(--slate);box-shadow:0 0 0 .5px color-mix(in srgb,var(--tint) 40%,transparent)}
+button:active:not([disabled]),.pickable:active{transform:scale(.96)}
+button.act:focus-visible,.settings button:focus-visible,.ctl button:focus-visible,.retry:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:1px}
+/* a group of toggles is one segmented control */
+.ctl .grp,.settings .grp{display:flex;align-items:center;gap:2px;background:var(--sink);border-radius:9px;padding:2px;width:max-content}
+.ctl .grp{padding-left:9px}
+.ctl .grp button,.settings .grp button{all:unset;box-sizing:border-box;cursor:pointer;font:500 12px/1 var(--sf);color:var(--ink-soft);
+  padding:5px 11px;border-radius:7px;transition:transform .1s ease-out,background-color .15s}
+.ctl .grp button:hover,.settings .grp button:hover{color:var(--ink);background:none}
+.ctl .grp button.on,.settings .grp button.on{background:var(--card);color:var(--tint);font-weight:600;
+  box-shadow:0 1px 3px var(--shadow-soft),0 0 0 .5px var(--hair)}
+.ctl label{display:flex;align-items:center;gap:6px}
+.ctl input[type=range]{width:96px;accent-color:var(--tint)}
+.ctl .note{margin-left:auto;font-size:11.5px;color:var(--ink-faint)}
+.settings{display:grid;grid-template-columns:max-content minmax(min-content,max-content) minmax(20em,1fr);gap:8px 16px;align-items:center;
+  margin:14px 0 2px;padding:12px 16px;background:var(--panel);border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--rule),0 1px 2px var(--shadow-soft);font-size:12px}
+.settings .set{display:contents}
+.settings .name{color:var(--ink-faint)}
+.settings .says{color:var(--ink-soft);min-width:0}
+/* a row of many long choices wraps, so its tip keeps room to read */
+.settings .grp{flex-wrap:wrap;width:fit-content}
+.settings .tabs{grid-column:1/-1;display:flex;flex-wrap:wrap;border-bottom:1px solid var(--rule)}
+.settings .tabs button{color:var(--ink-soft);border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;padding:7px 11px 6px;margin-bottom:-1px}
+.settings .tabs button:hover{color:var(--ink);background:none}
+.settings .tabs button.on{background:none;box-shadow:none;color:var(--tint);border-bottom-color:var(--tint);font-weight:600}
+/* a row that does not apply here: its choices are off, and it says why */
+.settings .set.off .name{color:var(--ink-faint);opacity:.6}
+.settings .tabpanel{display:contents}
+.settings .tabsays{grid-column:1/-1;margin:4px 0 2px;color:var(--ink-faint);font-size:11.5px}
+.settings button.ack-busy{opacity:.6;cursor:progress}
+.settings button.ack-done{background:var(--ok);color:var(--on-ok);box-shadow:none}
+.settings button.ack-failed{color:var(--failure);box-shadow:0 0 0 .5px var(--failure)}
+.settings .says.ack-done{color:var(--ok)}
+.settings .says.ack-failed{color:var(--failure)}
+.settings input.num{width:6em;font:400 12px/1 var(--mono);padding:5px 7px;color:var(--ink);background:var(--paper);border:0;border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule)}
+.settings input.txt{width:18em;font:400 12px/1 var(--mono);padding:5px 7px;color:var(--ink);background:var(--paper);border:0;border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule)}
+.settings input.txt::placeholder{color:var(--ink-faint)}
+.settings textarea.tools{font:400 12px/1.4 var(--mono);color:var(--ink);resize:none;
+  border:0;border-radius:var(--r-s);padding:4px 7px;background:var(--panel);box-shadow:0 0 0 .5px var(--rule);width:30em;max-width:100%}
+/* a box being typed in: a soft ring of the accent */
+input:focus-visible,textarea:focus,select:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 40%,transparent);outline-offset:0}
+@media (max-width:900px){
+  .settings{grid-template-columns:minmax(0,1fr)}
+  .settings .says{margin-bottom:6px}
+}
+
+
+.flag{font-size:11px;letter-spacing:.006em;color:var(--ink-faint);background:var(--wash);border-radius:5px;padding:1px 6px;margin-left:5px}
+.empty{font-size:12.5px;color:var(--ink-faint);padding:18px 0}
+
+/* ---------- Constellation ---------- */
+.scroller{overflow:auto;height:var(--field-h,calc(100vh - 300px));min-height:320px;border-radius:var(--r-l);
+  box-shadow:0 0 0 .5px var(--rule);background:var(--panel);margin-top:14px;overscroll-behavior:contain;resize:vertical}
+.scroller svg{display:block}
+.starfield text{font-family:var(--sf);user-select:none;-webkit-user-select:none}
+.hub{font-weight:600;fill:var(--ink)}
+.hubn{fill:var(--ink-soft);font-family:var(--mono)}
+.edge{stroke:var(--rule);fill:none;stroke-linecap:round}
+.edge.sig{stroke:var(--signal);stroke-width:1.6}
+.node-obs{fill:var(--ink)}
+g.drag{cursor:grab}
+g.drag.dragging{cursor:grabbing}
+g.hubg:hover circle{stroke:var(--ink);stroke-width:2}
+.hub-reset{fill:var(--ink-soft);cursor:pointer;opacity:0}
+g.hubg:hover .hub-reset{opacity:1}
+.hub-reset:hover{fill:var(--ink)}
+/* a plate is a card lifted by its shadow, not drawn by a black stroke */
+/* the highlight fills are see-through; this opaque copy under the plate keeps the lines hidden */
+rect.under{fill:var(--card)}
+rect.plate{fill:var(--card);stroke:var(--rule);stroke-width:.75;filter:drop-shadow(0 1px 2px var(--shadow-soft))}
+.plate-obs rect.plate{stroke:var(--ink-faint)}
+.plate-unk rect.plate{stroke:var(--rule);stroke-dasharray:3 3}
+.plate-sig rect.plate{fill:color-mix(in srgb,var(--signal) 9%,var(--card));stroke:var(--signal);stroke-width:1.5}
+.unseen-dot{fill:var(--ink);stroke:var(--card);stroke-width:1.5}
+g.leafg:hover rect.plate{stroke:var(--ink-soft)}
+g.dragging rect.plate{stroke:var(--tint);stroke-width:1.5;filter:drop-shadow(0 6px 14px var(--shadow))}
+/* selected: the whole plate. One that waits on you keeps its crimson, and gains only the ring. */
+.plate-picked rect.plate,g.leafg.plate-picked:hover rect.plate{fill:color-mix(in srgb,var(--pick) 100%,var(--card));stroke:var(--pick-edge);stroke-width:1.5}
+.plate-sig.plate-picked rect.plate,g.leafg.plate-sig.plate-picked:hover rect.plate{
+  fill:var(--signal-wash);stroke:var(--signal);stroke-width:2}
+rect.ring{fill:none;stroke:var(--pick-edge);stroke-width:2;display:none}
+.plate-sig rect.ring,:root[data-highlight="lift"] rect.ring{display:inline}
+:root[data-highlight="lift"] g.plate-picked{filter:drop-shadow(0 4px 10px var(--shadow))}
+.plate-unk circle.glyph-bg{opacity:.5}
+text.glyph{fill:var(--on-brand)}
+text.l1{fill:var(--ink);font-weight:500;font-family:var(--mono)}
+text.l2{fill:var(--ink-soft)}
+.plate-sig text.l1,.plate-sig text.l2{fill:var(--signal);font-weight:600}
+.wrap:has(> .scroller){padding-bottom:0}
+/* folded, the legend is one line under the field: the field keeps the height */
+.legend{font-size:12px;color:var(--ink-soft);padding:8px 4px 0;margin-top:2px}
+.legend > summary{cursor:pointer;width:max-content;user-select:none;-webkit-user-select:none}
+.legend > summary:hover{color:var(--ink)}
+.legend-keys{display:flex;gap:6px 22px;flex-wrap:wrap;padding-top:8px}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend .chip{width:17px;height:17px;border-radius:50%;display:inline-grid;place-items:center;
+  color:var(--on-brand);font-size:10px;font-style:normal;margin-right:2px}
+
+/* each task's colour: its hub, its lines, its Ledger heading. Never crimson (a human is needed) or violet (new activity). */
+:root{--task-none:#8E8E93; --task-0:#007AFF; --task-1:#FF9500; --task-2:#30B0C7; --task-3:#34C759;
+  --task-4:#5856D6; --task-5:#A2845E; --task-6:#00C7BE; --task-7:#32ADE6}
+:root[data-theme="dark"]{--task-none:#98989D; --task-0:#0A84FF; --task-1:#FF9F0A; --task-2:#40C8E0; --task-3:#30D158;
+  --task-4:#5E5CE6; --task-5:#AC8E68; --task-6:#63E6E2; --task-7:#64D2FF}
+g.hubg circle{fill:var(--hue);stroke:var(--card);stroke-width:3;filter:drop-shadow(0 1px 3px var(--shadow-soft))}
+.trunk-grad stop:first-child{stop-color:var(--ink-faint);stop-opacity:.35}
+.trunk-grad stop:last-child{stop-color:var(--hue)}
+.edge.trunk{stroke-width:3.2;stroke-dasharray:0 7;transition:opacity .35s ease-out}
+.edge.tether{stroke:var(--hue);stroke-width:1.2;stroke-opacity:.38}
+.edge.tether.alone{stroke-dasharray:5 4}
+.edge.tether.alone.fork{stroke-dasharray:1.5 3}
+.edge.tether.sig{stroke:var(--signal);stroke-width:2;stroke-opacity:1;
+  filter:drop-shadow(0 0 3px color-mix(in srgb,var(--signal) 50%,transparent))}
+g.cluster .lin:not(.sig){stroke:var(--hue);stroke-opacity:.8;stroke-linecap:round}
+:root[data-fleet-lines="press"] .starfield .trunk{opacity:0}
+:root[data-fleet-lines="press"] .starfield .trunk.held{opacity:1;transition-duration:.12s}
+.legend .edge-key .trunk{stroke:var(--ink-soft)}
+.legend .edge-key .tether{stroke:var(--tint);stroke-opacity:1}
+
+/* ---------- one session, in full ---------- */
+.card{position:fixed;z-index:80;width:380px;max-width:calc(100vw - 24px);padding:11px 13px;font-size:12.5px;pointer-events:none}
+/* glass: what floats over the page. A blur of what is under it, a hairline, a light top edge, depth by shadow. */
+.card,.ctx,.spawn-popover,.live-pick,.sheet,.spawn-composer,.dialog,#dv-bar,.drive.dv-float{
+  background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:0;border-radius:var(--r-m);
+  box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 18px 50px var(--shadow)}
+.card{background:var(--glass)}
+.card[hidden]{display:none}
+.ch{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;padding-bottom:7px;border-bottom:.5px solid var(--rule-soft)}
+.glyphm{width:19px;height:19px;border-radius:50%;color:var(--on-brand);display:grid;place-items:center;font-size:11px;flex:none}
+.chn{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chname{font-weight:700;font-family:var(--mono);white-space:nowrap}
+.ch .rename{flex:none;font-size:11px}
+.chs{font-weight:600}.chs.sig{color:var(--signal)}
+.chd{margin-left:auto;color:var(--ink-faint);font-size:11.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dl.facts{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 0}
+dl.facts dt{color:var(--ink-faint);font-size:11px;padding-top:1px}
+dl.facts dd{margin:0;min-width:0;word-break:break-all}
+.nowords{font-size:12px;color:var(--ink-faint)}
+
+/* ---------- curating tasks ---------- */
+select{font:500 12px/1.2 var(--sf);color:var(--ink);background:var(--panel);border:0;border-radius:var(--r-s);
+  padding:5px 7px;box-shadow:0 0 0 .5px var(--rule)}
+select.pick{max-width:22ch}
+.filing{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:9px;
+  border-top:.5px solid var(--rule-soft);font-size:12px;color:var(--ink-soft)}
+
+.sheet{position:fixed;z-index:90;top:8px;right:8px;bottom:8px;width:440px;max-width:calc(100vw - 16px);overflow:auto;
+  padding:16px 18px 40px;font-size:13px;display:flex;flex-direction:column;gap:10px}
+.sheet[hidden]{display:none}
+:is(.sheet,.task-form) .sh{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:.5px solid var(--rule)}
+:is(.sheet,.task-form) h2{font:600 14px/1.3 var(--mono);margin:0;word-break:break-all}
+.sheet .close{margin-left:auto;font-size:15px;padding:2px 8px}
+:is(.sheet,.task-form) .field{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--ink-faint)}
+:is(.sheet,.task-form) textarea,:is(.sheet,.task-form,.dialog) input{font:400 13px/1.4 var(--sf);color:var(--ink);
+  border:0;border-radius:var(--r-s);padding:6px 8px;background:var(--panel);box-shadow:0 0 0 .5px var(--rule);width:100%}
+:is(.sheet,.task-form) textarea.mono,:is(.sheet,.task-form,.dialog) input.mono{font-family:var(--mono);font-size:12px}
+:is(.sheet,.task-form) .row{display:flex;align-items:center;gap:8px}
+:is(.sheet,.task-form) .row input{flex:1}
+:is(.sheet,.task-form) .foot{margin-top:6px;padding-top:10px;border-top:.5px solid var(--rule-soft)}
+:is(.sheet,.task-form) ul{margin:4px 0 0;padding:0;list-style:none;font-size:12px}
+:is(.sheet,.task-form) li{display:flex;gap:10px;align-items:baseline;padding:2px 0;min-width:0}
+:is(.sheet,.task-form) li .p{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+:is(.sheet,.task-form) ul.roots li{justify-content:space-between;color:var(--ink);word-break:break-all}
+:is(.sheet,.task-form) .handle{font-size:12px;color:var(--ink-soft)}
+.task-form{display:flex;flex-direction:column;gap:10px;font-size:13px}
+.task-form .sh .hue{width:10px;height:10px;border-radius:50%;background:var(--hue);flex:none}
+.ctx-inline .cbody.task-form{display:flex;max-width:640px}
+/* the task open in the panel */
+g.hubg circle.hub-ring{fill:none;stroke:var(--pick-edge);stroke-width:2;filter:none}
+.preview{border-radius:var(--r-m);padding:10px 12px;background:var(--panel);box-shadow:0 0 0 .5px var(--rule);
+  display:flex;flex-direction:column;gap:7px}
+.preview.danger{background:color-mix(in srgb,var(--stop) 8%,var(--panel));box-shadow:0 0 0 .5px color-mix(in srgb,var(--stop) 40%,transparent)}
+.preview .tie{color:var(--ink-soft);font-size:12px}
+text.cut{fill:var(--cut-ink)}
+text.lq{color:var(--ink-soft);font-style:italic}
+text.lq{fill:var(--ink-soft)}
+text.l1.line-text{font-family:inherit}
+text.nm{fill:var(--ink);font-weight:600}
+text.sid{fill:var(--ink-soft);font-family:var(--mono)}
+text.inf{font-style:normal;color:var(--ink-soft)}
+text.inf{fill:var(--ink-soft)}
+/* card G, the session node (session-node): title, slots as label chips, + chips, footer */
+text.ttl,text.ttl.inf{fill:var(--ink);font-weight:650;letter-spacing:-.01em}
+text.ttl2,text.ttl2.inf{fill:var(--req-ink);font-weight:500}
+g.slot rect.chip{fill:color-mix(in srgb,var(--tint) 11%,transparent)}
+g.slot text.chip-t{fill:var(--tint);font-weight:600}
+g.slot text.slot-t{fill:var(--ink-soft)}
+g.slot.user rect.chip{fill:color-mix(in srgb,var(--req-ink) 13%,transparent)}
+g.slot.user text.chip-t{fill:var(--req-ink)}
+g.slot.now rect.chip{fill:color-mix(in srgb,var(--act-ink) 13%,transparent)}
+g.slot.now text.chip-t{fill:var(--act-ink)}
+g.slot.now text.slot-t{font-style:italic}
+g.slot.now text.slot-t.inf{fill:var(--act-ink);font-style:normal}
+g.slot.needs rect.chip{fill:var(--signal)}
+g.slot.needs text.chip-t{fill:var(--on-brand)}
+g.slot.needs text.slot-t{fill:var(--signal);font-weight:600}
+/* the kind tag: crimson for an ask (Needs); a loose end's (Next) in the Assistant's colour for the kind */
+g.kt rect{fill:var(--card);stroke:var(--signal);stroke-width:1}
+g.kt text{font-weight:600;fill:var(--signal)}
+g.kt.k-decision rect,g.kt.k-approval rect{stroke:color-mix(in oklab,var(--glow-hue-decision) 72%,var(--ink))}
+g.kt.k-decision text,g.kt.k-approval text{fill:color-mix(in oklab,var(--glow-hue-decision) 72%,var(--ink))}
+g.kt.k-error rect,g.kt.k-interrupted rect{fill:var(--failure);stroke:none}
+g.kt.k-error text,g.kt.k-interrupted text{fill:var(--on-brand)}
+g.kt.k-action rect{stroke:color-mix(in oklab,var(--glow-hue-action) 72%,var(--ink))}
+g.kt.k-action text{fill:color-mix(in oklab,var(--glow-hue-action) 72%,var(--ink))}
+/* Next's source tag: a faint box, after the prototype's em.src */
+g.kt.src rect{fill:none;stroke:var(--rule);stroke-width:.6}
+g.kt.src text{fill:var(--ink-faint);font-family:var(--mono);font-weight:500}
+g.slot.next text.slot-t{font-style:italic}
+/* card G's trail: a dot per step, joined by a rule; the current step in the action colour; Next dotted and hollow */
+g.trail circle.dot{fill:var(--card);stroke:var(--ink-faint);stroke-width:1}
+g.trail line.link{stroke:var(--rule);stroke-width:1}
+g.trail text.tr-t{fill:var(--ink-soft)}
+g.trail g.cur text.tr-t{fill:var(--act-ink);font-weight:500}
+g.trail g.cur circle.dot{fill:var(--act-ink);stroke:var(--act-ink)}
+g.trail g.pre-nx line.link{stroke:var(--ink-faint);stroke-dasharray:1 2}
+g.trail g.nx circle.dot{fill:none;stroke-dasharray:1.5 1.5}
+g.trail g.nx text.tr-t{font-style:italic;opacity:.85}
+g.trail text.nx-l{fill:var(--tint);font-weight:600;letter-spacing:.04em}
+g.trail g.ask text.tr-t{fill:var(--signal);font-weight:600}
+g.trail g.ask circle.dot{fill:var(--signal);stroke:var(--signal)}
+g.plus-chip rect{fill:color-mix(in srgb,var(--ink-soft) 12%,transparent)}
+g.plus-chip text{fill:var(--ink-soft);font-family:var(--mono);font-weight:500}
+g.plus-chip.pass text,g.plus-chip.merged text{fill:var(--ok)}
+g.plus-chip.fail text{fill:var(--caution)}
+/* a plan that a newer turn may have passed */
+g.plus-chip.stale,g.slot.next.stale,g.trail g.nx.stale{opacity:.5}
+text.foot{fill:var(--ink-soft);font-family:var(--mono);font-weight:500}
+text.st{fill:var(--ink-soft);font-weight:600}
+.plate-obs text.st{fill:var(--ok)}
+.plate-sig text.st{fill:var(--signal)}
+/* card G's children: the child-of line, and a parent's roll-up strip (counts, then a chip per child) */
+text.kin{fill:var(--ink-soft);font-weight:500}
+g.kids line.kids-rule{stroke:var(--rule);stroke-width:.6;stroke-dasharray:3 2}
+g.kids text.kn{fill:var(--ink-soft);font-weight:600}
+g.kids text.kn.head{fill:var(--ink)}
+g.kids text.kn.you{fill:var(--signal)}
+g.kids text.kn.run{fill:var(--ok)}
+g.kc rect{fill:var(--card);stroke:var(--rule);stroke-width:1}
+g.kc text{fill:var(--ink-soft);font-weight:500}
+g.kc.run rect{stroke:var(--ok)}
+g.kc.run text{fill:var(--ok)}
+g.kc.done rect{stroke-dasharray:3 2}
+g.kc.you rect{fill:var(--signal);stroke:var(--signal)}
+g.kc.you text{fill:var(--on-brand);font-weight:600}
+/* a child that needs you for a red loose end, not an ask: its kind's colour, not crimson */
+g.kids text.kn.you:is(.k-decision,.k-approval){fill:color-mix(in oklab,var(--glow-hue-decision) 72%,var(--ink))}
+g.kids text.kn.you:is(.k-error,.k-interrupted){fill:color-mix(in oklab,var(--glow-hue-error) 72%,var(--ink))}
+g.kids text.kn.you.k-action{fill:color-mix(in oklab,var(--glow-hue-action) 72%,var(--ink))}
+g.kc.you:is(.k-decision,.k-approval) rect{fill:var(--glow-hue-decision);stroke:var(--glow-hue-decision)}
+g.kc.you:is(.k-error,.k-interrupted) rect{fill:var(--glow-hue-error);stroke:var(--glow-hue-error)}
+g.kc.you.k-action rect{fill:var(--glow-hue-action);stroke:var(--glow-hue-action)}
+g.kc.you:not(.k-ask) text{fill:var(--ink)}
+/* a loose end's kind tag on Next opens the Assistant at its item */
+g.kt.link{cursor:pointer}
+g.kt.link:hover rect{stroke-width:1.6}
+dl.facts dd.prose{word-break:normal;overflow-wrap:anywhere;white-space:pre-wrap;max-height:16em;overflow:auto}
+button.act.ack-busy{opacity:.6;cursor:progress}
+button.act.ack-done{background:var(--ok);color:var(--on-ok);box-shadow:none}
+button.act.ack-failed{color:var(--failure);background:none;box-shadow:0 0 0 .5px var(--failure)}
+.reach .ack-said{flex:1 1 100%;font-size:12px;color:var(--ink-soft)}
+.reach .ack-said.ack-failed{color:var(--failure)}
+button.act.ack-warn{color:var(--caution);background:none;box-shadow:0 0 0 .5px var(--caution)}
+.reach .ack-said.ack-warn{color:var(--caution)}
+img.glyphm,img.chip,img.agicon{border-radius:0;background:none;object-fit:contain}
+img.chip{vertical-align:-3px}
+img.agicon{width:15px;height:15px;flex:none}
+.glyph-disc.agicon{width:15px;height:15px;border-radius:50%;color:var(--on-brand);display:inline-grid;place-items:center;font-size:9px}
+
+/* ---------- the context panel: the selected session, beside it ---------- */
+.ctx{position:fixed;z-index:85;width:400px;max-width:calc(100vw - 16px);max-height:min(72vh,680px);
+  display:flex;flex-direction:column;padding:0 0 4px;font-size:12.5px;will-change:transform,opacity}
+.ctx-ghost{pointer-events:none}
+.ctx[hidden]{display:none}
+.ctx .bar{flex:none;display:flex;align-items:center;gap:6px;border-radius:var(--r-m) var(--r-m) 0 0;
+  padding:8px 14px 5px;font-size:11px;color:var(--ink-faint);background:transparent}
+.ctx .bar .where{flex:1}
+.ctx .bar .locate{font-size:11px;padding:4px 8px}
+.ctx .ch .conv-toggle{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 8px}
+.conv-count{font-size:10px;font-weight:600;line-height:1;padding:2px 5px;border-radius:99px;color:var(--on-tint);background:var(--tint)}
+.conv-count.zero{color:var(--ink-faint);background:var(--sink)}
+.ctx .bar .x{font-size:14px;padding:2px 8px}
+.ctx .cbody{overflow:auto;padding:0 14px 10px;min-height:0}
+.ctx .ch{padding-top:2px}
+.ctx .cbody > .filing:first-of-type{margin-top:6px}
+.ctx .cbody > dl.facts{margin-top:12px;padding-top:9px;border-top:.5px solid var(--rule-soft)}
+
+/* anchored: beside the node, with a pointer at it */
+.ctx-anchored::before{content:"";position:absolute;width:12px;height:12px;background:var(--glass-thick);
+  border:.5px solid var(--hair);transform:rotate(45deg)}
+.ctx-anchored[data-side="right"]::before{left:-6px;top:calc(var(--arrow-y) - 6px);border-width:0 0 .5px .5px}
+.ctx-anchored[data-side="left"]::before{right:-6px;top:calc(var(--arrow-y) - 6px);border-width:.5px .5px 0 0}
+.ctx-anchored[data-side="below"]::before{top:-6px;left:calc(var(--arrow-x) - 6px);border-width:.5px 0 0 .5px}
+.ctx-anchored.detached{box-shadow:0 0 0 1px var(--ink-faint),0 18px 50px var(--shadow);opacity:.9}
+.ctx-anchored.detached::before,.ctx-anchored[data-side="none"]::before{display:none}
+.ctx .bar .gone{color:var(--ink-soft)}
+
+.ctx.ctx-inline{position:static;width:auto;max-width:none;max-height:none;box-shadow:none;margin:0 0 0 14px;
+  background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
+.ctx-inline .cbody{overflow:visible;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);
+  column-gap:28px;align-items:start}
+.ctx-inline .cbody > :is(.ch,.xpaneltab){grid-column:1 / -1}
+.ctx-inline .cbody > :is(.filing,.xsection){grid-column:1}
+.ctx-inline .cbody > dl.facts{grid-column:2;grid-row:2 / span 4;margin-top:6px;border-top:0;padding-top:0}
+
+/* docked: a rail on the right; the page narrows beside it, so it covers nothing */
+.ctx-docked{top:0;right:0;bottom:0;width:420px;max-height:none;max-width:none;border-radius:0;
+  box-shadow:inset .5px 0 0 var(--rule),-12px 0 40px var(--shadow-soft);padding-top:6px}
+.ctx-docked .bar{border-radius:0}
+body.docked .top,body.docked .wrap{margin-left:28px;margin-right:0;width:calc(100vw - 420px - 56px);
+  min-width:0;max-width:none}
+
+/* floating: stays where you put it */
+.ctx-floating .bar{cursor:move;user-select:none;-webkit-user-select:none}
+.ctx-floating.moving{opacity:.85}
+
+/* a narrow window: every placement becomes a bottom sheet */
+@media (max-width:900px){
+  .ctx:not(.ctx-inline){top:auto !important;left:0 !important;right:0;bottom:0;width:auto;max-width:none;
+    max-height:55vh;border-radius:var(--r-l) var(--r-l) 0 0}
+  .ctx-anchored::before{display:none}
+  body.docked .top,body.docked .wrap{margin:0 auto;width:calc(100vw - 32px)}
+  body.ctx-open .wrap{padding-bottom:58vh}
+}
+
+/* ---------- new activity: a halo that shimmers round the edge, then fades ---------- */
+@property --halo-a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes halo-spin{to{--halo-a:360deg}}
+@keyframes halo-run{to{stroke-dashoffset:-100}}
+@keyframes halo-out{to{opacity:0}}
+g.halo{pointer-events:none;animation:halo-out .6s ease-in forwards}
+g.halo rect{fill:none}
+/* on a node that glows, the halo runs in the glow's colour (--halo-c); violet on one that does not */
+rect.halo-base{stroke:color-mix(in srgb,var(--halo-c,var(--halo)) 35%,transparent);stroke-width:2}
+rect.halo-run{stroke:var(--halo-c,var(--halo));stroke-width:2.5;stroke-linecap:round;stroke-dasharray:14 36;
+  filter:drop-shadow(0 0 3px var(--halo-c,var(--halo)));animation:halo-run 1.6s linear infinite}
+/* ---------- status glow: a soft light outside the plate that breathes; every glow in one phase ---------- */
+/* --glow-period comes from status-glow.js; StatusGlow.align starts each glow on the document clock */
+@keyframes glow-breath{from{opacity:var(--bloom-low)}to{opacity:var(--bloom-peak)}}
+:root rect.bloom{--bloom-low:.18;--bloom-peak:.9}
+:root[data-theme="dark"] rect.bloom{--bloom-low:.16;--bloom-peak:.8}
+/* under the halo, with reduced motion, and for a loose end you have seen: steady, at three quarters of the peak */
+rect.bloom{fill:var(--glow-c);pointer-events:none;filter:blur(var(--bloom-blur,8px));opacity:calc(var(--bloom-peak) * .75)}
+@media (prefers-reduced-motion:no-preference){rect.bloom:not(.held){animation:glow-breath calc(var(--glow-period) / 2) cubic-bezier(.37,0,.63,1) infinite alternate}}
+/* Running: a blurred light that turns round the plate once a period; with reduced motion only the held bloom */
+@keyframes glow-turn{to{stroke-dashoffset:-100}}
+rect.bloom-turn{display:none;fill:none;stroke:var(--glow-c);stroke-width:var(--turn-w);stroke-linecap:round;stroke-dasharray:22 78;
+  pointer-events:none;filter:blur(var(--bloom-blur,8px));opacity:var(--bloom-peak)}
+@media (prefers-reduced-motion:no-preference){rect.bloom-turn{display:inline;animation:glow-turn var(--glow-period) linear infinite}}
+/* a glow colour row: named swatches; crimson and violet greyed and struck out */
+.settings .grp.swatches{flex-wrap:wrap;width:auto;max-width:520px}
+.settings .grp.swatches button{display:inline-flex;align-items:center;gap:5px;padding:5px 8px}
+.settings .swatch .chip{width:11px;height:11px;border-radius:50%;background:var(--sw);box-shadow:0 0 0 .5px var(--rule)}
+.settings .swatch[data-swatch="off"] .chip{background:none;box-shadow:inset 0 0 0 1.5px var(--ink-faint)}
+.settings .swatch.on .chip{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--ink)}
+.settings .swatch.refused{cursor:not-allowed;color:var(--ink-faint);text-decoration:line-through}
+.settings .swatch.refused .chip{opacity:.35}
+.settings .set.off .swatch{cursor:default;opacity:.5}
+/* an ask, answered from the panel: crimson because a human is required */
+.asks{margin-top:10px}
+.ask{border-radius:var(--r-m);padding:10px 12px;margin-bottom:8px;background:var(--signal-wash);
+  box-shadow:inset 3px 0 0 var(--signal),inset 0 0 0 .5px color-mix(in srgb,var(--signal) 40%,transparent)}
+.askhead{display:flex;gap:10px;align-items:baseline;font-size:12.5px}
+.askhead b{color:var(--signal);font-weight:600}
+.askhead span:last-child{color:var(--ink-soft)}
+.asktitle{font-size:13px;margin-top:4px}
+.asksub{font-size:12px;color:var(--ink-soft);margin-top:4px}
+.askwarn{font-size:12px;color:var(--caution);margin-top:4px}
+/* a session whose agent runs in a Herdr pane: what this page can and cannot do for it */
+.panenotes{margin-top:10px;padding:8px 11px;border-radius:var(--r-m);background:var(--sink);font-size:12px;color:var(--ink-soft)}
+.panenotes b{color:var(--ink);font-weight:600}
+.panenotes ul{margin:4px 0 0;padding-left:16px}
+.ask .plabel{font-size:11px;color:var(--ink-faint);margin-top:8px}
+.ask .plabel.always{flex:1 1 100%;margin-top:0;overflow-wrap:anywhere}
+.ask pre.verbatim,.unsent pre.verbatim{margin:2px 0 0;padding:6px 8px;background:var(--card);border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule);
+  font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.ask pre.old{color:var(--ink-soft);text-decoration:line-through}
+.ask .answers{border-top:none;margin-top:8px;padding-top:0}
+.ask .askreach{border-top:none;margin-top:6px;padding-top:0}
+.askwhere{font-size:12px;color:var(--ink-soft);margin-top:4px}
+.asksaid{font-size:12px;color:var(--ink-soft);margin-top:6px}
+.asksaid.ack-failed{color:var(--failure)}
+.asksaid.ack-done{color:var(--ok)}
+.qform fieldset.q{border:none;margin:8px 0 0;padding:0}
+.qform legend{font-size:13px;font-weight:500;padding:0}
+.qform .choice{display:flex;gap:6px;align-items:center;font-size:13px;padding:1px 0}
+.qform input.qtext{width:100%;margin-top:3px;font:400 13px/1.4 var(--sf);color:var(--ink);
+  background:var(--card);border:0;border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule);padding:5px 7px}
+.qsteps{display:flex;gap:4px;margin-top:8px}
+.qsteps .qseg{all:unset;cursor:pointer;flex:1;height:4px;border-radius:2px;background:var(--wash)}
+.qsteps .qseg.done{background:color-mix(in srgb,var(--tint) 45%,transparent)}
+.qsteps .qseg.here{background:var(--tint)}
+.qsteps .qseg:focus-visible{outline:2px solid var(--tint);outline-offset:2px}
+.qstepof{font-size:11px;color:var(--ink-faint);margin-top:6px}
+.qform.stepped fieldset.q{margin-top:4px}
+.qreview{margin-top:6px;display:flex;flex-direction:column;gap:3px}
+.qrow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 8px;border-radius:var(--r-s);background:var(--card);
+  box-shadow:0 0 0 .5px var(--rule-soft)}
+.qrow .qq{font-size:12px;color:var(--ink-soft)}
+.qrow .qa{font-size:13px;grid-column:1;overflow-wrap:anywhere}
+.qrow .qa.none{color:var(--failure);font-style:italic}
+.qrow .qchange{all:unset;cursor:pointer;grid-row:1/3;grid-column:2;align-self:center;font:500 12px var(--sf);color:var(--tint)}
+.qform .qspace{flex:1}
+.callout li.pickable,li.need.stopped li.pickable{cursor:pointer}
+li.need.stopped li .resuming{color:var(--failure);font-style:italic}
+.callout li.pickable:hover{background:var(--signal-wash-hover)}
+/* Needs you: problems and notices under what waits on you. Not crimson: only an ask is. */
+.needs-kind{margin:10px 0 4px}
+.needs-kind h4,.needs-head{margin:0 0 4px;font:600 11px/1 var(--sf);letter-spacing:.02em;color:var(--ink-faint)}
+.needs-head + .callout,.needs-head + .quiet-box{margin-top:6px}
+.needs-kind > ul{margin:0;padding:0;list-style:none;font-size:12.5px}
+li.need{display:flex;gap:10px;align-items:baseline;padding:5px 8px;margin:0 -8px;border-radius:var(--r-s)}
+li.need .need-text{flex:1;min-width:0;color:var(--ink)}
+li.need .need-cmd{flex:none;font-size:11.5px;color:var(--ink-soft);user-select:all}
+li.need .act{flex:none;font-size:11.5px;padding:2px 8px}
+li.need.xnotice{display:flex;background:none;padding:5px 8px;color:var(--x)}
+li.need.stopped li.pickable:hover{background:var(--wash)}
+.needs-note-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--tint)}
+:root[data-layout="panes"] .side .needs-kind{margin:8px 8px 4px}
+:root[data-layout="panes"] .side li.need{flex-wrap:wrap;gap:2px 8px;padding:5px 6px;margin:0 -6px}
+:root[data-layout="panes"] .side li.need .need-text{flex:1 1 100%}
+:root[data-layout="panes"] .side li.need .need-cmd{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:11px}
+
+/* Subject, Activity and Request inks: the same on the node and the panel. */
+:root{--subject-ink:#1F5FA8; --act-ink:#5E35C9; --req-ink:#0B7068; --act-soft:#EEE8FB; --act-rule:#C9BAF2}
+:root[data-theme="dark"]{--subject-ink:#7DB4F0; --act-ink:#C3AEFF; --req-ink:#5CCFC4; --act-soft:#251E38; --act-rule:#4A3D73}
+dl.facts dd.subject{font-weight:600;color:var(--subject-ink)}
+dl.facts dd.activity{font-size:12.5px;color:var(--act-ink)}
+text.l1.inf{font-weight:600;fill:var(--subject-ink)}
+text.lq.inf{fill:var(--act-ink)}
+
+
+/* ---- lineage: a spawned session under its parent ---- */
+.lin{fill:none;stroke:var(--ink-soft);stroke-width:1.4}
+.lin.sig{stroke:var(--signal);stroke-width:1.8}
+.lin.tray{stroke:var(--rule);stroke-width:2}
+.start-mark > circle{fill:var(--card);stroke:var(--ink-soft);stroke-width:1.2}
+.start-mark .icon,.start-icon{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
+.start-mark.sig > circle{stroke:var(--signal)}
+.start-icon{vertical-align:-2px;margin-left:3px}
+g.dimmed{opacity:.42}
+g.dimmed:hover{opacity:.8}
+/* a ghost: a forgotten parent, a reference only. Broken lines say the parent is gone. */
+g.ghost rect.plate{fill:none;stroke:var(--ink-faint);stroke-width:1;stroke-dasharray:4 3;filter:none}
+g.ghost text.l1{fill:var(--ink-soft);font-weight:500}
+g.ghost text.l2{fill:var(--ink-faint)}
+g.ghost image{opacity:.55}
+.lin.ghost,g.cluster .lin.ghost{stroke:var(--ink-faint);stroke-opacity:1;stroke-dasharray:4 3}
+.legend .ghost-key i{display:inline-block;width:22px;height:0;border-top:1.6px dashed var(--ink-faint);vertical-align:middle}
+.spawn-at{cursor:pointer}
+.fleetg .plus{fill:var(--ink-soft)}
+.fleetg:hover .plus{fill:var(--ink);text-decoration:underline}
+.fleetg:hover circle{stroke:var(--ink);stroke-width:3}
+.hub-plus{fill:var(--ink-faint);font-weight:500}
+.hub-plus:hover,g.hubg:hover .hub-plus{fill:var(--ink)}
+g.tray-badge{cursor:pointer}
+g.tray-badge rect{fill:var(--card);stroke:var(--ink-soft)}
+g.tray-badge text{fill:var(--ink);font-family:var(--sf)}
+g.tray-badge:hover rect{stroke:var(--ink)}
+g.tray-badge.sig rect{fill:var(--signal);stroke:var(--signal)}
+g.tray-badge.sig text{fill:var(--on-signal)}
+g.tray-row text.l2{fill:var(--ink-soft)}
+.legend .lin-key i{display:inline-block;width:22px;height:0;border-top:1.6px solid var(--ink-soft);vertical-align:middle}
+.hint{font-size:11.5px;color:var(--ink-soft)}
+.hint.warn-s{color:var(--failure)}
+button.link{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:2px}
+button.link:hover{text-decoration-color:var(--ink)}
+.kids div{margin-bottom:2px}
+button.act[disabled],.settings button[disabled]{opacity:.38;cursor:not-allowed}
+button.act.closer{margin-left:auto}
+
+/* ---- the spawn form: popover, sheet or composer ---- */
+#spawn[hidden]{display:none}
+.spawn-form{font-size:12.5px;color:var(--ink)}
+.spawn-form .field{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--ink-faint)}
+.spawn-form textarea,.spawn-form input:not([type=checkbox]){font:400 13px/1.4 var(--sf);color:var(--ink);
+  background:var(--panel);border:0;border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule);padding:6px 8px;resize:vertical}
+.spawn-form input.mono{font-family:var(--mono);font-size:12px}
+.spawn-form .agents{display:flex;gap:6px;flex-wrap:wrap}
+.spawn-form .agents.runin{align-items:baseline}
+.spawn-form .agents .act{display:inline-flex;align-items:center;gap:4px}
+.spawn-form .agents .agicon{width:14px;height:14px}
+.spawn-form .check{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink)}
+.spawn-form input[type=checkbox]{all:revert;margin:0;flex:none}
+.spawn-form .from{font-size:12.5px;color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.spawn-form .from .agicon{width:15px;height:15px}
+.spawn-form .spawn-error{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.spawn-form .row{display:flex;align-items:center;gap:8px}
+.spawn-sheet{display:flex;flex-direction:column;gap:14px}
+.spawn-popover{position:fixed;z-index:95;width:380px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:9px;
+  padding:10px 12px 12px}
+.spawn-popover .bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:.5px solid var(--rule-soft)}
+.spawn-popover .more summary{cursor:pointer;font-size:12px;color:var(--ink-soft)}
+.spawn-popover .more[open]{display:flex;flex-direction:column;gap:9px}
+.spawn-composer{position:fixed;z-index:95;left:50%;transform:translateX(-50%);bottom:24px;width:min(900px,calc(100vw - 32px));
+  display:flex;flex-direction:column;gap:8px;border-radius:var(--r-l);padding:10px 12px}
+.spawn-composer .crow{display:flex;align-items:center;gap:8px}
+.spawn-composer .crow:first-child{justify-content:space-between}
+.spawn-composer .chips{flex-wrap:wrap;gap:6px}
+.spawn-composer .chiplab,.spawn-composer .chipnote{font-size:11.5px;color:var(--ink-soft);display:inline-flex;align-items:center;gap:4px;
+  background:var(--panel);box-shadow:0 0 0 .5px var(--rule);border-radius:12px;padding:2px 4px 2px 9px}
+.spawn-composer .chipnote{padding-right:9px}
+.spawn-composer .chipsel,.spawn-composer .chipin{border:0;background:none;padding:2px 4px;font-size:12px}
+.spawn-composer .chipin.needed{outline:1.5px solid var(--failure);border-radius:8px}
+.spawn-composer textarea.prompt{flex:1;font-size:14px;min-height:56px}
+.spawn-composer .go{align-self:stretch;display:flex;align-items:center;padding:0 16px}
+@media (max-width:900px){.spawn-popover{left:8px!important;right:8px;width:auto}}
+/* the spawn form's model and effort pick (#594) */
+.mp-b{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:var(--r-s);background:color-mix(in srgb,var(--wash) 60%,transparent)}
+.mp-b[hidden],.mp-cline[hidden]{display:none}
+.mp-brow{display:flex;align-items:center;gap:8px}
+.mp-blab{width:44px;flex:none;font-size:11.5px;color:var(--ink-faint)}
+select.pick.mp-msel{flex:1;min-width:0;max-width:none}
+.mp-b .mp-status,.mp-b .mp-typed,.mp-b .mp-ehint{padding-left:52px}
+.mp-status{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-soft)}
+.mp-fresh,.mp-loading,.mp-dim{color:var(--ink-faint);font-size:11.5px}
+.mp-empty{color:var(--ink-soft)}
+.mp-stale,.mp-failed{color:var(--caution);font-weight:600}
+.mp-refresh{border:0;background:none;color:var(--tint);cursor:pointer;font-size:13px;padding:0 4px;border-radius:5px}
+.mp-refresh:hover{background:var(--slate)}
+.mp-refresh[disabled]{color:var(--ink-faint);cursor:default}
+.mp-spin{width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:2px solid var(--rule);border-top-color:var(--tint);animation:mp-spin .8s linear infinite}
+@keyframes mp-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.mp-spin{animation:none}}
+.mp-effort{display:flex;flex-direction:column;gap:4px}
+.mp-seg{display:inline-flex;flex-wrap:wrap;border-radius:7px;background:var(--sink);padding:2px;gap:2px}
+.mp-seg button{border:0;background:none;font:500 11.5px var(--sf);color:var(--ink-soft);padding:3px 8px;border-radius:5px;cursor:pointer}
+.mp-seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px var(--shadow-soft)}
+.mp-seg button.unsure,.spawn-composer .chipsel.unsure{font-style:italic}
+.mp-typed{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.mp-typeto{border:0;background:none;color:var(--tint);font-size:15px;font-weight:600;cursor:pointer;padding:2px 4px;border-radius:5px}
+.mp-typeto:hover,.mp-typeto.on{color:var(--tint);background:var(--slate)}
+.spawn-form input.mp-typein{width:100%;box-sizing:border-box}
+.mp-cline{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.mp-cline .mp-typed{flex:1;min-width:240px}
+/* the live model popover on a panel header's agent icon (#597) */
+#livepick[hidden]{display:none}
+.live-pick{position:fixed;z-index:96;width:360px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px}
+.live-pick .bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:.5px solid var(--rule-soft)}
+.live-pick .lp-title{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.live-pick .agicon{width:15px;height:15px}
+.live-pick .lp-note{padding-left:52px}
+.lp-said{font-size:11.5px;color:var(--ink-soft)}
+.lp-held{color:var(--caution);font-weight:600}
+.lp-failed{color:var(--failure);font-weight:600}
+button.agpick{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;flex:none;display:grid;place-items:center}
+button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate)}
+
+/* ---- Close session: the confirm dialog ---- */
+.modal{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;
+  background:var(--scrim);padding:16px}
+.modal[hidden]{display:none}
+.dialog{width:min(480px,100%);border-radius:var(--r-l);padding:18px 20px 16px;display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--ink)}
+.dialog h2{margin:0;font:600 15px/1.3 var(--sf);letter-spacing:-.012em;display:flex;align-items:center;gap:4px}
+.dialog h2 .agicon{width:16px;height:16px}
+.dialog .dname{color:var(--ink-soft);font-size:12.5px}
+.dialog ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;line-height:1.45}
+.dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+.dialog .name-field{position:relative}
+.dialog .name-field input{position:relative;background:transparent}
+.dialog .name-ghost{position:absolute;inset:0;padding:6px 8px;font:400 12px/1.4 var(--mono);border-radius:var(--r-s);
+  background:var(--panel);color:transparent;white-space:pre;overflow:hidden;pointer-events:none}
+.dialog .name-ghost b{font-weight:400;color:var(--ink-faint);opacity:.7}
+.dialog .name-why{font-size:11.5px;color:var(--ink-soft);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dialog .name-why kbd{font:11px var(--mono);border:.5px solid var(--rule);border-radius:4px;padding:0 4px;background:var(--panel)}
+
+/* ---- Inset glass: one column under a glass toolbar; the Ledger's tasks are rounded cards ---- */
+:root[data-layout="glass"] #root > .top{position:sticky;top:0;z-index:60;border-bottom:0;padding:12px 0 10px;row-gap:8px}
+/* the glass runs the width of the window, behind the toolbar's own column */
+:root[data-layout="glass"] #root > .top::before{content:"";position:absolute;z-index:-1;inset:0 -100vw;
+  background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%)}
+/* the scroll edge: a soft fade where the page meets the bar, only while the page runs under it */
+:root[data-layout="glass"] #root > .top::after{content:"";position:absolute;inset:100% -100vw auto;height:14px;pointer-events:none;
+  background:linear-gradient(var(--shadow-soft),transparent);opacity:0;transition:opacity .2s}
+:root[data-layout="glass"] body.scrolled #root > .top::after{opacity:.6}
+:root[data-layout="glass"] #root > .top .ctl{flex:1 1 100%;margin:2px 0 0}
+:root[data-layout="glass"] #root > .top.folded{padding:6px 0 5px}
+:root[data-layout="glass"] .wrap{padding-top:6px}
+
+/* ---- Three panes: a sidebar, the list, and an inspector that slides in from the right ---- */
+:root[data-layout="panes"]{--side:276px}
+:root[data-layout="panes"] #root{margin-left:var(--side);margin-right:var(--ctx-room,0px)}
+:root[data-layout="panes"] .side{position:fixed;z-index:70;left:0;top:0;bottom:0;width:var(--side);overflow:auto;
+  padding:18px 12px 32px;display:flex;flex-direction:column;gap:6px;
+  background:color-mix(in srgb,var(--sink) 72%,transparent);-webkit-backdrop-filter:blur(40px) saturate(170%);
+  backdrop-filter:blur(40px) saturate(170%);box-shadow:inset -.5px 0 0 var(--rule)}
+:root[data-layout="panes"] .side > *{min-width:0;max-width:100%}
+:root[data-layout="panes"] .side .top{flex-direction:column;align-items:flex-start;gap:3px;width:auto;min-width:0;margin:0;
+  padding:4px 8px 10px;border:0}
+:root[data-layout="panes"] .side .top h1{font-size:22px;font-weight:700;letter-spacing:-.024em}
+:root[data-layout="panes"] .side .top .sub{font-size:12px}
+:root[data-layout="panes"] .side-head{margin:14px 8px 4px;font:600 11px/1 var(--sf);letter-spacing:.02em;color:var(--ink-faint)}
+:root[data-layout="panes"] .side .callout{flex-direction:column;gap:6px;margin:0;padding:10px}
+:root[data-layout="panes"] .side .callout .cmd{margin:0;font-size:11px}
+:root[data-layout="panes"] .side .callout ul{margin:2px 0 0}
+:root[data-layout="panes"] .side .callout li{flex-wrap:wrap;gap:2px 8px;padding:5px 6px;margin:0 -6px;cursor:pointer}
+:root[data-layout="panes"] .side .callout li:hover{background:var(--signal-wash)}
+:root[data-layout="panes"] .side .callout li .p{flex:1 1 100%}
+:root[data-layout="panes"] .side .quiet-box{margin:0;padding:10px;font-size:12px;background:transparent;box-shadow:none}
+:root[data-layout="panes"] .side-tasks{list-style:none;margin:0;padding:0}
+:root[data-layout="panes"] .side-tasks li{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:var(--r-s);
+  cursor:pointer;font-size:13px}
+:root[data-layout="panes"] .side-tasks li i{width:8px;height:8px;border-radius:50%;flex:none;background:var(--hue,var(--ink-faint))}
+:root[data-layout="panes"] .side-tasks li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-layout="panes"] .side-tasks li b{font-weight:500;font-size:11.5px;color:var(--ink-faint);font-variant-numeric:tabular-nums}
+:root[data-layout="panes"] .side-tasks li:hover{background:var(--wash)}
+:root[data-layout="panes"] .side .ctl{flex-direction:column;align-items:stretch;gap:8px;margin:0;padding:0 2px}
+:root[data-layout="panes"] .side .ctl > button,:root[data-layout="panes"] .side .ctl select{text-align:left;width:100%;max-width:none}
+:root[data-layout="panes"] .side .ctl .grp{flex-wrap:wrap;justify-content:space-between;width:auto;padding:3px}
+:root[data-layout="panes"] .side .ctl .grp button{padding:5px 8px;flex:1 1 auto}
+:root[data-layout="panes"] .side .ctl label{justify-content:space-between}
+:root[data-layout="panes"] .side .ctl .note{margin:0;font-size:11px}
+:root[data-layout="panes"] .wrap,:root[data-layout="panes"] body.docked .wrap,:root[data-layout="panes"] body.docked.conv-open .wrap{
+  width:auto;min-width:0;max-width:none;margin:0 32px;padding-top:12px}
+:root[data-layout="panes"] .scroller{height:var(--field-h,calc(100vh - 300px))}
+:root[data-layout="panes"] .legend{margin-top:4px;padding-top:8px;font-size:11.5px}
+:root[data-layout="panes"] .legend-keys{gap:4px 16px}
+/* the inspector: full height on the right; #root's right margin follows it frame by frame */
+:root[data-layout="panes"] .ctx-docked{width:420px;border-radius:0;padding-top:8px;background:var(--glass-thick)}
+:root[data-layout="panes"] .ctx-docked.panel-wide{width:min(var(--conv-w,980px),calc(100vw - var(--side) - 320px))}
+/* a narrow window makes the inspector a bottom sheet, which takes no width from the list */
+@media (max-width:900px){:root[data-layout="panes"] #root{margin-right:0}}
+
+/* ---- Focus + sheet: a large title, waiting sessions as cards, two-line rows, a bottom sheet ---- */
+/* the Ledger is a reading column; the Constellation takes the window's width */
+:root[data-layout="focus"]{--mainw:min(1180px,94vw)}
+:root[data-layout="focus"] body[data-view="constellation"]{--mainw:calc(100vw - 48px)}
+:root[data-layout="focus"] body[data-view="constellation"] .top,:root[data-layout="focus"] body[data-view="constellation"] .wrap{min-width:0}
+:root[data-layout="focus"] #root > .top{border:0;padding:20px 0 8px;gap:4px 14px}
+:root[data-layout="focus"] #root > .top.folded{padding-top:8px}
+:root[data-layout="focus"] #root > .top h1{font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.024em}
+:root[data-layout="focus"] #root > .top .sub{font-size:13.5px;letter-spacing:-.006em}
+:root[data-layout="focus"] .callout.waits{display:block;background:none;box-shadow:none;padding:0;margin:14px 0 4px}
+:root[data-layout="focus"] .callout.waits .n,:root[data-layout="focus"] .callout.waits .cmd{display:none}
+:root[data-layout="focus"] .callout.waits .what > b{display:block;font-size:20px;font-weight:600;letter-spacing:-.018em;color:var(--signal);margin-bottom:10px}
+:root[data-layout="focus"] .callout.waits ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:0}
+:root[data-layout="focus"] .callout.waits li{flex-direction:column;align-items:flex-start;gap:3px;margin:0;padding:14px 16px;
+  background:var(--card);border-radius:var(--r-l);box-shadow:0 0 0 .5px var(--rule),0 2px 8px var(--shadow-soft);
+  transition:transform .12s ease-out,box-shadow .2s}
+:root[data-layout="focus"] .callout.waits li:hover{background:var(--card);box-shadow:0 0 0 1px var(--signal),0 6px 18px var(--shadow-soft)}
+:root[data-layout="focus"] .callout.waits li:active{transform:scale(.98)}
+:root[data-layout="focus"] .callout.waits li > .ask{font-size:14px;font-weight:600;color:var(--ink);letter-spacing:-.01em;order:-1}
+:root[data-layout="focus"] .callout.waits li .p{max-width:100%}
+:root[data-layout="focus"] .quiet-box{font-size:13px;padding:8px 14px;margin-top:12px}
+:root[data-layout="focus"] .wrap > .ctl{margin:12px 0 8px;gap:7px 12px}
+:root[data-layout="focus"] .wrap > .ctl input[type=range]{width:80px}
+/* the field takes what the window has left under the header and over the legend (fleet.js) */
+:root[data-layout="focus"] .scroller{height:var(--field-h,calc(100vh - 300px)) !important;resize:none}
+:root[data-layout="focus"] body[data-view="constellation"] .wrap{padding-bottom:0}
+:root[data-layout="focus"] .legend{margin:10px 0 0;padding-top:0;font-size:11.5px}
+:root[data-layout="focus"] .legend-keys{gap:4px 16px}
+:root[data-layout="focus"] body:not([data-view="constellation"]).ctx-open .wrap{padding-bottom:55vh}
+/* the sheet: pinned to the bottom, dragged by its bar, rests at half or full height */
+:root[data-layout="focus"] .ctx.ctx-sheet{position:fixed;top:auto !important;left:0 !important;right:0;bottom:0;margin:0 auto;
+  width:min(max(760px,72vw),calc(100vw - 16px));max-width:none;height:92vh;max-height:none;z-index:110;
+  border-radius:var(--r-l) var(--r-l) 0 0;padding:0 0 4px;font-size:13px;
+  box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 -10px 40px var(--shadow)}
+:root[data-layout="focus"] .ctx-sheet .bar{cursor:grab;touch-action:none;padding:20px 18px 8px;position:relative;user-select:none;-webkit-user-select:none}
+:root[data-layout="focus"] .ctx-sheet .bar:active{cursor:grabbing}
+:root[data-layout="focus"] .ctx-sheet .bar::before{content:"";position:absolute;left:50%;top:7px;width:38px;height:5px;margin-left:-19px;
+  border-radius:3px;background:var(--rule)}
+:root[data-layout="focus"] .ctx-sheet .cbody{padding:0 18px 18px}
+:root[data-layout="focus"] .ctx-sheet.panel-wide{width:min(var(--conv-w,980px),calc(100vw - 16px));height:92vh;max-height:none}
+:root[data-layout="focus"] .ctx-sheet .conv-slot{height:auto;min-height:120px}
+:root[data-layout="focus"] .conv-host{z-index:111}
+.sheet-scrim{position:fixed;inset:0;z-index:105;background:var(--scrim);opacity:0;pointer-events:none}
+
+/* ---- the system's own asks: less motion, less transparency, more contrast ---- */
+@media (prefers-reduced-transparency:reduce){
+  :root{--glass:var(--card);--glass-thick:var(--card)}
+  *{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+}
+@media (prefers-contrast:more){
+  :root{--rule:var(--ink-soft);--rule-soft:var(--ink-faint);--glass:var(--card);--glass-thick:var(--card)}
+  .ctx,.card,.sheet,.dialog,.spawn-popover,.live-pick,.spawn-composer{box-shadow:0 0 0 1.5px var(--ink)}
+}
+@media (prefers-reduced-motion:reduce){
+  button:active,.pickable:active{transform:none !important}
+  button.act,.settings button,.retry,.edge.trunk{transition:none}
+}
+
+/* hage extensions: tier-1 data drawn in hage's own style. Tones: quiet, ok, caution, info; never crimson. */
+:root{--x-quiet:var(--ink-soft);--x-ok:var(--ok);--x-caution:var(--caution);--x-info:var(--tint)}
+.tone-quiet{--x:var(--x-quiet)}.tone-ok{--x:var(--x-ok)}.tone-caution{--x:var(--x-caution)}.tone-info{--x:var(--x-info)}
+.xbadge rect{fill:var(--card);stroke:var(--x);stroke-width:.8}
+.xbadge text{fill:var(--x);font-family:var(--sf);font-weight:500}
+.xstrip-bg{fill:var(--wash)}
+.xline{fill:var(--ink-soft);font-family:var(--sf)}
+.flag.xflag{color:var(--x);background:none;box-shadow:inset 0 0 0 .8px var(--x)}
+.xicon{width:11px;height:11px;vertical-align:-1px;margin-right:3px}
+dd.xfacts .xline{color:var(--ink-soft);font-size:12px}
+dd.xfacts .flag.xflag:first-child{margin-left:0}
+.xhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.xstatus{color:var(--x);border-radius:6px;padding:1px 7px;box-shadow:inset 0 0 0 .8px var(--x)}
+button.xstatus.xpress{font:inherit;font-weight:600;background:none;border:0;cursor:pointer}
+button.xstatus.xpress:hover,button.xstatus.xpress:focus-visible{background:var(--wash)}
+.xnotice{display:inline-flex;gap:6px;align-items:center;color:var(--x);background:var(--wash);border-radius:7px;padding:2px 4px 2px 9px}
+.xnotice .act{font-size:11.5px;padding:2px 8px}
+.xbadge.xpress,.flag.xflag.xpress{cursor:pointer}
+/* A pressable part on a node (an edge part, a pressable badge) grows from its own centre: the host's spring sets the scale. */
+.xedge .xpart,.xbadge.xpress{transform-box:fill-box;transform-origin:center}
+.xedge .xpart{cursor:pointer}
+.xbadge.xpress:hover rect{fill:var(--wash)}
+.flag.xflag.xpress:hover,.flag.xflag.xpress:focus-visible{background:var(--wash)}
+/* A layer: a modal over the page, on body, under the Close session dialog. */
+.xlayer-modal{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+  background:var(--scrim);padding:24px}
+.xlayer-box{width:min(1100px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;color:var(--ink);
+  background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:var(--r-l);
+  box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 18px 50px var(--shadow);outline:none}
+.xlayer-box > .xmount{display:flex;flex-direction:column;min-height:0;flex:1}
+/* A popover: a box next to its anchor, placed once at open. Over a modal too (z 120). */
+.xlayer-popover{position:fixed;z-index:121;max-width:min(420px,calc(100vw - 16px));max-height:min(60vh,520px);overflow:auto;
+  color:var(--ink);background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 10px 30px var(--shadow);padding:10px 12px}
+/* A wire between two Constellation nodes, from an extension: its tone, its line, a bead with a count. */
+.xwire-path,.xwire-mark{fill:none;stroke:var(--x);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.xwire.line-dashed .xwire-path{stroke-dasharray:6 4}
+.xwire.line-dotted .xwire-path{stroke-dasharray:0 4;stroke-width:2}
+.xwire-hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:none}
+.xwire.xpress .xwire-hit{pointer-events:stroke}
+.xwire-bead circle{fill:var(--card);stroke:var(--x);stroke-width:1}
+.xwire-bead text{fill:var(--x);font-family:var(--sf);font-weight:600}
+.xwire.xpress{cursor:pointer}
+.xwire.xpress:hover .xwire-bead circle,.xwire.xpress:focus-visible .xwire-bead circle{fill:var(--wash)}
+.xwire.xpress:hover .xwire-path{stroke-width:2}
+.xwire:focus{outline:none}
+.xsection{margin-top:12px;padding-top:9px;border-top:.5px solid var(--rule-soft)}
+.xsection h4{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.04em}
+.xsection h4:empty{display:none}
+.xpaneltab{margin-top:12px;padding-top:9px;border-top:.5px solid var(--rule-soft)}
+/* a section whose mount is empty is not shown, so it can wait for its data with no empty heading */
+.xsection:has(> .xmount:empty),dd.xsection-dd:has(> .xmount:empty),dt.xsection-dt:has(+ dd.xsection-dd > .xmount:empty){display:none}
+.settings .xext .xid{color:var(--ink-faint);font-size:11px}
+.settings .xstate{font-weight:600}
+.settings .xstate.st-loaded{color:var(--ok)}.settings .xstate.st-failed{color:var(--caution)}
+.settings .xwhy{color:var(--ink-faint);font-size:11.5px}
+.settings .xtab{grid-column:1/-1}
+
+/* ---- a Needs you item flies to its node (node-flight.js) ---- */
+.flight-ghost{position:fixed;z-index:300;pointer-events:none;box-sizing:border-box;
+  padding:8px 12px;border-radius:var(--r-m);background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  box-shadow:0 0 0 1.5px var(--tint),0 12px 30px var(--shadow);
+  overflow:hidden;white-space:nowrap;font:600 13px/1.3 var(--sf);color:var(--ink)}
+/* the pulse rides rect.plate, the one shape the Constellation, the Lanes and the Ledger share
+   (box-shadow does nothing on an SVG element); a Ledger row washes too, as its node sits in the last cell */
+rect.plate.flight-pulse{animation:flight-pulse 1.4s cubic-bezier(.2,.7,.3,1) both;animation-delay:var(--pulse-delay,0ms)}
+@keyframes flight-pulse{0%{stroke:var(--tint);stroke-width:7px}35%{stroke:var(--tint);stroke-width:4px}100%{stroke-width:1px}}
+tr.flight-wash > td{animation:flight-wash 1.4s cubic-bezier(.2,.7,.3,1) both;animation-delay:var(--pulse-delay,0ms)}
+@keyframes flight-wash{0%{background:color-mix(in srgb,var(--tint) 26%,transparent)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){rect.plate.flight-pulse{animation:none;stroke:var(--tint);stroke-width:3px}
+  tr.flight-wash > td{animation:none;background:color-mix(in srgb,var(--tint) 18%,transparent)}}
+
+/* an extension's side column (hage.side): fixed at the right edge, over the inline and docked panel;
+   the page narrows beside it, at the width the extension gives */
+/* each extension view is its own stacking context, so a view's z-index never reaches the chrome above it (a lane card once painted over the toolbar) */
+.xview{position:relative;z-index:0}
+.xside{position:fixed;z-index:87;top:0;right:0;bottom:0;width:var(--xside-w,0px);overflow:hidden}
+.xside > .xmount-side{height:100%}
+body.with-side .top,body.with-side .wrap{margin-left:24px;margin-right:auto;width:calc(100vw - var(--xside-w) - 48px);
+  min-width:0;max-width:none}
+body.with-side.docked .top,body.with-side.docked .wrap{width:calc(100vw - var(--xside-w) - 420px - 56px)}
+body.with-side .ctx-docked{right:var(--xside-w)}
+body.with-side #dv-bar,body.with-side .spawn-composer{left:calc((100vw - var(--xside-w)) / 2);
+  width:min(860px,calc(100vw - var(--xside-w) - 32px))}
+
+/* A toast (level 108): a status line at the bottom centre, on body; the newest is at the bottom. */
+.xtoasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:125;display:flex;flex-direction:column;
+  align-items:center;gap:8px;pointer-events:none}
+.xtoast{pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:min(560px,calc(100vw - 32px));padding:9px 14px;
+  color:var(--ink);font-size:13px;background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 10px 30px var(--shadow)}
+.xtoast.kind-error{color:var(--caution)}
+.xtoast-text{min-width:0;overflow-wrap:anywhere}
+
+/* Level 118: core's session list for hage.pickSession (when no extension draws the pick). */
+.xpick{display:flex;flex-direction:column;gap:8px;padding:16px;min-height:0;overflow:hidden;color:var(--ink)}
+.xpick-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.xpick-title{font-weight:600}
+.xpick-q{font:inherit;padding:6px 10px;border-radius:var(--r-s);border:.5px solid var(--rule);background:var(--paper);color:var(--ink)}
+.xpick-said{font-size:12.5px;color:var(--caution)}
+.xpick-said:empty{display:none}
+.xpick-list{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0}
+.xpick-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 10px;border:0;border-radius:var(--r-s);background:transparent;color:inherit;font:inherit;text-align:left;cursor:default}
+.xpick-row:hover{background:var(--sink)}
+.xpick-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xpick-state{font-size:11.5px;color:var(--ink-soft);white-space:nowrap}
+.xpick-state.state-driven{color:var(--ok)}
+.xpick-state.state-never{color:var(--caution)}
+.xpick-empty{font-size:12.5px;color:var(--ink-faint);padding:8px 10px}

@@ -1,0 +1,340 @@
+"use strict";
+// The built-in subagents page half, through the real page host. The module keeps its reads per
+// session across tests, so each test uses its own session id.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const ExtHost = require("../../src/hage/web/static/ext-host.js");
+
+const PAGE = path.join(__dirname, "../../src/hage/extensions/subagents/page.js");
+const NOW = 1760000000;
+
+function el(tag, props = {}, kids = []) {
+  const node = {tag, attrs: {}, dataset: {}, kids: [], text: "", style: {},
+    classList: {
+      contains: (c) => (node.attrs.class || "").split(" ").includes(c),
+      add: (...cs) => { node.attrs.class = [...new Set([...(node.attrs.class || "").split(" ").filter(Boolean), ...cs])].join(" "); },
+    },
+    append: (...ks) => {
+      const added = ks.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
+      for (const k of added) if (typeof k === "object") k.parentNode = node;
+      node.kids.push(...added);
+    },
+    remove: () => { if (node.parentNode) node.parentNode.kids = node.parentNode.kids.filter((k) => k !== node); node.parentNode = null; },
+    contains: (other) => other === node || node.kids.some((k) => typeof k === "object" && k.contains(other)),
+    getBoundingClientRect: () => ({left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10}),
+    replaceChildren: (...ks) => { node.kids = []; node.append(...ks); },
+    get textContent() { return node.text + node.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(""); },
+  };
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "text") node.text = String(v);
+    else if (k === "dataset") Object.assign(node.dataset, v);
+    else node.attrs[k] = v;
+  }
+  node.append(kids);
+  return node;
+}
+const h = (tag, props, ...kids) => el(tag, props, kids);
+const find = (node, pred, out = []) => {
+  if (pred(node)) out.push(node);
+  node.kids.forEach((k) => typeof k === "object" && find(k, pred, out));
+  return out;
+};
+const cls = (c) => (n) => (n.attrs.class || "").split(" ").includes(c);
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+// The page around the Constellation: session forms, core settings, the pick and the body.
+const fieldOf = (sessions, settings = {}) => ({sessions, settings: {subagentsTree: "all", subagentNodes: "beads", ...settings},
+  picked: null, opened: [], body: h("body", {})});
+const node = (host, x, sc = 1) => {
+  const L = host.measureNode(x, {sc, width: 270 * sc});
+  return Object.assign(host.drawNode(x, {x: 0, y: 0, w: 270 * sc, h: L.h}, {sc, measured: L}), {L});
+};
+const session = (more = {}) => ({id: "s_1", agent: "claude", name: "fix tests", liveness: "alive", ...more});
+
+async function panel({sid, replies = [], field = null, revealed = [], status = "loaded"}) {
+  const calls = [];
+  const host = ExtHost.create({
+    tabId: "t",
+    pageCore: ["session.subagents"],
+    rpc: async (method) => {
+      if (method === "extensions.list") {
+        return {extensions: [{id: "subagents", name: "Subagents", status, source: "built-in", version: 1,
+          oldestVersion: 1, page: {file: "page.js", style: "page.css"}, needs: {}, settings: [], public: {}}]};
+      }
+      throw new Error(`unknown ${method}`);
+    },
+    importModule: (url) => (url === "/ext/subagents/page.js" ? import(PAGE) : null),
+    addStyle: () => {},
+    stream: () => new Promise(() => {}),
+    redraw: () => {}, reload: () => {}, warn: (w) => { throw new Error(w); },
+    core: {
+      call: async (name, params) => {
+        calls.push([name, params]);
+        const r = replies.shift();
+        if (r instanceof Error) throw r;
+        return r;
+      },
+      sessions: () => field?.sessions || [], tasks: () => [], setting: (key) => field?.settings[key] ?? null,
+      picked: () => field?.picked ?? null,
+      open: (id, e, opts) => { if (field) { field.opened.push([id, opts]); field.picked = id; } },
+      nodeClass: () => "plate-obs",
+      agentIcon: () => ({href: "", color: "#888", glyph: "●"}),
+    },
+    html: h, svg: h, isElement: (v) => Boolean(v && v.tag),
+    text: {width: (t) => String(t).length * 6, fit: (t, px, size, em = 0.5) => {
+      const n = Math.max(4, Math.floor(px / (size * em)));
+      return typeof t === "string" && t.length > n ? t.slice(0, n - 1) + "…" : t;
+    }},
+    body: () => field?.body || h("body", {}),
+    reveal: (li) => revealed.push(li),
+  });
+  await host.boot();
+  const draw = (x = session({id: sid})) => {
+    const [dt, dd] = host.panelSections(x, "activity").flat();
+    return {dt, dd, mount: dd.kids[0]};
+  };
+  return {host, calls, draw};
+}
+
+test("the section is at the activity anchor, empty until the read gives subagents, then one row each", async () => {
+  const {calls, draw} = await panel({sid: "s_1", replies: [{readable: true, subagents: [
+    {id: "a1", description: "Probe", type: "general-purpose", state: "running", lastStep: "Bash(pytest -q)", background: true}]}]});
+  const first = draw();
+  assert.equal(first.dt.attrs.class, "xsection-dt");
+  assert.deepEqual(first.mount.kids, []);
+  assert.deepEqual(calls, [["session.subagents", {sessionId: "s_1"}]]);
+  await settle();
+  const rows = find(first.mount, cls("sub-l"));
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].textContent, /Probe.*running.*general-purpose.*bg.*Bash\(pytest -q\)/);
+  assert.equal(draw().dt.text, "subagents (1)");
+});
+
+test("a live session is read again after 5 s, and an ended one only once", async () => {
+  const reply = {readable: true, subagents: [{id: "a1", state: "done"}]};
+  const {calls, draw} = await panel({sid: "s_2", replies: [reply, reply, reply]});
+  draw();
+  await settle();
+  draw();
+  assert.equal(calls.length, 1);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 6000;
+  try { draw(); } finally { Date.now = realNow; }
+  assert.equal(calls.length, 2);
+  await settle();
+  draw(session({id: "s_2", liveness: "exited"}));
+  await settle();
+  draw(session({id: "s_2", liveness: "exited"}));
+  assert.equal(calls.length, 3);
+});
+
+test("a failed read says so; the row a press on a subagent node went to is lit and revealed", async () => {
+  const failed = await panel({sid: "s_3", replies: [new Error("daemon gone")]});
+  const {mount} = failed.draw();
+  await settle();
+  assert.equal(mount.textContent, "not read: daemon gone");
+
+  const revealed = [];
+  const subs = [{id: "a1", state: "running", startedAt: 1}, {id: "a2", state: "done", startedAt: 2}];
+  const f = fieldOf([session({id: "s_4", subagents: subs})], {subagentNodes: "beads"});
+  const lit = await panel({sid: "s_4", replies: [{readable: true, subagents: subs}], field: f, revealed});
+  lit.draw();
+  await settle();
+  const g = node(lit.host, f.sessions[0]);
+  const a2 = find(g, cls("xpart")).find((p) => p.dataset.sub === "a2");
+  lit.host.edgePart(a2).press({});
+  assert.deepEqual(f.opened, [["s_4", {tab: "activity"}]]);
+  const {mount: m} = lit.draw();
+  const focused = find(m, cls("sub-focus"));
+  assert.deepEqual(focused.map((li) => li.textContent.startsWith("a2")), [true]);
+  assert.equal(revealed.at(-1), focused[0]);
+});
+
+test("rows: start order, nesting, age and step words; no transcript says so", async () => {
+  const {view} = await import(PAGE);
+  assert.equal(view({readable: true, subagents: []}, NOW), null);
+  assert.equal(view(null, NOW), null);
+  const v = view({readable: true, subagents: [
+    {id: "a1", type: "general-purpose", description: "Probe", background: true, state: "running",
+      lastStep: "Bash(pytest -q)", startedAt: NOW - 125},
+    {id: "a2", type: "Explore", description: null, background: false, state: "done",
+      lastStep: "Read(/a.py)", startedAt: NOW - 600, endedAt: NOW - 360}]}, NOW);
+  assert.equal(v.heading, "subagents (2)");
+  assert.deepEqual(v.rows, [
+    {id: "a2", level: 0, name: "Explore", type: "Explore", bg: false, state: "done", age: "ran 4 m", step: "Read(/a.py)"},
+    {id: "a1", level: 0, name: "Probe", type: "general-purpose", bg: true, state: "running", age: "2 m", step: "Bash(pytest -q)"}]);
+  const bare = view({readable: true, subagents: [{id: "a1", state: "running"}, {id: "a2", state: "ended"}]}, NOW).rows;
+  assert.deepEqual(bare.map((r) => [r.name, r.step, r.age]), [["a1", "starting…", ""], ["a2", "—", ""]]);
+  const nest = view({readable: true, subagents: [
+    {id: "in", parentId: "out", state: "done", startedAt: NOW - 50}, {id: "out", state: "done", startedAt: NOW - 60}]}, NOW);
+  assert.deepEqual(nest.rows.map((r) => [r.id, r.level]), [["out", 0], ["in", 1]]);
+  assert.deepEqual(view({readable: false, subagents: []}, NOW),
+    {heading: "subagents", note: "no transcript yet: subagents not readable", rows: []});
+});
+
+// ---------------------------------------------------------------- the node edge (#341)
+
+const kid = (id, state, startedAt, more = {}) => ({id, state, startedAt, description: `do ${id}`, lastStep: `step ${id}`, ...more});
+
+test("beads sit in the node's bottom border, one per top subagent, and take no height", async () => {
+  const x = session({id: "e_1", subagents: [kid("a1", "running", 1), kid("a2", "done", 2), kid("a3", "done", 3, {parentId: "a1"})]});
+  const f = fieldOf([x]);
+  const {host} = await panel({sid: "e_1", field: f});
+  const g = node(host, x);
+  assert.equal(g.L.room, 0);
+  const [edge] = find(g, cls("xedge"));
+  assert.deepEqual([edge.dataset.ext, edge.dataset.key], ["subagents", "marks"]);
+  const beads = find(edge, cls("subn"));
+  assert.deepEqual(beads.map((b) => b.dataset.sub), ["a1", "a2"]);
+  assert.ok(beads.every(cls("xpart")));
+  // On the bottom border (58 high), under the agent icon.
+  assert.deepEqual(find(beads[0], cls("bead-seat")).map((c) => [c.attrs.cx, c.attrs.cy]), [[29, 58]]);
+});
+
+test("the Rail takes room under the face for its pills; the Tab hangs from the bottom-right border", async () => {
+  const x = session({id: "e_2", subagents: [kid("a1", "running", 1), kid("a2", "failed", 2)]});
+  const rail = fieldOf([x], {subagentNodes: "rail"});
+  const g = node((await panel({sid: "e_2", field: rail})).host, x, 2);
+  assert.equal(g.L.room, (6 + 2 * 21) * 2);
+  assert.deepEqual(find(g, cls("subn")).map((p) => p.dataset.sub), ["a1", "a2"]);
+  assert.deepEqual(find(g, cls("sub-name")).map((t) => t.text), ["do a1", "do a2"]);
+
+  const tab = fieldOf([x], {subagentNodes: "tab"});
+  const t = node((await panel({sid: "e_2", field: tab})).host, x);
+  assert.equal(t.L.room, 0);
+  const [opener] = find(t, cls("subx"));
+  assert.ok(cls("xpart")(opener));
+  assert.equal(opener.dataset.list, "all");
+  assert.deepEqual(find(opener, cls("tab-n")).map((n) => n.text), ["1", "1"]);
+});
+
+test("with subagentsTree off, or no subagent shown, the edge draws nothing", async () => {
+  const x = session({id: "e_3", subagents: [kid("a1", "done", 1)], turnStartedAt: 5});
+  const off = fieldOf([x], {subagentsTree: "off"});
+  assert.equal(find(node((await panel({sid: "e_3", field: off})).host, x), cls("xedge")).length, 0);
+  // "running" shows only the running ones.
+  const running = fieldOf([x], {subagentsTree: "running"});
+  assert.equal(find(node((await panel({sid: "e_3", field: running})).host, x), cls("xedge")).length, 0);
+});
+
+test("a press on the Tab opens the list under it, a second press closes it; a row opens the session at that subagent", async () => {
+  const x = session({id: "e_4", subagents: [kid("a1", "done", 1), kid("a2", "running", 2), kid("a3", "done", 3, {parentId: "a2"})]});
+  const f = fieldOf([x], {subagentNodes: "tab"});
+  const {host} = await panel({sid: "e_4", field: f});
+  let g = node(host, x);
+  host.edgePart(find(g, cls("subx"))[0]).press({});
+  const pop = f.body.kids[0];
+  assert.ok(cls("xlayer-popover")(pop));
+  assert.match(find(pop, cls("subpop-h"))[0].text, /^subagents · 2 running · 1 done|^subagents · 1 running · 2 done/);
+  // Running first; a subagent's own subagent under it.
+  const rows = find(pop, cls("subpop-row"));
+  assert.deepEqual(rows.map((r) => find(r, cls("sub-name"))[0].text), ["do a2", "do a3", "do a1"]);
+  // The Tab says it is open, and the list follows the Tab of the next draw.
+  g = node(host, x);
+  host.sweep();
+  assert.equal(f.body.kids.length, 1);
+  assert.ok(cls("subx-open")(find(g, cls("subx"))[0]));
+  host.edgePart(find(g, cls("subx"))[0]).press({});
+  host.sweep();
+  assert.equal(f.body.kids.length, 0);
+  // A row press: the list closes, and the panel opens at that subagent.
+  host.edgePart(find(node(host, x), cls("subx"))[0]).press({});
+  find(f.body.kids[0], cls("subpop-row"))[1].attrs.onclick({stopPropagation() {}});
+  assert.equal(f.body.kids.length, 0);
+  assert.deepEqual(f.opened, [["e_4", {tab: "activity"}]]);
+  assert.equal(host.focus("e_4").subagent, "a3");
+});
+
+test("the list lights the row of the subagent the panel is open at", async () => {
+  const x = session({id: "e_4b", subagents: [kid("a1", "done", 1), kid("a2", "running", 2)]});
+  const f = fieldOf([x], {subagentNodes: "tab"});
+  const {host} = await panel({sid: "e_4b", field: f});
+  const lit = () => find(f.body.kids[0], cls("subpop-row")).filter(cls("sub-lit")).map((r) => find(r, cls("sub-name"))[0].text);
+  host.edgePart(find(node(host, x), cls("subx"))[0]).press({});
+  assert.deepEqual(lit(), []);
+  find(f.body.kids[0], cls("subpop-row"))[1].attrs.onclick({});
+  host.edgePart(find(node(host, x), cls("subx"))[0]).press({});
+  assert.deepEqual(lit(), ["do a1"]);
+  // Another session picked: the focus is gone, and the open list lights nothing at the next draw.
+  f.picked = "s_other";
+  node(host, x);
+  host.sweep();
+  assert.deepEqual(lit(), []);
+});
+
+test("a Rail pill with a long name still says +N for the subagents under it", async () => {
+  const subs = [kid("a1", "running", 1, {description: "Research agent workflow solutions"})];
+  for (let i = 2; i <= 6; i++) subs.push(kid(`b${i}`, "running", i, {parentId: "a1"}));
+  for (let i = 7; i <= 12; i++) subs.push(kid(`c${i}`, "running", i, {parentId: "b2"}));
+  const x = session({id: "e_long", subagents: subs});
+  const rail = fieldOf([x], {subagentNodes: "rail"});
+  const g = node((await panel({sid: "e_long", field: rail})).host, x);
+  const names = find(g, cls("sub-name")).map((t) => t.text);
+  assert.equal(names.length, 1);
+  assert.match(names[0], / \+11$/);
+});
+
+// The test host measures 6 px a glyph, wider than the 5 px a glyph that `ctx.text.fit` counts.
+test("a Rail pill cuts its name and step by measured width: the step ends before bg, or inside the pill, at each scale", async () => {
+  const long = {description: "Research agent workflow solutions and frameworks", lastStep: "WebSearch(agent workflow frameworks and more)"};
+  const x = session({id: "e_bg", subagents: [kid("a1", "running", 1, {...long, background: true}), kid("a2", "running", 2, long)]});
+  const {host} = await panel({sid: "e_bg", field: fieldOf([x], {subagentNodes: "rail"})});
+  const end = (t) => t.attrs.x + t.text.length * 6;
+  for (const sc of [1, 2]) {
+    const g = node(host, x, sc);
+    const pill = (id) => find(g, (n) => n.dataset.sub === id)[0];
+    const parts = (p) => ({box: find(p, cls("pill"))[0].attrs, name: find(p, cls("sub-name"))[0], step: find(p, cls("sub-step"))[0]});
+
+    const bg = parts(pill("a1")), [label] = find(pill("a1"), cls("pill-bg"));
+    const bgStart = label.attrs.x - label.text.length * 6;
+    assert.match(bg.name.text, /^Res.*…$/);
+    assert.ok(end(bg.name) < bg.step.attrs.x, `at ${sc}: name ends at ${end(bg.name)}, step starts at ${bg.step.attrs.x}`);
+    assert.match(bg.step.text, /^WebSe.*…$/);
+    assert.ok(end(bg.step) < bgStart, `at ${sc}: step ends at ${end(bg.step)}, bg starts at ${bgStart}`);
+
+    const fg = parts(pill("a2"));
+    assert.match(fg.step.text, /^WebSe.*…$/);
+    assert.ok(end(fg.step) < fg.box.x + fg.box.width, `at ${sc}: step ends at ${end(fg.step)}, pill at ${fg.box.x + fg.box.width}`);
+  }
+});
+
+test("with the subagents extension off, a session node has no edge marks and a list view no rows", async () => {
+  const x = session({id: "e_off", subagents: [kid("a1", "running", 1), kid("a2", "done", 2)]});
+  for (const style of ["beads", "rail", "tab"]) {
+    const f = fieldOf([x], {subagentNodes: style});
+    const {host} = await panel({sid: "e_off", field: f, status: "off"});
+    const g = node(host, x);
+    assert.equal(find(g, cls("xedge")).length, 0);
+    assert.equal(find(g, cls("xpart")).length, 0);
+    assert.equal(g.L.room ?? 0, 0);
+    assert.equal(f.body.kids.length, 0);
+  }
+});
+
+test("the hover card of a bead says its name, state and step; the Tab's says the counts", async () => {
+  const x = session({id: "e_5", subagents: [kid("a1", "running", 1), kid("a2", "done", 2, {parentId: "a1"})]});
+  const f = fieldOf([x]);
+  const {host} = await panel({sid: "e_5", field: f});
+  const bead = find(node(host, x), cls("subn"))[0];
+  const card = host.edgePart(bead).card();
+  const text = card.map((n) => n.textContent).join(" | ");
+  assert.match(text, /do a1 \| running.* \| step a1 \| 1 subagent of its own · 1 done \| click: open its session at Subagents/);
+  f.settings.subagentNodes = "tab";
+  const tab = find(node(host, x), cls("subx"))[0];
+  assert.match(host.edgePart(tab).card().map((n) => n.textContent).join(" | "), /^1 subagent \| 1 running \| click: list them$/);
+});
+
+test("the beads that do not fit go behind a +N that lists only them", async () => {
+  const subs = Array.from({length: 30}, (_, i) => kid(`a${i}`, "done", i + 1));
+  const x = session({id: "e_6", subagents: subs});
+  const f = fieldOf([x]);
+  const {host} = await panel({sid: "e_6", field: f});
+  const g = node(host, x);
+  const shown = find(g, cls("subn")).length, [more] = find(g, cls("subx"));
+  assert.equal(more.dataset.list, "more");
+  assert.equal(find(more, cls("bead-more-n"))[0].text, `+${30 - shown}`);
+  host.edgePart(more).press({});
+  assert.equal(find(f.body.kids[0], cls("subpop-row")).length, 30 - shown);
+});

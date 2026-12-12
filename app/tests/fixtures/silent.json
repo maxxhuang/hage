@@ -1,0 +1,35 @@
+{
+  "now": 1800000000,
+  "rows": [
+    {
+      "name": "alive and wrote a minute ago is not silent",
+      "row": {"liveness": "alive", "lastActivityAt": 1799999940},
+      "silent": false
+    },
+    {
+      "name": "alive and wrote exactly a day ago is not silent",
+      "row": {"liveness": "alive", "lastActivityAt": 1799913600},
+      "silent": false
+    },
+    {
+      "name": "alive and wrote a day and a second ago is silent",
+      "row": {"liveness": "alive", "lastActivityAt": 1799913599},
+      "silent": true
+    },
+    {
+      "name": "alive and never wrote is silent",
+      "row": {"liveness": "alive", "lastActivityAt": null},
+      "silent": true
+    },
+    {
+      "name": "exited and old is not silent: silence is a running session's",
+      "row": {"liveness": "exited", "lastActivityAt": 1700000000},
+      "silent": false
+    },
+    {
+      "name": "unknown and old is not silent",
+      "row": {"liveness": "unknown", "lastActivityAt": 1700000000},
+      "silent": false
+    }
+  ]
+}

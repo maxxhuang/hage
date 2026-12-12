@@ -1,0 +1,308 @@
+"""The built-in `search` extension's sessions On disk: their labels from the last scan, the index
+set (read without adopting, read again when the file changes, removed by unindex), and Resume
+from a hit, which adopts the session by its binding and then resumes it."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+from conftest import call, running_daemon
+from test_message_feed import FeedAdapter, answer, said, write
+
+from hage import extension_host
+from hage.adapters.base import Discovered
+from hage.client import RemoteError
+from hage.extension_host import BUILTINS
+
+ID = "search"
+PROMPT = "Fix the failing test"
+
+
+@pytest.fixture(autouse=True)
+def only_this_builtin(tmp_path, monkeypatch):
+    builtins = tmp_path / "builtins"
+    shutil.copytree(BUILTINS / ID, builtins / ID)
+    monkeypatch.setattr(extension_host, "BUILTINS", builtins)
+
+
+class Disk:
+    """Transcripts the fake agent keeps on disk, and what its scan finds."""
+
+    def __init__(self, adapter: FeedAdapter, root: Path) -> None:
+        self.root = root
+        self.rows: list[Discovered] = []
+        self.prompts: dict[str, str] = {}
+        self.scans = 0
+        adapter.inventory_sessions = self.inventory
+        adapter.inventory_label = lambda row: {
+            "agentTitle": None,
+            "firstPrompt": self.prompts[row.agent_session_id],
+        }
+
+    def inventory(self):
+        self.scans += 1
+        return iter(self.rows)
+
+    def add(self, sid: str, *updates, cwd: str = "/work/billing", prompt: str = PROMPT) -> Path:
+        path = self.root / f"{sid}.jsonl"
+        write(path, *(updates or (said(prompt),)))
+        self.rows.append(Discovered(sid, str(path), cwd, time.time()))
+        self.prompts[sid] = prompt
+        return path
+
+
+async def search(paths, query: str = "", **params) -> dict:
+    return await call(paths, f"ext.{ID}.search", {"query": query, **params})
+
+
+async def method(paths, name: str, params: dict | None = None) -> dict:
+    return await call(paths, f"ext.{ID}.{name}", params)
+
+
+async def until(check, seconds: float = 5.0):
+    deadline = time.monotonic() + seconds
+    while True:
+        value = await check()
+        if value:
+            return value
+        if time.monotonic() > deadline:
+            raise AssertionError("timed out waiting for the search extension")
+        await asyncio.sleep(0.02)
+
+
+async def scanned(paths) -> dict:
+    """Start a rescan, then wait until its snapshot is there and not scanning."""
+    await method(paths, "rescan")
+
+    async def ready():
+        view = await method(paths, "disk")
+        return (
+            view if view["snapshot"]["inventoryId"] and not view["snapshot"]["scanning"] else None
+        )
+
+    return await until(ready)
+
+
+async def indexed_messages(paths, query: str) -> list[dict]:
+    async def found():
+        hits = (await search(paths, query, kinds=["messages"]))["messages"]["hits"]
+        return hits
+
+    return await until(found)
+
+
+async def test_a_scan_labels_the_sessions_on_disk_and_adopts_none(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", cwd="/work/billing")
+    async with running_daemon(paths, adapter):
+        view = await scanned(paths)
+        out = await search(paths, "billing", kinds=["sessions"])
+        sessions = (await call(paths, "session.list"))["sessions"]
+    (group,) = view["groups"]
+    assert (group["agent"], group["cwd"], group["count"]) == ("fake", "/work/billing", 1)
+    assert [s["state"] for s in group["sessions"]] == ["none"]
+    (hit,) = out["sessions"]["hits"]
+    assert (hit["place"], hit["key"], hit["sessionId"]) == ("disk", "fake/d-1", None)
+    assert hit["title"] == PROMPT
+    assert sessions == []
+
+
+async def test_a_disk_session_with_no_title_or_prompt_takes_its_folder_as_title(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", cwd="/work/billing", prompt="")
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await search(paths, "billing", kinds=["sessions"])
+    (hit,) = out["sessions"]["hits"]
+    assert hit["title"] == "work/billing"
+
+
+async def test_search_never_starts_a_scan(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1")
+    async with running_daemon(paths, adapter):
+        await search(paths, "Fix", kinds=["sessions"])
+        await method(paths, "disk")
+    assert disk.scans == 0
+
+
+async def test_an_indexed_session_is_searched_by_its_messages_and_stays_unadopted(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"), answer("the rounding is wrong"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        picked = await method(paths, "index", {"targets": ["fake/d-1"]})
+        (hit,) = await indexed_messages(paths, "rounding")
+        sessions = (await call(paths, "session.list"))["sessions"]
+    assert picked["picked"] == ["fake/d-1"] and picked["skipped"] == []
+    assert (hit["place"], hit["binding"], hit["sessionId"]) == ("disk", "fake/d-1", None)
+    assert (hit["role"], hit["match"], hit["transcriptGone"]) == ("agent", "text", False)
+    assert sessions == []
+
+
+async def test_a_changed_file_is_read_again_on_the_next_open(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    path = disk.add("d-1", said("the ledger totals are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await indexed_messages(paths, "ledger")
+        write(path, answer("the carry column was dropped"))
+        await method(paths, "disk")
+        (hit,) = await indexed_messages(paths, "carry column")
+    assert hit["binding"] == "fake/d-1"
+
+
+async def _messages_of(paths, query: str, count: int) -> bool:
+    hits = (await search(paths, query, kinds=["messages"]))["messages"]["hits"]
+    return len(hits) == count
+
+
+async def test_a_folder_or_path_target_picks_the_sessions_below_it(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1")
+    disk.add("d-2")
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        by_folder = await method(paths, "index", {"targets": [str(tmp_path)]})
+        by_key = await method(paths, "index", {"targets": ["fake/d-2"]})
+        view = await method(paths, "disk")
+        await until(lambda: _messages_of(paths, "Fix", 2))
+    assert sorted(by_folder["picked"]) == ["fake/d-1", "fake/d-2"]
+    assert by_key["picked"] == []
+    assert [i["key"] for i in view["indexSet"]] == ["fake/d-1", "fake/d-2"]
+
+
+async def test_unindex_takes_the_messages_out_and_keeps_the_label(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await indexed_messages(paths, "ledger")
+        removed = await method(paths, "unindex", {"targets": ["fake/d-1"]})
+        messages = (await search(paths, "ledger", kinds=["messages"]))["messages"]["hits"]
+        labels = (await search(paths, "Fix", kinds=["sessions"]))["sessions"]["hits"]
+    assert removed["removed"] == ["fake/d-1"]
+    assert messages == []
+    assert [h["key"] for h in labels] == ["fake/d-1"]
+
+
+async def test_resume_adopts_a_disk_hit_by_its_binding_then_resumes_it(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    path = disk.add("d-1", cwd=str(tmp_path))
+    old = time.time() - 3600
+    os.utime(path, (old, old))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "resume", {"key": "fake/d-1"})
+        sessions = (await call(paths, "session.list"))["sessions"]
+        (hit,) = (await search(paths, tmp_path.name, kinds=["sessions"]))["sessions"]["hits"]
+    assert out["adopted"] is True and out["resumed"] is True and out["pending"] is False
+    (row,) = sessions
+    assert (row["sessionId"], row["agentSessionId"]) == (out["sessionId"], "d-1")
+    assert (hit["place"], hit["sessionId"]) == ("live", row["sessionId"])
+
+
+async def test_resume_refuses_a_session_that_is_not_on_disk(paths, tmp_path):
+    adapter = FeedAdapter()
+    Disk(adapter, tmp_path)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        with pytest.raises(RemoteError, match="not in the last On disk scan"):
+            await method(paths, "resume", {"key": "fake/nope"})
+
+
+async def test_the_picker_shows_a_session_hage_holds_with_its_place_and_counts_it(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    path = disk.add("d-1", cwd=str(tmp_path))
+    disk.add("d-2", cwd=str(tmp_path))
+    old = time.time() - 3600
+    os.utime(path, (old, old))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "resume", {"key": "fake/d-1"})
+        view = await method(paths, "disk")
+        out = await method(paths, "index", {"targets": ["fake/d-1"]})
+    (group,) = view["groups"]
+    by_key = {s["key"]: s for s in group["sessions"]}
+    assert (by_key["fake/d-1"]["state"], by_key["fake/d-1"]["place"]) == ("held", "live")
+    assert by_key["fake/d-2"]["state"] == "none"
+    assert (group["count"], group["indexed"], group["inHage"]) == (2, 0, 1)
+    assert [(a["agent"], a["count"], a["inHage"]) for a in view["agents"]] == [("fake", 2, 1)]
+    assert out["picked"] == [] and out["skipped"][0]["reason"] == "hage holds it: searched already"
+
+
+async def test_index_names_a_session_that_is_not_in_the_scan(paths, tmp_path):
+    adapter = FeedAdapter()
+    Disk(adapter, tmp_path).add("d-1")
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "index", {"targets": ["fake/other"]})
+    assert out["picked"] == []
+    assert out["skipped"] == [{"target": "fake/other", "reason": "not in the last scan"}]
+
+
+async def test_the_picker_shows_what_is_indexed(paths, tmp_path):
+    adapter = FeedAdapter()
+    Disk(adapter, tmp_path).add("d-1", said("the ledger totals are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+
+        async def read_done():
+            view = await method(paths, "disk")
+            return view if view["groups"][0]["sessions"][0]["state"] == "indexed" else None
+
+        view = await until(read_done)
+    (group,) = view["groups"]
+    assert (group["count"], group["indexed"]) == (1, 1)
+    assert [s["state"] for s in group["sessions"]] == ["indexed"]
+    (entry,) = view["indexSet"]
+    assert (entry["key"], entry["inSnapshot"], entry["state"]) == ("fake/d-1", True, "ok")
+
+
+async def test_an_indexed_session_whose_file_is_gone_keeps_its_text(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    path = disk.add("d-1", said("the ledger totals are off"), answer("the rounding is wrong"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await indexed_messages(paths, "rounding")
+        path.unlink()
+        disk.rows.clear()
+        await scanned(paths)
+        (hit,) = await indexed_messages(paths, "rounding")
+        view = await method(paths, "disk")
+    assert (hit["transcriptGone"], hit["binding"]) == (True, "fake/d-1")
+    assert [e["state"] for e in view["indexSet"]] == ["gone"]
+
+
+async def test_a_new_search_index_reads_the_index_set_again(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"), answer("the rounding is wrong"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await indexed_messages(paths, "rounding")
+    (paths.home / "search.db").unlink()
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        (hit,) = await indexed_messages(paths, "rounding")
+    assert hit["binding"] == "fake/d-1"

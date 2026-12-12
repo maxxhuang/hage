@@ -1,0 +1,2308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How always-on bots remember and learn, and what hage can take</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#6e6e73; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a6fdb; --green:#2c8a57; --amber:#b45f06; --red:#c8343a; --violet:#7038d8; --teal:#0e7f86; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .pull { font-size: 20px; font-weight: 600; text-align: center; margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .pull span { color: var(--mute); font-weight: 500; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .newmodel { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .idea { position: relative; padding-left: 58px; }
+  .idea .n { position:absolute; left: 16px; top: 16px; width: 30px; height: 30px; border-radius: 50%;
+             background: var(--blue); color: var(--card); font-weight: 700; display:flex; align-items:center; justify-content:center; }
+  .idea p { margin: 4px 0; font-size: 15px; }
+  .idea .k { color: var(--mute); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-right: 6px; }
+  table.matrix { font-size: 13px; }
+  table.matrix th, table.matrix td { padding: 6px 6px; }
+  table.matrix td:first-child { font-weight: 600; white-space: nowrap; }
+  table.matrix tr.grp td { background: var(--soft); color: var(--mute); font-size: 12px; font-weight: 600;
+                           text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  table.matrix td.sk { white-space: nowrap; }
+  table.matrix tr.hage td { background: color-mix(in srgb, var(--violet) 8%, transparent); }
+  .dot { display:inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  .sq { display:inline-flex; align-items:center; justify-content:center; width: 18px; height: 18px; border-radius: 4px;
+        font-size: 11px; font-weight: 700; margin-right: 2px; color: var(--card); }
+  .p { background: var(--blue); } .g { background: var(--green); } .m { background: var(--amber); }
+  .n { background: transparent; border: 1.5px solid var(--line); color: var(--mute); }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; }
+  .legend span { white-space: nowrap; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<p class="eyebrow">Explainer · Bots: memory and learning · 2026-11-28</p>
+<h1>How always-on bots remember and learn, and what hage can take from them</h1>
+<p class="lead">A new kind of product, the always-on "bot", keeps one conversation with a person for
+weeks. The model under it can see only a small part of that conversation at a time. This page
+explains how these bots handle that limit, what they remember, how they "learn", and how they add
+and remove skills. Then it compares them with hage today and lists ideas for hage, ranked by value.</p>
+<p class="note">Based on the research note <a href="../research/bot-memory-and-learning.md">Context, memory,
+learning and skills in bot services</a> (2026-11-27). It covers Grok Bot, OpenAI dots, Claude Duet,
+ChatGPT, Claude, and open frameworks such as OpenMausBot, OpenBot, Hermes Agent, OpenClaw, Letta and
+Codex memories. Deep dives on two of them: <a href="openmausbot-memory-and-learning.html">OpenMausBot</a> and <a href="openbot-memory-and-learning.html">OpenBot</a>.
+Before the build plan, the owner asked how OpenBot and OpenMausBot serve a request as the person sees it.
+<a href="#seat">The request from the person's seat</a>, in section 19, sums up the two notes that answer it. Tags: <span class="tag shipped">Shipped</span> <span class="tag partial">Partial</span>
+<span class="tag missing">Missing</span> describe hage today. <span class="tag proposal">Proposal</span>
+marks an idea that is not decided.</p>
+<p class="note">Simplified version: <a href="simplified/hage-coordinator-bot.html">a short overview of the coordinator Bot design and what it takes from OpenBot and OpenMausBot</a>.</p>
+<p class="note">Map of all bot research pages: <a href="bot-research-index.html">the research and design map</a>.</p>
+
+<div class="card short">
+  <h3>The short version</h3>
+  <ul>
+    <li><strong>No product trains a model for one person.</strong> "Learning" is text that the bot or a
+      background job writes. A person can read most of it.</li>
+    <li><strong>Facts go to a small memory; procedures go to skills.</strong> The memory has a size limit
+      and loads at every start. A skill loads only when it is needed. A large, searchable history sits
+      under both.</li>
+    <li><strong>The products differ in who may write, and in the check before a write.</strong> The
+      commercial bots let the model write memory without asking. Two of them give you no way to see
+      each item.</li>
+    <li><strong>The strongest open designs review the work later</strong>, at the end of a session or at
+      night. They check each lesson against the person's own words, and they keep a journal with undo.</li>
+    <li><strong>Skills are the risky half.</strong> In one study, skills that a model wrote for itself
+      added 0.0 points. Skills that people wrote added about 16 points.</li>
+    <li><strong>hage has the body of a bot, but not its mind.</strong> It has a runtime, a clock, a gate,
+      delegation and search. It has no small memory, no learning loop and no skill upkeep, and it reaches
+      only one machine. The top idea: a nightly review that <em>proposes</em> drafts, which the human
+      accepts in one queue.</li>
+    <li><strong>A new model on 2026-11-28.</strong> The design moved to one coordinator bot, the Bot, above the
+      sessions. You talk to the Bot about tasks. It hands the work to sessions that stay folded away, and it asks you only when something is unclear. See
+      <a href="#coordinator">the coordinator redesign</a>.</li>
+    <li><strong>One request, from the person's seat.</strong> <a href="#seat">Section 19</a> also follows one
+      request through OpenBot and OpenMausBot, as the person sees it. The map
+      <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> now tracks the work on the coordinator Bot.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Words on this page</h3>
+  <dl class="words">
+    <dt>Context window</dt><dd>All the text that the model can see in one call. Its size is fixed and
+      is counted in tokens (small pieces of words). Anything outside it, the model does not see.</dd>
+    <dt>Compaction</dt><dd>The step that replaces older parts of a conversation with a short summary, so
+      that the rest fits in the window again.</dd>
+    <dt>Prompt cache</dt><dd>The model provider keeps the start of a recent prompt ready for a short
+      time. A next call that starts with the same text is faster and costs less. A change near the start
+      of the prompt "breaks" the cache.</dd>
+    <dt>Memory</dt><dd>Short notes that a bot keeps about the person and the work, and loads again in
+      later conversations.</dd>
+    <dt>Skill</dt><dd>A written procedure (often a <code>SKILL.md</code> file) that tells an agent how to
+      do one kind of work. It loads only when the work needs it.</dd>
+    <dt>Session</dt><dd>One run of a coding agent, such as Claude Code or Codex, with its own transcript.</dd>
+    <dt>Task</dt><dd>In hage, a unit of work that a human declares. It can span many sessions, agents and
+      folders. hage never decides that a task is done. Only the human closes a task (ADR 0013).</dd>
+    <dt>Ask</dt><dd>In hage, a question that an agent stopped on, waiting for the human. Only the human
+      answers an ask. For a question ask, an acting rule that the human wrote may answer as the human
+      (ADR 0006).</dd>
+    <dt>Queue</dt><dd>In hage, the one ranked list of what waits on the human: open asks, loose ends and
+      results to review.</dd>
+    <dt>Standing text</dt><dd>In hage, short text that extensions give a session at its start (create,
+      fork, resume), inside the agent's own system prompt. At most 500 characters per extension.</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h3>On this page</h3>
+  <ol class="toc">
+    <li><a href="#problem">The problem</a></li>
+    <li><a href="#five">Five ways to fit a long conversation</a></li>
+    <li><a href="#warm">Summarise while the person is idle</a></li>
+    <li><a href="#tiers">Memory has two tiers</a></li>
+    <li><a href="#scopes">Whose memory is it?</a></li>
+    <li><a href="#writers">Who writes memory, and when</a></li>
+    <li><a href="#guards">Guards on memory writes</a></li>
+    <li><a href="#learning">Learning is text, not training</a></li>
+    <li><a href="#wrong">What can go wrong</a></li>
+    <li><a href="#skills">Skills: add, enhance, remove</a></li>
+    <li><a href="#evidence">Evidence on self-written skills</a></li>
+    <li><a href="#matrix">The products side by side</a></li>
+    <li><a href="#hage">What hage has today</a></li>
+    <li><a href="#composition">A bot as a composition</a></li>
+    <li><a href="#ideas">Ideas for hage, ranked</a></li>
+    <li><a href="#taskmgmt">The task-management skill</a></li>
+    <li><a href="#day">A day with the combined design</a></li>
+    <li><a href="#order">Order of work</a></li>
+    <li><a href="#coordinator">The coordinator redesign</a></li>
+    <li><a href="#questions">Open questions</a></li>
+    <li><a href="#sources">Sources</a></li>
+  </ol>
+</div>
+
+<h2 id="problem"><span class="num">1.</span>The problem: weeks of talk, one window</h2>
+<p>A bot conversation can last for weeks. The model, however, sees only one <strong>context
+window</strong> at a time. So no product fits the whole conversation into the model. Each one
+keeps the full transcript in its own store, and changes only what it <em>sends</em> to the model.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 290" role="img" aria-label="Diagram: a conversation over weeks is cut into five windows separated by compactions. Every message is kept in a store underneath. Only the current window, a summary plus the recent turns, is sent to the model.">
+  <text x="30" y="30" class="big">One conversation, many weeks</text>
+  <text x="30" y="50" class="small">The product cuts it into windows. A compaction (◆) starts each new one.</text>
+  <rect class="k-blue" x="600" y="10" width="230" height="56" rx="12"/>
+  <text x="715" y="34" class="b mid">The model</text>
+  <text x="715" y="53" class="small mid">sees only the current window</text>
+
+  <line class="axis" x1="30" y1="84" x2="664" y2="84" marker-end="url(#tip)"/>
+  <text x="30" y="78" class="tiny">week 1</text>
+  <text x="660" y="78" class="tiny end">week 4</text>
+  <text x="690" y="92" class="tiny t-blue b">now</text>
+
+  <rect class="k-mute" x="30" y="100" width="152" height="50" rx="8"/>
+  <text x="106" y="130" class="mid t-mute">window 1</text>
+  <rect class="k-mute" x="192" y="100" width="152" height="50" rx="8"/>
+  <text x="268" y="130" class="mid t-mute">window 2</text>
+  <rect class="k-mute" x="354" y="100" width="152" height="50" rx="8"/>
+  <text x="430" y="130" class="mid t-mute">window 3</text>
+  <rect class="k-mute" x="516" y="100" width="152" height="50" rx="8"/>
+  <text x="592" y="130" class="mid t-mute">window 4</text>
+  <rect class="k-blue" x="678" y="100" width="152" height="50" rx="8"/>
+  <rect class="k-violet" x="686" y="110" width="62" height="30" rx="5"/>
+  <text x="717" y="129" class="small mid t-violet">summary</text>
+  <rect class="k-blue" x="754" y="110" width="68" height="30" rx="5"/>
+  <text x="788" y="129" class="small mid t-blue">recent turns</text>
+  <path d="M187,117 l8,8 l-8,8 l-8,-8 z" class="s-violet"/>
+  <path d="M349,117 l8,8 l-8,8 l-8,-8 z" class="s-violet"/>
+  <path d="M511,117 l8,8 l-8,8 l-8,-8 z" class="s-violet"/>
+  <path d="M673,117 l8,8 l-8,8 l-8,-8 z" class="s-violet"/>
+  <path class="arrow blue" d="M754,98 L754,70"/>
+  <text x="762" y="90" class="small t-blue">sent</text>
+
+  <path class="arrow dash" d="M106,152 L106,196"/>
+  <path class="arrow dash" d="M268,152 L268,196"/>
+  <path class="arrow dash" d="M430,152 L430,196"/>
+  <path class="arrow dash" d="M592,152 L592,196"/>
+  <path class="arrow dash" d="M754,152 L754,196"/>
+  <text x="114" y="180" class="small">every message is kept</text>
+
+  <rect class="k-green" x="30" y="200" width="800" height="62" rx="12"/>
+  <text x="50" y="226" class="b">The store: the full transcript, kept whole</text>
+  <text x="50" y="246" class="small">Every message from week 1 to now. Searched when needed. A summary never replaces it.</text>
+</svg>
+</div>
+
+<p>Two of the open products say it in one line. OpenMausBot: "A fold only changes what the engine
+session holds." OpenBot: "Only what is SENT is cut; the stored thread stays whole." Claude.ai also
+keeps the full history "even after summarization". The rest of this page is about two questions:
+<em>what goes into the current window</em>, and <em>what the bot keeps outside it</em>.</p>
+
+<h2 id="five"><span class="num">2.</span>Five ways to fit a long conversation into a window</h2>
+<p>Five methods do the cutting. Most products use three or more of them together.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 520" role="img" aria-label="Diagram: five methods, each with a before and after sketch. 1, summarise old turns. 2, clear old tool output. 3, rebuild a new session from the store. 4, split the work into new windows. 5, carry state outside the window and load it again after compaction.">
+  <text x="50" y="18" class="small b">Method and cost</text>
+  <text x="250" y="18" class="small b">Before</text>
+  <text x="480" y="18" class="small b">After</text>
+  <text x="670" y="18" class="small b">Used by</text>
+
+  <!-- row 1: summary, Y=30 -->
+  <circle cx="26" cy="56" r="14" class="s-blue"/><text x="26" y="61" class="mid b t-card">1</text>
+  <text x="50" y="56" class="b">Summarise old turns</text>
+  <text x="50" y="74" class="small">one model call;</text>
+  <text x="50" y="88" class="small">the summary drops detail</text>
+  <rect class="box" x="250" y="38" width="170" height="60" rx="8"/>
+  <rect class="k-mute" x="259" y="50" width="20" height="36" rx="3"/><rect class="k-mute" x="284" y="50" width="20" height="36" rx="3"/>
+  <rect class="k-mute" x="309" y="50" width="20" height="36" rx="3"/><rect class="k-mute" x="334" y="50" width="20" height="36" rx="3"/>
+  <rect class="k-mute" x="359" y="50" width="20" height="36" rx="3"/><rect class="k-mute" x="384" y="50" width="20" height="36" rx="3"/>
+  <text x="335" y="114" class="tiny mid">the whole conversation</text>
+  <path class="arrow" d="M428,68 L470,68"/>
+  <rect class="box" x="480" y="38" width="170" height="60" rx="8"/>
+  <rect class="k-violet" x="489" y="50" width="96" height="36" rx="3"/>
+  <text x="537" y="72" class="small mid t-violet">summary</text>
+  <rect class="k-blue" x="591" y="50" width="20" height="36" rx="3"/><rect class="k-blue" x="616" y="50" width="20" height="36" rx="3"/>
+  <text x="565" y="114" class="tiny mid">summary + recent turns, word for word</text>
+  <text x="670" y="52" class="small">Claude Code, Claude API,</text>
+  <text x="670" y="67" class="small">Hermes, OpenClaw,</text>
+  <text x="670" y="82" class="small">OpenMausBot</text>
+
+  <!-- row 2: clear tool output, Y=128 -->
+  <circle cx="26" cy="154" r="14" class="s-blue"/><text x="26" y="159" class="mid b t-card">2</text>
+  <text x="50" y="154" class="b">Clear old tool output</text>
+  <text x="50" y="172" class="small">no model call;</text>
+  <text x="50" y="186" class="small">needs a tool to recall it</text>
+  <rect class="box" x="250" y="136" width="170" height="60" rx="8"/>
+  <rect class="k-mute" x="259" y="148" width="12" height="36" rx="3"/><rect class="k-amber" x="275" y="148" width="32" height="36" rx="3"/>
+  <rect class="k-mute" x="311" y="148" width="12" height="36" rx="3"/><rect class="k-amber" x="327" y="148" width="32" height="36" rx="3"/>
+  <rect class="k-mute" x="363" y="148" width="12" height="36" rx="3"/><rect class="k-amber" x="379" y="148" width="32" height="36" rx="3"/>
+  <text x="335" y="212" class="tiny mid">talk, plus large tool results</text>
+  <path class="arrow" d="M428,166 L470,166"/>
+  <rect class="box" x="480" y="136" width="170" height="60" rx="8"/>
+  <rect class="k-mute" x="489" y="148" width="12" height="36" rx="3"/><rect class="k-amber dash" x="505" y="160" width="12" height="12" rx="2"/>
+  <rect class="k-mute" x="521" y="148" width="12" height="36" rx="3"/><rect class="k-amber dash" x="537" y="160" width="12" height="12" rx="2"/>
+  <rect class="k-mute" x="553" y="148" width="12" height="36" rx="3"/><rect class="k-amber" x="569" y="148" width="32" height="36" rx="3"/>
+  <text x="565" y="212" class="tiny mid">old results become a short note</text>
+  <text x="670" y="150" class="small">Claude API (past 100,000</text>
+  <text x="670" y="165" class="small">input tokens), OpenBot,</text>
+  <text x="670" y="180" class="small">Deep Agents</text>
+
+  <!-- row 3: rebuild, Y=226 -->
+  <circle cx="26" cy="252" r="14" class="s-blue"/><text x="26" y="257" class="mid b t-card">3</text>
+  <text x="50" y="252" class="b">Rebuild from the store</text>
+  <text x="50" y="270" class="small">breaks the prompt cache;</text>
+  <text x="50" y="284" class="small">loses tool results</text>
+  <rect class="k-red dashed" x="250" y="234" width="170" height="60" rx="8"/>
+  <text x="335" y="260" class="small mid t-red">session lost,</text>
+  <text x="335" y="275" class="small mid t-red">rewound or switched</text>
+  <text x="335" y="310" class="tiny mid">the engine session is gone</text>
+  <path class="arrow" d="M428,264 L470,264"/>
+  <rect class="box" x="480" y="234" width="170" height="60" rx="8"/>
+  <rect class="k-teal" x="489" y="246" width="120" height="36" rx="3"/>
+  <text x="549" y="268" class="small mid t-teal">bounded replay</text>
+  <rect class="k-blue" x="615" y="246" width="26" height="36" rx="3"/>
+  <text x="565" y="310" class="tiny mid">a new session from the store</text>
+  <text x="670" y="248" class="small">OpenMausBot (at most</text>
+  <text x="670" y="263" class="small">24,000 bytes), OpenBot</text>
+
+  <!-- row 4: split, Y=324 -->
+  <circle cx="26" cy="350" r="14" class="s-blue"/><text x="26" y="355" class="mid b t-card">4</text>
+  <text x="50" y="350" class="b">Split into new windows</text>
+  <text x="50" y="368" class="small">the parent must brief</text>
+  <text x="50" y="382" class="small">each child well</text>
+  <rect class="box" x="250" y="332" width="170" height="60" rx="8"/>
+  <rect class="k-blue" x="259" y="344" width="20" height="36" rx="3"/><rect class="k-green" x="284" y="344" width="20" height="36" rx="3"/>
+  <rect class="k-amber" x="309" y="344" width="20" height="36" rx="3"/><rect class="k-blue" x="334" y="344" width="20" height="36" rx="3"/>
+  <rect class="k-green" x="359" y="344" width="20" height="36" rx="3"/><rect class="k-amber" x="384" y="344" width="20" height="36" rx="3"/>
+  <text x="335" y="408" class="tiny mid">three jobs in one window</text>
+  <path class="arrow" d="M428,362 L470,362"/>
+  <rect class="box" x="480" y="332" width="52" height="60" rx="8"/>
+  <rect class="k-blue" x="489" y="344" width="14" height="36" rx="3"/><rect class="k-blue" x="508" y="344" width="14" height="36" rx="3"/>
+  <rect class="box" x="539" y="332" width="52" height="60" rx="8"/>
+  <rect class="k-green" x="548" y="344" width="14" height="36" rx="3"/><rect class="k-green" x="567" y="344" width="14" height="36" rx="3"/>
+  <rect class="box" x="598" y="332" width="52" height="60" rx="8"/>
+  <rect class="k-amber" x="607" y="344" width="14" height="36" rx="3"/><rect class="k-amber" x="626" y="344" width="14" height="36" rx="3"/>
+  <text x="565" y="408" class="tiny mid">one window per job; a result comes back</text>
+  <text x="670" y="346" class="small">dots, OpenBot, OpenMausBot,</text>
+  <text x="670" y="361" class="small">Grok Bot, Claude Code</text>
+  <text x="670" y="376" class="small">subagents</text>
+
+  <!-- row 5: carry state, Y=422 -->
+  <circle cx="26" cy="448" r="14" class="s-blue"/><text x="26" y="453" class="mid b t-card">5</text>
+  <text x="50" y="448" class="b">Carry state outside</text>
+  <text x="50" y="466" class="small">needs a memory layer</text>
+  <text x="50" y="480" class="small">(sections 4 to 7)</text>
+  <rect class="box" x="250" y="430" width="170" height="60" rx="8"/>
+  <rect class="k-mute" x="259" y="442" width="20" height="36" rx="3"/><rect class="k-mute" x="284" y="442" width="20" height="36" rx="3"/>
+  <rect class="k-mute" x="309" y="442" width="20" height="36" rx="3"/><rect class="k-green" x="334" y="442" width="20" height="36" rx="3"/>
+  <rect class="k-mute" x="359" y="442" width="20" height="36" rx="3"/><rect class="k-mute" x="384" y="442" width="20" height="36" rx="3"/>
+  <text x="335" y="506" class="tiny mid">save what a summary would lose</text>
+  <rect class="k-green" x="430" y="424" width="40" height="22" rx="5"/>
+  <text x="450" y="439" class="tiny mid t-green">notes</text>
+  <path class="arrow" d="M428,464 L470,464"/>
+  <rect class="box" x="480" y="430" width="170" height="60" rx="8"/>
+  <rect class="k-violet" x="489" y="442" width="60" height="36" rx="3"/>
+  <text x="519" y="464" class="tiny mid t-violet">summary</text>
+  <rect class="k-green" x="555" y="442" width="44" height="36" rx="3"/>
+  <text x="577" y="464" class="tiny mid t-green">notes</text>
+  <rect class="k-blue" x="605" y="442" width="20" height="36" rx="3"/>
+  <text x="565" y="506" class="tiny mid">load it again after compaction</text>
+  <text x="670" y="444" class="small">OpenClaw (flush), MemGPT,</text>
+  <text x="670" y="459" class="small">Claude Code (re-inject),</text>
+  <text x="670" y="474" class="small">OpenMausBot</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>1 · Summarise old turns</h3>
+    <p>This is <strong>compaction</strong>. Older turns become a summary, and the last few turns stay
+    word for word. Hermes keeps one summary with Goal, Progress, Decisions and Next Steps, and updates it
+    in place. OpenClaw's "safeguard" mode checks the summary for open asks and exact names, and tries
+    again if they are missing. OpenMausBot keeps the last two exchanges and summarises the rest in under
+    500 words.</p></div>
+  <div class="card"><h3>2 · Clear old tool output</h3>
+    <p>The words of the conversation stay. Only old tool results (file reads, command output) become a
+    short note. The Claude API clears the oldest results once the input passes 100,000 tokens. OpenBot
+    leaves a note that names the call, and gives the model a tool to get the result back.</p></div>
+  <div class="card"><h3>3 · Rebuild from the store</h3>
+    <p>When a session is lost, rewound or moved to another engine, OpenMausBot starts a new one from at most
+    24,000 bytes of replay, plus up to 20 one-line tool calls. OpenBot's Claude SDK adapter always keeps the
+    person's first and latest message, "the request a long task is being carried out under".</p></div>
+  <div class="card"><h3>4 · Split into new windows</h3>
+    <p>Each task or sub-job gets its own conversation, and only a result comes back. dots: "Each task has
+    its own conversation." Grok Bot: "A Bot with one job builds up memory for that job."</p></div>
+  <div class="card"><h3>5 · Carry state outside</h3>
+    <p>Save what a summary would lose, and load it again after. OpenClaw runs a silent "memory flush" turn
+    before it compacts. MemGPT warns the model at about 70% of the window. After a compaction, Claude Code
+    loads its project file, memory, skill descriptions and the plan again; skills that were in use come
+    back too, capped at 5,000 tokens each and 25,000 in total.</p></div>
+  <div class="card"><h3>Keep the prompt cache warm</h3>
+    <p>Hermes loads memory as a frozen snapshot at session start; a write during the session shows only in
+    the next one, so the start of the prompt does not change. OpenMausBot splits its system prompt into a
+    stable half and a changing half for the same reason.</p></div>
+</div>
+
+<p><strong>The commercial bots</strong> (Grok Bot, dots, Duet) each keep one main thread, and none
+documents how it compacts that thread. They describe methods 4 and 5 instead. <strong>hage
+today</strong> manages no agent's window: each agent compacts itself, and hage reads no token use.
+hage sees each compaction record, and a seeded child session gets the latest compaction summary
+plus the turns after it, with a 20,000-token budget in prompt mode. So hage has method 4 and a part of method 5.
+It has no layer that carries task knowledge across a compaction.</p>
+
+<h2 id="warm"><span class="num">3.</span>Summarise while the person is idle: the "warm summary"</h2>
+<p>A compaction takes time, and <em>when</em> it runs matters. On a team trial, OpenMausBot found that
+every first reply slower than 35 seconds had the same cause: Claude Code compacted about 162,000
+tokens at the start of the person's turn. Those replies took 35 to 58 seconds. Their fix is to make
+the summary earlier, in the idle gap after the bot's turn, while the prompt cache is still warm.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 250" role="img" aria-label="Timeline: today, the compaction runs when the person types, so the first reply waits 35 to 58 seconds. With a warm summary, the summary is made in the idle gap after the bot's turn, so the first reply is fast.">
+  <line x1="520" y1="40" x2="520" y2="205" class="axis dash"/>
+  <text x="520" y="30" class="small mid b">the person types again</text>
+
+  <text x="20" y="78" class="b">Today</text>
+  <text x="20" y="95" class="small">compact when the</text>
+  <text x="20" y="109" class="small">person types</text>
+  <rect class="k-blue" x="160" y="64" width="90" height="38" rx="6"/>
+  <text x="205" y="88" class="small mid t-blue">bot's turn</text>
+  <line x1="252" y1="83" x2="518" y2="83" class="rule dash"/>
+  <text x="385" y="76" class="small mid">the person is away</text>
+  <rect class="k-red" x="522" y="64" width="198" height="38" rx="6"/>
+  <text x="621" y="88" class="small mid t-red b">compaction: 35 to 58 s</text>
+  <rect class="k-blue" x="724" y="64" width="96" height="38" rx="6"/>
+  <text x="772" y="88" class="small mid t-blue">first reply</text>
+
+  <text x="20" y="168" class="b">Warm summary</text>
+  <text x="20" y="185" class="small">summarise in the</text>
+  <text x="20" y="199" class="small">idle gap</text>
+  <rect class="k-blue" x="160" y="154" width="90" height="38" rx="6"/>
+  <text x="205" y="178" class="small mid t-blue">bot's turn</text>
+  <line x1="252" y1="173" x2="298" y2="173" class="rule dash"/>
+  <text x="275" y="148" class="tiny mid">wait 3 min</text>
+  <rect class="k-green" x="300" y="154" width="190" height="38" rx="6"/>
+  <text x="395" y="178" class="small mid t-green b">summary, cache still warm</text>
+  <line x1="492" y1="173" x2="518" y2="173" class="rule dash"/>
+  <rect class="k-blue" x="522" y="154" width="120" height="38" rx="6"/>
+  <text x="582" y="178" class="small mid t-blue b">fast first reply</text>
+
+  <text x="160" y="232" class="tiny">Not to scale. If the person types before the summary starts, the summary is dropped.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>The rules</h3>
+    <ul class="plain">
+      <li>Plan a summary only after a turn that ends with 100,000 tokens or more of context.</li>
+      <li>Wait 3 minutes by default; near the window limit, wait 10 s or 1 s.</li>
+      <li>Retry every 2 minutes. Stop after 50 minutes, which is the life of the cache.</li>
+      <li>The person's last two messages go to the new session word for word.</li>
+    </ul></div>
+  <div class="card warn"><h3><span class="tag caveat">Caveat</span> The proof used a fake engine</h3>
+    <p>In the test, the next reply took about 6.2 s without the warm summary and about 0.3 s with it. The
+    fake engine's 6-second compaction stands in for the real 35 to 58 seconds. Nobody has measured it with
+    a live model yet. For hage, this idea is ranked last (idea 9) until a live measurement exists.</p></div>
+</div>
+
+<h2 id="tiers"><span class="num">4.</span>Memory has two tiers</h2>
+<p>Every product has two layers of memory. <strong>Tier 1</strong> is a small notes file that loads into
+the window at every start. In the products that state a budget, it has a hard size limit. <strong>Tier 2</strong> is the large history of past
+conversations. It loads nothing by itself; the bot searches it only when it needs to.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 370" role="img" aria-label="Diagram: tier 1, small notes with a size limit, loads into every new session. Budgets: Hermes 2,200 plus 1,375 characters, Claude Code 200 lines, OpenMausBot 24,000 bytes. Tier 2, the large history, is searched only when needed.">
+  <rect class="box" x="16" y="24" width="160" height="326" rx="12"/>
+  <text x="96" y="50" class="b mid">New session</text>
+  <text x="96" y="66" class="small mid">its window</text>
+  <rect class="k-green" x="28" y="80" width="136" height="50" rx="6"/>
+  <text x="96" y="102" class="small mid t-green b">notes (tier 1)</text>
+  <text x="96" y="118" class="tiny mid">always here</text>
+  <rect class="k-teal dashed" x="28" y="150" width="136" height="46" rx="6"/>
+  <text x="96" y="171" class="small mid t-teal b">found passages</text>
+  <text x="96" y="186" class="tiny mid">only after a search</text>
+  <rect class="k-mute" x="28" y="216" width="136" height="120" rx="6"/>
+  <text x="96" y="280" class="small mid">the conversation</text>
+
+  <rect class="k-green" x="290" y="20" width="560" height="152" rx="12"/>
+  <text x="306" y="44" class="b">Tier 1: small notes, always loaded</text>
+  <text x="306" y="62" class="small">A size limit keeps them short and merged. Real budgets:</text>
+  <rect class="box" x="300" y="74" width="170" height="88" rx="8"/>
+  <text x="314" y="98" class="small b">Hermes</text>
+  <text x="314" y="120" class="big t-green">2,200 + 1,375</text>
+  <text x="314" y="138" class="tiny">characters: agent notes</text>
+  <text x="314" y="151" class="tiny">plus the user profile</text>
+  <rect class="box" x="480" y="74" width="170" height="88" rx="8"/>
+  <text x="494" y="98" class="small b">Claude Code</text>
+  <text x="494" y="120" class="big t-green">200 lines</text>
+  <text x="494" y="138" class="tiny">(or 25 KB) of the memory</text>
+  <text x="494" y="151" class="tiny">file per repo</text>
+  <rect class="box" x="660" y="74" width="170" height="88" rx="8"/>
+  <text x="674" y="98" class="small b">OpenMausBot</text>
+  <text x="674" y="120" class="big t-green">24,000 bytes</text>
+  <text x="674" y="138" class="tiny">(or 200 lines) per bot;</text>
+  <text x="674" y="151" class="tiny">overflow goes to an archive</text>
+
+  <path class="arrow green" d="M288,105 L168,105"/>
+  <text x="229" y="97" class="small mid t-green">every start</text>
+
+  <path class="k-teal" d="M290,214 L290,340 A280,14 0 0,0 850,340 L850,214 Z"/>
+  <ellipse class="k-teal" cx="570" cy="214" rx="280" ry="14"/>
+  <text x="310" y="254" class="b">Tier 2: the large history, searched when needed</text>
+  <text x="310" y="278" class="small">Hermes: keyword search over all past sessions</text>
+  <text x="310" y="296" class="small">Claude Code: past transcripts</text>
+  <text x="310" y="314" class="small">OpenMausBot: search over chats, notes and logs</text>
+
+  <path class="arrow dash" d="M288,282 L230,282 L230,173 L168,173"/>
+  <text x="236" y="236" class="tiny">only when</text>
+  <text x="236" y="249" class="tiny">searched</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>When tier 1 is full</h3>
+    <p>Hermes refuses a write that goes over the limit, and lists the current entries, so the model must
+    merge them. OpenMausBot moves its oldest dated lines to an archive. The limit is the point: it forces
+    short notes.</p></div>
+  <div class="card"><h3>Searching tier 2</h3>
+    <p>Plain keyword search is enough to start: OpenMausBot and Hermes use the SQLite full-text index and no
+    embeddings. Before each turn, OpenMausBot recalls up to 4 notes and 4 passages from other chats (at most
+    6,000 characters), inside a fence that says a command in them is not an instruction.</p></div>
+  <div class="card"><h3>Show what was recalled</h3>
+    <p>Claude.ai shows a chat search as a tool call in the conversation. ChatGPT shows a "Sources" icon with
+    the memories that an answer used. Both make recall visible to the person.</p></div>
+</div>
+
+<h2 id="scopes"><span class="num">5.</span>Whose memory is it? Scopes</h2>
+<p>Is memory kept per conversation, or for everything? The answer is both, with a third scope in
+between. The main scope is the <strong>role</strong>: the bot, the project, the repo or the channel. A
+thin <strong>person</strong> layer (name, time zone, preferences) crosses all roles. A few products also
+keep notes per <strong>conversation</strong>, and some share a <strong>team</strong> layer behind a gate.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="Diagram of memory scopes: a machine holds a global person layer that every role sees; three role columns (a bot, a project, a repo or channel) each with conversation notes; and a team layer behind a gate.">
+  <rect class="box dashed" x="10" y="10" width="840" height="380" rx="14"/>
+  <text x="26" y="32" class="b">Machine</text>
+  <text x="90" y="32" class="small">Codex keeps all its memory on one computer</text>
+
+  <rect class="k-blue" x="30" y="46" width="600" height="64" rx="10"/>
+  <text x="46" y="70" class="b t-blue">Person (global)</text>
+  <text x="160" y="70" class="small">name, time zone, preferences: every role sees it</text>
+  <text x="46" y="92" class="small">OpenMausBot "About me" · ChatGPT saved memories · OpenBot facts that you add</text>
+
+  <rect class="k-violet" x="30" y="124" width="190" height="246" rx="10"/>
+  <text x="44" y="148" class="b t-violet">Role: a bot</text>
+  <text x="44" y="168" class="small">Grok Bot: memory per Bot</text>
+  <text x="44" y="184" class="small">Hermes: per profile</text>
+  <text x="44" y="200" class="small">OpenClaw, Letta: per agent</text>
+  <rect class="k-amber" x="42" y="290" width="78" height="34" rx="6"/><text x="81" y="311" class="tiny mid t-amber">conversation</text>
+  <rect class="k-amber" x="130" y="290" width="78" height="34" rx="6"/><text x="169" y="311" class="tiny mid t-amber">conversation</text>
+  <text x="44" y="344" class="tiny">OpenMausBot: 100 lines</text>
+  <text x="44" y="357" class="tiny">or 12 KB per conversation</text>
+
+  <rect class="k-violet" x="235" y="124" width="190" height="246" rx="10"/>
+  <text x="249" y="148" class="b t-violet">Role: a project</text>
+  <text x="249" y="168" class="small">Claude.ai: per project</text>
+  <text x="249" y="184" class="small">ChatGPT: per project</text>
+  <rect class="k-amber" x="247" y="290" width="78" height="34" rx="6"/><text x="286" y="311" class="tiny mid t-amber">conversation</text>
+  <rect class="k-amber" x="335" y="290" width="78" height="34" rx="6"/><text x="374" y="311" class="tiny mid t-amber">conversation</text>
+  <text x="249" y="344" class="tiny">hage today: the handoff file</text>
+  <text x="249" y="357" class="tiny">of a seeded child</text>
+
+  <rect class="k-violet" x="440" y="124" width="190" height="246" rx="10"/>
+  <text x="454" y="148" class="b t-violet">Role: a repo or channel</text>
+  <text x="454" y="168" class="small">Claude Code: per repo</text>
+  <text x="454" y="184" class="small">Claude Tag: per channel</text>
+  <rect class="k-amber" x="452" y="290" width="78" height="34" rx="6"/><text x="491" y="311" class="tiny mid t-amber">conversation</text>
+  <rect class="k-amber" x="540" y="290" width="78" height="34" rx="6"/><text x="579" y="311" class="tiny mid t-amber">conversation</text>
+  <text x="454" y="344" class="tiny">notes for one thread:</text>
+  <text x="454" y="357" class="tiny">only a few products</text>
+
+  <text x="44" y="236" class="small b">The main scope:</text>
+  <text x="44" y="252" class="small">what this role knows</text>
+  <text x="44" y="268" class="small">and does over time</text>
+
+  <rect class="k-teal" x="648" y="46" width="186" height="324" rx="10"/>
+  <text x="664" y="70" class="b t-teal">Team</text>
+  <text x="664" y="88" class="small">shared, behind a gate</text>
+  <rect x="728" y="112" width="26" height="20" rx="3" class="s-teal"/>
+  <path d="M733,112 v-6 a8,8 0 0,1 16,0 v6" class="rule" style="stroke:var(--teal);stroke-width:2.5"/>
+  <text x="664" y="166" class="small">Grok Bot team memory:</text>
+  <text x="664" y="181" class="small">a lesson waits for an</text>
+  <text x="664" y="196" class="small">owner or a Manager</text>
+  <text x="664" y="226" class="small">A Team Bot "doesn't save</text>
+  <text x="664" y="241" class="small">personal facts about you</text>
+  <text x="664" y="256" class="small">for the team"</text>
+  <text x="664" y="286" class="small">Claude Tag: workspace</text>
+  <text x="664" y="301" class="small">notes</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Grok Bot's rule</h3>
+    <p>"Tools and Skills live at the account level." "Memory and Routines belong to the Bot because they
+    reflect what that particular role knows and does over time."</p></div>
+  <div class="card"><h3>OpenBot's rule</h3>
+    <p>"Facts you add are shared with all your Bots. Facts a Bot picks up while working stay with that
+    Bot."</p></div>
+</div>
+
+<h2 id="writers"><span class="num">6.</span>Who writes memory, and when</h2>
+<p>Memory gets written at six kinds of moment. Facts can also come in by sync from apps. The later moments cost the person nothing, because
+nobody waits for them. The diagram puts them on one day, from 08:00 to 08:00 the next morning.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="Timeline of one day with the moments when memory is written: during a turn, after a quiet gap, before a compaction, every ten turns, a nightly dreaming run at 03:00, and by the person at any time.">
+  <rect x="265" y="40" width="75" height="316" style="fill:color-mix(in srgb, var(--blue) 7%, transparent)"/>
+  <rect x="365" y="40" width="112" height="316" style="fill:color-mix(in srgb, var(--blue) 7%, transparent)"/>
+  <rect x="540" y="40" width="25" height="316" style="fill:color-mix(in srgb, var(--blue) 7%, transparent)"/>
+  <rect x="590" y="40" width="200" height="316" class="soft"/>
+  <text x="302" y="34" class="tiny mid">the person works</text>
+  <text x="421" y="34" class="tiny mid">the person works</text>
+  <text x="690" y="34" class="tiny mid">night</text>
+
+  <line x1="10" y1="95" x2="840" y2="95" class="grid"/>
+  <line x1="10" y1="145" x2="840" y2="145" class="grid"/>
+  <line x1="10" y1="195" x2="840" y2="195" class="grid"/>
+  <line x1="10" y1="245" x2="840" y2="245" class="grid"/>
+  <line x1="10" y1="295" x2="840" y2="295" class="grid"/>
+
+  <text x="10" y="62" class="b">During a turn</text>
+  <text x="10" y="77" class="small">the model; Grok Bot</text>
+  <text x="10" y="90" class="small">"doesn't ask first"</text>
+  <circle cx="277" cy="70" r="5" class="s-amber"/><circle cx="302" cy="70" r="5" class="s-amber"/><circle cx="327" cy="70" r="5" class="s-amber"/>
+  <circle cx="377" cy="70" r="5" class="s-amber"/><circle cx="402" cy="70" r="5" class="s-amber"/><circle cx="427" cy="70" r="5" class="s-amber"/>
+  <circle cx="452" cy="70" r="5" class="s-amber"/><circle cx="552" cy="70" r="5" class="s-amber"/>
+
+  <text x="10" y="112" class="b">After a quiet gap</text>
+  <text x="10" y="127" class="small">OpenMausBot (2 min quiet),</text>
+  <text x="10" y="140" class="small">Grok Build, Codex</text>
+  <circle cx="345" cy="120" r="5" class="s-teal"/><circle cx="482" cy="120" r="5" class="s-teal"/><circle cx="570" cy="120" r="5" class="s-teal"/>
+
+  <text x="10" y="162" class="b">Before a compaction</text>
+  <text x="10" y="177" class="small">OpenClaw flush, MemGPT,</text>
+  <text x="10" y="190" class="small">the Claude API warning</text>
+  <path d="M415,162 l8,8 l-8,8 l-8,-8 z" class="s-violet"/>
+  <text x="428" y="174" class="tiny t-violet">compaction</text>
+
+  <text x="10" y="212" class="b">Periodic review</text>
+  <text x="10" y="227" class="small">Hermes (10 user turns), OpenClaw</text>
+  <text x="10" y="240" class="small">(10 model iterations), Letta (N steps)</text>
+  <circle cx="309" cy="220" r="5" class="s-blue"/><circle cx="396" cy="220" r="5" class="s-blue"/><circle cx="459" cy="220" r="5" class="s-blue"/>
+
+  <text x="10" y="262" class="b">Nightly or idle consolidation</text>
+  <text x="10" y="277" class="small">ChatGPT, OpenClaw (03:00),</text>
+  <text x="10" y="290" class="small">OpenMausBot, Codex</text>
+  <circle cx="715" cy="270" r="9" class="s-green"/>
+  <text x="730" y="274" class="tiny t-green b">03:00</text>
+
+  <text x="10" y="312" class="b">The person, any time</text>
+  <text x="10" y="327" class="small">/remember, "Remember a fact",</text>
+  <text x="10" y="340" class="small">memory pages: always trusted</text>
+  <circle cx="271" cy="320" r="5" class="s-mute"/><circle cx="382" cy="320" r="5" class="s-mute"/>
+
+  <line x1="240" y1="364" x2="840" y2="364" class="axis"/>
+  <line x1="240" y1="360" x2="240" y2="368" class="axis"/><text x="240" y="384" class="tiny mid">08:00</text>
+  <line x1="340" y1="360" x2="340" y2="368" class="axis"/><text x="340" y="384" class="tiny mid">12:00</text>
+  <line x1="440" y1="360" x2="440" y2="368" class="axis"/><text x="440" y="384" class="tiny mid">16:00</text>
+  <line x1="540" y1="360" x2="540" y2="368" class="axis"/><text x="540" y="384" class="tiny mid">20:00</text>
+  <line x1="640" y1="360" x2="640" y2="368" class="axis"/><text x="640" y="384" class="tiny mid">00:00</text>
+  <line x1="740" y1="360" x2="740" y2="368" class="axis"/><text x="740" y="384" class="tiny mid">04:00</text>
+  <line x1="840" y1="360" x2="840" y2="368" class="axis"/><text x="836" y="384" class="tiny end">08:00</text>
+</svg>
+</div>
+
+<table>
+  <tr><th>Moment</th><th>What it gives, and what it costs</th></tr>
+  <tr><td>During a turn</td><td>The simplest. It adds wait time, and a weak model can say "saved" without the actual write.</td></tr>
+  <tr><td>After a quiet gap</td><td>No wait for the person. OpenMausBot captures after 2 minutes of quiet or 6 turns.</td></tr>
+  <tr><td>Before a compaction</td><td>Saves what the summary is about to lose.</td></tr>
+  <tr><td>Periodic review</td><td>A background copy of the same conversation reviews it, so the prompt cache is still warm.</td></tr>
+  <tr><td>Nightly or idle consolidation</td><td>Reads across many conversations, and finds what shows only across them. ChatGPT calls it "dreaming", a way "to automatically curate memories in the background".</td></tr>
+  <tr><td>The person</td><td>Always trusted.</td></tr>
+  <tr><td>Sync from apps</td><td>Imported facts wait for review. Until OpenBot 1.2.0, each connected app was a source, and its pages flooded the review queue. 1.2.0 made the sources manual.</td></tr>
+</table>
+
+<h2 id="guards"><span class="num">7.</span>Guards on memory writes</h2>
+<p>A wrong memory is worse than none, because it loads at every start and reads as fact. The careful
+products put a candidate fact through several checks before they save it. The diagram joins guards from
+several products; each box names where it comes from.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 360" role="img" aria-label="Pipeline: a candidate fact passes six guards before it is saved: a quote check, a review state, a size budget, a dated entry with its source, a journal with undo, and loading as facts not orders. Below, the weak end: Grok Bot and dots give no view of single items.">
+  <path class="arrow red" d="M300,50 L300,24"/>
+  <text x="308" y="32" class="tiny t-red">dropped: a question or a "suppose"</text>
+  <path class="arrow red" d="M520,50 L520,24"/>
+  <text x="528" y="32" class="tiny t-red">rejected: never recalled</text>
+
+  <rect class="k-mute" x="8" y="50" width="184" height="90" rx="10"/>
+  <text x="22" y="76" class="b">A candidate fact</text>
+  <text x="22" y="96" class="small">from a turn, a review</text>
+  <text x="22" y="111" class="small">or a connected app</text>
+  <path class="arrow" d="M194,95 L226,95"/>
+  <rect class="k-blue" x="228" y="50" width="184" height="90" rx="10"/>
+  <text x="242" y="76" class="b">1 · Quote check</text>
+  <text x="242" y="96" class="small">the person's own words</text>
+  <text x="242" y="111" class="small">must state it</text>
+  <text x="242" y="130" class="tiny">OpenMausBot</text>
+  <path class="arrow" d="M414,95 L446,95"/>
+  <rect class="k-blue" x="448" y="50" width="184" height="90" rx="10"/>
+  <text x="462" y="76" class="b">2 · Review state</text>
+  <text x="462" y="96" class="small">"unreviewed": no bot recalls</text>
+  <text x="462" y="111" class="small">it until the person accepts</text>
+  <text x="462" y="130" class="tiny">OpenBot</text>
+  <path class="arrow" d="M634,95 L666,95"/>
+  <rect class="k-blue" x="668" y="50" width="184" height="90" rx="10"/>
+  <text x="682" y="76" class="b">3 · Size budget</text>
+  <text x="682" y="96" class="small">over the limit, the write</text>
+  <text x="682" y="111" class="small">fails: merge first</text>
+  <text x="682" y="130" class="tiny">Hermes</text>
+
+  <path class="arrow" d="M760,142 L760,165 L100,165 L100,188"/>
+
+  <rect class="k-blue" x="8" y="190" width="184" height="90" rx="10"/>
+  <text x="22" y="216" class="b">4 · Dated, with source</text>
+  <text x="22" y="236" class="small">a changed fact is struck</text>
+  <text x="22" y="251" class="small">through, never overwritten</text>
+  <text x="22" y="270" class="tiny">OpenMausBot, Zep</text>
+  <path class="arrow" d="M194,235 L226,235"/>
+  <rect class="k-blue" x="228" y="190" width="184" height="90" rx="10"/>
+  <text x="242" y="216" class="b">5 · Journal with Undo</text>
+  <text x="242" y="236" class="small">kept where the bot</text>
+  <text x="242" y="251" class="small">cannot edit it</text>
+  <text x="242" y="270" class="tiny">OpenMausBot</text>
+  <path class="arrow" d="M414,235 L446,235"/>
+  <rect class="k-blue" x="448" y="190" width="184" height="90" rx="10"/>
+  <text x="462" y="216" class="b">6 · Facts, not orders</text>
+  <text x="462" y="236" class="small">loaded as quoted data,</text>
+  <text x="462" y="251" class="small">never as an instruction</text>
+  <text x="462" y="270" class="tiny">OpenMausBot, OpenBot, Hermes</text>
+  <path class="arrow green" d="M634,235 L666,235"/>
+  <rect class="k-green" x="668" y="190" width="184" height="90" rx="10"/>
+  <text x="682" y="216" class="b t-green">Saved memory</text>
+  <text x="682" y="236" class="small">loads at the next start;</text>
+  <text x="682" y="251" class="small">the person sees each item</text>
+
+  <rect class="k-red" x="8" y="300" width="844" height="52" rx="10"/>
+  <text x="24" y="322" class="b t-red">The weak end</text>
+  <text x="24" y="340" class="small">Grok Bot and dots: the model writes memory, and the person has no screen to see, edit or delete one item.</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>Quote check.</strong> OpenMausBot keeps a fact or a preference about the person only when the
+    person's own words state it, and code checks the quote against the chat. A question or a "suppose" is
+    never a fact. A candidate with a numeric confidence below 0.6 is dropped. A candidate with no confidence value
+    is kept. At most 8 candidates go through each pass.</li>
+  <li><strong>Journal.</strong> OpenMausBot keeps its change log outside the bot's own files on purpose: "a
+    record the bot could edit would not be a record". Its "forget" also stops the bot from learning the
+    same thing again.</li>
+  <li><strong>Facts, not orders.</strong> OpenMausBot writes memory "never as an instruction to yourself",
+    and never records claims from other bots, webhooks or files. Hermes scans entries for prompt injection
+    and invisible characters.</li>
+  <li><strong>The view.</strong> Claude.ai and ChatGPT have memory list pages. Grok Bot has "no memory
+    screen" for a personal Bot. With dots, "You currently cannot view, delete, or directly modify
+    individual dot memories."</li>
+</ul>
+
+<h2 id="learning"><span class="num">8.</span>Learning is text, not training</h2>
+<p>Every product "learns", but none changes the model for one person. Learning is text that the bot or a
+background job writes, and the person can read most of it. Letta calls it "learning in token space".
+OpenBot: "Learning does not change the model itself." Model training is a separate thing: ChatGPT's
+"Improve the model for everyone" is its own setting, and Anthropic tunes Duet's check-ins from tester
+feedback, for all users at once.</p>
+<p><strong>Learning is the process. Memory and skills are its two stores.</strong> The strongest designs
+run one review that sends each lesson to the right store:</p>
+
+<div class="card">
+<svg viewBox="0 0 860 310" role="img" aria-label="Loop: finished sessions go to a review, which writes drafts with evidence. A gate, a human or a test, sends each accepted draft to memory, skills or repo docs. The next sessions load them. Every write has a journal with undo; every item has a budget and decay.">
+  <rect class="k-mute" x="10" y="40" width="150" height="70" rx="10"/>
+  <text x="85" y="70" class="b mid">Finished sessions</text>
+  <text x="85" y="88" class="small mid">the day's turns</text>
+  <path class="arrow" d="M162,75 L192,75"/>
+  <rect class="k-blue" x="194" y="40" width="140" height="70" rx="10"/>
+  <text x="264" y="70" class="b mid t-blue">Review</text>
+  <text x="264" y="88" class="small mid">at night, or when idle</text>
+  <path class="arrow" d="M336,75 L366,75"/>
+  <rect class="k-amber" x="368" y="40" width="160" height="70" rx="10"/>
+  <text x="448" y="70" class="b mid t-amber">Drafts</text>
+  <text x="448" y="88" class="small mid">each with its evidence</text>
+  <path class="arrow" d="M530,75 L560,75"/>
+  <rect class="k-violet" x="562" y="40" width="126" height="70" rx="10"/>
+  <text x="625" y="70" class="b mid t-violet">Gate</text>
+  <text x="625" y="88" class="small mid">a human or a test</text>
+
+  <path class="arrow" d="M690,68 L718,37"/>
+  <path class="arrow" d="M690,75 L718,97"/>
+  <path class="arrow" d="M690,82 L718,157"/>
+  <rect class="k-green" x="720" y="10" width="130" height="52" rx="10"/>
+  <text x="785" y="32" class="b mid t-green">Memory</text>
+  <text x="785" y="50" class="tiny mid">small, always loaded</text>
+  <rect class="k-teal" x="720" y="72" width="130" height="52" rx="10"/>
+  <text x="785" y="94" class="b mid t-teal">Skills</text>
+  <text x="785" y="112" class="tiny mid">large, loaded on demand</text>
+  <rect class="k-blue" x="720" y="134" width="130" height="52" rx="10"/>
+  <text x="785" y="156" class="b mid t-blue">Repo docs</text>
+  <text x="785" y="174" class="tiny mid">a repo's AGENTS.md</text>
+
+  <path class="arrow" d="M785,188 L785,222 L85,222 L85,114"/>
+  <text x="430" y="214" class="small mid">the next sessions load them</text>
+
+  <rect class="k-mute" x="10" y="246" width="840" height="50" rx="10"/>
+  <text x="225" y="276" class="mid"><tspan class="b">Every write:</tspan> a journal with undo</text>
+  <text x="640" y="276" class="mid"><tspan class="b">Every item:</tspan> a size budget, and decay</text>
+  <line x1="430" y1="256" x2="430" y2="286" class="grid"/>
+</svg>
+</div>
+
+<p class="pull">Facts go to memory. Procedures go to skills.</p>
+<p class="note" style="text-align:center">OpenMausBot: "Memory says who the person is; skills say how to do this kind of work for them."</p>
+
+<div class="grid">
+  <div class="card"><h3>Different bars of proof</h3>
+    <p>Memory is small and always loaded, so a fact needs a quote from the person. A skill is large and loads
+    on demand, so a procedure needs a test. Both need the same four controls: a gate before a write, a
+    budget, a journal with undo, and a way to forget. OpenClaw adds a third route: facts about a codebase go
+    to that repo's own docs.</p></div>
+  <div class="card"><h3>"Dreaming" is now common</h3>
+    <p>A background job reads many past conversations and tidies memory. OpenMausBot's dream reads up to 20
+    recent chats and may return 6 facts, 5 updates and 3 ideas. Each fact needs at least two chats and an exact
+    quote from the person in each. OpenClaw dreams nightly in phases and saves a copy before each rewrite.
+    Codex extracts per session, then merges under one lock.</p></div>
+  <div class="card"><h3>Where the products are weak</h3>
+    <p>A survey of 124 papers names eight stages of this loop. Products are strong at proposing and storing,
+    and weak at checking and upkeep. Anthropic also says that compaction is not memory: a summary for the
+    window is a different thing from notes that last.</p></div>
+</div>
+
+<h2 id="wrong"><span class="num">9.</span>What can go wrong</h2>
+<p>The sources measured or named six ways that memory goes bad. The clearest number is <strong>context
+collapse</strong>, from a paper called ACE. When a model rewrote a whole context in one go, the context
+shrank from 18,282 tokens to 122, and accuracy fell from 66.7 to 57.1. Accuracy here is the percent of
+tasks solved on the paper's own benchmark.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 190" role="img" aria-label="Bar chart, ACE context collapse: after one full rewrite, the context fell from 18,282 tokens to 122 tokens, and accuracy fell from 66.7 to 57.1 percent of tasks solved.">
+  <text x="10" y="22" class="b">Context size (tokens)</text>
+  <text x="74" y="62" class="small end">Before</text>
+  <rect x="80" y="44" width="280" height="28" rx="3" class="s-mute"/>
+  <text x="366" y="63" class="small b">18,282</text>
+  <text x="74" y="110" class="small end">After</text>
+  <rect x="80" y="92" width="2" height="28" class="s-red"/>
+  <text x="88" y="111" class="small b t-red">122</text>
+  <line x1="80" y1="36" x2="80" y2="130" class="axis"/>
+  <text x="80" y="150" class="tiny">0</text>
+
+  <text x="450" y="22" class="b">Accuracy (% of tasks solved)</text>
+  <line x1="520" y1="36" x2="520" y2="130" class="axis"/>
+  <line x1="670" y1="36" x2="670" y2="130" class="grid dash"/>
+  <line x1="820" y1="36" x2="820" y2="130" class="grid dash"/>
+  <text x="514" y="62" class="small end">Before</text>
+  <rect x="520" y="44" width="200" height="28" rx="3" class="s-mute"/>
+  <text x="726" y="63" class="small b">66.7</text>
+  <text x="514" y="110" class="small end">After</text>
+  <rect x="520" y="92" width="171" height="28" rx="3" class="s-red"/>
+  <text x="697" y="111" class="small b t-red">57.1</text>
+  <text x="520" y="150" class="tiny mid">0</text>
+  <text x="670" y="150" class="tiny mid">50</text>
+  <text x="820" y="150" class="tiny mid">100</text>
+
+  <text x="10" y="178" class="tiny">Source: the ACE paper. One full rewrite of the context. ACE's fix is to write small changes, and to count each line as helpful or harmful.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card bad"><h3>Memory rot</h3>
+    <p>Memories "become generic and lossy after repeated refinements" (Letta). Each tidy-up loses a little.</p></div>
+  <div class="card bad"><h3>Fixed rules on what to record</h3>
+    <p>A forced rule, "record only failures", cut the gain that memory gave the stronger models: by 0.234 for
+    Opus 5 and 0.150 for Opus 4.7, against 0.020 for Sonnet 4.6, on the post's own score scale. Anthropic's
+    advice: "tell Claude what memory is for, but not how to use it".</p></div>
+  <div class="card bad"><h3>A claimed save that did not happen</h3>
+    <p>A weak model can confirm a save "without the tool call" (Hermes). The person then trusts a memory that
+    does not exist.</p></div>
+  <div class="card bad"><h3>Stale facts</h3>
+    <p>"Memories can go out of date" (Grok Bot). A dated entry, or an end date on a line, helps.</p></div>
+  <div class="card bad"><h3>No boundary, no learning</h3>
+    <p>Hermes tells users to start a new session at natural breaks. One chat can be one session for weeks, and
+    then the review never runs. hage sessions can run for up to 15 days, so hage should review at turn ends
+    and idle gaps too.</p></div>
+</div>
+
+<h2 id="skills"><span class="num">10.</span>Skills: add, enhance, remove</h2>
+<p>The open frameworks manage a skill through its whole life. The commercial bots do this only weakly.
+Adding is common. Enhancing is common. Removing is rare and weakly documented. A model may write a draft;
+the strongest designs put a human or a measured test before a skill goes live.</p>
+
+<div class="card">
+<svg viewBox="0 36 860 334" role="img" aria-label="Skill lifecycle: draft, live, patched, stale after 14 days unused, archived after 30 days unused. Under each step: who starts it and which guard sits on it.">
+
+  <rect class="k-amber" x="10" y="52" width="100" height="56" rx="10"/>
+  <text x="60" y="76" class="b mid t-amber">Draft</text>
+  <text x="60" y="94" class="tiny mid">not live yet</text>
+  <rect class="k-green" x="197" y="52" width="100" height="56" rx="10"/>
+  <text x="247" y="76" class="b mid t-green">Live</text>
+  <text x="247" y="94" class="tiny mid">loads on demand</text>
+  <rect class="k-blue" x="384" y="52" width="100" height="56" rx="10"/>
+  <text x="434" y="76" class="b mid t-blue">Patched</text>
+  <text x="434" y="94" class="tiny mid">a small fix</text>
+  <rect class="k-mute" x="571" y="52" width="100" height="56" rx="10"/>
+  <text x="621" y="76" class="b mid">Stale</text>
+  <text x="621" y="94" class="tiny mid">14 days unused</text>
+  <rect class="k-mute dashed" x="758" y="52" width="100" height="56" rx="10"/>
+  <text x="808" y="76" class="b mid t-mute">Archived</text>
+  <text x="808" y="94" class="tiny mid">30 days unused</text>
+
+  <path class="arrow" d="M112,80 L195,80"/>
+  <path class="arrow" d="M299,80 L382,80"/>
+  <path class="arrow" d="M486,80 L569,80"/>
+  <path class="arrow" d="M673,80 L756,80"/>
+  <circle cx="153" cy="80" r="10" class="s-violet"/><text x="153" y="84" class="small mid b t-card">1</text>
+  <circle cx="340" cy="80" r="10" class="s-violet"/><text x="340" y="84" class="small mid b t-card">2</text>
+  <circle cx="527" cy="80" r="10" class="s-violet"/><text x="527" y="84" class="small mid b t-card">3</text>
+  <circle cx="714" cy="80" r="10" class="s-violet"/><text x="714" y="84" class="small mid b t-card">4</text>
+  <line x1="153" y1="92" x2="153" y2="148" class="grid dash"/>
+  <line x1="340" y1="92" x2="340" y2="148" class="grid dash"/>
+  <line x1="527" y1="92" x2="527" y2="148" class="grid dash"/>
+  <line x1="714" y1="92" x2="714" y2="148" class="grid dash"/>
+
+  <rect class="box" x="66" y="150" width="174" height="186" rx="10"/>
+  <text x="78" y="172" class="b">1 · Add</text>
+  <text x="78" y="194" class="small b t-blue">Who starts it</text>
+  <text x="78" y="210" class="small">a person; or a model after</text>
+  <text x="78" y="224" class="small">hard work, a review, or</text>
+  <text x="78" y="238" class="small">a recorded demo</text>
+  <text x="78" y="262" class="small b t-violet">Guard</text>
+  <text x="78" y="278" class="small">a content scan; a size limit</text>
+  <text x="78" y="292" class="small">(OpenClaw: 40,000 bytes by</text>
+  <text x="78" y="306" class="small">default); approval, or a test</text>
+  <text x="78" y="320" class="small">with and without the skill</text>
+
+  <rect class="box" x="253" y="150" width="174" height="186" rx="10"/>
+  <text x="265" y="172" class="b">2 · Enhance</text>
+  <text x="265" y="194" class="small b t-blue">Who starts it</text>
+  <text x="265" y="210" class="small">a review; or a skill that</text>
+  <text x="265" y="224" class="small">misled the agent</text>
+  <text x="265" y="262" class="small b t-violet">Guard</text>
+  <text x="265" y="278" class="small">a small patch, not a rewrite;</text>
+  <text x="265" y="292" class="small">versions, undo, a lock;</text>
+  <text x="265" y="306" class="small">a rule-by-rule check after</text>
+  <text x="265" y="320" class="small">a skill gets shorter</text>
+
+  <rect class="box" x="440" y="150" width="174" height="186" rx="10"/>
+  <text x="452" y="172" class="b">3 · Mark stale</text>
+  <text x="452" y="194" class="small b t-blue">Who starts it</text>
+  <text x="452" y="210" class="small">a curator job (Hermes)</text>
+  <text x="452" y="224" class="small">when nobody uses the skill</text>
+  <text x="452" y="262" class="small b t-violet">Guard</text>
+  <text x="452" y="278" class="small">skip pinned skills, and</text>
+  <text x="452" y="292" class="small">skills that a scheduled</text>
+  <text x="452" y="306" class="small">job uses</text>
+
+  <rect class="box" x="627" y="150" width="174" height="186" rx="10"/>
+  <text x="639" y="172" class="b">4 · Archive</text>
+  <text x="639" y="194" class="small b t-blue">Who starts it</text>
+  <text x="639" y="210" class="small">the curator (Hermes);</text>
+  <text x="639" y="224" class="small">OpenClaw after 30 days</text>
+  <text x="639" y="262" class="small b t-violet">Guard</text>
+  <text x="639" y="278" class="small">archive, do not delete;</text>
+  <text x="639" y="292" class="small">purge only by an explicit</text>
+  <text x="639" y="306" class="small">command; keep a ledger</text>
+
+  <text x="10" y="360" class="tiny">Ratchet also removes skills by their measured value. Codex ranks memories by how often they were used.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Human in front</h3>
+    <p>Claude Tag opens a pull request for a skill change, and a human merges it: "Claude won't open skill PRs
+    unprompted." OpenBot's learning proposes to add, update or remove a skill, with evidence, and a human
+    approves.</p></div>
+  <div class="card"><h3>Model alone</h3>
+    <p>Claude Code's <code>/verify</code> skill edits itself "only when it steered a run wrong", with no gate.
+    OpenClaw's default mode is <code>auto</code>; a <code>propose</code> mode writes drafts instead. The OpenBot
+    personal edition approves learned skills by itself by default, every 15 minutes. No source measures whether
+    that is safe.</p></div>
+</div>
+
+<h2 id="evidence"><span class="num">11.</span>What the evidence says about self-written skills</h2>
+<p>Two benchmarks test whether skills help. Both count the <strong>pass rate</strong>, the percent of tasks
+that the agent solves. SkillsBench checks each task with a fixed test. A <strong>point</strong> is one percentage point, so a rise
+from 33.9% to 50.5% is +16.6 points.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 220" role="img" aria-label="Two bar charts. Ratchet: skills written by a model gave plus 0.0 points of pass rate over no skill; skills written by people gave plus 16.2 points. SkillsBench: the average pass rate was 33.9 percent with no skills and 50.5 percent with curated skills.">
+  <text x="10" y="22" class="b">Ratchet: gain over no skill</text>
+  <text x="10" y="40" class="small">points of pass rate</text>
+  <line x1="170" y1="52" x2="170" y2="150" class="axis"/>
+  <line x1="285" y1="52" x2="285" y2="150" class="grid dash"/>
+  <line x1="400" y1="52" x2="400" y2="150" class="grid dash"/>
+  <text x="164" y="80" class="small end">Written by a model</text>
+  <rect x="170" y="62" width="3" height="28" class="s-amber"/>
+  <text x="180" y="81" class="small b t-amber">+0.0</text>
+  <text x="164" y="128" class="small end">Written by people</text>
+  <rect x="170" y="110" width="186" height="28" rx="3" class="s-blue"/>
+  <text x="362" y="129" class="small b t-blue">+16.2</text>
+  <text x="170" y="168" class="tiny mid">0</text>
+  <text x="285" y="168" class="tiny mid">10</text>
+  <text x="400" y="168" class="tiny mid">20</text>
+
+  <text x="460" y="22" class="b">SkillsBench: average pass rate</text>
+  <text x="460" y="40" class="small">percent of 87 tasks solved, 18 setups</text>
+  <line x1="600" y1="52" x2="600" y2="150" class="axis"/>
+  <line x1="680" y1="52" x2="680" y2="150" class="grid dash"/>
+  <line x1="760" y1="52" x2="760" y2="150" class="grid dash"/>
+  <line x1="840" y1="52" x2="840" y2="150" class="grid dash"/>
+  <text x="594" y="80" class="small end">No skills</text>
+  <rect x="600" y="62" width="136" height="28" rx="3" class="s-mute"/>
+  <text x="742" y="81" class="small b">33.9%</text>
+  <text x="594" y="128" class="small end">Curated skills</text>
+  <rect x="600" y="110" width="202" height="28" rx="3" class="s-blue"/>
+  <text x="808" y="129" class="small b t-blue">50.5%</text>
+  <text x="600" y="168" class="tiny mid">0</text>
+  <text x="680" y="168" class="tiny mid">20</text>
+  <text x="760" y="168" class="tiny mid">40</text>
+  <text x="840" y="168" class="tiny mid">60</text>
+
+  <text x="10" y="200" class="tiny">Ratchet v3 (2026-08-07), against a no-skill control. SkillsBench v4 (2026-06-14): +16.6 points with curated skills.</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>More from the same studies</h3>
+    <p>SkillsBench: focused skills with at most three parts beat large bundles. Its first version also said
+    "Self-generated Skills provide no benefit on average"; the current version no longer states that.
+    Ratchet: without upkeep, a skill library "enters library drift, growing until injecting a skill scores
+    worse than injecting nothing". A judge that passes failures too often "retires nothing".</p></div>
+  <div class="card"><h3>A gain with a check</h3>
+    <p>Letta reports that a skill written from a past run raised the pass rate by 9 points (21.1% more than the
+    base rate), and by 36.8% with feedback from a checker. This is the vendor's own number. The gain came
+    with a check signal.</p></div>
+</div>
+<div class="card good">
+  <p><strong>Conclusion.</strong> A self-written skill helps only when a real check stands behind it: a test,
+  a run with and without the skill, or a human. Without one, it adds nothing on average, and the library
+  drifts. Removal needs a measured signal, because a lenient judge never removes anything.</p>
+</div>
+
+<h2 id="matrix"><span class="num">12.</span>The products side by side</h2>
+<p>The colours show <em>who</em> does a step, and whether a check comes first.</p>
+<div class="legend">
+  <span><span class="dot p"></span>the person</span>
+  <span><span class="dot g"></span>a check or the person comes first</span>
+  <span><span class="dot m"></span>the model, with no check before</span>
+  <span><span class="dot n"></span>none, or not documented</span>
+  <span><span class="sq g">A</span><span class="sq g">E</span><span class="sq g">R</span> skills: add, enhance, remove</span>
+</div>
+
+<table class="matrix">
+  <tr><th>Product</th><th>Context across windows</th><th>Memory scope</th><th>Who writes memory</th><th>Learning</th><th>Skills</th><th>Notable UX</th></tr>
+  <tr class="grp"><td colspan="7">Commercial bots</td></tr>
+  <tr><td>Grok Bot</td><td>one thread per Bot; method not documented</td><td>per Bot; a few shared facts; team</td>
+      <td><span class="dot m"></span>the Bot, "doesn't ask first"</td><td>memory and skills; team lessons wait for approval</td>
+      <td class="sk"><span class="sq p">A</span><span class="sq p">E</span><span class="sq n">R</span></td><td>no memory screen; routines on events</td></tr>
+  <tr><td>dots</td><td>one main thread; a conversation per task</td><td>per dot, plus ChatGPT memory</td>
+      <td><span class="dot m"></span>the dot</td><td>notes on preferences</td>
+      <td class="sk"><span class="sq p">A</span><span class="sq p">E</span><span class="sq p">R</span></td><td>Activity View; no view of one memory</td></tr>
+  <tr><td>Claude Duet</td><td>one thread plus channels; compaction not documented</td><td>Claude account memory</td>
+      <td><span class="dot m"></span>Duet</td><td>notes</td>
+      <td class="sk"><span class="sq n">A</span><span class="sq n">E</span><span class="sq n">R</span></td><td>morning brief; Tasks tab</td></tr>
+  <tr class="grp"><td colspan="7">Assistants</td></tr>
+  <tr><td>ChatGPT</td><td>a new chat with a summary</td><td>per person; per project</td>
+      <td><span class="dot m"></span>the model; "dreaming"</td><td>memory</td>
+      <td class="sk"><span class="sq p">A</span><span class="sq p">E</span><span class="sq p">R</span></td><td>memory page; "Sources" icon</td></tr>
+  <tr><td>Claude</td><td>auto-summary; Code loads memory again after</td><td>account, project, repo, channel</td>
+      <td><span class="dot m"></span>the model</td><td>memory and skills; a weekly PR in Tag</td>
+      <td class="sk"><span class="sq p">A</span><span class="sq m">E</span><span class="sq g">R</span></td><td>"Saved 2 memories"; topic list</td></tr>
+  <tr><td>Grok Build</td><td>not checked</td><td>workspace; global</td>
+      <td><span class="dot m"></span>after every turn; <code>/dream</code></td><td>memory merge</td>
+      <td class="sk"><span class="sq p">A</span><span class="sq n">E</span><span class="sq n">R</span></td><td>read-only memory browser</td></tr>
+  <tr class="grp"><td colspan="7">Open frameworks</td></tr>
+  <tr><td>OpenMausBot</td><td>compaction; warm summary; rebuild</td><td>conversation, bot, person, team</td>
+      <td><span class="dot g"></span>bot tool; quote-checked capture; nightly tidy; dream</td><td>memory upkeep on; skill review off</td>
+      <td class="sk"><span class="sq m">A</span><span class="sq m">E</span><span class="sq p">R</span></td><td>journal with Undo; daily brief</td></tr>
+  <tr><td>OpenBot</td><td>clears old tool output</td><td>per person; per Bot</td>
+      <td><span class="dot g"></span>the person; Bot facts wait "unreviewed"</td><td>daily, offline, over finished threads</td>
+      <td class="sk"><span class="sq g">A</span><span class="sq g">E</span><span class="sq g">R</span></td><td>point of contact; "Needs you" card</td></tr>
+  <tr><td>Hermes Agent</td><td>compress at 50% full</td><td>per profile: two small files</td>
+      <td><span class="dot m"></span>the model; review every 10 turns</td><td>one review writes both stores</td>
+      <td class="sk"><span class="sq m">A</span><span class="sq m">E</span><span class="sq m">R</span></td><td>a timeline of what it learned</td></tr>
+  <tr><td>OpenClaw</td><td>compact at 85%; flush first</td><td>per agent</td>
+      <td><span class="dot m"></span>the model; flush; nightly</td><td>dreaming; Skill Workshop</td>
+      <td class="sk"><span class="sq m">A</span><span class="sq m">E</span><span class="sq m">R</span></td><td>a dream diary; auto or propose mode</td></tr>
+  <tr><td>Letta Code</td><td>recursive summary</td><td>per agent, in a git repo</td>
+      <td><span class="dot m"></span>the agent; dreaming</td><td>"learning in token space"</td>
+      <td class="sk"><span class="sq m">A</span><span class="sq n">E</span><span class="sq n">R</span></td><td>a memory audit command</td></tr>
+  <tr><td>Codex memories</td><td>not checked</td><td>per machine; off by default</td>
+      <td><span class="dot m"></span>background job only</td><td>extract, then one merge</td>
+      <td class="sk"><span class="sq m">A</span><span class="sq m">E</span><span class="sq m">R</span></td><td>memories per chat</td></tr>
+  <tr><td>mem0, Zep</td><td>not a harness</td><td>person, agent, run</td>
+      <td><span class="dot n"></span>a library call</td><td>memory only</td>
+      <td class="sk"><span class="sq n">A</span><span class="sq n">E</span><span class="sq n">R</span></td><td>–</td></tr>
+  <tr class="grp"><td colspan="7">hage</td></tr>
+  <tr class="hage"><td>hage today</td><td>manages no window; seeds a child with a summary plus the tail</td><td>none; the notes store is parked</td>
+      <td><span class="dot n"></span>no memory store</td><td>none</td>
+      <td class="sk"><span class="sq n">A</span><span class="sq n">E</span><span class="sq n">R</span></td><td>Queue, Rail, Desk, search</td></tr>
+</table>
+<p class="note">Claude covers Claude.ai, Claude Code, the Claude API and Claude Tag: the person adds skills,
+Claude Code's <code>/verify</code> edits itself, and in Tag a human merges each skill change. hage records
+which skills a session used, and nothing more.</p>
+
+<h2 id="hage"><span class="num">13.</span>What hage has today: body, mind, reach</h2>
+<p>Can hage already host a bot? In part. hage has most of the <strong>body</strong> of a bot: the
+<strong>daemon</strong> (hage's background program) runs agent sessions while the person is away; a
+scheduler starts work on a clock; asks stop an agent until the human answers; and an agent can hand work
+to a child session. It does not have the <strong>mind</strong>: a small memory, a learning loop and skill
+upkeep. Its <strong>reach</strong> is one machine.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 410" role="img" aria-label="Three groups. Body, shipped: the daemon, the scheduler, asks with the Queue and Desk, access levels, seeded child sessions, agent messages, search and standing text. Mind: a small memory store, a learning review with drafts, a brief and digest, and notes after compaction are missing; skill upkeep is partial. Reach: channels off the machine are missing; event triggers are partial, at API level only.">
+  <rect class="box" x="10" y="10" width="300" height="392" rx="12" style="stroke:var(--green)"/>
+  <text x="26" y="36" class="big t-green">Body: runs, waits, acts</text>
+  <text x="26" y="54" class="small">what hage ships</text>
+  <rect class="box" x="320" y="10" width="270" height="392" rx="12" style="stroke:var(--red)"/>
+  <text x="336" y="36" class="big t-red">Mind: remembers, learns</text>
+  <text x="336" y="54" class="small">what hage lacks</text>
+  <rect class="box" x="600" y="10" width="250" height="392" rx="12" style="stroke:var(--amber)"/>
+  <text x="616" y="36" class="big t-amber">Reach: where you meet it</text>
+  <text x="616" y="54" class="small">today: this machine only</text>
+
+  <!-- body rows: x=20 w=280, pill at x=230 -->
+  <g>
+    <rect class="soft" x="20" y="66" width="280" height="36" rx="7"/>
+    <text x="30" y="81">Daemon runs the sessions</text><text x="30" y="95" class="tiny">five agents; one machine only</text>
+    <rect class="k-green" x="234" y="75" width="58" height="18" rx="9"/><text x="263" y="88" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="106" width="280" height="36" rx="7"/>
+    <text x="30" y="121">Scheduler: a clock</text><text x="30" y="135" class="tiny">once, interval or cron; CLI only</text>
+    <rect class="k-green" x="234" y="115" width="58" height="18" rx="9"/><text x="263" y="128" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="146" width="280" height="36" rx="7"/>
+    <text x="30" y="161">Asks, Queue and Desk</text><text x="30" y="175" class="tiny">only the human answers an ask</text>
+    <rect class="k-green" x="234" y="155" width="58" height="18" rx="9"/><text x="263" y="168" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="186" width="280" height="36" rx="7"/>
+    <text x="30" y="201">Agent access levels</text><text x="30" y="215" class="tiny">Read, Talk, Organise, Drive</text>
+    <rect class="k-green" x="234" y="195" width="58" height="18" rx="9"/><text x="263" y="208" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="226" width="280" height="36" rx="7"/>
+    <text x="30" y="241">Seeded child sessions</text><text x="30" y="255" class="tiny">a summary plus the recent turns</text>
+    <rect class="k-green" x="234" y="235" width="58" height="18" rx="9"/><text x="263" y="248" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="266" width="280" height="36" rx="7"/>
+    <text x="30" y="281">Agent messages</text><text x="30" y="295" class="tiny">sessions talk through hage</text>
+    <rect class="k-green" x="234" y="275" width="58" height="18" rx="9"/><text x="263" y="288" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="306" width="280" height="36" rx="7"/>
+    <text x="30" y="321">Search over the history</text><text x="30" y="335" class="tiny">tier 2 memory</text>
+    <rect class="k-green" x="234" y="315" width="58" height="18" rx="9"/><text x="263" y="328" class="tiny mid t-green b">shipped</text>
+    <rect class="soft" x="20" y="346" width="280" height="36" rx="7"/>
+    <text x="30" y="361">Standing text</text><text x="30" y="375" class="tiny">the channel for tier 1 memory</text>
+    <rect class="k-green" x="234" y="355" width="58" height="18" rx="9"/><text x="263" y="368" class="tiny mid t-green b">shipped</text>
+  </g>
+
+  <!-- mind rows: x=330 w=250, pill at x=514 -->
+  <g>
+    <rect class="soft" x="330" y="66" width="250" height="36" rx="7"/>
+    <text x="340" y="81">Small memory store</text><text x="340" y="95" class="tiny">the notes store is parked (#163)</text>
+    <rect class="k-red" x="514" y="75" width="58" height="18" rx="9"/><text x="543" y="88" class="tiny mid t-red b">missing</text>
+    <rect class="soft" x="330" y="106" width="250" height="36" rx="7"/>
+    <text x="340" y="121">Learning review, drafts</text><text x="340" y="135" class="tiny">no draft object; no undo log</text>
+    <rect class="k-red" x="514" y="115" width="58" height="18" rx="9"/><text x="543" y="128" class="tiny mid t-red b">missing</text>
+    <rect class="soft" x="330" y="146" width="250" height="36" rx="7"/>
+    <text x="340" y="161">Skill upkeep</text><text x="340" y="175" class="tiny">reads skill uses only (#443)</text>
+    <rect class="k-amber" x="514" y="155" width="58" height="18" rx="9"/><text x="543" y="168" class="tiny mid t-amber b">partial</text>
+    <rect class="soft" x="330" y="186" width="250" height="36" rx="7"/>
+    <text x="340" y="201">Brief and digest</text><text x="340" y="215" class="tiny">not yet specified (#254)</text>
+    <rect class="k-red" x="514" y="195" width="58" height="18" rx="9"/><text x="543" y="208" class="tiny mid t-red b">missing</text>
+    <rect class="soft" x="330" y="226" width="250" height="36" rx="7"/>
+    <text x="340" y="241">Notes after compaction</text><text x="340" y="255" class="tiny">standing text is not re-sent</text>
+    <rect class="k-red" x="514" y="235" width="58" height="18" rx="9"/><text x="543" y="248" class="tiny mid t-red b">missing</text>
+    <text x="336" y="296" class="small">A decision blocks the review:</text>
+    <text x="336" y="312" class="small">hage stores none of its own</text>
+    <text x="336" y="328" class="small">inferences (#163), and a draft</text>
+    <text x="336" y="344" class="small">is an inference.</text>
+  </g>
+
+  <!-- reach rows: x=610 w=230, pill at x=774 -->
+  <g>
+    <rect class="soft" x="610" y="66" width="230" height="36" rx="7"/>
+    <text x="620" y="81">Off-machine channels</text><text x="620" y="95" class="tiny">hage web is local only</text>
+    <rect class="k-red" x="774" y="75" width="58" height="18" rx="9"/><text x="803" y="88" class="tiny mid t-red b">missing</text>
+    <rect class="soft" x="610" y="106" width="230" height="36" rx="7"/>
+    <text x="620" y="121">Event triggers</text><text x="620" y="135" class="tiny">extension API level only</text>
+    <rect class="k-amber" x="774" y="115" width="58" height="18" rx="9"/><text x="803" y="128" class="tiny mid t-amber b">partial</text>
+    <text x="616" y="176" class="small">The bots in this note talk to</text>
+    <text x="616" y="192" class="small">you in Slack, X, Teams, text</text>
+    <text x="616" y="208" class="small">messages or phone apps.</text>
+    <text x="616" y="240" class="small">A channel for hage needs its</text>
+    <text x="616" y="256" class="small">own security design first.</text>
+    <text x="616" y="288" class="small">There is no user-facing</text>
+    <text x="616" y="304" class="small">"when X, do Y" yet;</text>
+    <text x="616" y="320" class="small">a schedule fires only on</text>
+    <text x="616" y="336" class="small">a clock.</text>
+  </g>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>The gate is stronger than in the commercial bots.</strong> Only the human answers an ask. The
+    Queue ranks everything that waits on the human. The <strong>Desk</strong> shows the Queue as a full page,
+    one item at a time, and the <strong>Rail</strong> is the Assistant's column at the right edge of hage web.
+    An <strong>acting rule</strong> that the human writes may answer some items as the human.</li>
+  <li><strong>Access levels</strong> group what an agent session may do: Read, Talk and Organise start on;
+    Drive (start, prompt or stop other sessions) starts off.</li>
+  <li><strong>The memory channel exists, but the memory does not.</strong> Standing text allows 500
+    characters per extension and 4,096 in total, at create, fork and resume. Nothing stores the content to
+    put in it, and hage does not send it again after a compaction.</li>
+  <li><strong>The scheduler</strong> can prompt a session, start one, send an agent message or run a command.
+    It works from the command line only, and nothing fires while the daemon is down.</li>
+</ul>
+
+<h2 id="composition"><span class="num">14.</span>A bot as a composition <span class="tag proposal">Proposal</span></h2>
+<div class="card warn">
+  <p><span class="tag caveat">Replaced</span> On 2026-11-28 <a href="#coordinator">the coordinator
+  redesign</a> replaced this proposal. Two prototypes built on it kept sessions as the main object on the
+  screen, so the person still sent the work to them. This section stays as the record of the first
+  proposal.</p>
+</div>
+<p>A hage bot may not need a new kind of object. The research note proposes that it can be four parts
+that exist or are planned. This is a proposal, not a decided design.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 400" role="img" aria-label="Proposal diagram: hage-assistant is the primary bot over several task bots. One task bot is four parts: a task, its Task Assistant session, its schedules, which hage ships, and pinned notes, which are missing.">
+  <rect class="k-blue" x="270" y="10" width="320" height="60" rx="12"/>
+  <text x="430" y="36" class="b mid t-blue">hage-assistant: the primary bot</text>
+  <text x="430" y="55" class="small mid">the global Assistant session, over all task bots</text>
+  <path class="arrow" d="M400,72 L290,108"/>
+  <path class="arrow" d="M480,72 L650,108"/>
+  <path class="arrow" d="M540,72 L788,108"/>
+
+  <rect class="box" x="10" y="110" width="560" height="280" rx="14" style="stroke:var(--violet)"/>
+  <text x="28" y="136" class="big t-violet">One task bot = four parts</text>
+
+  <rect class="k-green" x="26" y="152" width="258" height="104" rx="10"/>
+  <text x="40" y="178" class="b">A task</text>
+  <text x="40" y="198" class="small">the role, and its description</text>
+  <text x="40" y="213" class="small">in the human's own words</text>
+  <rect class="k-green" x="216" y="232" width="58" height="18" rx="9"/><text x="245" y="245" class="tiny mid t-green b">shipped</text>
+
+  <rect class="k-green" x="296" y="152" width="258" height="104" rx="10"/>
+  <text x="310" y="178" class="b">Its Task Assistant session</text>
+  <text x="310" y="198" class="small">the thread that the person</text>
+  <text x="310" y="213" class="small">talks to: "&lt;task key&gt;-assistant"</text>
+  <rect class="k-green" x="486" y="232" width="58" height="18" rx="9"/><text x="515" y="245" class="tiny mid t-green b">shipped</text>
+
+  <rect class="k-red dashed" x="26" y="270" width="258" height="104" rx="10"/>
+  <text x="40" y="296" class="b t-red">Pinned notes</text>
+  <text x="40" y="316" class="small">tier 1 memory; needs the</text>
+  <text x="40" y="331" class="small">notes store (#163), idea 3</text>
+  <rect class="k-red" x="216" y="350" width="58" height="18" rx="9"/><text x="245" y="363" class="tiny mid t-red b">missing</text>
+
+  <rect class="k-green" x="296" y="270" width="258" height="104" rx="10"/>
+  <text x="310" y="296" class="b">Its schedules</text>
+  <text x="310" y="316" class="small">the clock for the brief, the</text>
+  <text x="310" y="331" class="small">review and any routine</text>
+  <rect class="k-green" x="486" y="350" width="58" height="18" rx="9"/><text x="515" y="363" class="tiny mid t-green b">shipped</text>
+
+  <rect class="box" x="590" y="110" width="122" height="110" rx="12" style="stroke:var(--violet)"/>
+  <text x="651" y="150" class="b mid t-violet">Task bot</text>
+  <text x="651" y="170" class="small mid">same four parts</text>
+  <rect class="box" x="728" y="110" width="122" height="110" rx="12" style="stroke:var(--violet)"/>
+  <text x="789" y="150" class="b mid t-violet">Task bot</text>
+  <text x="789" y="170" class="small mid">same four parts</text>
+
+  <rect class="k-violet dashed" x="590" y="240" width="260" height="150" rx="12"/>
+  <text x="606" y="266" class="b t-violet">A proposal</text>
+  <text x="606" y="288" class="small">not a decided design</text>
+  <text x="606" y="314" class="small">Only the notes are missing.</text>
+  <text x="606" y="336" class="small">The bot reports evidence, and</text>
+  <text x="606" y="352" class="small">never marks work as done.</text>
+</svg>
+</div>
+<p>The global <code>hage-assistant</code> becomes the person's primary bot, as the Grok Bot primary Bot
+"coordinates your other Bots". The idea fits two hage rules: a task is not a working directory, and
+hage never decides that a task is done.</p>
+
+<h2 id="ideas"><span class="num">15.</span>Ideas for hage, ranked</h2>
+<p>The note ranks nine ideas by their value for one person who runs many coding-agent sessions, and by how
+well they fit hage's decided rules. Three are new ways to work with the person
+(<span class="tag newmodel">new way to work</span>). A command marked "proposed" does not exist yet.</p>
+
+<h3 style="margin-top:22px">Idea 1 in detail: the nightly review</h3>
+<div class="card">
+<svg viewBox="0 0 860 340" role="img" aria-label="Nightly review in two phases. At 02:00 a schedule starts a review. Phase 1 extracts candidates from each session in parallel. Phase 2 merges them under one lock and routes each. The output is drafts in the Queue, each with Accept, Edit or Reject. An Accept writes to the notes store or puts a patch on a branch for the human, and makes an undo row. A draft that nobody answers expires.">
+  <rect class="k-violet" x="10" y="56" width="132" height="100" rx="10"/>
+  <text x="76" y="82" class="b mid t-violet">02:00</text>
+  <text x="76" y="100" class="small mid">a schedule starts</text>
+  <text x="76" y="114" class="small mid">the review</text>
+  <text x="76" y="134" class="tiny mid">Read level;</text>
+  <text x="76" y="146" class="tiny mid">off by default</text>
+  <path class="arrow" d="M144,106 L170,106"/>
+
+  <rect class="k-blue" x="172" y="20" width="200" height="180" rx="12"/>
+  <text x="186" y="44" class="b t-blue">Phase 1: each session</text>
+  <text x="186" y="60" class="small">in parallel, with quotes</text>
+  <rect class="box" x="184" y="74" width="80" height="32" rx="6"/><text x="224" y="94" class="tiny mid">session A</text>
+  <path class="arrow" d="M266,90 L284,90"/>
+  <rect class="k-amber" x="286" y="74" width="76" height="32" rx="6"/><text x="324" y="94" class="tiny mid">candidates</text>
+  <rect class="box" x="184" y="114" width="80" height="32" rx="6"/><text x="224" y="134" class="tiny mid">session B</text>
+  <path class="arrow" d="M266,130 L284,130"/>
+  <rect class="k-amber" x="286" y="114" width="76" height="32" rx="6"/><text x="324" y="134" class="tiny mid">candidates</text>
+  <rect class="box" x="184" y="154" width="80" height="32" rx="6"/><text x="224" y="174" class="tiny mid">session C</text>
+  <path class="arrow" d="M266,170 L284,170"/>
+  <rect class="k-amber" x="286" y="154" width="76" height="32" rx="6"/><text x="324" y="174" class="tiny mid">candidates</text>
+  <path class="arrow" d="M374,110 L402,110"/>
+
+  <rect class="k-teal" x="404" y="20" width="176" height="180" rx="12"/>
+  <text x="418" y="44" class="b t-teal">Phase 2: one merge</text>
+  <text x="418" y="60" class="small">under one lock</text>
+  <rect x="552" y="44" width="18" height="14" rx="3" class="s-teal"/>
+  <path d="M555,44 v-4 a6,6 0 0,1 12,0 v4" class="rule" style="stroke:var(--teal);stroke-width:2"/>
+  <text x="418" y="92" class="small">· drop what the human</text>
+  <text x="418" y="106" class="small">  already accepted</text>
+  <text x="418" y="126" class="small">· route each one: a fact,</text>
+  <text x="418" y="140" class="small">  a task lesson, a repo</text>
+  <text x="418" y="154" class="small">  fact, a skill patch, or</text>
+  <text x="418" y="168" class="small">  an archive proposal</text>
+  <path class="arrow" d="M582,110 L604,110"/>
+
+  <rect class="box" x="606" y="20" width="124" height="180" rx="12"/>
+  <text x="620" y="44" class="b">Drafts</text>
+  <text x="620" y="60" class="small">in the Queue</text>
+  <rect class="k-amber" x="616" y="72" width="104" height="36" rx="6"/>
+  <text x="626" y="87" class="small">a fact</text><text x="626" y="100" class="tiny">quote + source</text>
+  <rect class="k-amber" x="616" y="114" width="104" height="36" rx="6"/>
+  <text x="626" y="129" class="small">a lesson</text><text x="626" y="142" class="tiny">quote + source</text>
+  <rect class="k-amber" x="616" y="156" width="104" height="36" rx="6"/>
+  <text x="626" y="171" class="small">a skill patch</text><text x="626" y="184" class="tiny">diff + test plan</text>
+  <path class="arrow" d="M732,110 L746,110"/>
+
+  <rect class="k-green" x="748" y="40" width="102" height="32" rx="8"/><text x="799" y="61" class="b mid t-green">Accept</text>
+  <rect class="k-blue" x="748" y="88" width="102" height="32" rx="8"/><text x="799" y="109" class="b mid t-blue">Edit</text>
+  <rect class="k-red" x="748" y="136" width="102" height="32" rx="8"/><text x="799" y="157" class="b mid t-red">Reject</text>
+  <text x="799" y="186" class="tiny mid">no answer:</text>
+  <text x="799" y="198" class="tiny mid">it expires</text>
+
+  <path class="arrow" d="M799,206 L799,232 L525,232 L525,250"/>
+  <path class="arrow" d="M747,232 L747,250"/>
+  <text x="806" y="226" class="tiny">on Accept</text>
+
+  <rect class="k-amber dashed" x="10" y="252" width="390" height="80" rx="10"/>
+  <text x="24" y="274" class="b t-amber">A hage rule: no stored inferences (#163)</text>
+  <text x="24" y="294" class="small">A draft lives only as a Queue item, labelled</text>
+  <text x="24" y="309" class="small">"inferred", with an expiry. Open question:</text>
+  <text x="24" y="324" class="small">may a draft that a model made exist at all?</text>
+
+  <rect class="k-green" x="420" y="252" width="210" height="80" rx="10"/>
+  <text x="434" y="274" class="b t-green">Notes store</text>
+  <text x="434" y="294" class="small">facts and lessons, in the</text>
+  <text x="434" y="309" class="small">human's text, with the quote;</text>
+  <text x="434" y="324" class="small">each Accept makes an undo row</text>
+
+  <rect class="k-blue" x="642" y="252" width="208" height="80" rx="10"/>
+  <text x="656" y="274" class="b t-blue">A branch to merge</text>
+  <text x="656" y="294" class="small">a skill patch or an AGENTS.md</text>
+  <text x="656" y="309" class="small">line; the human merges it;</text>
+  <text x="656" y="324" class="small">hage never writes them itself</text>
+</svg>
+</div>
+
+<div class="grid2">
+  <div class="card idea"><div class="n">1</div>
+    <h3>Lesson drafts: a nightly review proposes, the human accepts <span class="tag newmodel">new way to work</span></h3>
+    <p><span class="k">Idea</span>A review reads the day's sessions and writes drafts: facts, lessons and skill patches, each with
+    quotes and links to its source turns. The human accepts, edits or rejects each one.</p>
+    <p><span class="k">Prior art</span>Codex's two phases; OpenBot's proposals with evidence; OpenMausBot's dream with quote
+    checks; OpenClaw's propose mode; Claude Tag's Friday routine.</p>
+    <p><span class="k">hage rule</span>No stored inferences, so a draft is only a Queue item with an expiry. The review sends
+    session text to a model, so it is a switch, off by default.</p></div>
+  <div class="card idea"><div class="n">2</div>
+    <h3>The day frame: a morning brief and an evening digest <span class="tag newmodel">new way to work</span></h3>
+    <p><span class="k">Idea</span>One card per day, built with no model: what finished, what needs you (each with one next
+    action), what was learned, and the newest note per task.</p>
+    <p><span class="k">Prior art</span>The Duet morning brief; OpenMausBot's daily brief; OpenBot's "next"
+    field; the dots Activity View.</p>
+    <p><span class="k">hage rule</span>hage never decides that a task is done (ADR 0013). The brief reports evidence and never says "done". It is
+    a view over the Queue, not a new kind of ask.</p></div>
+  <div class="card idea"><div class="n">3</div>
+    <h3>Pinned notes: small, accepted, loaded at each start</h3>
+    <p><span class="k">Idea</span>Accepted facts and lessons live as notes, per task and global. A memory extension puts a short
+    pinned set into standing text. Over the budget, hage refuses a new pin and lists the current ones.</p>
+    <p><span class="k">Prior art</span>Hermes' frozen snapshot; Claude Code's 200-line memory file; OpenMausBot's dated
+    lines. In one test by Vercel, an always-loaded 8 KB index passed 100% of tasks; a skill passed 53%.</p>
+    <p><span class="k">hage rule</span>500 characters per extension: pin a pointer and the top lines. A note is a person's or a
+    named agent's words, never a hage inference.</p></div>
+  <div class="card idea"><div class="n">4</div>
+    <h3>Skill outcomes, and a janitor that proposes</h3>
+    <p><span class="k">Idea</span>Join each skill use to how its turn ended. Show per skill: uses, last use, and the share
+    of turns that ended in an error or a correction. Propose "stale" at 14 days and "archive" at 30.</p>
+    <p><span class="k">Prior art</span>The Hermes curator; OpenClaw's 30-day archive; Ratchet's removal by measured value;
+    skill-creator's test against the old version.</p>
+    <p><span class="k">hage rule</span>hage shows skill uses; it does not start skills. The janitor only proposes. A use count
+    is a signal, not a quality score.</p></div>
+  <div class="card idea"><div class="n">5</div>
+    <h3>One front session hands work to task sessions <span class="tag newmodel">new way to work</span></h3>
+    <p><span class="k">Idea</span>The human talks to one session. It turns a request into task sessions, each with a brief and
+    the task's pinned notes. Each child reports back by agent message. <a href="#coordinator">Section 19</a>
+    grows this idea into the main design.</p>
+    <p><span class="k">Prior art</span>OpenBot's point of contact and task threads; OpenMausBot's Chief of Staff; dots'
+    per-task conversations; the Grok Bot primary Bot.</p>
+    <p><span class="k">hage rule</span>A spawn needs the Drive level, which starts off. Asks stay the human's. A child's
+    <code>ready_for_review</code> is its own claim, never completion.</p></div>
+  <div class="card idea"><div class="n">6</div>
+    <h3>Carry task knowledge over a compaction</h3>
+    <p><span class="k">Idea</span>After a compaction, give the session its task's pinned notes again. Where the agent has a hook
+    before compaction, ask it first to save notable findings as notes.</p>
+    <p><span class="k">Prior art</span>The OpenClaw flush; the MemGPT warning; Claude Code's re-inject; the owner's own hook
+    that prints a handoff again after a compaction.</p>
+    <p><span class="k">hage rule</span>One writer at a time: never prompt a session that a terminal drives. A flush costs a
+    model call, and each agent has its own route.</p></div>
+  <div class="card idea"><div class="n">7</div>
+    <h3>Recall across sessions, for agents</h3>
+    <p><span class="k">Idea</span>Give an agent the newest end line of each sibling session of its task from the last 48 hours,
+    and a search limited by time (a proposed <code>--since</code> filter).</p>
+    <p><span class="k">Prior art</span>OpenMausBot's recent-work brief and search; Hermes' search returns raw messages; a dot
+    treats a found chat as task context, not memory.</p>
+    <p><span class="k">hage rule</span>Recalled text goes in as quoted data, and inferred lines keep their mark. By default,
+    only the task's own sessions.</p></div>
+  <div class="card idea"><div class="n">8</div>
+    <h3>Rules learned from the Assistant record</h3>
+    <p><span class="k">Idea</span>Find repeated edits of prepared replies, and repeated dismissals of one kind. Propose a rule or
+    a reply-style note as a draft. Base rate: 25% of Haiku drafts were sent as is, 42% edited, 33% thrown away (#415).</p>
+    <p><span class="k">Prior art</span>EAIA updates its preferences after each accept, edit or ignore; Grok Bot team lessons
+    wait in an approval queue.</p>
+    <p><span class="k">hage rule</span>Only the human writes or turns on an acting rule, so a proposal is text that the human
+    adopts. Measure the drafts before and after.</p></div>
+  <div class="card idea"><div class="n" style="background:var(--mute)">9</div>
+    <h3>Warm compaction for idle sessions (low rank)</h3>
+    <p><span class="k">Idea</span>Compact a large driven session in the idle gap after a turn (section 3).</p>
+    <p><span class="k">Prior art</span>The OpenMausBot warm summary.</p>
+    <p><span class="k">hage rule</span>hage reads no token use, and a compaction is a turn that hage would start with no
+    human. The only proof uses a fake engine: park it until a live measurement exists.</p></div>
+</div>
+
+<div class="card bad">
+  <h3>What the evidence says does not work</h3>
+  <ul class="plain">
+    <li>Skills that a model writes with no test or human check (+0.0 points in Ratchet).</li>
+    <li>A lenient judge for removal: it removes nothing. Full rewrites of memory: they collapse.</li>
+    <li>Fixed rules on what to record. State what memory is for instead.</li>
+    <li>A review prompt that pushes for more writes. OpenMausBot's says "Be ACTIVE"; given the evidence, a
+      higher write rate is a risk (the note's own inference).</li>
+    <li>Memory with no view. hage's rule that the human sees every agent message points the other way: show
+      every memory item and its source.</li>
+    <li>Auto-accept for one person: no source measures whether it is safe.</li>
+  </ul>
+</div>
+
+<h2 id="taskmgmt"><span class="num">16.</span>The task-management skill</h2>
+<p>The owner has a personal <code>task-management</code> skill (not in this repo). It keeps a tree of
+tasks in a folder, and the agent updates it at each request. As memory and learning, it has weak points.
+The note offers two ways forward: track (a) fixes the skill alone; track (b) moves the tasks, notes and
+lessons into hage, so that the skill becomes a thin client of the <code>hage</code> command.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 430" role="img" aria-label="Three columns. Today: a folder per start directory with current, task-map.md, lessons.md and a details file per task, plus a hook for claude and codex. Track a: nine fixes to the skill alone. Track b: hage owns tasks, notes and lessons; the skill keeps only the routing and calls the hage command.">
+  <rect class="k-mute" x="10" y="10" width="270" height="410" rx="12"/>
+  <text x="26" y="36" class="big">Today</text>
+  <text x="26" y="54" class="small">a folder in the start directory</text>
+  <text x="26" y="86" class="b" style="font-family:ui-monospace,Menlo,monospace">.task-management/</text>
+  <path d="M34,94 L34,226" class="rule"/>
+  <path d="M34,112 L46,112 M34,152 L46,152 M34,192 L46,192 M34,226 L46,226" class="rule"/>
+  <text x="52" y="116" style="font-family:ui-monospace,Menlo,monospace">current</text>
+  <text x="52" y="131" class="tiny">the task for this folder</text>
+  <text x="52" y="156" style="font-family:ui-monospace,Menlo,monospace">task-map.md</text>
+  <text x="52" y="171" class="tiny">every task, nested; a status line</text>
+  <text x="52" y="196" style="font-family:ui-monospace,Menlo,monospace">lessons.md</text>
+  <text x="52" y="211" class="tiny">dated granularity lessons</text>
+  <text x="52" y="230" style="font-family:ui-monospace,Menlo,monospace">&lt;task&gt;.md</text>
+  <text x="52" y="245" class="tiny">timestamped updates, resources</text>
+  <rect class="box" x="22" y="266" width="246" height="140" rx="8"/>
+  <text x="34" y="288" class="b">The hook (claude, codex)</text>
+  <text x="34" y="308" class="small">start: prints the task and the</text>
+  <text x="34" y="322" class="small">whole map</text>
+  <text x="34" y="342" class="small">each prompt: prints the task</text>
+  <text x="34" y="362" class="small">stop: blocks a reply once if it</text>
+  <text x="34" y="376" class="small">has no "Task:" line</text>
+  <text x="34" y="396" class="tiny">One live tree: 12 tasks after a day</text>
+
+  <rect class="k-blue" x="295" y="10" width="270" height="410" rx="12"/>
+  <text x="311" y="36" class="big t-blue">Track (a): fix the skill</text>
+  <text x="311" y="54" class="small">changes to the skill alone</text>
+  <text x="311" y="88">1  Load the lessons at start</text>
+  <text x="311" y="124">2  Load a slice, not the map</text>
+  <text x="311" y="160">3  One current file per session</text>
+  <text x="311" y="196">4  Stamp entries with the session</text>
+  <text x="311" y="232">5  Put a date on each status</text>
+  <text x="311" y="268">6  Give lessons a kind and source</text>
+  <text x="311" y="304">7  Archive after 30 days quiet</text>
+  <text x="311" y="340">8  Check files, not reply text</text>
+  <text x="311" y="376">9  Weekly review proposes lessons</text>
+  <text x="311" y="406" class="tiny">The owner applies each proposal.</text>
+
+  <rect class="k-violet" x="580" y="10" width="270" height="410" rx="12"/>
+  <text x="596" y="36" class="big t-violet">Track (b): hage-native</text>
+  <text x="596" y="54" class="small">hage owns tasks, notes, lessons</text>
+  <rect class="box" x="596" y="68" width="238" height="34" rx="7"/>
+  <text x="715" y="90" class="small mid">the skill: routing judgment only</text>
+  <path class="arrow" d="M715,104 L715,118"/>
+  <rect class="box" x="596" y="120" width="238" height="34" rx="7"/>
+  <text x="715" y="142" class="small mid" style="font-family:ui-monospace,Menlo,monospace">hage task · hage note</text>
+  <path class="arrow" d="M715,156 L715,170"/>
+  <rect class="box" x="596" y="172" width="238" height="34" rx="7"/>
+  <text x="715" y="194" class="small mid">the daemon store, across repos</text>
+  <text x="596" y="232" class="small b">Where each part goes</text>
+  <text x="596" y="252" class="small">current → the session's own task</text>
+  <text x="596" y="272" class="small">status → derived when read</text>
+  <text x="596" y="292" class="small">updates → dated notes (proposed)</text>
+  <text x="596" y="312" class="small">lessons → notes, stored on Accept</text>
+  <text x="596" y="332" class="small">start print → standing text</text>
+  <text x="596" y="352" class="small">"Task:" line and stop check → dropped</text>
+  <text x="596" y="372" class="small">claude, codex → all five agents</text>
+  <text x="596" y="406" class="tiny"><tspan style="font-family:ui-monospace,Menlo,monospace">hage note</tspan> is proposed (#163).</text>
+</svg>
+</div>
+
+<div class="grid">
+  <div class="card warn"><h3>Weak points, in plain words</h3>
+    <ul class="plain">
+      <li>The hook never loads the lessons. Only the model reads them, if it follows step 1.</li>
+      <li>The whole map loads at every start, and it grows with each task.</li>
+      <li>No archive and no cap: the files only grow.</li>
+      <li>The status is a snapshot that only the agent writes, and nothing checks it.</li>
+      <li>One <code>current</code> file per folder: two sessions in one folder overwrite each other.</li>
+      <li>No session id on any entry, so no link back to the turn that wrote it.</li>
+      <li>A removed worktree takes its tree with it.</li>
+      <li>Only claude and codex get the hook.</li>
+      <li>The stop check matches text, and each block costs one more model call.</li>
+    </ul></div>
+  <div class="card warn"><h3>Where it clashes with hage's tasks</h3>
+    <ul class="plain">
+      <li><strong>A task is not a folder</strong> in hage. One measured session reported six working
+        directories.</li>
+      <li><strong>hage never decides that a task is done</strong>, and hage stores no claim about changing state. An
+        overwritten status is such a claim.</li>
+      <li><strong>hage infers no goals.</strong> The skill's goal is fine only while the human writes it.</li>
+      <li><strong>hage tasks are flat</strong>; the skill's tasks are a tree.</li>
+      <li><strong>The "Task:" line becomes the agent's last words</strong>, which hage quotes. The stop block may
+        add a second turn end (inferred, not measured).</li>
+    </ul></div>
+</div>
+
+<h2 id="day"><span class="num">17.</span>A day with the combined design</h2>
+<p>This walk-through joins track (b) with ideas 1, 2, 3 and 5. It is a sketch of how the parts would work
+together, not a built feature. The example task is <code>parser-lib</code>.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 360" role="img" aria-label="One day with the combined design, in eight steps: 07:30 morning brief, 07:40 drafts, 08:00 one request, 08:05 two sessions start, during the day notes and asks, 14:00 a compaction, 18:00 evening digest, 02:00 nightly review.">
+  <rect x="718" y="20" width="132" height="310" class="soft" rx="8"/>
+  <text x="840" y="38" class="tiny end">night</text>
+  <line x1="20" y1="180" x2="840" y2="180" class="axis"/>
+
+  <line x1="100" y1="146" x2="100" y2="171" class="grid"/>
+  <circle cx="100" cy="180" r="9" class="s-blue"/>
+  <text x="100" y="60" class="b mid t-blue">07:30</text>
+  <text x="100" y="78" class="b mid">Morning brief</text>
+  <text x="100" y="96" class="small mid">1 ask, 2 decisions,</text>
+  <text x="100" y="110" class="small mid">3 results to review,</text>
+  <text x="100" y="124" class="small mid">4 drafts from the night</text>
+
+  <line x1="195" y1="189" x2="195" y2="210" class="grid"/>
+  <circle cx="195" cy="180" r="9" class="s-blue"/>
+  <text x="195" y="228" class="b mid t-blue">07:40</text>
+  <text x="195" y="246" class="b mid">The drafts</text>
+  <text x="195" y="264" class="small mid">accept a lesson; edit a fact;</text>
+  <text x="195" y="278" class="small mid">reject a skill patch that</text>
+  <text x="195" y="292" class="small mid">showed no gain; Undo on each</text>
+
+  <line x1="290" y1="146" x2="290" y2="171" class="grid"/>
+  <circle cx="290" cy="180" r="9" class="s-blue"/>
+  <text x="290" y="60" class="b mid t-blue">08:00</text>
+  <text x="290" y="78" class="b mid">One request</text>
+  <text x="290" y="96" class="small mid">"Run benchmark round 6, and</text>
+  <text x="290" y="110" class="small mid">fix the flaky test." The</text>
+  <text x="290" y="124" class="small mid">session asks before it acts.</text>
+
+  <line x1="385" y1="189" x2="385" y2="210" class="grid"/>
+  <circle cx="385" cy="180" r="9" class="s-green"/>
+  <text x="385" y="228" class="b mid t-green">08:05</text>
+  <text x="385" y="246" class="b mid">Two sessions start</text>
+  <text x="385" y="264" class="small mid">each with the task, three</text>
+  <text x="385" y="278" class="small mid">pinned lessons and the</text>
+  <text x="385" y="292" class="small mid">newest notes</text>
+
+  <line x1="480" y1="146" x2="480" y2="171" class="grid"/>
+  <circle cx="480" cy="180" r="9" class="s-green"/>
+  <text x="480" y="60" class="b mid t-green">day</text>
+  <text x="480" y="78" class="b mid">During the day</text>
+  <text x="480" y="96" class="small mid">a "finding" note; an acting</text>
+  <text x="480" y="110" class="small mid">rule answers a push ask;</text>
+  <text x="480" y="124" class="small mid">one question waits</text>
+
+  <line x1="575" y1="189" x2="575" y2="210" class="grid"/>
+  <circle cx="575" cy="180" r="9" class="s-green"/>
+  <text x="575" y="228" class="b mid t-green">14:00</text>
+  <text x="575" y="246" class="b mid">A compaction</text>
+  <text x="575" y="264" class="small mid">the task's pins go in again;</text>
+  <text x="575" y="278" class="small mid">the summary is kept as</text>
+  <text x="575" y="292" class="small mid">a snapshot</text>
+
+  <line x1="670" y1="146" x2="670" y2="171" class="grid"/>
+  <circle cx="670" cy="180" r="9" class="s-blue"/>
+  <text x="670" y="60" class="b mid t-blue">18:00</text>
+  <text x="670" y="78" class="b mid">Evening digest</text>
+  <text x="670" y="96" class="small mid">evidence only: "passes 50</text>
+  <text x="670" y="110" class="small mid">of 50 runs", "PR opened";</text>
+  <text x="670" y="124" class="small mid">never "done"</text>
+
+  <line x1="765" y1="189" x2="765" y2="210" class="grid"/>
+  <circle cx="765" cy="180" r="9" class="s-violet"/>
+  <text x="765" y="228" class="b mid t-violet">02:00</text>
+  <text x="765" y="246" class="b mid">Nightly review</text>
+  <text x="765" y="264" class="small mid">Read level; drafts only;</text>
+  <text x="765" y="278" class="small mid">cannot answer asks or</text>
+  <text x="765" y="292" class="small mid">make schedules</text>
+
+  <circle cx="30" cy="346" r="5" class="s-blue"/><text x="40" y="350" class="tiny">the person</text>
+  <circle cx="120" cy="346" r="5" class="s-green"/><text x="130" y="350" class="tiny">sessions and hage</text>
+  <circle cx="240" cy="346" r="5" class="s-violet"/><text x="250" y="350" class="tiny">a schedule</text>
+  <text x="840" y="350" class="tiny end">Steps are evenly spaced, not to scale.</text>
+</svg>
+</div>
+<p>At 08:00 the session asks with its question tool: "Two task sessions, seeded with the task notes? Round 6
+as an update of <code>benchmark</code>, the flaky test as a new child task?" The owner picks yes. During
+the day, a child finds the cause of the flaky test and writes a note: "timeout is the CI clock, not the
+parser". A push ask is answered by an acting rule that the owner wrote, and the answer shows in "Done as
+you". A third question has no rule, so it waits in the Queue. At night, the review writes a lesson with two
+quotes, a skill patch with a plan to test it with and without, and a never-act rule suggestion after three
+dismissals of one kind. They wait for the next morning's brief.</p>
+
+<h2 id="order"><span class="num">18.</span>Order of work</h2>
+<p>The note proposes four steps. Each step gives a result that the next one builds on.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 210" role="img" aria-label="Roadmap in four steps: 1, a decision on whether a model-made draft may exist as a Queue item. 2, the notes store and a memory extension: a bot that remembers. 3, a nightly review that writes drafts: a bot that learns behind the human gate. 4, the day card, then a channel off the machine, which needs a security design.">
+  <rect class="k-amber" x="10" y="20" width="190" height="104" rx="12"/>
+  <circle cx="32" cy="44" r="12" class="s-amber"/><text x="32" y="49" class="mid b t-card">1</text>
+  <text x="52" y="49" class="b">A decision first</text>
+  <text x="24" y="74" class="small">May a draft that a model</text>
+  <text x="24" y="89" class="small">made exist as a Queue item,</text>
+  <text x="24" y="104" class="small">with an expiry?</text>
+  <path class="arrow" d="M202,72 L224,72"/>
+
+  <rect class="k-green" x="226" y="20" width="190" height="104" rx="12"/>
+  <circle cx="248" cy="44" r="12" class="s-green"/><text x="248" y="49" class="mid b t-card">2</text>
+  <text x="268" y="49" class="b">Notes and memory</text>
+  <text x="240" y="74" class="small">the notes store and a</text>
+  <text x="240" y="89" class="small">memory extension</text>
+  <text x="240" y="104" class="small">(ideas 3 and 6)</text>
+  <path class="arrow" d="M418,72 L440,72"/>
+
+  <rect class="k-blue" x="442" y="20" width="190" height="104" rx="12"/>
+  <circle cx="464" cy="44" r="12" class="s-blue"/><text x="464" y="49" class="mid b t-card">3</text>
+  <text x="484" y="49" class="b">Nightly review</text>
+  <text x="456" y="74" class="small">a schedule that writes</text>
+  <text x="456" y="89" class="small">drafts for the human</text>
+  <text x="456" y="104" class="small">(idea 1)</text>
+  <path class="arrow" d="M634,72 L656,72"/>
+
+  <rect class="k-violet" x="658" y="20" width="190" height="104" rx="12"/>
+  <circle cx="680" cy="44" r="12" class="s-violet"/><text x="680" y="49" class="mid b t-card">4</text>
+  <text x="700" y="49" class="b">Day card, channel</text>
+  <text x="672" y="74" class="small">the brief and digest</text>
+  <text x="672" y="89" class="small">(idea 2), then a channel</text>
+  <text x="672" y="104" class="small">off the machine</text>
+
+  <text x="24" y="152" class="small b">Result</text>
+  <text x="24" y="170" class="small">unblocks ideas 1, 4 and 8</text>
+  <text x="240" y="152" class="small b">Result</text>
+  <text x="240" y="170" class="small">a bot that remembers</text>
+  <text x="456" y="152" class="small b">Result</text>
+  <text x="456" y="170" class="small">a bot that learns, behind</text>
+  <text x="456" y="185" class="small">the human gate</text>
+  <text x="672" y="152" class="small b">Needs</text>
+  <text x="672" y="170" class="small">a security design: hage web</text>
+  <text x="672" y="185" class="small">holds less than the socket</text>
+</svg>
+</div>
+<p>The coordinator redesign has its own order of work (<a href="#coordinator">section 19</a>). Its first steps
+are the two attribution fixes (#757, #758) and the task record. The memory and learning steps above join it
+later, as the Bot's memory between tasks.</p>
+
+<h2 id="coordinator"><span class="num">19.</span>The coordinator redesign <span class="tag proposal">Proposal</span></h2>
+<p>On 2026-11-28 the owner asked for a different model. You talk to one bot, the Bot, about what you
+want. The Bot owns the work from there. It sends each part of the work to a worker. A worker is a
+session that the Bot starts, or a specialist bot for work that comes back. The Bot tracks the status
+and progress of each task, moves the work toward the goal, and asks you only when something is
+unclear. This design replaces the composition of <a href="#composition">section 14</a>. Nothing in it
+is built. The map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> ("Coordinator Bot: one Bot
+that owns your tasks") now tracks the work.</p>
+
+<div class="card warn">
+  <h3>Why the first design missed</h3>
+  <p>Section 14 and two prototypes rested on one premise. A hage bot is made from the objects that hage
+  has now (a task, its Task Assistant session, pinned notes and schedules), and the person still sees
+  sessions. Under that premise the bot was an add-on to the fleet, the Rail and the Desk. You still
+  sent the work to the sessions yourself.</p>
+  <p>Grok Bot's designers found the same problem. They tried dashboards, assignment boards and handoff
+  controls, and they dropped them, because "each one gave the user more coordination work". Their test
+  for each feature is the question "Did this help someone delegate, or did it give them one more thing
+  to manage?"</p>
+  <p>This design starts from the other end. The Bot is the front door. The task is the unit that you and
+  the Bot talk about. Sessions sit below the task, folded away.</p>
+</div>
+<p>Coding tools already ship this shape. Claude Code Projects calls its project conversation the
+"coordinator" and its threads "the workers". Cursor Projects' coordinator "doesn't write code itself".
+Factory Workstreams has "The lead session you talk to". In each, a worker is one click down, not hidden,
+and a worker's approval stays in that worker.</p>
+
+<h3 style="margin-top:22px">The model in one picture</h3>
+<p>Four words carry the model. <strong>The Bot</strong> is the coordinator. There is one for each hage
+home, and it is the only thing that talks to you about work. A <strong>task</strong> is what you asked
+for. An <strong>assignment</strong> is one part of a task that the Bot gave to a worker. A
+<strong>worker</strong> is the session that does an assignment.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 560" role="img" aria-label="The coordinator model in four layers. You talk to the Bot, and the Bot asks you only when something is unclear. The Bot owns each task. A task holds your ask in your words, the brief and done-when that you accepted, a plan, a progress log and two next lines. A task hands parts to assignments. Each assignment holds a brief, a state, a short report and the evidence that hage saw. The worker sessions sit at the bottom, folded behind Show work.">
+  <rect class="k-blue" x="20" y="14" width="150" height="64" rx="12"/>
+  <text x="95" y="42" class="big mid t-blue">You</text>
+  <text x="95" y="61" class="small mid">requests, requirements</text>
+
+  <path class="arrow blue" d="M172,36 L292,36"/>
+  <text x="233" y="28" class="tiny mid">ask, OK, Close</text>
+  <path class="arrow violet" d="M294,58 L174,58"/>
+  <text x="233" y="74" class="tiny mid">asks only if unclear</text>
+
+  <rect class="k-violet" x="296" y="8" width="264" height="76" rx="12"/>
+  <text x="428" y="36" class="big mid t-violet">The Bot</text>
+  <text x="428" y="55" class="small mid">your one front door,</text>
+  <text x="428" y="70" class="small mid">an agent session that hage runs</text>
+
+  <text x="592" y="30" class="b">What the Bot does</text>
+  <text x="592" y="48" class="small">sends each part to a worker</text>
+  <text x="592" y="63" class="small">tracks status and progress</text>
+  <text x="592" y="78" class="small">moves the work toward the goal</text>
+
+  <path class="arrow violet" d="M428,86 L428,114"/>
+  <text x="438" y="104" class="small">owns each task</text>
+
+  <rect class="k-teal" x="20" y="116" width="830" height="152" rx="14"/>
+  <text x="38" y="142" class="big t-teal">A task</text>
+  <text x="100" y="142" class="small">the unit that you and the Bot talk about. Its record is the Bot's memory of the work.</text>
+
+  <rect class="box" x="36" y="156" width="150" height="70" rx="10"/>
+  <text x="50" y="180" class="b">Your ask</text>
+  <text x="50" y="198" class="small">your request, in</text>
+  <text x="50" y="212" class="small">your own words</text>
+
+  <rect class="box" x="198" y="156" width="150" height="70" rx="10"/>
+  <text x="212" y="180" class="b">Brief, done-when</text>
+  <text x="212" y="198" class="small">the Bot proposes it,</text>
+  <text x="212" y="212" class="small">you accept it</text>
+
+  <rect class="box" x="360" y="156" width="150" height="70" rx="10"/>
+  <text x="374" y="180" class="b">Plan</text>
+  <text x="374" y="198" class="small">short steps, each</text>
+  <text x="374" y="212" class="small">with its worker</text>
+
+  <rect class="box" x="522" y="156" width="150" height="70" rx="10"/>
+  <text x="536" y="180" class="b">Progress log</text>
+  <text x="536" y="198" class="small">one line for each</text>
+  <text x="536" y="212" class="small">event that moved it</text>
+
+  <rect class="box" x="684" y="156" width="150" height="70" rx="10"/>
+  <text x="698" y="180" class="b">Two next lines</text>
+  <text x="698" y="198" class="small">one for you, one for</text>
+  <text x="698" y="212" class="small">the Bot's next wake</text>
+
+  <text x="36" y="252" class="tiny">The record also holds action rules, questions with your answers, and the assignments. Every entry has a time and an author.</text>
+
+  <path class="arrow" d="M220,270 L220,302"/>
+  <path class="arrow" d="M645,270 L645,302"/>
+  <text x="432" y="291" class="small mid">hands parts to</text>
+
+  <rect class="k-amber" x="20" y="304" width="408" height="132" rx="12"/>
+  <text x="38" y="330" class="big t-amber">An assignment</text>
+  <text x="38" y="354" class="b">Brief</text>
+  <text x="172" y="354" class="small">objective, bounds, done-when</text>
+  <text x="38" y="376" class="b">State</text>
+  <text x="172" y="376" class="small">working, completed (its claim), failed</text>
+  <text x="38" y="398" class="b">Short report</text>
+  <text x="172" y="398" class="small">four sentences at most, in its words</text>
+  <text x="38" y="420" class="b">Evidence hage saw</text>
+  <text x="172" y="420" class="small">commands, exit codes, files, commits, pushes</text>
+
+  <rect class="box" x="440" y="304" width="410" height="62" rx="10" style="stroke:var(--amber)"/>
+  <text x="456" y="326" class="b">Builder: fix the flaky test</text>
+  <rect class="k-amber" x="764" y="313" width="72" height="18" rx="9"/><text x="800" y="326" class="tiny mid t-amber b">working</text>
+  <text x="456" y="344" class="small">Report: found the cause; the fix is in progress</text>
+  <text x="456" y="358" class="small">Evidence: 6 commands, tests exit 0, 1 file changed</text>
+
+  <rect class="box" x="440" y="374" width="410" height="62" rx="10" style="stroke:var(--amber)"/>
+  <text x="456" y="396" class="b">Reviewer: check the diff, fresh context</text>
+  <rect class="k-mute" x="756" y="383" width="80" height="18" rx="9"/><text x="796" y="396" class="tiny mid b">completed</text>
+  <text x="456" y="414" class="small">Report: 2 issues; both fixed by Builder</text>
+  <text x="456" y="428" class="small">Evidence: diff read, tests exit 0, 1 commit</text>
+
+  <path class="arrow" d="M220,438 L220,468"/>
+  <path class="arrow" d="M645,438 L645,468"/>
+  <text x="432" y="457" class="small mid">each runs in</text>
+
+  <rect class="box dashed" x="20" y="470" width="830" height="80" rx="14" style="stroke:var(--mute)"/>
+  <text x="38" y="494" class="b t-mute">Worker sessions, folded away</text>
+  <text x="38" y="512" class="small">A worker is a session, or a specialist for work that comes back.</text>
+  <text x="38" y="528" class="small">Sessions still exist. They are the Bot's tools.</text>
+  <rect class="k-mute" x="430" y="486" width="112" height="30" rx="15"/>
+  <text x="486" y="506" class="b mid">Show work</text>
+  <text x="486" y="536" class="tiny mid">Open session is the last click</text>
+  <rect class="box dashed" x="566" y="484" width="86" height="48" rx="8"/>
+  <text x="609" y="501" class="tiny mid">builder</text>
+  <rect class="s-line" x="578" y="510" width="62" height="4" rx="2"/>
+  <rect class="s-line" x="578" y="519" width="42" height="4" rx="2"/>
+  <rect class="box dashed" x="664" y="484" width="86" height="48" rx="8"/>
+  <text x="707" y="501" class="tiny mid">reviewer</text>
+  <rect class="s-line" x="676" y="510" width="62" height="4" rx="2"/>
+  <rect class="s-line" x="676" y="519" width="42" height="4" rx="2"/>
+  <rect class="box dashed" x="762" y="484" width="74" height="48" rx="8"/>
+  <text x="799" y="501" class="tiny mid">specialist</text>
+  <rect class="s-line" x="774" y="510" width="50" height="4" rx="2"/>
+  <rect class="s-line" x="774" y="519" width="34" height="4" rx="2"/>
+</svg>
+</div>
+
+<div class="grid3">
+  <div class="card"><h3>The Bot is a session, not hage code</h3>
+    <p>hage runs the Bot as an agent session, as it runs the Assistant today. If hage code chose the next
+    step, hage would stop being "a gate, not a policy engine" (#29). It would also start work by itself
+    with no clock, which ADR 0010 does not allow. The Bot gets Drive for its own workers only.</p>
+    <p>The research <a href="assistant-and-bot.html">What the Assistant does today, and what each part
+    becomes if it merges into the Bot</a> (<a href="https://github.com/maxxhuang/hage/issues/771">#771</a>)
+    recommends one front door with two roles. The Bot session is the only voice. The global Assistant
+    session and the Assistant session of each task retire. The grilling <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides.</p></div>
+  <div class="card"><h3>One worker does the writes</h3>
+    <p>Over 260 test setups, teams of agents gained -0.3% on average, and every team setup did worse on
+    SWE-bench Verified. So one general worker does all the writes of a task. The one split that the
+    evidence supports is a fresh worker that checks the work with a clean context.</p></div>
+  <div class="card"><h3>Specialists, when work comes back</h3>
+    <p>A specialist is a saved worker profile with a name, an agent, a model, standing instructions,
+    skills and a repository scope. The Bot proposes one only when the same kind of work came back and no
+    profile matches. You accept it with one click.</p>
+    <p>The first release has no specialists (decided at the charting of map
+    <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>). When the Bot may propose one is not yet
+    specified.</p></div>
+</div>
+
+<h3 style="margin-top:22px">The Bot's loop</h3>
+<p>The Bot does not run all the time. hage wakes it, and each wake is one turn. At each wake the Bot reads
+the task record, not the whole chat. Then it answers five questions, acts, and writes the record.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 536" role="img" aria-label="The Bot's loop. Five things wake it: your message, a worker's report, a worker's question, a check-back clock and a stall. It reads the task record, not the whole chat. It asks five questions: is done-when met by the evidence, is the work in a loop, is there progress, who goes next, and what is the instruction. It acts: it prompts or starts a worker, answers a worker, asks you, writes progress, or says that the task is ready for you to check. It writes the record, and the next wake starts from the record. Limits: a stall count goes up 1 for a step with no progress and down 1 for a step with progress. At 3 the Bot makes a new plan. After 2 new plans the task goes to Stuck, and the Bot asks you.">
+  <circle cx="20" cy="20" r="10" class="s-blue"/><text x="20" y="24" class="small mid b t-card">1</text>
+  <text x="36" y="24" class="small b">What wakes it</text>
+  <circle cx="216" cy="20" r="10" class="s-teal"/><text x="216" y="24" class="small mid b t-card">2</text>
+  <text x="232" y="24" class="small b">What it reads</text>
+  <circle cx="384" cy="20" r="10" class="s-violet"/><text x="384" y="24" class="small mid b t-card">3</text>
+  <text x="400" y="24" class="small b">How it decides</text>
+  <circle cx="636" cy="20" r="10" class="s-violet"/><text x="636" y="24" class="small mid b t-card">4</text>
+  <text x="652" y="24" class="small b">What it does</text>
+
+  <rect class="k-blue" x="10" y="40" width="160" height="32" rx="16"/>
+  <text x="90" y="61" class="mid">Your message</text>
+  <rect class="k-green" x="10" y="78" width="160" height="32" rx="16"/>
+  <text x="90" y="99" class="mid">A worker's report</text>
+  <rect class="k-green" x="10" y="116" width="160" height="32" rx="16"/>
+  <text x="90" y="137" class="mid">A worker's question</text>
+  <rect class="k-violet" x="10" y="154" width="160" height="32" rx="16"/>
+  <text x="90" y="175" class="mid">A check-back clock</text>
+  <rect class="k-amber" x="10" y="192" width="160" height="32" rx="16"/>
+  <text x="90" y="213" class="mid">A stall</text>
+  <text x="10" y="246" class="tiny">Reports that land close</text>
+  <text x="10" y="259" class="tiny">together make one wake.</text>
+  <path class="rule" d="M170,56 L182,56 M170,94 L182,94 M170,170 L182,170 M170,208 L182,208 M182,56 L182,208 M170,132 L182,132"/>
+  <path class="arrow" d="M182,132 L204,132"/>
+
+  <rect class="k-teal" x="206" y="40" width="146" height="224" rx="12"/>
+  <text x="220" y="64" class="b t-teal">It reads the</text>
+  <text x="220" y="80" class="b t-teal">task record</text>
+  <text x="220" y="98" class="small">not the whole chat</text>
+  <text x="220" y="122" class="small">the trigger</text>
+  <text x="220" y="137" class="small">your ask</text>
+  <text x="220" y="152" class="small">the accepted brief</text>
+  <text x="220" y="167" class="small">the plan</text>
+  <text x="220" y="182" class="small">recent progress lines</text>
+  <text x="220" y="197" class="small">open questions</text>
+  <text x="220" y="212" class="small">next (for the Bot)</text>
+  <text x="220" y="227" class="small">a few lines of chat</text>
+  <path class="arrow" d="M354,132 L372,132"/>
+
+  <rect class="k-violet" x="374" y="40" width="230" height="224" rx="12"/>
+  <text x="390" y="64" class="b t-violet">It asks five questions</text>
+  <text x="390" y="82" class="small">each answer gives its reason first</text>
+  <circle cx="398" cy="104" r="9" class="s-violet"/><text x="398" y="108" class="tiny mid b t-card">1</text>
+  <text x="414" y="108" class="b">Done?</text>
+  <text x="414" y="122" class="small">done-when met, by the evidence?</text>
+  <circle cx="398" cy="136" r="9" class="s-violet"/><text x="398" y="140" class="tiny mid b t-card">2</text>
+  <text x="414" y="140" class="b">In a loop?</text>
+  <text x="414" y="154" class="small">the same step again and again?</text>
+  <circle cx="398" cy="168" r="9" class="s-violet"/><text x="398" y="172" class="tiny mid b t-card">3</text>
+  <text x="414" y="172" class="b">Progress?</text>
+  <text x="414" y="186" class="small">is the work moving forward?</text>
+  <circle cx="398" cy="200" r="9" class="s-violet"/><text x="398" y="204" class="tiny mid b t-card">4</text>
+  <text x="414" y="204" class="b">Who next?</text>
+  <text x="414" y="218" class="small">which worker, or you?</text>
+  <circle cx="398" cy="232" r="9" class="s-violet"/><text x="398" y="236" class="tiny mid b t-card">5</text>
+  <text x="414" y="236" class="b">What instruction?</text>
+  <text x="414" y="250" class="small">or what question, to whom?</text>
+  <path class="arrow" d="M606,132 L624,132"/>
+
+  <rect class="box" x="626" y="40" width="224" height="224" rx="12" style="stroke:var(--violet)"/>
+  <text x="642" y="64" class="b t-violet">It acts, in one turn</text>
+  <text x="642" y="82" class="small">then the turn ends</text>
+  <circle cx="647" cy="104" r="4" class="s-green"/>
+  <text x="658" y="108" class="b">Prompts a worker</text>
+  <text x="658" y="122" class="small">or starts one; named as sender</text>
+  <circle cx="647" cy="136" r="4" class="s-green"/>
+  <text x="658" y="140" class="b">Answers a worker</text>
+  <text x="658" y="154" class="small">from brief, record or repository</text>
+  <circle cx="647" cy="168" r="4" class="s-blue"/>
+  <text x="658" y="172" class="b">Asks you</text>
+  <text x="658" y="186" class="small">by the stated policy (below)</text>
+  <circle cx="647" cy="200" r="4" class="s-teal"/>
+  <text x="658" y="204" class="b">Writes progress</text>
+  <text x="658" y="218" class="small">plan, progress log, next lines</text>
+  <circle cx="647" cy="232" r="4" class="s-blue"/>
+  <text x="658" y="236" class="b">Says it is ready</text>
+  <text x="658" y="250" class="small">for you to check; never "done"</text>
+
+  <path class="arrow" d="M738,266 L738,284"/>
+  <rect class="k-teal" x="626" y="286" width="224" height="50" rx="10"/>
+  <text x="642" y="307" class="b t-teal">It writes the record</text>
+  <text x="642" y="324" class="small">append-only, signed as the Bot</text>
+  <path class="arrow" d="M624,311 L279,311 L279,268"/>
+  <text x="452" y="303" class="small mid">the next wake starts from the record</text>
+
+  <rect class="box" x="10" y="356" width="840" height="170" rx="14"/>
+  <text x="28" y="382" class="b">Limits that stop a runaway</text>
+  <text x="28" y="400" class="small">The Bot keeps a stall count. A step with no progress adds 1. A step with progress takes 1 away.</text>
+
+  <line x1="44" y1="430" x2="300" y2="430" class="rule dash" style="stroke:var(--red)"/>
+  <text x="306" y="434" class="small t-red b">re-plan at 3</text>
+  <rect class="s-amber" x="60" y="470" width="28" height="20" rx="3"/>
+  <rect class="s-amber" x="104" y="450" width="28" height="40" rx="3"/>
+  <rect class="s-green" x="148" y="470" width="28" height="20" rx="3"/>
+  <rect class="s-amber" x="192" y="450" width="28" height="40" rx="3"/>
+  <rect class="s-red" x="236" y="430" width="28" height="60" rx="3"/>
+  <line x1="44" y1="490" x2="280" y2="490" class="axis"/>
+  <text x="74" y="504" class="tiny mid">+1</text>
+  <text x="118" y="504" class="tiny mid">+1</text>
+  <text x="162" y="504" class="tiny mid">-1</text>
+  <text x="206" y="504" class="tiny mid">+1</text>
+  <text x="250" y="504" class="tiny mid">+1</text>
+  <text x="162" y="518" class="tiny mid">steps, with the count after each</text>
+
+  <path class="arrow" d="M376,448 L394,448"/>
+  <rect class="k-amber" x="396" y="424" width="104" height="48" rx="10"/>
+  <text x="448" y="446" class="b mid">Re-plan 1</text>
+  <text x="448" y="462" class="small mid">old plan kept</text>
+  <path class="arrow" d="M502,448 L520,448"/>
+  <rect class="k-amber" x="522" y="424" width="104" height="48" rx="10"/>
+  <text x="574" y="446" class="b mid">Re-plan 2</text>
+  <text x="574" y="462" class="small mid">at most 2</text>
+  <path class="arrow" d="M628,448 L646,448"/>
+  <rect class="k-red" x="648" y="419" width="186" height="58" rx="10"/>
+  <text x="662" y="439" class="b t-red">Stuck</text>
+  <text x="662" y="455" class="small">the Bot asks you how to go on,</text>
+  <text x="662" y="469" class="small">with what it tried</text>
+  <text x="396" y="500" class="tiny">A budget per task (turns and hours) that you see and can change.</text>
+  <text x="396" y="514" class="tiny">A laptop sleep does not count as a stall.</text>
+</svg>
+</div>
+<p>Because each wake starts from the record, the Bot's own session can compact, or hage can replace it,
+with no loss. The record is the truth. The Bot's context is only a cache. This is method 3 of
+<a href="#five">section 2</a>, which rebuilds a new session from the store. The five questions and the
+stall count come from Magentic-One, a research system. When its authors took out its written records of
+the task, its score on the GAIA benchmark fell by 31%.</p>
+
+<h3 style="margin-top:22px">The status of a task</h3>
+<p>hage does not store a status as a claim. It computes the status each time from the events in the
+record and from live facts. The Bot can go as far as "Ready for you to check". Only you close or drop a
+task. The research agrees that done needs evidence and a person. In OpenBot only the person sets
+<code>resolved</code>. OpenMausBot wakes the parent with the harness's evidence. dots warns that a completed
+run does not prove the result.</p>
+<table>
+  <tr><th>Status</th><th>What it means</th><th>Who causes it</th></tr>
+  <tr><td><strong>Shaping</strong></td><td>The Bot drafts a brief. You have not accepted it.</td><td>the Bot</td></tr>
+  <tr><td><strong>Waiting for your OK</strong></td><td>The Bot sent you the brief. Only large tasks get this step.</td><td>the Bot</td></tr>
+  <tr><td><strong>Working</strong></td><td>You accepted the brief, and a worker or the Bot is at work.</td><td>hage computes it</td></tr>
+  <tr><td><strong>Needs you</strong></td><td>A question or an approval on this task waits for you. It shows over the other statuses, so a task can work on one part while one question waits.</td><td>hage computes it</td></tr>
+  <tr><td><strong>Stuck</strong></td><td>The Bot used its limits and asked you how to go on.</td><td>the Bot</td></tr>
+  <tr><td><strong>Ready for you to check</strong></td><td>The Bot's claim, with each done-when item beside its evidence.</td><td>the Bot</td></tr>
+  <tr><td><strong>Closed</strong></td><td>You closed the task. A new message on it opens it again.</td><td>you only</td></tr>
+  <tr><td><strong>Dropped</strong></td><td>You dropped the task.</td><td>you only</td></tr>
+</table>
+<p>An assignment has its own state. It uses the words of the A2A standard, which are queued, working,
+input-required, completed (the worker's claim), failed and canceled. A finished assignment never starts again. Rework is
+a new assignment.</p>
+
+<h3 style="margin-top:22px">When the Bot asks you</h3>
+<p>The research on questions gives one rule. Ask early, ask once, and ask little. A separate check for
+an unclear request, made before the work starts, reached 69.4% against 61.2% for one agent that decides
+in the middle of the task. An answer about the goal at 10% of the run was worth almost as much as the
+full facts. At 70% it added nothing. A prompt to ask more questions also cut one agent's pass rate on
+clear problems from 65.6% to 27.5%. So the Bot follows a stated policy.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 660" role="img" aria-label="When the Bot asks you. At intake, the Bot checks if the request is under-specified. If it is unclear, you get one batch of at most 3 questions, each with 2 to 4 options and one default. A small request then starts at once and stays one line. A large task gets its brief for your OK. While the work runs, the Bot asks you at once only for a goal, a hard constraint, an irreversible act or something only you have. For anything else it picks the default and logs it. A worker asks the Bot first. The Bot answers from the brief, the record or the repository, and asks you only if it cannot or if the matter is person-only. A structured ask always reaches you. Push, merge, delete, release, credentials, sign-in, payment and secrets are always yours.">
+  <rect x="688" y="8" width="164" height="644" rx="14" style="fill:color-mix(in srgb, var(--blue) 7%, var(--card)); stroke:var(--blue); stroke-width:1.5; stroke-dasharray:6 4"/>
+  <text x="770" y="32" class="b mid t-blue">Reaches you</text>
+  <text x="20" y="32" class="b t-violet">The Bot handles it</text>
+
+  <text x="20" y="70" class="b">At intake, before any worker starts</text>
+  <rect class="k-blue" x="20" y="84" width="124" height="58" rx="10"/>
+  <text x="34" y="108" class="b">Your request</text>
+  <text x="34" y="126" class="small">in your words</text>
+  <path class="arrow" d="M146,113 L162,113"/>
+  <rect class="k-violet" x="164" y="84" width="250" height="58" rx="10"/>
+  <text x="178" y="106" class="b">Intake check</text>
+  <text x="178" y="122" class="small">Is it under-specified? It asks only if</text>
+  <text x="178" y="136" class="small">two readings lead to different work.</text>
+  <path class="arrow blue" d="M416,100 L696,100"/>
+  <text x="556" y="93" class="small mid">unclear, so one batch of questions</text>
+  <rect class="box" x="698" y="78" width="144" height="72" rx="10" style="stroke:var(--blue)"/>
+  <text x="712" y="98" class="b">One batch</text>
+  <text x="712" y="114" class="small">3 questions at most</text>
+  <text x="712" y="128" class="small">2 to 4 options each</text>
+  <text x="712" y="142" class="small">one marked default</text>
+
+  <path class="arrow" d="M230,144 L200,170"/>
+  <text x="208" y="160" class="tiny end">small</text>
+  <path class="arrow" d="M360,144 L420,170"/>
+  <text x="398" y="160" class="tiny">large</text>
+  <rect class="k-green" x="20" y="172" width="300" height="62" rx="10"/>
+  <text x="34" y="194" class="b">A small request starts at once</text>
+  <text x="34" y="212" class="small">It states its assumptions in one line and</text>
+  <text x="34" y="226" class="small">stays one line in the chat, with a record.</text>
+  <rect class="k-violet" x="340" y="172" width="300" height="62" rx="10"/>
+  <text x="354" y="194" class="b">Large task</text>
+  <text x="354" y="212" class="small">several parts, or an outward act</text>
+  <text x="354" y="226" class="small">goes to Waiting for your OK</text>
+  <path class="arrow blue" d="M642,203 L696,203"/>
+  <rect class="box" x="698" y="166" width="144" height="74" rx="10" style="stroke:var(--blue)"/>
+  <text x="712" y="186" class="b">Brief for your OK</text>
+  <text x="712" y="203" class="small">ask, done-when,</text>
+  <text x="712" y="217" class="small">plan, action rules;</text>
+  <text x="712" y="231" class="small">you may edit it</text>
+
+  <text x="20" y="276" class="b">While the work runs</text>
+  <rect class="k-violet" x="20" y="290" width="250" height="72" rx="10"/>
+  <text x="34" y="312" class="b">A question comes up</text>
+  <text x="34" y="330" class="small">Is it a goal, a hard constraint,</text>
+  <text x="34" y="344" class="small">an irreversible act, or only yours?</text>
+  <path class="arrow blue" d="M272,304 L696,304"/>
+  <text x="485" y="297" class="small mid">yes, so it asks at once</text>
+  <rect class="box" x="698" y="282" width="144" height="62" rx="10" style="stroke:var(--blue)"/>
+  <text x="712" y="303" class="b">Asked at once</text>
+  <text x="712" y="320" class="small">only the part that</text>
+  <text x="712" y="334" class="small">it blocks waits</text>
+  <path class="arrow" d="M272,342 L298,342"/>
+  <text x="285" y="336" class="tiny mid">no</text>
+  <rect class="k-green" x="300" y="318" width="360" height="48" rx="10"/>
+  <text x="314" y="338" class="b">Otherwise it picks the default</text>
+  <text x="314" y="355" class="small">writes it in the progress log, reports it later</text>
+  <text x="20" y="390" class="small">It never asks what it can find by a read-only check of the repository, the logs or the record.</text>
+  <text x="20" y="405" class="small">It never asks the same thing twice. Your answers go into the record.</text>
+
+  <text x="20" y="438" class="b">When a worker has a question</text>
+  <rect class="k-green" x="20" y="452" width="160" height="62" rx="10"/>
+  <text x="34" y="474" class="b">A worker asks</text>
+  <text x="34" y="491" class="small">ends with NEEDS INPUT</text>
+  <text x="34" y="505" class="small">and a Default</text>
+  <path class="arrow" d="M182,483 L200,483"/>
+  <rect class="k-violet" x="202" y="452" width="240" height="62" rx="10"/>
+  <text x="216" y="474" class="b">The Bot answers first</text>
+  <text x="216" y="491" class="small">from the brief, the record</text>
+  <text x="216" y="505" class="small">or the repository</text>
+  <path class="arrow blue" d="M444,483 L696,483"/>
+  <text x="571" y="476" class="small mid">cannot answer, or person-only</text>
+  <rect class="box" x="698" y="446" width="144" height="74" rx="10" style="stroke:var(--blue)"/>
+  <text x="712" y="466" class="b">The Bot asks you</text>
+  <text x="712" y="483" class="small">and says which</text>
+  <text x="712" y="497" class="small">worker asked,</text>
+  <text x="712" y="511" class="small">and why</text>
+  <rect class="k-amber" x="20" y="530" width="422" height="48" rx="10"/>
+  <text x="34" y="550" class="b">A structured ask (permission or question tool)</text>
+  <text x="34" y="567" class="small">The Bot shows it with a recommended option. It does not answer it.</text>
+  <path class="arrow blue" d="M444,554 L696,554"/>
+  <text x="571" y="547" class="small mid">always</text>
+  <rect class="box" x="698" y="530" width="144" height="48" rx="10" style="stroke:var(--blue)"/>
+  <text x="712" y="550" class="b">Yours to answer</text>
+  <text x="712" y="567" class="small">as today (ADR 0006)</text>
+
+  <text x="20" y="602" class="b">Always yours (person-only)</text>
+  <rect class="k-blue" x="20" y="612" width="40" height="22" rx="11"/><text x="40" y="627" class="small mid t-blue">push</text>
+  <rect class="k-blue" x="68" y="612" width="46" height="22" rx="11"/><text x="91" y="627" class="small mid t-blue">merge</text>
+  <rect class="k-blue" x="122" y="612" width="52" height="22" rx="11"/><text x="148" y="627" class="small mid t-blue">delete</text>
+  <rect class="k-blue" x="182" y="612" width="58" height="22" rx="11"/><text x="211" y="627" class="small mid t-blue">release</text>
+  <rect class="k-blue" x="248" y="612" width="82" height="22" rx="11"/><text x="289" y="627" class="small mid t-blue">credentials</text>
+  <rect class="k-blue" x="338" y="612" width="58" height="22" rx="11"/><text x="367" y="627" class="small mid t-blue">sign-in</text>
+  <rect class="k-blue" x="404" y="612" width="58" height="22" rx="11"/><text x="433" y="627" class="small mid t-blue">payment</text>
+  <rect class="k-blue" x="470" y="612" width="58" height="22" rx="11"/><text x="499" y="627" class="small mid t-blue">secrets</text>
+  <path class="arrow blue" d="M536,623 L696,623"/>
+  <text x="616" y="615" class="small mid">and your "ask me" rules</text>
+  <rect class="box" x="698" y="600" width="144" height="44" rx="10" style="stroke:var(--blue)"/>
+  <text x="770" y="627" class="b mid">You decide</text>
+</svg>
+</div>
+<p>A worker's prose question is not an Ask. The Bot answers it as an agent message, and an agent message
+gives no permission. A structured ask still waits for you, or for an acting rule that you wrote. A
+message that leaves the machine always asks you too.</p>
+
+<h3 style="margin-top:22px">What you see</h3>
+<p>The conversation with the Bot is your home. Each large task shows as a card in the conversation, and
+the card changes in place. It shows the status, one line about what happens next, and the open question
+if there is one. A small request stays one line. Each assignment is one line too, such as "Reviewer
+checked the diff. 2 issues. Fixed by Builder." A click shows the worker's report and the evidence.
+<strong>Open session</strong> is the last click. For "Ready for you to check", the done-when items stand
+in one column and the evidence in the next. hage gives no verdict. You press <strong>Close</strong> or
+<strong>Ask for changes</strong>. The fleet views stay for the times when you want them.</p>
+<p>What each agent's records show as evidence is in
+<a href="agent-evidence.html">What each agent's records show as evidence of work</a>
+(<a href="https://github.com/maxxhuang/hage/issues/770">#770</a>). It recommends that hage takes a base commit when
+an assignment starts and runs its own git check against it. The grilling
+<a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides. The owner decided on 2026-11-30 not to adopt
+AG-UI now. The Bot view reads hage's own messages, shaped like AG-UI 1.0's, and questions stay hage cards
+(<a href="ag-ui-and-the-bot.html">Can AG-UI carry the coordinator Bot?</a>).</p>
+
+<h3 style="margin-top:22px">Two rule changes, now approved</h3>
+<p>The design note lists seven decisions. The owner approved the first three on 2026-11-28, and
+<a href="../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a> records
+them. Two of them change rules that were decided before, and GLOSSARY.md and ADR 0008 now carry both changes.
+Both keep the reason behind the rule. hage itself never claims that work is done, and hage never guesses a
+goal.</p>
+<div class="grid2">
+  <div class="card"><h3>Who closes a task (ADR 0013)</h3>
+    <p>GLOSSARY.md said "A task has no completion state", because a false completion would stop you from
+    looking. It now says "hage never decides that a task is done", and the human closes a task. The Bot may
+    say that a task is ready for you to check, as its own claim, with the evidence beside it. "Ready" is an
+    invitation to look, so the reason behind the rule holds.</p></div>
+  <div class="card"><h3>A goal in your words (ADR 0008, ADR 0013)</h3>
+    <p>ADR 0008 rejected a goal that a model writes, because nothing on disk shows a goal. In this design
+    the goal is on disk. It is your message, and your OK of the brief. The Bot's restatement shows as the
+    Bot's message and is never stored as yours. ADR 0008 now adds "a goal that the human states, or
+    accepts in a brief, is the human's words and is stored as such".</p></div>
+</div>
+
+<h3 style="margin-top:22px">How the earlier parts of this page fit</h3>
+<ul class="plain">
+  <li><strong>Context across windows.</strong> Each wake rebuilds the Bot's turn from the task record
+    (method 3 of <a href="#five">section 2</a>).</li>
+  <li><strong>Memory.</strong> The task record is the memory for one task. What the Bot keeps between
+    tasks, such as your preferences and facts about a repository, is not yet specified on map
+    <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>. The parked notes store (#163) and pinned
+    notes (idea 3) are candidates.</li>
+  <li><strong>Learning and skills.</strong> The nightly review (idea 1) would read finished tasks and
+    propose notes, skill patches and specialist profiles. Each one needs your click. Map #769 lists
+    learning as not yet specified.</li>
+  <li><strong>The task-management skill.</strong> Its goal maps to the accepted brief, its status to the
+    computed status, and its updates to the progress log. The skill becomes a thin client of the task
+    record.</li>
+</ul>
+
+<h3 style="margin-top:22px">Order of work for the redesign</h3>
+<ol class="qs">
+  <li>Fix the attribution of an agent's Drive acts (#757, #758). Today a Drive prompt from an agent records
+    no sender, and a session that an agent files under a task shows as placed by you.</li>
+  <li>Add the task record and assignments, with commands that the Bot uses to write them.</li>
+  <li>Add the Bot's seat. This is one session with the wake rules, the rebuild from the record, and Drive
+    for its own workers only.</li>
+  <li>Add the Bot view in hage web, with the conversation, task cards, the task list and folded work.</li>
+  <li>Add clarification, measured on labelled real requests.</li>
+  <li>Add stalls, limits and check-backs, through the scheduler (#644).</li>
+  <li>After the first release, add specialists, then the learning review of idea 1.</li>
+</ol>
+<p>The memory and learning steps of <a href="#order">section 18</a> can join later, as candidates for the
+Bot's memory between tasks.</p>
+
+<h3 id="seat" style="margin-top:22px">The request from the person's seat</h3>
+<div class="card">
+  <p>On 2026-11-29 two notes followed one request through each product, from the first word to the close, with
+  the screen text quoted from the code. They are <a href="../research/openbot-request-journey.md">openbot-request-journey.md</a>
+  and <a href="../research/openmausbot-request-journey.md">openmausbot-request-journey.md</a>, with the explainers
+  <a href="openbot-request-journey.html">OpenBot request journey</a> and
+  <a href="openmausbot-request-journey.html">OpenMausBot request journey</a>. The design note takes the result in its
+  section "Your seat", and <a href="hage-coordinator-bot.html#seat">the coordinator bot explainer</a> shows it.
+  A claim marked <strong>(h)</strong> came from a helper read that the journey note did not open again.</p>
+  <ul class="plain">
+    <li><strong>Neither product has an intake step.</strong> The person types in one box, picks nothing first, and
+      the work starts at once. OpenMausBot at Full access tells every bot "do not stop to ask" and to "say in one
+      line what you chose". OpenBot asks only when two readings lead to different work. hage keeps its intake check
+      and brief for a large task, because the clarification evidence supports them, and takes the one-line
+      default.</li>
+    <li><strong>Both moved work back into the conversation.</strong> OpenBot turned per-request task threads off in
+      1.1.2 and removed the Agents pages by 1.2.0. OpenMausBot made a hand-off line "a record, not an
+      announcement". This supports "a small request stays one line".</li>
+    <li><strong>Both made waits louder and the rest quieter.</strong> A wait never folds (OpenBot), and an open card
+      "holds back 'finished'" (OpenMausBot). Hand-off lines, quiet runs and finds count as nothing.</li>
+    <li><strong>Both let the person talk to a busy bot.</strong> OpenBot queues the message with "Send now".
+      OpenMausBot steers by default, and its Stop ends every teammate on the request ("Stop means stop").</li>
+    <li><strong>Neither shows proof beside "done".</strong> OpenBot's card says "Done" on the Bot's word, though
+      only the person marks a task done. OpenMausBot ends a goal on the lead bot's own "Completed", and its receipt
+      is off by default. Its second-AI check is also off by default <strong>(h)</strong>. hage keeps "Ready for you to check" with the evidence on by default
+      (ADR 0013).</li>
+    <li><strong>Away differs.</strong> OpenBot pushes 45 s after an unread finish and has no digest. OpenMausBot has
+      an Inbox and a daily brief, and reminds about an unanswered question at 24 h and closes the delegated work at
+      72 h. hage has not decided how the Bot reaches the person when hage web is closed. The grilling
+      <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> decides it.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Read more</h3>
+  <ul class="plain">
+    <li><a href="../research/hage-coordinator-bot.md">A coordinator bot above hage sessions</a> is the
+      design note. It has the seven decisions and nine open questions.</li>
+    <li><a href="../research/coordinator-bot-prior-art.md">Coordinator bot prior art</a> has the research,
+      with all citations. Its explainer is <a href="coordinator-bot-prior-art.html">Prior art for a
+      coordinator bot above sessions</a>.</li>
+    <li><a href="https://github.com/maxxhuang/hage/blob/prototype/coordinator-bot/docs/research/bot-prototypes/hage-coordinator.html">The prototype</a> (on the throwaway branch <code>prototype/coordinator-bot</code>) shows three home
+      screens behind one switcher. It is the prototype for
+      <a href="https://github.com/maxxhuang/hage/issues/778">#778</a>, which is held while the owner tries it.</li>
+    <li><a href="hage-coordinator-bot.html">The coordinator bot explainer</a> explains the redesign in
+      full.</li>
+  </ul>
+</div>
+
+<h2 id="questions"><span class="num">20.</span>Open questions for the owner</h2>
+<ol class="qs">
+  <li>Should the parked notes store (#163) come back as the home for accepted facts and lessons, or should a
+    separate memory extension hold them?</li>
+  <li>May a draft that a model extracted exist at all, as a Queue item with an expiry, given the rule that
+    hage stores no inferences?</li>
+  <li>How does an accepted skill patch land: a patch file that you apply, a branch and pull request in the
+    skill's repo, or a direct write by hage after Accept?</li>
+  <li>Should hage tasks get a parent, so that the skill's tree maps one to one? Or does a child task become a
+    session with a description?</li>
+  <li>May an agent write a dated, attributed status note on a task, or is any agent-written status out?</li>
+  <li>The nightly review: which model, what budget per night, which sessions, and off by default?</li>
+  <li>Drafts: a tier in the Queue (the Rail and the Desk), or a separate page? Do they ever notify?</li>
+  <li>Skill changes for one person: always a human Accept, or an auto-accept for patches that pass a test
+    with and without the skill?</li>
+  <li>Do track (a) first, as a quick fix of the personal skill, or go straight to track (b)?</li>
+  <li>Which channel off the machine comes first: a phone browser through a tunnel, a chat app such as
+    Telegram or Slack, or none for now?</li>
+  <li>The coordinator redesign: the seven decisions and nine open questions in the design note. The owner
+    approved decisions 1 to 3, and ADR 0013 records them (<a href="#coordinator">the coordinator redesign</a>).
+    The map <a href="https://github.com/maxxhuang/hage/issues/769">#769</a> records the decisions made after
+    that.</li>
+</ol>
+
+<h2 id="sources">Sources</h2>
+<p class="note">The full research note, with every claim, its evidence tag and all sources:
+<a href="../research/bot-memory-and-learning.md">docs/research/bot-memory-and-learning.md</a>. All sources were
+read on 2026-11-26 and 2026-11-27. Deep dives into the design and code of two products: <a href="openmausbot-memory-and-learning.html">OpenMausBot explainer</a> (<a href="../research/openmausbot-memory-and-learning.md">note</a>) and <a href="openbot-memory-and-learning.html">OpenBot explainer</a> (<a href="../research/openbot-memory-and-learning.md">note</a>).
+A third read of each product followed one request from the person's seat: <a href="openbot-request-journey.html">OpenBot request journey</a>
+(<a href="../research/openbot-request-journey.md">note</a>) and <a href="openmausbot-request-journey.html">OpenMausBot request journey</a>
+(<a href="../research/openmausbot-request-journey.md">note</a>). The most important primary sources:</p>
+<ul class="plain note">
+  <li><a href="https://github.com/milind-soni/OpenMausBot">OpenMausBot</a>, the source repo (read at commit <code>9d271c6b9</code>)</li>
+  <li><a href="https://github.com/CopilotKit/OpenBot">OpenBot (CopilotKit)</a>, the source repo (read at commit <code>8b185ee1</code>)</li>
+  <li><a href="https://docs.x.ai/grok-bot/bots">Grok Bot: Bots</a>, xAI docs</li>
+  <li><a href="https://learn.chatgpt.com/docs/dots/tasks-and-memory">dots: tasks and memory</a>, OpenAI</li>
+  <li><a href="https://claude.com/blog/claude-duet">Introducing Claude Duet</a>, Anthropic</li>
+  <li><a href="https://code.claude.com/docs/en/memory">Claude Code: memory</a>, Anthropic docs</li>
+  <li><a href="https://www.anthropic.com/engineering/components-of-agent-memory">The components of agent memory</a>, Anthropic engineering</li>
+  <li><a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/memory">Hermes Agent: memory</a> and
+    <a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/curator">curator</a></li>
+  <li><a href="https://docs.openclaw.ai/concepts/dreaming">OpenClaw: dreaming</a> and
+    <a href="https://docs.openclaw.ai/tools/skill-workshop">Skill Workshop</a></li>
+  <li><a href="https://github.com/openai/codex/blob/main/codex-rs/memories/README.md">Codex memories README</a>, the two-phase pipeline</li>
+  <li><a href="https://www.letta.com/blog/skill-learning">Letta: Skill Learning</a></li>
+  <li><a href="https://arxiv.org/abs/2510.04618">ACE</a>, context collapse</li>
+  <li><a href="https://arxiv.org/abs/2602.12670">SkillsBench</a> (v4)</li>
+  <li><a href="https://arxiv.org/abs/2605.22148">Ratchet</a> (v3)</li>
+</ul>
+
+</main>
+</body>
+</html>

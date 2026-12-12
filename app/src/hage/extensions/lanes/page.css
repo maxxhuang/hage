@@ -1,0 +1,160 @@
+/* Lanes: the toolbar, then the lanes in a layout (Columns, Swimlanes, Matrix); a boxed group in each; a family is one block, children indented. */
+.ext-lanes .lanebar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:7px 0;border-bottom:.5px solid var(--rule)}
+.ext-lanes .lanebar .opt{display:inline-flex;gap:6px;align-items:center}
+.ext-lanes .lanebar .lb{font:500 11.5px var(--sf);color:var(--ink-soft)}
+.ext-lanes .lanebar .seg{display:inline-flex;background:rgba(120,120,128,.14);border-radius:8px;padding:2px}
+.ext-lanes .lanebar .seg button{font:600 12px var(--sf);border:0;background:none;color:var(--ink);padding:3px 10px;border-radius:6px;cursor:pointer}
+.ext-lanes .lanebar .seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.ext-lanes .lanebar select{font:600 12px var(--sf);color:var(--ink);background:rgba(120,120,128,.14);border:0;border-radius:7px;padding:4px 6px}
+.ext-lanes .lanebar select:disabled{opacity:.45}
+
+.ext-lanes .lanes{padding:14px 0 30px}
+.ext-lanes .lanes.columns{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min-content,1fr);gap:14px;overflow-x:auto}
+.ext-lanes .lane{min-width:0}
+.ext-lanes .columns .lane{min-width:420px}
+.ext-lanes .lane.empty{opacity:.45}
+/* The lane header drags its lane. Matrix: the title is a pill in the lane colour, the count a white badge. */
+.ext-lanes .lhd{margin:0 0 8px;cursor:grab}
+.ext-lanes .lhd .lttl{display:flex;gap:6px;align-items:center}
+.ext-lanes .lhd h2{font:700 20px/1.2 var(--sf);margin:0;display:flex;gap:6px;align-items:center;min-width:0}
+.ext-lanes .lhd h2 .ttl{display:inline-flex;align-items:center;gap:8px;padding:3px 6px 3px 12px;border-radius:999px;color:#fff;
+  background:color-mix(in oklab,var(--lc) 78%,#000);min-width:0}
+.ext-lanes .lhd h2 .cnt{font:700 12px var(--mono);background:#fff;color:color-mix(in oklab,var(--lc) 70%,#000);border-radius:999px;padding:2px 8px}
+.ext-lanes .lhd h2 small{font:500 11px var(--mono);color:var(--ink-soft)}
+.ext-lanes .lhd :is(.lfold,.lact){flex:none;font:500 15px/1 var(--sf);width:22px;height:22px;padding:0;border:1px solid var(--rule);border-radius:6px;
+  background:var(--card);color:var(--ink-soft);cursor:pointer}
+.ext-lanes .lhd :is(.lfold,.lact):hover{color:var(--ink)}
+.ext-lanes .lhd .lact{font-size:14px;font-weight:600}
+.ext-lanes .art-chip{flex:none;display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 6px 0 5px;border-radius:999px;cursor:pointer;
+  font:600 11px var(--mono);color:var(--ink-soft);background:var(--card);border:1px solid var(--rule)}
+.ext-lanes .art-chip svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ext-lanes .art-chip.has-new{color:var(--x);border-color:color-mix(in oklab,var(--x) 55%,transparent)}
+.ext-lanes .art-chip .nw{font-weight:700}
+.ext-lanes .art-chip:hover{background:var(--wash)}
+.ext-lanes .tgrp h3 .art-chip{margin-left:auto;height:18px;font-size:10.5px}
+.ext-lanes .tgrp h3 .art-chip + .cnt{margin-left:6px}
+/* Columns and Swimlanes: a band in the lane colour holds the title, wrapped; a tinted row under it holds the rest. */
+.ext-lanes .lhd.banded .band{display:block;font:700 18px/1.25 var(--sf);padding:8px 12px;border-radius:10px 10px 0 0;color:#fff;
+  background:color-mix(in oklab,var(--lc) 78%,#000);overflow-wrap:anywhere}
+.ext-lanes .lhd.banded .lrow{display:flex;gap:6px;align-items:center;padding:5px 8px;border:1px solid color-mix(in oklab,var(--lc) 40%,transparent);
+  border-top:0;border-radius:0 0 10px 10px;background:color-mix(in oklab,var(--lc) 8%,transparent)}
+.ext-lanes .lhd.banded .lrow .cnt{font:700 11px var(--mono);color:#fff;background:color-mix(in oklab,var(--lc) 78%,#000);border-radius:999px;padding:1px 7px}
+.ext-lanes .lhd.banded .lrow small{font:500 11px var(--mono);color:var(--ink-soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-lanes .lhd.banded .lrow .gap{flex:1}
+.ext-lanes .lane.dragging,.ext-lanes .mhead.dragging{opacity:.35}
+.ext-lanes .ldrop-before{box-shadow:-4px 0 0 var(--act-ink)}
+.ext-lanes .ldrop-after{box-shadow:4px 0 0 var(--act-ink)}
+.ext-lanes .swimlanes .ldrop-before{box-shadow:0 -4px 0 var(--act-ink)}
+.ext-lanes .swimlanes .ldrop-after{box-shadow:0 4px 0 var(--act-ink)}
+.ext-lanes .lhd .says{font:400 11.5px var(--sf);color:var(--ink-soft);margin:3px 0 0;white-space:normal}
+
+.ext-lanes .tgrp{margin:0 0 16px;padding:8px 10px 4px;background:rgba(120,120,128,.07);border:1px solid rgba(120,120,128,.22);border-radius:var(--r-m)}
+.ext-lanes .tgrp h3{display:flex;gap:5px;align-items:center;font:650 13px var(--sf);margin:0 -10px 10px;padding:0 10px 7px;
+  color:var(--ink);border-bottom:1px solid rgba(120,120,128,.22)}
+.ext-lanes .tgrp h3 small{font:400 11px var(--mono);color:var(--ink-soft)}
+.ext-lanes .tgrp h3 i.rd{flex:none;display:inline-block;width:7px;height:7px;border-radius:50%}
+.ext-lanes .tgrp h3{user-select:none}
+.ext-lanes .tgrp h3 .grip{cursor:grab;color:var(--ink-faint);font-size:12px;letter-spacing:-2px;padding:0 2px}
+.ext-lanes .tgrp h3 .chev{font:inherit;font-size:12px;border:0;background:none;padding:0;width:14px;text-align:center;color:var(--ink-soft);
+  cursor:pointer;transition:transform .15s}
+.ext-lanes .tgrp.shut h3 .chev{transform:rotate(-90deg)}
+.ext-lanes .tgrp h3 .nm{cursor:pointer}
+.ext-lanes .tgrp h3 .cnt{margin-left:auto;font:500 11px var(--mono);color:var(--ink-soft)}
+.ext-lanes .tgrp.shut{padding-bottom:8px}
+.ext-lanes .tgrp.shut h3{margin-bottom:6px;border-bottom:0;padding-bottom:0}
+.ext-lanes .tgrp .sum{display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding-left:24px;font:500 11px var(--sf);color:var(--ink-soft)}
+.ext-lanes .tgrp .chip{display:inline-flex;align-items:center;font:600 10.5px var(--sf);padding:1px 6px;border-radius:9px;
+  color:var(--kc);background:color-mix(in oklab,var(--kc) 14%,transparent)}
+.ext-lanes .tgrp.dragging{opacity:.35}
+.ext-lanes .tgrp.drop-before{box-shadow:0 -3px 0 var(--act-ink)}
+.ext-lanes .tgrp.drop-after{box-shadow:0 3px 0 var(--act-ink)}
+@media (prefers-reduced-motion:reduce){.ext-lanes .tgrp h3 .chev{transition:none}}
+
+.ext-lanes .fam{position:relative;display:flex;flex-direction:column;gap:var(--family-gap);margin-bottom:14px;
+  --family-gap:14px;--ind:16px;--rail-x:calc(6px - var(--ind))}
+.ext-lanes .lbranch > .lbranch{position:relative;margin:var(--family-gap) 0 0 var(--ind)}
+/* Carry the parent's rail past a child's subtree when another sibling follows. */
+.ext-lanes .lbranch > .lbranch:not(:last-child)::before{content:"";position:absolute;left:var(--rail-x);top:calc(-1 * var(--family-gap));
+  bottom:0;border-left:1.5px solid var(--hue,var(--ink-soft));pointer-events:none}
+/* A card drag: where it lands, a group that asks to assign it, or one that refuses it. */
+.ext-lanes .fam.dragging{opacity:.35}
+.ext-lanes .fam.drop-before{box-shadow:0 -3px 0 var(--act-ink)}
+.ext-lanes .fam.drop-after{box-shadow:0 3px 0 var(--act-ink)}
+.ext-lanes .drop-end{box-shadow:inset 0 -3px 0 var(--act-ink)}
+.ext-lanes .assign{outline:2px dashed var(--act-ink);outline-offset:2px}
+.ext-lanes .refuse{outline:2px dashed var(--glow-hue-error);outline-offset:2px;cursor:not-allowed}
+.ext-lanes .ltoast{position:sticky;bottom:14px;display:flex;gap:10px;align-items:center;width:max-content;max-width:90%;margin:0 auto;
+  padding:8px 10px 8px 14px;border-radius:12px;background:var(--ink);color:var(--paper);font:500 12.5px var(--sf);box-shadow:0 8px 30px var(--shadow)}
+.ext-lanes .ltoast button{font:600 12px var(--sf);border:0;border-radius:7px;padding:4px 10px;background:rgba(255,255,255,.16);color:inherit;cursor:pointer}
+.ext-lanes .famwhy{font:600 10.5px var(--sf);color:var(--ink-soft);margin:0 0 -3px 2px}
+.ext-lanes .lnote{font:500 10.5px var(--sf);color:var(--ink-faint);margin:-7px 0 0 2px}
+
+/* The width, padding, glass and lift below are what the lane card used to inherit from core's
+   .card (the floating hover card) through the shared name. They are kept here only to hold the
+   look it had; none of them was chosen for a card in a list. */
+.ext-lanes .lcard{position:relative;width:380px;max-width:calc(100vw - 24px);padding:11px 13px;font-size:12.5px;
+  cursor:pointer;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:12px;
+  box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 18px 50px var(--shadow)}
+.ext-lanes .lcard:has(svg.view-node){width:max-content;min-width:380px}
+.ext-lanes .lcard svg.view-node{display:block;overflow:visible}
+.ext-lanes .lcard svg.view-node g.drag{cursor:inherit}
+.ext-lanes .lcard.urg{outline:1px solid color-mix(in oklab,var(--hue,var(--ink-soft)) 55%,transparent);outline-offset:1px}
+.ext-lanes .lcard.picked{outline:2px solid var(--pick-edge);outline-offset:1px}
+.ext-lanes .lcard.dimmed{opacity:.55}
+/* the elbow from the parent's left edge down to the child: crimson when the child has an open ask */
+.ext-lanes .lcard.kid::before{content:"";position:absolute;left:var(--rail-x);top:calc(-1 * var(--family-gap));width:calc(-1 * var(--rail-x));
+  height:calc(var(--family-gap) + 18px);box-sizing:border-box;pointer-events:none;
+  border-left:1.5px solid var(--hue,var(--ink-soft));border-bottom:1.5px solid var(--hue,var(--ink-soft));border-bottom-left-radius:5px}
+.ext-lanes .lcard.kid.att::before{border-color:var(--signal);border-width:2px}
+/* a red loose end's child: its elbow in the kind's colour */
+.ext-lanes .lcard.kid:is(.k-decision,.k-approval)::before{border-color:var(--glow-hue-decision);border-width:2px}
+.ext-lanes .lcard.kid:is(.k-error,.k-interrupted)::before{border-color:var(--glow-hue-error);border-width:2px}
+.ext-lanes .lcard.kid.k-action::before{border-color:var(--glow-hue-action);border-width:2px}
+.ext-lanes .lcard .nm{font-weight:600;font-size:12.5px;overflow-wrap:anywhere}
+.ext-lanes .lcard .qt{font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
+.ext-lanes .lcard:not(:has(svg.view-node)){padding:8px 10px;background:var(--card);border:.5px solid var(--rule)}
+/* a ghost: a forgotten parent over its children's blocks, a reference only. A dashed rail joins each block to it. */
+.ext-lanes .lghost{position:relative;width:380px;max-width:calc(100vw - 24px);box-sizing:border-box;margin-bottom:14px;padding:6px 10px;
+  font-size:12px;color:var(--ink-soft);border:1px dashed var(--ink-faint);border-radius:12px;cursor:default}
+.ext-lanes .lghost .nm{font-weight:500;overflow-wrap:anywhere}
+.ext-lanes .lghost .qt{font-size:11px;color:var(--ink-faint)}
+.ext-lanes .lghostrun > .fam{margin-left:var(--ind)}
+.ext-lanes .lghostrun > .fam::before{content:"";position:absolute;left:var(--rail-x);top:calc(-1 * var(--family-gap));width:calc(-1 * var(--rail-x));
+  height:calc(var(--family-gap) + 18px);box-sizing:border-box;pointer-events:none;
+  border-left:1.5px dashed var(--ink-faint);border-bottom:1.5px dashed var(--ink-faint);border-bottom-left-radius:5px}
+.ext-lanes .lghostrun > .fam:not(:last-child)::after{content:"";position:absolute;left:var(--rail-x);top:18px;bottom:0;border-left:1.5px dashed var(--ink-faint);pointer-events:none}
+
+/* Swimlanes: a row per lane, its groups side by side; a folded group is a narrow strip. */
+.ext-lanes .swimlanes{padding-top:0}
+.ext-lanes .swimlanes .lane{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:.5px solid var(--rule)}
+.ext-lanes .swimlanes .lane h2{flex-direction:column;align-items:flex-start;gap:2px;font-size:17px}
+.ext-lanes .swimlanes .row{display:flex;gap:12px;overflow-x:auto;align-items:flex-start;padding-bottom:4px}
+.ext-lanes .swimlanes .tgrp{flex:none;margin:0}
+.ext-lanes .swimlanes .tgrp.strip{width:44px;min-height:150px;padding:8px 0;cursor:pointer;box-sizing:border-box}
+.ext-lanes .swimlanes .tgrp.strip h3{writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto;padding:0;border:0;gap:6px}
+.ext-lanes .swimlanes .tgrp.strip h3 .cnt{margin:0 0 auto}
+.ext-lanes .swimlanes .tgrp.strip h3 .chev{transform:rotate(90deg)}
+.ext-lanes .swimlanes .tgrp.strip h3 .art-chip{margin:0;height:auto;width:18px;padding:5px 0 6px}
+.ext-lanes .swimlanes .tgrp.drop-before{box-shadow:-3px 0 0 var(--act-ink)}
+.ext-lanes .swimlanes .tgrp.drop-after{box-shadow:3px 0 0 var(--act-ink)}
+
+/* Matrix: a column per lane, a row per group across them; the row head stays while the lanes scroll. */
+.ext-lanes .matrix{overflow-x:auto}
+.ext-lanes .matrix table{border-collapse:separate;border-spacing:0;min-width:100%}
+.ext-lanes .matrix th.mhead{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--rule);min-width:400px;white-space:nowrap}
+.ext-lanes .matrix th.mhead .lhd{margin:0}
+.ext-lanes .matrix th.corner{position:sticky;left:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--rule)}
+.ext-lanes .matrix td.cell{vertical-align:top;padding:10px 8px 0;border-bottom:.5px solid var(--rule)}
+.ext-lanes .matrix td.cell .n{font:500 11px var(--mono);color:var(--ink-soft)}
+.ext-lanes .matrix th.rowh{position:sticky;left:0;z-index:1;vertical-align:top;text-align:left;font-weight:inherit;width:230px;min-width:230px;
+  margin:0;border-radius:0;border:0;border-bottom:.5px solid var(--rule);border-left:3px solid var(--hue,var(--ink-faint));background:var(--paper)}
+.ext-lanes .matrix th.rowh h3{border-bottom:0;margin-bottom:4px;white-space:nowrap}
+.ext-lanes .matrix .mrow.shut th.rowh .chev{transform:rotate(-90deg)}
+.ext-lanes .matrix .mrow.shut td.cell{padding:8px}
+.ext-lanes .matrix .mrow.dragging{opacity:.35}
+.ext-lanes .matrix .mrow.drop-before>*{box-shadow:inset 0 3px 0 var(--act-ink)}
+.ext-lanes .matrix .mrow.drop-after>*{box-shadow:inset 0 -3px 0 var(--act-ink)}
+/* The message wires over the cards: only a pressable wire's line and bead take a press. */
+.xmount-view.ext-lanes{position:relative}
+.ext-lanes .lwires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3}
+.ext-lanes .lwires .xwire.xpress .xwire-bead{pointer-events:auto}

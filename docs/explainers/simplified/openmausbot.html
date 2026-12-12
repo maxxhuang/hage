@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMausBot, simplified</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .pull { font-size: 20px; font-weight: 600; text-align: center; margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .pull span { color: var(--mute); font-weight: 500; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .documented { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .insource   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .inferred   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unverified { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .who-you    { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .who-bot    { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .who-worker { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .who-hage   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; }
+  .legend span { white-space: nowrap; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  .ba { display:grid; grid-template-columns: 1fr 34px 1fr; align-items: stretch; margin: 14px 0; }
+  .ba .card { margin: 0; }
+  .ba .to { display:flex; align-items:center; justify-content:center; color: var(--mute); font-size: 22px; }
+  .ba .before { border-style: dashed; }
+  .ba .after { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); }
+  .ba .k { color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+  @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } .ba .to { transform: rotate(90deg); height: 34px; } }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .f-blue { fill: color-mix(in srgb, var(--blue) 35%, var(--card)); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+  .sv-nav { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; font-size:14px;
+            padding:10px 14px; margin:0 0 28px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .sv-nav .sv-label { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .sv-nav a { color:var(--blue); text-decoration:none; }
+  .sv-nav a[aria-current="page"] { color:var(--ink); font-weight:600; }
+  .sv-nav .sv-full { margin-left:auto; color:var(--mute); }
+  .more { font-size:14px; color:var(--mute); margin-top:14px; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<nav class="sv-nav" aria-label="Simplified pages">
+  <span class="sv-label">Simplified</span>
+  <a href="hage-coordinator-bot.html">The coordinator Bot</a>
+  <a href="openbot.html">OpenBot</a>
+  <a href="openmausbot.html" aria-current="page">OpenMausBot</a>
+  <a href="../bot-research-index.html">Map of all pages</a>
+  <span class="sv-full">Full versions: <a href="../openmausbot-memory-and-learning.html">memory and learning</a>,
+    <a href="../openmausbot-request-journey.html">one request</a></span>
+</nav>
+
+<p class="eyebrow">Simplified overview</p>
+<h1>How OpenMausBot works, and what hage takes</h1>
+<p class="lead">OpenMausBot is the open-source product closest to hage. One small server on your own computer
+runs many coding agents as bots in a chat app. This page shows how it keeps memory, how one request looks
+from your seat, and what the hage coordinator Bot takes from it.</p>
+<p class="note">Built from two research notes of 2026-11-28,
+<a href="../../research/openmausbot-memory-and-learning.md">the system view</a> and
+<a href="../../research/openmausbot-request-journey.md">one request from the person's seat</a>. The notes read
+the repo at commit <code>9d271c6b9</code>. Nothing was built or run. A
+<span class="tag unverified">(h)</span> mark means that a helper read found the claim and the note did not
+open it again.</p>
+<p class="note">Reading time about 9 minutes.</p>
+
+<h2 id="what"><span class="num">1.</span>One local server runs many bots in a chat</h2>
+<p>The repo states its idea in one line: "One assistant in one box is the wrong shape for agents." Each contact
+in the chat app is a bot, and each bot runs on an engine, such as Claude Code, Codex or an API model. "One small
+harness server on <code>127.0.0.1</code> owns every agent process". The first bot is MausBot, "your helper for
+everything in the app and your Chief of Staff".</p>
+
+<div class="card">
+<svg viewBox="0 0 860 312" role="img" aria-label="The shape of OpenMausBot. You use the chat app on the desktop, in a browser or on a phone. In the app, each contact is a bot. One local server on 127.0.0.1 owns every agent process. It runs MausBot, the Chief of Staff and the first and default bot, and other bots that you add, or that MausBot adds when a job needs one. Each bot runs on an engine such as Claude Code, Codex, Pi or an API model. Under the server, the store keeps every transcript in SQLite, and memory is Markdown files in a folder for each bot. hage drives the same engines for one person, but it owns no agent's window or memory.">
+  <title>The shape of OpenMausBot</title>
+  <rect class="k-blue" x="20" y="60" width="120" height="76" rx="10"/>
+  <text x="80" y="94" class="big mid t-blue">You</text>
+  <text x="80" y="114" class="tiny mid">one person</text>
+  <path class="arrow blue" d="M140,98 L166,98"/>
+
+  <rect class="box" x="168" y="60" width="164" height="76" rx="10"/>
+  <text x="250" y="90" class="b mid">The chat app</text>
+  <text x="250" y="108" class="small mid">desktop, browser, phone</text>
+  <text x="250" y="124" class="small mid">each contact is a bot</text>
+  <path class="arrow" d="M332,98 L358,98"/>
+
+  <rect class="k-violet" x="360" y="44" width="206" height="108" rx="10"/>
+  <text x="463" y="78" class="big mid t-violet">One local server</text>
+  <text x="463" y="98" class="small mid mono">127.0.0.1</text>
+  <text x="463" y="120" class="sm mid">owns every agent process</text>
+
+  <path class="arrow" d="M566,76 L598,62"/>
+  <path class="arrow" d="M566,120 L598,124"/>
+  <rect class="k-violet" x="600" y="30" width="240" height="56" rx="10"/>
+  <text x="614" y="54" class="b">MausBot, the Chief of Staff</text>
+  <text x="614" y="72" class="small">the first and default bot</text>
+  <rect class="box" x="600" y="96" width="240" height="56" rx="10"/>
+  <text x="614" y="120" class="b">Other bots</text>
+  <text x="614" y="138" class="small">You or MausBot add one when needed</text>
+  <text x="600" y="176" class="small">Each bot runs on an engine, such as</text>
+  <text x="600" y="192" class="small">Claude Code, Codex, Pi or an API model</text>
+
+  <path class="arrow teal dash" d="M420,152 L360,218"/>
+  <path class="arrow teal dash" d="M506,152 L566,218"/>
+  <rect class="k-teal" x="190" y="220" width="240" height="56" rx="10"/>
+  <text x="310" y="244" class="b mid t-teal">The store</text>
+  <text x="310" y="262" class="small mid">every transcript, in SQLite</text>
+  <rect class="k-teal" x="450" y="220" width="240" height="56" rx="10"/>
+  <text x="570" y="244" class="b mid t-teal">Memory</text>
+  <text x="570" y="262" class="small mid">Markdown files, a folder for each bot</text>
+
+  <text x="20" y="302" class="sm">hage drives the same engines for one person, but it owns no agent's window or memory.</text>
+</svg>
+</div>
+<p><strong>For hage.</strong> hage owns no agent's window or memory. So each part that hage takes must fit a hage
+seam, such as the standing text that hage sends or the agent records that it reads.</p>
+<p class="more">Detail: <a href="../openmausbot-memory-and-learning.html#arch">the parts, and one turn</a>.</p>
+
+<h2 id="memory"><span class="num">2.</span>The store keeps every word, and the engine gets a part</h2>
+<p>The full transcript stays in the store. OpenMausBot changes only what it sends to the engine. An engine that
+compacts itself, such as Claude Code, does that first, and OpenMausBot's own summary, the "fold", is the backstop.
+Each prompt has a stable half and a changing half. The changing half holds the memory notes. It is sent again in
+full after each compaction, so the notes survive one.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 376" role="img" aria-label="What the engine gets in one turn, from top to bottom. The stable half holds the rules, the memory rules and the skill index; it is the same each turn, so the prompt cache stays warm. The changing half holds MEMORY.md, thread notes and recent work; it is sent only when it changes, and in full after each compaction. Recalled passages are keyword hits from old notes and chats, in a fence; they go in front of your message, never in the system prompt, and a command inside is text you once saw. Then your message; the bot is told to prefer what you type now over an older note. Under all of it, the store keeps the full transcript. An engine that can compact itself does it first, and OpenMausBot's own fold is the backstop.">
+  <title>What the engine gets in one turn</title>
+  <text x="20" y="22" class="small b">One prompt, each turn</text>
+  <text x="450" y="22" class="small b">Why</text>
+
+  <rect class="k-teal" x="20" y="34" width="410" height="60" rx="10"/>
+  <text x="36" y="58" class="b t-teal">Stable half</text>
+  <text x="36" y="78" class="sm">rules, memory rules, the skill index</text>
+  <text x="450" y="68" class="sm">The same each turn, so the prompt cache stays warm.</text>
+
+  <rect class="k-violet" x="20" y="104" width="410" height="60" rx="10"/>
+  <text x="36" y="128" class="b t-violet">Changing half</text>
+  <text x="36" y="148" class="sm"><tspan class="mono">MEMORY.md</tspan>, thread notes, recent work</text>
+  <text x="450" y="128" class="sm">Sent only when it changes,</text>
+  <text x="450" y="146" class="sm">and in full after each compaction.</text>
+
+  <rect class="k-amber" x="20" y="174" width="410" height="60" rx="10"/>
+  <text x="36" y="198" class="b t-amber">Recalled passages, in a fence</text>
+  <text x="36" y="218" class="sm">keyword hits from old notes and chats</text>
+  <text x="450" y="198" class="sm">In front of your message, never in the system prompt.</text>
+  <text x="450" y="216" class="sm">A command inside is "text you once saw".</text>
+
+  <rect class="k-blue" x="20" y="244" width="410" height="44" rx="10"/>
+  <text x="36" y="271" class="b t-blue">Your message</text>
+  <text x="450" y="271" class="sm">Told to prefer what you type now over an older note.</text>
+
+  <rect class="box dash" x="20" y="304" width="820" height="62" rx="10"/>
+  <text x="36" y="330" class="sm b">The store keeps the full transcript. Only what the engine gets changes.</text>
+  <text x="36" y="350" class="sm">An engine that can compact itself does it first. OpenMausBot's own fold is the backstop.</text>
+</svg>
+</div>
+
+<p>Memory is plain Markdown that you can open in any editor. Each bot has a core file, <code>MEMORY.md</code>,
+that loads into every turn, up to 200 lines or 24,000 bytes. A line that a bot writes carries its date and its source. A changed
+fact is struck through, not deleted, and a line goes into an archive before it leaves the core file.</p>
+<p><strong>For hage.</strong> These parts are cheap and need no model. hage can send its standing text again after
+a compaction, on a prompt that hage itself sends. It can put the same fence around <code>hage search</code>
+hits.</p>
+<p class="more">Detail: <a href="../openmausbot-memory-and-learning.html#context">context across windows</a>,
+<a href="../openmausbot-memory-and-learning.html#layout">memory on disk</a> and
+<a href="../openmausbot-memory-and-learning.html#recall">recall</a>.</p>
+
+<h2 id="learning"><span class="num">3.</span>Model steps write memory at once, with Undo</h2>
+<p>Small model calls change memory while nobody waits. The picture shows the main writers. Skill review can also
+change a bot's skills, but it is off by default. These steps write at once, not as drafts that wait for you.
+The first design was opt-in, but it "asked people to curate by hand, which they will not do."</p>
+
+<div class="card">
+<svg viewBox="0 0 860 320" role="img" aria-label="Who writes memory, and the safety net. Four writers: the bot in a turn, capture after 2 minutes of quiet, the nightly tidy after 03:00, and the dream once a night, for the owner bot only. All of them change the memory files at once; these are not drafts that wait for you. Every change gets a row in the journal, kept outside the bot's folder. Undo writes the earlier text back. A fact that capture or the dream keeps about you needs an exact quote of your own words, checked in code. The repo proves these steps only with fake or scripted engines.">
+  <title>Who writes memory, and the safety net</title>
+  <text x="20" y="22" class="small b">Who writes</text>
+  <text x="310" y="22" class="small b">Where it lands</text>
+  <text x="590" y="22" class="small b">The safety net</text>
+
+  <rect class="box" x="20" y="36" width="240" height="38" rx="8"/>
+  <text x="34" y="60" class="sm">The bot, in a turn</text>
+  <rect class="box" x="20" y="84" width="240" height="38" rx="8"/>
+  <text x="34" y="108" class="sm">Capture, after 2 min of quiet</text>
+  <rect class="box" x="20" y="132" width="240" height="38" rx="8"/>
+  <text x="34" y="156" class="sm">Nightly tidy, after 03:00</text>
+  <rect class="box" x="20" y="180" width="240" height="38" rx="8"/>
+  <text x="34" y="204" class="sm">Dream, nightly, owner bot only</text>
+
+  <path class="arrow violet" d="M260,55 L306,104"/>
+  <path class="arrow violet" d="M260,103 L306,118"/>
+  <path class="arrow violet" d="M260,151 L306,138"/>
+  <path class="arrow violet" d="M260,199 L306,152"/>
+  <rect class="k-violet" x="310" y="76" width="230" height="104" rx="10"/>
+  <text x="425" y="110" class="b mid t-violet">The memory files</text>
+  <text x="425" y="132" class="sm mid">changed at once,</text>
+  <text x="425" y="150" class="sm mid">not drafts that wait for you</text>
+
+  <path class="arrow teal" d="M540,110 L586,92"/>
+  <rect class="k-teal" x="590" y="50" width="250" height="76" rx="10"/>
+  <text x="606" y="76" class="b t-teal">The journal</text>
+  <text x="606" y="96" class="sm">a row for every change, kept</text>
+  <text x="606" y="114" class="sm">outside the bot's folder</text>
+  <path class="arrow green" d="M715,126 L715,148"/>
+  <rect class="k-green" x="590" y="150" width="250" height="60" rx="10"/>
+  <text x="606" y="176" class="b t-green">Undo</text>
+  <text x="606" y="196" class="sm">writes the earlier text back</text>
+
+  <text x="20" y="262" class="sm t-amber">A fact that capture or the dream keeps about you needs an exact quote of your own words, checked in code.</text>
+  <text x="20" y="288" class="sm t-red">The repo proves these steps only with fake or scripted engines. CI runs no live model.</text>
+</svg>
+</div>
+
+<p>The safety net is cheap code. A fact that capture or the dream keeps about the person needs an exact quote
+of their own words. Every change, except to thread notes, gets a row in a journal outside the bot's folder.
+In the words of the code, "an audit trail the audited bot can rewrite is not an audit trail". A bot may also
+write its own skills, which is on by default. An imported skill arrives switched off.</p>
+<p>The proof is thin where models act. The note found a few hand replays in a plan, but no measurement of summary
+quality, capture precision, dream accuracy or skill-review value. A dream test even says that "a pasted
+instruction passes every fact check, so only the model stands between it and memory"
+<span class="tag unverified">(h)</span>.</p>
+<p><strong>For hage.</strong> The write-at-once policy conflicts with a hage rule. hage stores none of its own
+inferences (<a href="https://github.com/maxxhuang/hage/issues/163">#163</a>). A lesson that a model drafts could
+exist only as a draft that expires, and that decision is still open. The quote check and a list of forgotten
+words fit as gates for such drafts.</p>
+<p class="more">Detail: <a href="../openmausbot-memory-and-learning.html#upkeep">who writes memory, and when</a>,
+<a href="../openmausbot-memory-and-learning.html#journal">the journal and Undo</a>,
+<a href="../openmausbot-memory-and-learning.html#skills">skills</a> and
+<a href="../openmausbot-memory-and-learning.html#evals">what the evals prove</a>.</p>
+
+<h2 id="journey"><span class="num">4.</span>One request, from your seat</h2>
+<p>A request is a chat with one bot. The field says "Message {name}", and you pick nothing else first. There is
+no intake step, no brief to accept and no plan to approve. The bot starts at once. A plain message is one turn.
+The "Work until done" switch makes your text a goal run of at most 13 turns. Its card shows "Turn {turn} of
+{max}" and a <strong>Stop</strong> button. Only a burst, a split into parts, waits for your
+<strong>Run</strong>.</p>
+
+<p>At Full access, the default level, every bot is told "do not stop to ask the person to confirm a step or
+choose between options". It must "say in one line what you chose", and it asks only for "a sign-in, payment,
+secret or account of theirs", unless you asked it to check with you first. The picture follows one request.
+You ask MausBot to research a bug and to have a coding bot, Bolt, fix it.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 500" role="img" aria-label="One request in seven steps. 1. You write the request to MausBot; the reply streams in and says the work is assigned. 2. MausBot hands the work to Bolt with a brief and done_when, then ends its turn; you see Sent to Bolt and Done when with the criteria. 3. Bolt asks a choice; at Full access no card opens for you, and Bolt's thread shows Not asked (Full access) with the question. 4. MausBot answers, or Bolt takes the pick that follows its Default marker; you see Picked by MausBot and the pick, with Change and Answer yourself. 5. Bolt ends its assignment; you see Bolt replied. 6. MausBot wakes once with the report, which is Bolt's own account, not verification; you see Resumed with Bolt results, reviewing, then one consolidated answer. 7. MausBot closes Bolt's thread; you see Closed by @MausBot, and Bolt's thread leaves the list. You write once and read once. No step asks you to approve a plan or to close the request.">
+  <title>One request, from your seat</title>
+  <text x="104" y="24" class="small b mid">Who</text>
+  <text x="176" y="24" class="small b">What happens</text>
+  <text x="520" y="24" class="small b">What you see</text>
+
+  <circle cx="24" cy="65" r="11" class="s-mute"/><text x="24" y="69" class="small mid b t-card">1</text>
+  <rect class="k-blue" x="46" y="52" width="116" height="26" rx="13"/><text x="104" y="70" class="sm b mid t-blue">You</text>
+  <text x="176" y="70" class="sm">You write the request to MausBot.</text>
+  <rect class="box" x="520" y="44" width="330" height="42" rx="8"/>
+  <text x="532" y="62" class="sm">The reply streams in.</text>
+  <text x="532" y="78" class="small">It says the work is assigned.</text>
+
+  <circle cx="24" cy="125" r="11" class="s-mute"/><text x="24" y="129" class="small mid b t-card">2</text>
+  <rect class="k-violet" x="46" y="112" width="116" height="26" rx="13"/><text x="104" y="130" class="sm b mid t-violet">MausBot</text>
+  <text x="176" y="120" class="sm">Hands the work to Bolt with a brief</text>
+  <text x="176" y="138" class="sm">and <tspan class="mono">done_when</tspan>, then ends its turn.</text>
+  <rect class="box" x="520" y="104" width="330" height="42" rx="8"/>
+  <text x="532" y="122" class="sm b">Sent to Bolt</text>
+  <text x="532" y="138" class="small">Done when: {criteria}</text>
+
+  <circle cx="24" cy="185" r="11" class="s-mute"/><text x="24" y="189" class="small mid b t-card">3</text>
+  <rect class="k-teal" x="46" y="172" width="116" height="26" rx="13"/><text x="104" y="190" class="sm b mid t-teal">Bolt</text>
+  <text x="176" y="180" class="sm">Asks a choice. At Full access,</text>
+  <text x="176" y="198" class="sm">no card opens for you.</text>
+  <rect class="box" x="520" y="164" width="330" height="42" rx="8"/>
+  <text x="532" y="182" class="sm">No card. Bolt's thread shows</text>
+  <text x="532" y="198" class="small">"Not asked (Full access): {question}"</text>
+
+  <circle cx="24" cy="245" r="11" class="s-mute"/><text x="24" y="249" class="small mid b t-card">4</text>
+  <rect class="k-violet" x="46" y="232" width="116" height="26" rx="13"/><text x="104" y="250" class="sm b mid t-violet">MausBot</text>
+  <text x="176" y="240" class="sm">Answers, or Bolt takes the pick</text>
+  <text x="176" y="258" class="sm">that follows its <tspan class="mono">Default:</tspan></text>
+  <rect class="box" x="520" y="224" width="330" height="42" rx="8"/>
+  <text x="532" y="242" class="sm"><tspan class="b">"Picked by MausBot:"</tspan> and the pick,</text>
+  <text x="532" y="258" class="small">with Change and Answer yourself</text>
+
+  <circle cx="24" cy="305" r="11" class="s-mute"/><text x="24" y="309" class="small mid b t-card">5</text>
+  <rect class="k-teal" x="46" y="292" width="116" height="26" rx="13"/><text x="104" y="310" class="sm b mid t-teal">Bolt</text>
+  <text x="176" y="310" class="sm">Ends its assignment.</text>
+  <rect class="box" x="520" y="284" width="330" height="42" rx="8"/>
+  <text x="532" y="310" class="sm b">Bolt replied</text>
+
+  <circle cx="24" cy="365" r="11" class="s-mute"/><text x="24" y="369" class="small mid b t-card">6</text>
+  <rect class="k-violet" x="46" y="352" width="116" height="26" rx="13"/><text x="104" y="370" class="sm b mid t-violet">MausBot</text>
+  <text x="176" y="360" class="sm">Wakes once with the report, Bolt's</text>
+  <text x="176" y="378" class="sm">"own account, not verification"</text>
+  <rect class="box" x="520" y="344" width="330" height="42" rx="8"/>
+  <text x="532" y="362" class="sm b">Resumed with Bolt results, reviewing</text>
+  <text x="532" y="378" class="small">then one consolidated answer</text>
+
+  <circle cx="24" cy="425" r="11" class="s-mute"/><text x="24" y="429" class="small mid b t-card">7</text>
+  <rect class="k-violet" x="46" y="412" width="116" height="26" rx="13"/><text x="104" y="430" class="sm b mid t-violet">MausBot</text>
+  <text x="176" y="430" class="sm">Closes Bolt's thread with <tspan class="mono">close_thread</tspan>.</text>
+  <rect class="box" x="520" y="404" width="330" height="42" rx="8"/>
+  <text x="532" y="422" class="sm b">Closed by @MausBot</text>
+  <text x="532" y="438" class="small">Bolt's thread leaves the list</text>
+
+  <text x="10" y="474" class="b">You write once and read once. No step asks you to approve a plan or to close the request.</text>
+  <text x="10" y="492" class="tiny">Walkthrough W2 of the note, with the bot names filled in. Steps 2 to 7 need nothing from you.</text>
+</svg>
+</div>
+
+<p>A worker that truly cannot choose ends its turn with <code>NEEDS INPUT:</code>, the question and
+<code>Default:</code> with its pick. The bot that asked for the work then decides. A sign-in, a one-time code, a
+secret or a payment always goes to you. The report reaches MausBot as "That is {assignee}'s own account, not
+verification ...", a text that you never see.</p>
+<p><strong>For hage.</strong> The hage design keeps an intake check and a brief for a large task, so here it
+differs. It
+takes the one-line default, the quiet hand-off lines and the rule that a report is a claim.</p>
+<p class="more">Detail: <a href="../openmausbot-request-journey.html#journey">the journey in one picture</a>,
+<a href="../openmausbot-request-journey.html#frontdoor">the front door and the size of the ask</a> and
+<a href="../openmausbot-request-journey.html#questions">questions</a>.</p>
+
+<h2 id="special"><span class="num">5.</span>What is special to OpenMausBot</h2>
+<p>Four choices stand out.</p>
+<div class="grid2">
+  <div class="card">
+    <h3>Quiet hand-off lines</h3>
+    <p>Work goes out as "Sent to {bot}" and comes back as "{bot} replied". The worker's own chat gets one quiet
+      line, "{bot} asked me: {title}". A fix of 2026-11-26 made that line "a record, not an announcement", with "No
+      unread mark ... no dock or tab badge, no Inbox count".</p>
+  </div>
+  <div class="card">
+    <h3>"Stop means stop"</h3>
+    <p>A Stop once ended only the work that had not started. The commit says that "a teammate mid-turn kept going
+      and reported into a chat that was stopped". Since 2026-11-05, "a person's Stop ends the teammates working for that
+      request".</p>
+  </div>
+  <div class="card">
+    <h3>A reminder at 24 hours, a close at 72</h3>
+    <p>Delegated work that waits on your answer gets one reminder at 24 hours: "Still waiting on your answer:
+      {question} This work closes in {days} days if nobody answers." At 72 hours the work fails. A question in
+      your own chat has no clock.</p>
+  </div>
+  <div class="card">
+    <h3>Proof is off by default</h3>
+    <p>The receipt "Did {tools} tool calls · {files} files changed" shows only with "Show tool calls" on. That
+      setting is "Off by default, since the mascot already shows that work is happening." With "Check before
+      done", another bot or AI checks each finished answer against your request before it counts as done. It is
+      off by default too <span class="tag unverified">(h)</span>.</p>
+  </div>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 270" role="img" aria-label="The clock on a question that waits on you in delegated work. At 0 hours you get a card and an Inbox row, Asked you. At 24 hours you get one reminder with the days left: Still waiting on your answer, with the question; this work closes in some days if nobody answers. At 72 hours the work fails: Nobody answered, with the name, question in time. In your own chat, a question has no clock. hage takes the reminder with the time left, and never closes a person-only question by clock.">
+  <title>The clock on a delegated question</title>
+  <text x="20" y="22" class="small b">A worker's question that waits on you, in delegated work</text>
+
+  <text x="40" y="58" class="sm">You get a card and an Inbox</text>
+  <text x="40" y="76" class="sm">row, "Asked you"</text>
+  <text x="307" y="58" class="sm mid">One reminder,</text>
+  <text x="307" y="76" class="sm mid">with the days left</text>
+  <text x="840" y="76" class="sm end">The work fails</text>
+
+  <line class="axis" x1="60" y1="118" x2="800" y2="118"/>
+  <circle cx="60" cy="118" r="6" class="s-blue"/>
+  <circle cx="307" cy="118" r="6" class="s-amber"/>
+  <circle cx="800" cy="118" r="6" class="s-red"/>
+  <text x="60" y="100" class="small mid b">0 h</text>
+  <text x="307" y="100" class="small mid b">24 h</text>
+  <text x="800" y="100" class="small mid b">72 h</text>
+
+  <path class="arrow amber" d="M307,126 L307,140"/>
+  <rect class="k-amber" x="116" y="142" width="354" height="58" rx="10"/>
+  <text x="130" y="166" class="sm">"Still waiting on your answer: {question}</text>
+  <text x="130" y="186" class="sm">This work closes in {days} days if nobody answers."</text>
+  <path class="arrow red" d="M800,126 L800,140"/>
+  <rect class="k-red" x="530" y="142" width="310" height="58" rx="10"/>
+  <text x="544" y="166" class="sm">"Nobody answered {who}'s question in time"</text>
+  <text x="544" y="186" class="small">the delegated work fails</text>
+
+  <text x="20" y="232" class="sm"><tspan class="b">In your own chat,</tspan> a question has no clock.</text>
+  <text x="20" y="256" class="sm t-blue">hage takes the reminder with the time left, and never closes a person-only question by clock.</text>
+</svg>
+</div>
+
+<p>Most fixes follow one pattern. What needs you gets louder, so an open card now "holds back 'finished'". What
+does not need you gets quieter, such as hand-off lines and runs with nothing new.</p>
+<p class="more">Detail: <a href="../openmausbot-request-journey.html#handoff">hand-off as quiet lines</a>,
+<a href="../openmausbot-request-journey.html#busy">a busy bot, and Stop</a>,
+<a href="../openmausbot-request-journey.html#result">result and closing</a> and
+<a href="../openmausbot-request-journey.html#why">why, and the friction it fixed</a>.</p>
+
+<h2 id="take"><span class="num">6.</span>What hage takes, and what it leaves</h2>
+<p>hage plans a coordinator Bot. You talk to one Bot about a request. The Bot owns the task, which is your
+request and its record. It gives each part to a worker session as an assignment, tracks it, and asks you only
+when it must. This is a proposal, and nothing is built. Decisions 1 to 3 are accepted
+(<a href="../../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>). The owner decided one Bot for each hage home and no specialists in the first
+release.</p>
+<div class="grid2">
+  <div class="card good">
+    <h3>hage takes</h3>
+    <ul class="plain">
+      <li>One default chat as the front door, with nothing to pick first. The grilling <a href="https://github.com/maxxhuang/hage/issues/774">#774</a> decides whether
+        the Assistant shares this front door (<a href="../assistant-and-bot.html">the Assistant and the Bot</a>,
+        <a href="https://github.com/maxxhuang/hage/issues/771">#771</a>).</li>
+      <li>The quiet hand-off lines, each with a link to the worker. They never count as unread.</li>
+      <li>One record for each hand-off, with a brief and a done-when. Reports that land close together make one
+        wake.</li>
+      <li>Each report shown as the worker's claim, with the evidence that hage saw beside it
+        (<a href="../agent-evidence.html">evidence of work</a>, <a href="https://github.com/maxxhuang/hage/issues/770">#770</a>; the grilling <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides).</li>
+      <li>One line for each default. A blocked worker ends with <code>NEEDS INPUT:</code> and a
+        <code>Default:</code>, and a prose question gets a visible "Picked by the Bot:" line.</li>
+      <li>The person-only list, plus a push, a merge, a delete and a release.</li>
+      <li>The budget on the card ("turn n of max"), a Stop that reaches the workers, and a reminder with the time
+        left.</li>
+    </ul>
+  </div>
+  <div class="card bad">
+    <h3>hage leaves, and why</h3>
+    <ul class="plain">
+      <li><strong>A bot's word that work is done.</strong> A goal ends on the lead bot's own "Completed", and a
+        bot closes the threads that it opened. In hage, the Bot says "Ready for you to check", and only you close
+        a task (<a href="../../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR&nbsp;0013</a>).</li>
+      <li><strong>A bot that answers for you.</strong> A Chief can post "Answered {name}'s question for the
+        person". In hage, only you answer an Ask, which is a question or a permission request that an agent
+        stopped on. The one exception is an acting rule, a rule that you wrote, for a Question ask. An agent
+        session never answers one
+        (<a href="../../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">ADR&nbsp;0006</a>).</li>
+      <li><strong>Proof that is off by default.</strong> hage shows the evidence and the checker's line, or
+        "Not checked:" with the reason, on every "Ready". A calm screen must not hide what you check against.</li>
+      <li><strong>Memory that a model writes at once.</strong> hage stores none of its own inferences.</li>
+      <li><strong>A watch on your day that you did not turn on.</strong> "Keep an eye on my day" is made with no
+        button when connected apps exist, and only a pause or a delete stops it
+        <span class="tag unverified">(h)</span>. In hage, a model reads your data only behind a switch that is off
+        by default.</li>
+    </ul>
+  </div>
+</div>
+<p class="more">Detail: <a href="../openmausbot-request-journey.html#lessons">lessons for hage</a>,
+<a href="../openmausbot-memory-and-learning.html#hage">what hage can take</a>,
+<a href="../openmausbot-memory-and-learning.html#coordinator-lens">through the coordinator lens</a> and
+<a href="../hage-coordinator-bot.html#seat">your seat in OpenBot and OpenMausBot</a>.</p>
+
+<footer>
+  <p>The coordinator Bot is a proposal, and nothing on this page is built in hage.</p>
+  <p>Back to <a href="hage-coordinator-bot.html">the main overview of the coordinator Bot</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

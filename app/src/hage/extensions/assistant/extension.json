@@ -1,0 +1,103 @@
+{
+  "id": "assistant",
+  "name": "Assistant",
+  "description": "The Assistant: one ranked queue of what sessions wait on you for (open asks and loose ends), what you have seen, and a record of each item",
+  "api": 112,
+  "daemon": "daemon.py",
+  "page": "page.js",
+  "style": "page.css",
+  "commands": {
+    "assistant": "cli"
+  },
+  "access": {
+    "commands": {
+      "assistant": {"help": "read", "queue": "read", "record": "read", "draft": "talk", "rules": "read", "acts": "read"}
+    }
+  },
+  "settings": [
+    {
+      "key": "notifications",
+      "label": "OS notifications",
+      "kind": "switch",
+      "default": true,
+      "says": "The daemon shows a macOS banner when a session waits on you. An ask, a decision, an approval, an error and an interrupted turn each get their own (an ask at once, a loose end after 15 s); actions and offers share one banner, 2 min after the first, then at most every 10 min. A banner is not shown when you see the item or it leaves the queue first. Turns found late after a restart get one summary."
+    },
+    {
+      "key": "webPort",
+      "label": "hage web's port, for a banner click",
+      "kind": "number",
+      "min": 1,
+      "max": 65535,
+      "default": 8765,
+      "says": "With terminal-notifier installed, a click on a banner opens hage web on this port at the banner's item, where a pending act has its Stop. Without it a banner is text only: macOS banners from osascript carry no button."
+    },
+    {
+      "key": "recordDays",
+      "label": "Keep the Assistant's record for (days)",
+      "kind": "number",
+      "min": 1,
+      "max": 365,
+      "default": 14,
+      "says": "The Assistant keeps a record of each queue item: when it came, when you saw it, and why it left (superseded by a new turn, dismissed, the session forgotten or archived, the ask closed). Older records, and the items that left before then, are deleted."
+    },
+    {
+      "key": "looseEndModel",
+      "label": "Loose-end model",
+      "kind": "choice",
+      "options": [
+        ["claude-haiku-5-5", "Haiku 5.5", "At each turn end that the regex or Jev flags, Haiku 5.5 lists what the turn left you, applies your promotion rules and prepares a reply."],
+        ["claude-sonnet-5", "Sonnet 5", "The same call on Sonnet 5: about 11 times the cost, and its replies were not better when measured."],
+        ["daemon", "The daemon's model", "The same call on the model that writes hage's other summaries (HAGE_MODEL)."]
+      ],
+      "says": "The model that reads each flagged turn end. With model summaries off (HAGE_INFERENCE=off), the regex alone finds loose ends: no Jev, no promotion and no prepared reply."
+    },
+    {
+      "key": "agent",
+      "label": "Assistant sessions' agent",
+      "kind": "choice",
+      "options": [
+        ["claude", "claude", "Assistant sessions run claude."],
+        ["codex", "codex", "Assistant sessions run codex."]
+      ],
+      "says": "The agent of a new Assistant session. A session made before keeps its agent."
+    },
+    {
+      "key": "model",
+      "label": "Assistant sessions' model",
+      "kind": "choice",
+      "options": [
+        ["default", "The agent's default", "A new Assistant session runs on its agent's default model."],
+        ["claude-sonnet-5", "Sonnet 5", "A new Assistant session runs on Sonnet 5 (a claude model: pick it with the claude agent)."],
+        ["claude-haiku-5-5", "Haiku 5.5", "A new Assistant session runs on Haiku 5.5 (a claude model: pick it with the claude agent)."]
+      ],
+      "says": "The model of a new Assistant session. A session made before keeps its model."
+    },
+    {
+      "key": "idleMinutes",
+      "label": "Stop an idle Assistant session after (minutes)",
+      "kind": "number",
+      "min": 1,
+      "max": 1440,
+      "default": 10,
+      "says": "An Assistant session with no turn for this long is stopped; a message to assistant, or the next use, starts it again."
+    },
+    {
+      "key": "assistantActingMaxInRow",
+      "label": "Acts in a row in one session",
+      "kind": "number",
+      "min": 1,
+      "max": 20,
+      "default": 3,
+      "says": "The Assistant acts for you at most this many times in a row in one session; your own turn there starts the count again. At the cap the item waits for you."
+    },
+    {
+      "key": "assistantActingDelaySeconds",
+      "label": "Wait before an act (seconds)",
+      "kind": "number",
+      "min": 5,
+      "max": 600,
+      "default": 15,
+      "says": "Before an acting rule acts, the item says \"acting in N s\" with Stop for this long. A stopped act leaves a normal item."
+    }
+  ]
+}

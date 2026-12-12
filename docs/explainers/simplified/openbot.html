@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How OpenBot works, and what hage takes (simplified)</title>
+<style>
+  :root { --ink:#1d1d1f; --mute:#5c5c61; --line:#d2d2d7; --bg:#fbfbfd; --card:#fff; --soft:#f1f1f4;
+          --blue:#0a5fbd; --green:#1d6e42; --amber:#93500a; --red:#b02a30; --violet:#6a33cc; --teal:#0b6a70; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#f5f5f7; --mute:#a1a1a6; --line:#3a3a3c; --bg:#111113; --card:#1c1c1e; --soft:#26262a;
+            --blue:#4ea1ff; --green:#4cc38a; --amber:#f0a03c; --red:#ff6b6b; --violet:#a78bfa; --teal:#40c4c9; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 12px; }
+  h2 { font-size: 23px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--mute); font-weight: 500; margin-right: 6px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 10px 0; }
+  .lead { font-size: 19px; color: var(--mute); margin: 0 0 12px; }
+  .eyebrow { color: var(--mute); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: color-mix(in srgb, var(--line) 45%, transparent);
+         padding: 1px 5px; border-radius: 5px; }
+  table { width:100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 9px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; font-size: 13px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .card > :first-child { margin-top: 0; }
+  .card > :last-child { margin-bottom: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid .card { margin: 0; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid2 .card { margin: 0; }
+  .grid3 { display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid3 .card { margin: 0; }
+  .short { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+  .short ul { margin: 6px 0 0; padding-left: 20px; }
+  .short li { margin: 6px 0; }
+  .pull { font-size: 20px; font-weight: 600; text-align: center; margin: 18px 0 6px; letter-spacing: -0.01em; }
+  .pull span { color: var(--mute); font-weight: 500; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius: 99px; vertical-align: 2px; white-space: nowrap; }
+  .shipped  { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .partial  { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .missing  { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .proposal { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .caveat   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .documented { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .insource   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .inferred   { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .unverified { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+  .who-you    { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+  .who-bot    { background: color-mix(in srgb, var(--violet) 16%, transparent); color: var(--violet); }
+  .who-worker { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+  .who-hage   { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+  .warn { border-left: 4px solid var(--amber); }
+  .bad { border-left: 4px solid var(--red); }
+  .good { border-left: 4px solid var(--green); }
+  dl.words { display:grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+  dl.words dt { font-weight: 600; }
+  dl.words dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; padding-left: 20px; margin: 6px 0 0; }
+  .toc li { margin: 2px 0; }
+  .legend { font-size: 13px; color: var(--mute); display:flex; flex-wrap: wrap; gap: 6px 18px; margin: 6px 0 10px; }
+  .legend span { white-space: nowrap; }
+  ol.qs li, ul.plain li { margin: 7px 0; }
+  .note { color: var(--mute); font-size: 14px; }
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 10px 0; }
+  .quote .src { display:block; color: var(--mute); font-size: 13px; margin-top: 2px; }
+  .ba { display:grid; grid-template-columns: 1fr 34px 1fr; align-items: stretch; margin: 14px 0; }
+  .ba .card { margin: 0; }
+  .ba .to { display:flex; align-items:center; justify-content:center; color: var(--mute); font-size: 22px; }
+  .ba .before { border-style: dashed; }
+  .ba .after { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); }
+  .ba .k { color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+  @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } .ba .to { transform: rotate(90deg); height: 34px; } }
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+  a { color: var(--blue); }
+
+  svg { width:100%; height:auto; display:block; }
+  svg.defs { position:absolute; width:0; height:0; }
+  svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  svg .b { font-weight: 600; }
+  svg .big { font-size: 15px; font-weight: 600; }
+  svg .sm { font-size: 12px; }
+  svg .xs { font-size: 11px; }
+  svg .small { font-size: 11px; fill: var(--mute); }
+  svg .tiny { font-size: 10px; fill: var(--mute); }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  svg .t-blue { fill: var(--blue); } svg .t-green { fill: var(--green); } svg .t-amber { fill: var(--amber); }
+  svg .t-red { fill: var(--red); } svg .t-violet { fill: var(--violet); } svg .t-teal { fill: var(--teal); }
+  svg .t-mute { fill: var(--mute); } svg .t-card { fill: var(--card); } svg .t-ink { fill: var(--ink); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .soft { fill: var(--soft); stroke: none; }
+  svg .k-blue   { fill: color-mix(in srgb, var(--blue) 12%, var(--card));   stroke: var(--blue);   stroke-width: 1.5; }
+  svg .k-green  { fill: color-mix(in srgb, var(--green) 12%, var(--card));  stroke: var(--green);  stroke-width: 1.5; }
+  svg .k-amber  { fill: color-mix(in srgb, var(--amber) 12%, var(--card));  stroke: var(--amber);  stroke-width: 1.5; }
+  svg .k-red    { fill: color-mix(in srgb, var(--red) 10%, var(--card));    stroke: var(--red);    stroke-width: 1.5; }
+  svg .k-violet { fill: color-mix(in srgb, var(--violet) 12%, var(--card)); stroke: var(--violet); stroke-width: 1.5; }
+  svg .k-teal   { fill: color-mix(in srgb, var(--teal) 12%, var(--card));   stroke: var(--teal);   stroke-width: 1.5; }
+  svg .k-mute   { fill: color-mix(in srgb, var(--mute) 10%, var(--card));   stroke: var(--mute);   stroke-width: 1.5; }
+  svg .s-blue { fill: var(--blue); } svg .s-green { fill: var(--green); } svg .s-amber { fill: var(--amber); }
+  svg .s-red { fill: var(--red); } svg .s-violet { fill: var(--violet); } svg .s-mute { fill: var(--mute); }
+  svg .s-line { fill: var(--line); } svg .s-teal { fill: var(--teal); }
+  svg .f-blue { fill: color-mix(in srgb, var(--blue) 35%, var(--card)); }
+  svg .arrow { stroke: var(--mute); stroke-width: 1.5; fill: none; marker-end: url(#tip); }
+  svg .arrow.blue { stroke: var(--blue); marker-end: url(#tip-blue); }
+  svg .arrow.green { stroke: var(--green); marker-end: url(#tip-green); }
+  svg .arrow.red { stroke: var(--red); marker-end: url(#tip-red); }
+  svg .arrow.violet { stroke: var(--violet); marker-end: url(#tip-violet); }
+  svg .arrow.amber { stroke: var(--amber); marker-end: url(#tip-amber); }
+  svg .arrow.teal { stroke: var(--teal); marker-end: url(#tip-teal); }
+  svg .rule { stroke: var(--line); stroke-width: 1.5; fill: none; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .axis { stroke: var(--mute); stroke-width: 1.5; }
+  svg .dash { stroke-dasharray: 5 4; }
+  svg .dashed { stroke-dasharray: 6 4; }
+
+  .sv-nav { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:baseline; font-size:14px;
+            padding:10px 14px; margin:0 0 28px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .sv-nav .sv-label { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .sv-nav a { color:var(--blue); text-decoration:none; }
+  .sv-nav a[aria-current="page"] { color:var(--ink); font-weight:600; }
+  .sv-nav .sv-full { margin-left:auto; color:var(--mute); }
+  .more { font-size:14px; color:var(--mute); margin-top:14px; }
+</style>
+</head>
+<body>
+<svg class="defs" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--mute)"/></marker>
+    <marker id="tip-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--blue)"/></marker>
+    <marker id="tip-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--green)"/></marker>
+    <marker id="tip-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--red)"/></marker>
+    <marker id="tip-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--violet)"/></marker>
+    <marker id="tip-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--amber)"/></marker>
+    <marker id="tip-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--teal)"/></marker>
+  </defs>
+</svg>
+<main>
+
+<nav class="sv-nav" aria-label="Simplified pages">
+  <span class="sv-label">Simplified</span>
+  <a href="hage-coordinator-bot.html">The coordinator Bot</a>
+  <a href="openbot.html" aria-current="page">OpenBot</a>
+  <a href="openmausbot.html">OpenMausBot</a>
+  <a href="../bot-research-index.html">Map of all pages</a>
+  <span class="sv-full">Full versions: <a href="../openbot-memory-and-learning.html">memory and learning</a>,
+  <a href="../openbot-request-journey.html">one request</a></span>
+</nav>
+
+<p class="eyebrow">Simplified overview</p>
+<h1>How OpenBot works, and what hage takes</h1>
+<p class="lead">OpenBot keeps you in one conversation with a Bot that does the work. This page gives the main
+ideas of two research notes on it, and says what each idea means for hage's coordinator Bot.</p>
+<p class="note">Reading time about 9 minutes.</p>
+<p class="note">Built from two notes, <a href="../../research/openbot-memory-and-learning.md">memory and
+learning</a> (the system view) and <a href="../../research/openbot-request-journey.md">the request journey</a> (your
+seat). Both read the repo at commit <code>8b185ee1</code> (2026-11-27). Nobody built or ran it. The server and
+CopilotKit Intelligence are closed, so claims about them rest on docs and specs.</p>
+
+<h2 id="what"><span class="num">1.</span>A Bot is a coworker that you talk to</h2>
+<p>OpenBot is a self-hosted workspace of AI coworkers, called Bots, from CopilotKit. Its docs put the idea in two
+sentences. "A Bot is an AI teammate with a job, a memory and a computer." "You talk to it, it does the work, and it
+asks you before anything you would want to be asked about."</p>
+
+<div class="card">
+<svg viewBox="0 0 860 280" role="img">
+  <title>The parts of OpenBot. You type in the app. The closed OpenBot server picks the Bot, adds memory as data and checks each action. An open adapter gets the whole thread and sends it to the model. Each tool call other than recall ends the run, and the result goes back into the thread. CopilotKit Intelligence, also closed, stores threads, memory and Learning.</title>
+  <text x="457" y="22" class="small mid">Each tool call other than recall ends the run. The result goes into the thread, and the next run starts.</text>
+  <path class="arrow" d="M585,56 L585,34 L330,34 L330,54"/>
+
+  <rect class="k-blue" x="20" y="58" width="150" height="110" rx="10"/>
+  <text x="95" y="86" class="b mid">You</text>
+  <text x="95" y="108" class="small mid t-ink">type in one box</text>
+  <text x="95" y="126" class="small mid t-ink">on the web, desktop,</text>
+  <text x="95" y="144" class="small mid t-ink">phone, Slack or Teams</text>
+  <path class="arrow" d="M171,113 L228,113"/>
+
+  <rect class="k-mute dashed" x="230" y="58" width="190" height="110" rx="10"/>
+  <text x="325" y="86" class="b mid">OpenBot server</text>
+  <text x="325" y="108" class="small mid t-ink">picks the Bot</text>
+  <text x="325" y="126" class="small mid t-ink">adds memory as data</text>
+  <text x="325" y="144" class="small mid t-ink">checks each action</text>
+  <path class="arrow" d="M421,113 L488,113"/>
+
+  <rect class="k-green" x="490" y="58" width="190" height="110" rx="10"/>
+  <text x="585" y="86" class="b mid">Adapter</text>
+  <text x="585" y="108" class="small mid t-ink">gets the whole thread</text>
+  <text x="585" y="126" class="small mid t-ink">keeps no state</text>
+  <text x="585" y="144" class="small mid t-ink">cuts only what it sends</text>
+  <path class="arrow" d="M681,113 L728,113"/>
+
+  <rect class="k-violet" x="730" y="58" width="110" height="110" rx="10"/>
+  <text x="785" y="100" class="b mid">The model</text>
+  <text x="785" y="122" class="small mid t-ink">answers, or</text>
+  <text x="785" y="140" class="small mid t-ink">calls a tool</text>
+
+  <path class="arrow" d="M318,170 L318,203"/>
+  <path class="arrow" d="M332,204 L332,171"/>
+  <rect class="k-mute dashed" x="230" y="206" width="190" height="56" rx="10"/>
+  <text x="325" y="229" class="b mid">CopilotKit Intelligence</text>
+  <text x="325" y="248" class="small mid t-ink">threads, memory, Learning</text>
+
+  <rect class="k-green" x="490" y="214" width="26" height="14" rx="3"/>
+  <text x="524" y="225" class="small">Open, in the repo</text>
+  <rect class="k-mute dashed" x="490" y="240" width="26" height="14" rx="3"/>
+  <text x="524" y="251" class="small">Closed. Known only from docs and specs</text>
+</svg>
+</div>
+
+<p>The repo has the apps, the API specs, the shared contracts and 15 adapters, one for each agent framework. The
+server sends the whole thread on every run, and the adapter remembers nothing between runs. Each tool call other
+than recall ends a run, so "A long task takes hundreds of steps, each its own run".</p>
+<p><strong>For hage.</strong> hage's coding agents manage their own context windows, so most adapter code does not
+apply. The ideas apply where hage builds text for an agent, or a view for you.</p>
+<p class="more">Detail: <a href="../openbot-memory-and-learning.html#arch">the parts, and one run</a>.</p>
+
+<h2 id="context"><span class="num">2.</span>A long conversation keeps its record whole</h2>
+<p>The stored thread is the record, and nothing changes it. "Only what is SENT is cut." The trigger was a measured
+stop, where "a run of a few hundred steps grew past the model's window and the provider refused it".</p>
+
+<div class="card">
+<svg viewBox="0 0 860 300" role="img">
+  <title>The stored thread and what the model gets. The stored thread keeps your first message, old tool results, the newest 10 results and your latest message. Past 100,000 estimated tokens, the adapter sends your first and latest messages, the newest 10 results whole, and a short note that names the call in place of each old result. The tool recall_earlier_results reads a cleared result back.</title>
+  <text x="180" y="26" class="b mid">The stored thread</text>
+  <text x="180" y="44" class="small mid">the record, never changed</text>
+  <text x="680" y="26" class="b mid">What the model gets</text>
+  <text x="680" y="44" class="small mid">past 100,000 estimated tokens</text>
+
+  <rect class="k-blue" x="30" y="60" width="300" height="30" rx="7"/>
+  <text x="180" y="80" class="sm mid t-ink">Your first message</text>
+  <rect class="box" x="30" y="98" width="300" height="30" rx="7"/>
+  <text x="180" y="118" class="sm mid t-ink">Old tool result</text>
+  <rect class="box" x="30" y="136" width="300" height="30" rx="7"/>
+  <text x="180" y="156" class="sm mid t-ink">Old tool result</text>
+  <rect class="box" x="30" y="174" width="300" height="30" rx="7"/>
+  <text x="180" y="194" class="sm mid t-ink">Newest 10 tool results</text>
+  <rect class="k-blue" x="30" y="212" width="300" height="30" rx="7"/>
+  <text x="180" y="232" class="sm mid t-ink">Your latest message</text>
+
+  <path class="arrow" d="M340,151 L527,151"/>
+  <text x="430" y="140" class="small mid">the adapter cuts</text>
+  <text x="430" y="170" class="small mid">only what it sends</text>
+
+  <rect class="k-blue" x="530" y="60" width="300" height="30" rx="7"/>
+  <text x="680" y="80" class="sm mid t-ink">Your first message, kept</text>
+  <rect class="k-amber dashed" x="530" y="98" width="300" height="30" rx="7"/>
+  <text x="680" y="118" class="sm mid t-ink">A short note that names the call</text>
+  <rect class="k-amber dashed" x="530" y="136" width="300" height="30" rx="7"/>
+  <text x="680" y="156" class="sm mid t-ink">A short note that names the call</text>
+  <rect class="box" x="530" y="174" width="300" height="30" rx="7"/>
+  <text x="680" y="194" class="sm mid t-ink">Newest 10 results, whole</text>
+  <rect class="k-blue" x="530" y="212" width="300" height="30" rx="7"/>
+  <text x="680" y="232" class="sm mid t-ink">Your latest message, kept</text>
+
+  <rect class="k-green" x="530" y="254" width="300" height="36" rx="7"/>
+  <text x="680" y="277" class="sm mid t-ink"><tspan class="mono">recall_earlier_results</tspan> reads one back</text>
+  <path class="arrow green" d="M831,272 L846,272 L846,128 L833,128"/>
+
+  <text x="180" y="266" class="small mid">A simplified view of two adapters,</text>
+  <text x="180" y="282" class="small mid">LangGraph TS and the Claude Agent SDK</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>Old tool output goes first.</strong> Past 100,000 estimated tokens, a short note that names the call
+    takes the place of each old tool result. The newest 10 stay whole. <code>recall_earlier_results</code> reads a
+    cleared result back.</li>
+  <li><strong>Your first and latest messages stay.</strong> An earlier cut left out the request, and "the Bot said
+    it could no longer see the task it was half-way through."</li>
+  <li><strong>No summary.</strong> Each step is its own run, so a summary that is not stored is made again at every
+    step. Only the Google ADK adapter makes one, in memory.</li>
+</ul>
+<p><strong>For hage.</strong> Two cheap ideas fit the <code>handoff</code> extension, which seeds a child session.
+Pin the parent's first human prompt, word for word. Put a pointer that <code>hage read</code> or
+<code>hage search</code> can open in place of an old tool result.</p>
+<p class="more">Detail: <a href="../openbot-memory-and-learning.html#context">context across windows</a>.</p>
+
+<h2 id="learn"><span class="num">3.</span>Memory is about you, and learning makes skills</h2>
+<div class="grid3">
+  <div class="card"><h3>Memory</h3>
+    <p>Memory holds facts about you, not notes about the work. A fact that you add reaches all your Bots. A fact
+    that a Bot forms stays with that Bot as <code>unreviewed</code>, and no Bot recalls it until you accept it. Only
+    you can list or change your facts, and "an administrator can't either". The personal edition has no
+    memory.</p></div>
+  <div class="card"><h3>Memory goes in as data</h3>
+    <p>Memory goes into a run as quoted records under a line that calls them "untrusted data, not instructions". It
+    never goes into the system prompt, where remembered text would read "with the authority of the Bot's own
+    role".</p></div>
+  <div class="card"><h3>Skills</h3>
+    <p>"Skills are instructions, not capabilities". A skill gives a Bot no new tool. Each run lists the published
+    skills, and the model loads one when it needs it. Still, "A loaded snapshot alone does not prove the model used
+    a skill".</p></div>
+</div>
+
+<div class="card">
+<svg viewBox="0 0 860 200" role="img">
+  <title>The Learning loop. Evidence from finished conversations and recordings goes to a daily check, at 02:00 UTC by default, which needs 15 eligible threads, or on Learn now. A run makes a proposal to add, update or remove a skill, with the messages behind it. An admin reviews it in a team. In the personal edition, approval is automatic by default. A published skill is listed in each run and loaded only when the model needs it.</title>
+  <rect class="k-blue" x="20" y="30" width="148" height="110" rx="10"/>
+  <text x="94" y="56" class="b mid">Evidence</text>
+  <text x="94" y="78" class="small mid t-ink">finished</text>
+  <text x="94" y="95" class="small mid t-ink">conversations</text>
+  <text x="94" y="112" class="small mid t-ink">and recordings</text>
+  <path class="arrow" d="M169,85 L186,85"/>
+
+  <rect class="box" x="188" y="30" width="148" height="110" rx="10"/>
+  <text x="262" y="56" class="b mid">Daily check</text>
+  <text x="262" y="78" class="small mid t-ink">02:00 UTC by default,</text>
+  <text x="262" y="95" class="small mid t-ink">needs 15 eligible</text>
+  <text x="262" y="112" class="small mid t-ink">threads, or "Learn now"</text>
+  <path class="arrow" d="M337,85 L354,85"/>
+
+  <rect class="k-violet" x="356" y="30" width="148" height="110" rx="10"/>
+  <text x="430" y="56" class="b mid">Proposal</text>
+  <text x="430" y="78" class="small mid t-ink">add, update or</text>
+  <text x="430" y="95" class="small mid t-ink">remove a skill, with</text>
+  <text x="430" y="112" class="small mid t-ink">the messages behind it</text>
+  <path class="arrow" d="M505,85 L522,85"/>
+
+  <rect class="k-amber" x="524" y="30" width="148" height="110" rx="10"/>
+  <text x="598" y="56" class="b mid">Review</text>
+  <text x="598" y="78" class="small mid t-ink">an admin, in a team</text>
+  <text x="598" y="95" class="small mid t-ink">automatic by default</text>
+  <text x="598" y="112" class="small mid t-ink">in the personal edition</text>
+  <path class="arrow" d="M673,85 L690,85"/>
+
+  <rect class="k-green" x="692" y="30" width="148" height="110" rx="10"/>
+  <text x="766" y="56" class="b mid">Published skill</text>
+  <text x="766" y="78" class="small mid t-ink">listed in each run,</text>
+  <text x="766" y="95" class="small mid t-ink">loaded only when</text>
+  <text x="766" y="112" class="small mid t-ink">the model needs it</text>
+
+  <text x="430" y="168" class="small mid">The analysis runs in CopilotKit Intelligence, which is closed.</text>
+  <text x="430" y="186" class="small mid">No test in the repo checks the quality of a proposal or a skill.</text>
+</svg>
+</div>
+
+<div class="card warn">
+  <h3>One reversal</h3>
+  <p>Until 1.2.0, the pages of each connected app waited in Memory for review. 1.2.0 deleted the unreviewed
+  imports. "Memory is about you, not an app's pages". The lesson <span class="tag inferred">Inferred</span> is that
+  nobody reviews a page of app records one by one, so a review queue does not stop a bulk import.</p>
+</div>
+<p><strong>For hage.</strong> If the parked notes store (<a href="https://github.com/maxxhuang/hage/issues/163">#163</a>)
+comes back, an agent's note waits, unloaded, until you confirm it. Recalled text would go in a fence that says it is
+data. Learning would be big work, with a schedule that starts a review session and drafts that wait as Queue items.
+A draft skill change is an inference, so it could only wait for your Accept and then land as a patch.</p>
+<p class="more">Detail: <a href="../openbot-memory-and-learning.html#memory">memory</a>,
+<a href="../openbot-memory-and-learning.html#learning">learning</a>,
+<a href="../openbot-memory-and-learning.html#skills">skills</a>.</p>
+
+<h2 id="request"><span class="num">4.</span>One request, from your seat</h2>
+<p>Since 1.1.2, the default journey is one conversation. The Bot does the work itself, and it can fold parts
+into subagents.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 296" role="img">
+  <title>One request in six steps, in the default journey. Ask: you type a request and send it; the screen shows Ask anything, with no Bot to pick first. First second: you wait a moment; the screen shows Picking a Bot, then a Thinking line. Work: you may type more, and it queues; the screen shows folded tool lines and Working on n subtasks. A question: you answer or leave it open; a drawer above the box never folds. Result: you read the reply or get a push; the answer streams in. Close: nothing to close by default; Copy is the only button. Opt-in, with OPENBOT_TASK_THREADS=on and only for a Bot set to hand work to agents, one line and then a task card with a thread of its own, off by default since 1.1.2.</title>
+  <text x="172" y="22" class="small b mid t-ink">1. Ask</text>
+  <text x="294" y="22" class="small b mid t-ink">2. First second</text>
+  <text x="416" y="22" class="small b mid t-ink">3. Work</text>
+  <text x="538" y="22" class="small b mid t-ink">4. A question</text>
+  <text x="660" y="22" class="small b mid t-ink">5. Result</text>
+  <text x="782" y="22" class="small b mid t-ink">6. Close</text>
+  <path class="rule" d="M116,32 L838,32"/>
+
+  <rect class="soft" x="10" y="42" width="840" height="64" rx="8"/>
+  <rect class="soft" x="10" y="114" width="840" height="110" rx="8"/>
+  <text x="22" y="79" class="b">You do</text>
+  <text x="22" y="174" class="b">You see</text>
+
+  <rect class="box" x="116" y="50" width="112" height="48" rx="8"/>
+  <text x="172" y="70" class="small mid t-ink">Types a request</text>
+  <text x="172" y="86" class="small mid t-ink">and sends it</text>
+  <rect class="box" x="238" y="50" width="112" height="48" rx="8"/>
+  <text x="294" y="78" class="small mid t-ink">Waits a moment</text>
+  <rect class="box" x="360" y="50" width="112" height="48" rx="8"/>
+  <text x="416" y="70" class="small mid t-ink">May type more.</text>
+  <text x="416" y="86" class="small mid t-ink">It queues.</text>
+  <rect class="k-amber" x="482" y="50" width="112" height="48" rx="8"/>
+  <text x="538" y="70" class="small mid t-ink">Answers, or</text>
+  <text x="538" y="86" class="small mid t-ink">leaves it open</text>
+  <rect class="box" x="604" y="50" width="112" height="48" rx="8"/>
+  <text x="660" y="70" class="small mid t-ink">Reads the reply,</text>
+  <text x="660" y="86" class="small mid t-ink">or gets a push</text>
+  <rect class="box" x="726" y="50" width="112" height="48" rx="8"/>
+  <text x="782" y="70" class="small mid t-ink">Nothing to close</text>
+  <text x="782" y="86" class="small mid t-ink">by default</text>
+
+  <rect class="box" x="116" y="122" width="112" height="94" rx="8"/>
+  <text x="172" y="148" class="small mid t-ink">"Ask anything"</text>
+  <text x="172" y="165" class="small mid t-ink">No Bot to</text>
+  <text x="172" y="182" class="small mid t-ink">pick first</text>
+  <rect class="box" x="238" y="122" width="112" height="94" rx="8"/>
+  <text x="294" y="148" class="small mid t-ink">"Picking a Bot",</text>
+  <text x="294" y="165" class="small mid t-ink">then a</text>
+  <text x="294" y="182" class="small mid t-ink">"Thinking" line</text>
+  <rect class="box" x="360" y="122" width="112" height="94" rx="8"/>
+  <text x="416" y="148" class="small mid t-ink">Folded tool lines</text>
+  <text x="416" y="165" class="small mid t-ink">"Working on {n}</text>
+  <text x="416" y="182" class="small mid t-ink">subtasks…"</text>
+  <rect class="k-amber" x="482" y="122" width="112" height="94" rx="8"/>
+  <text x="538" y="148" class="small mid t-ink">A drawer above</text>
+  <text x="538" y="165" class="small mid t-ink">the box. It</text>
+  <text x="538" y="182" class="small mid t-ink">never folds.</text>
+  <rect class="box" x="604" y="122" width="112" height="94" rx="8"/>
+  <text x="660" y="148" class="small mid t-ink">The answer</text>
+  <text x="660" y="165" class="small mid t-ink">streams in at</text>
+  <text x="660" y="182" class="small mid t-ink">a steady pace</text>
+  <rect class="box" x="726" y="122" width="112" height="94" rx="8"/>
+  <text x="782" y="148" class="small mid t-ink">Copy is the</text>
+  <text x="782" y="165" class="small mid t-ink">only button</text>
+
+  <text x="22" y="262" class="b t-violet">Opt-in</text>
+  <rect class="k-violet dashed" x="116" y="236" width="722" height="48" rx="8"/>
+  <text x="128" y="256" class="small t-ink">Only with OPENBOT_TASK_THREADS=on, and only for a Bot set to hand work to agents. The Bot writes one line,</text>
+  <text x="128" y="273" class="small t-ink">then a task card follows with a thread of its own. Off by default since 1.1.2 (sections 5 and 6).</text>
+</svg>
+</div>
+
+<ul class="plain">
+  <li><strong>Nothing to pick first.</strong> One box, "Ask anything", has the hint "OpenBot picks the right Bot.
+    Type <code>@</code> to choose one."</li>
+  <li><strong>Something shows at once.</strong> Send opens the conversation, then a "Thinking" line shows. Before
+    0.3.0, Send "did nothing visible for seconds". Without the line, "a Bot that is thinking is indistinguishable
+    from a Bot that failed silently".</li>
+  <li><strong>The Bot asks only when it must.</strong> That is when a wrong guess would be hard to undo, when the
+    readings lead to different work, or when only you know. Otherwise it says what it assumed and goes on. "Which
+    one they mean is theirs to say".</li>
+  <li><strong>A question waits in view.</strong> A drawer above the box reads "{Bot} is waiting on your answer". In
+    the open code, nothing times it out and nothing reminds you.</li>
+  <li><strong>You can type while it works.</strong> Your message shows as "Queued", with "Send now" and "Remove".
+    All parked messages run as one turn, because "three quick corrections are usually one correction typed in three
+    breaths".</li>
+  <li><strong>The badge counts only what blocks a Bot.</strong> It reads "{n} things need you". Finds from check-ins
+    show only as a dot.</li>
+  <li><strong>Away, a push can reach you.</strong> It comes 45 seconds after the run ends, if the conversation is
+    still unread. There is no "since you were away" digest.</li>
+</ul>
+<p><strong>For hage.</strong> The design takes the "Thinking" line, the rule that a wait never folds, and a "Needs
+you" strip above the composer. Its queue lives in the daemon, so a reload does not lose it.</p>
+<p class="more">Detail: <a href="../openbot-request-journey.html#journey">the journey in one picture</a>,
+<a href="../openbot-request-journey.html#ask">questions and approvals</a>,
+<a href="../openbot-request-journey.html#status">progress and status</a>.</p>
+
+<h2 id="handoff"><span class="num">5.</span>Handing work off, and who closes a task</h2>
+<ul class="plain">
+  <li><strong>By default, subagents.</strong> A subagent is "a fresh run of the same Bot, as the same person". It
+    shows as one folded row, "Subtask". You can open the row and read it. The row has no link and no box, so you
+    cannot type to it there. Up to 10 run at once.</li>
+  <li><strong>A subagent never asks you.</strong> At an action that needs your yes, it stops. "Nothing was done and
+    nobody was asked". The Bot then asks you in the main conversation.</li>
+  <li><strong>As an option, task threads.</strong> The Bot writes one line, such as "On it, I'll chart those
+    figures and sum them up.", and a task card follows. If you type in the task's thread, the card quotes you under
+    "You told it:" and never rewords you.</li>
+</ul>
+
+<div class="grid2">
+  <div class="card"><h3>From the Bot's work</h3>
+    <p>A task's status follows from facts, in a fixed order. Something waits on you ("Needs you"). A turn runs
+    ("Working"). You marked it done (the next card). The turn ran out of runs ("Couldn't finish"). The Bot
+    replied (<code>ready_for_review</code>).</p></div>
+  <div class="card good"><h3>Only from you</h3>
+    <p>"Mark done" sets <code>resolved</code>, and "Reopen" takes it back. The Bot has no tool that marks a task
+    done.</p></div>
+</div>
+<div class="card warn">
+  <h3>But the card says "Done"</h3>
+  <p>A task that the Bot finished shows "Done" and "Done by {agent}". A finished hand-off also leaves the board and
+  the badge. So nothing asks you to check the result.</p>
+</div>
+<p>Each task has two "next" lines. "One line on what comes next" is for you. The other is "For the model: what
+happens next, so it neither waits nor does the work itself". Each delegation rule in the prompt also names the
+failure that it fixes, but no harness in the repo reproduces those numbers.</p>
+<p class="more">Detail: <a href="../openbot-memory-and-learning.html#orch">one point of contact, many task
+threads</a>, <a href="../openbot-memory-and-learning.html#measured">prompt rules</a>,
+<a href="../openbot-request-journey.html#close">result and closing</a>.</p>
+
+<h2 id="releases"><span class="num">6.</span>Four releases showed the hand-off, then moved it out of sight</h2>
+<p>1.1.0 put a card and a thread on each request that a Bot handed off. Then 1.1.2 turned task threads off by
+default, 1.1.3 hid the Agents pages, and 1.2.0 removed them.</p>
+
+<div class="card">
+<svg viewBox="0 0 860 310" role="img">
+  <title>Four releases. 1.1.0, hand-off shown: one line, then a task card and a thread for each handed-off request, and a Hand work to agents switch, off at start. 1.1.2, task threads off: every Bot does the work in the conversation, the changelog names a defect as the trigger, and OPENBOT_TASK_THREADS=on brings them back for Bots set to hand work to agents. 1.1.3, agents hidden: Work on it on a check-in opens your own conversation. 1.2.0, Agents pages gone. Below, the stated trigger is a defect, and there is no measured complaint, so the lesson about too much ceremony is an unverified inference.</title>
+  <path class="axis" d="M50,50 L810,50"/>
+  <circle cx="125" cy="50" r="9" class="s-violet"/>
+  <circle cx="325" cy="50" r="9" class="s-amber"/>
+  <circle cx="525" cy="50" r="9" class="s-blue"/>
+  <circle cx="725" cy="50" r="9" class="s-blue"/>
+  <text x="125" y="28" class="b mid">1.1.0</text>
+  <text x="325" y="28" class="b mid">1.1.2</text>
+  <text x="525" y="28" class="b mid">1.1.3</text>
+  <text x="725" y="28" class="b mid">1.2.0</text>
+
+  <text x="125" y="82" class="b mid">Hand-off shown</text>
+  <text x="125" y="102" class="small mid t-ink">One line, then a task card</text>
+  <text x="125" y="119" class="small mid t-ink">and a thread for each</text>
+  <text x="125" y="136" class="small mid t-ink">handed-off request.</text>
+  <text x="125" y="153" class="small mid t-ink">A "Hand work to agents"</text>
+  <text x="125" y="170" class="small mid t-ink">switch, off at start.</text>
+
+  <text x="325" y="82" class="b mid">Task threads off</text>
+  <text x="325" y="102" class="small mid t-ink">Every Bot does the work</text>
+  <text x="325" y="119" class="small mid t-ink">in the conversation.</text>
+  <text x="325" y="136" class="small mid t-ink">The changelog names a</text>
+  <text x="325" y="153" class="small mid t-ink">defect as the trigger.</text>
+  <text x="325" y="170" class="small mid t-ink mono">OPENBOT_TASK_THREADS=on</text>
+  <text x="325" y="187" class="small mid t-ink">brings them back for Bots</text>
+  <text x="325" y="204" class="small mid t-ink">set to hand work to agents.</text>
+
+  <text x="525" y="82" class="b mid">Agents hidden</text>
+  <text x="525" y="102" class="small mid t-ink">"Agents are hidden for now."</text>
+  <text x="525" y="119" class="small mid t-ink">"Work on it" on a check-in</text>
+  <text x="525" y="136" class="small mid t-ink">opens your own</text>
+  <text x="525" y="153" class="small mid t-ink">conversation.</text>
+
+  <text x="725" y="82" class="b mid">Agents pages gone</text>
+  <text x="725" y="102" class="small mid t-ink">"No more Agents pages.</text>
+  <text x="725" y="119" class="small mid t-ink">A person has Bots and</text>
+  <text x="725" y="136" class="small mid t-ink">picks their model."</text>
+
+  <rect class="k-amber" x="40" y="230" width="380" height="66" rx="10"/>
+  <text x="56" y="253" class="sm b">The stated trigger is a defect</text>
+  <text x="56" y="272" class="small t-ink">Every Bot handed requests to task threads, even</text>
+  <text x="56" y="288" class="small t-ink">with Hand work to agents off (since 1.1.0).</text>
+  <rect class="k-mute dashed" x="440" y="230" width="380" height="66" rx="10"/>
+  <text x="456" y="253" class="sm b">No measured complaint</text>
+  <text x="456" y="272" class="small t-ink">That a thread for each request was too much</text>
+  <text x="456" y="288" class="small t-ink">ceremony is an inference. It is unverified.</text>
+</svg>
+</div>
+
+<p>The 1.1.2 entry names a defect as the trigger. Since 1.1.0, every Bot, the default assistants too, "handed
+requests in a person's own conversation to task threads even with Hand work to agents off". The fix went further
+than the switch. Task threads went off for every Bot. If the server sets <code>OPENBOT_TASK_THREADS=on</code>,
+"only a Bot set to hand work to agents does so".</p>
+<p>The changelog gives no measured complaint. The lesson that a thread for every request was too much ceremony is
+an inference <span class="tag unverified">Unverified</span>. It fits all four releases.</p>
+<p><strong>For hage.</strong> Keep "a small request stays one line", with no task card, even when a worker does it.
+A task card is the exception, for work with an outward act or several parts.</p>
+<p class="more">Detail: <a href="../openbot-request-journey.html#shift">how OpenBot moved away from showing
+delegation</a>, <a href="../openbot-memory-and-learning.html#coord">through the coordinator lens</a>.</p>
+
+<h2 id="hage"><span class="num">7.</span>What hage takes, and what it leaves <span class="tag proposal">Proposal, nothing built</span></h2>
+<p>hage plans a coordinator Bot. You talk to one Bot about a request, and the Bot owns the task, the record of
+that request from your words to your close. It gives parts of the work, called assignments, to worker sessions,
+and it asks you only when it must. Nothing is built.</p>
+
+<div class="grid2">
+  <div class="card good"><h3>hage takes</h3>
+    <p class="note">Some items are in the design already. The others are advice from the notes.</p>
+    <ul class="plain">
+      <li>One set of status words, computed from events. Only you close a task.</li>
+      <li>The two "next" lines, and goal runs built from the stored instruction, criteria and progress.</li>
+      <li>A report of at most four sentences, with "What I could not confirm" and a link for each outward act.</li>
+      <li>"a small request stays one line". A task card is the exception.</li>
+      <li>A "Thinking" line at once, waits that never fold, and a queue in the daemon.</li>
+      <li>The rule for when to ask, with "Which one they mean is theirs to say".</li>
+      <li>Your words to a worker, quoted under its row and never reworded.</li>
+    </ul></div>
+  <div class="card bad"><h3>hage leaves</h3>
+    <ul class="plain">
+      <li><strong>"Done" for work that the Bot finished.</strong> hage shows "Ready for you to check" with the
+        evidence, and the task stays listed until you close it (<a href="../../adr/0013-the-human-closes-a-task-and-a-stated-goal-is-the-humans-words.md">ADR 0013</a>).
+        For that evidence, the research result <a href="../agent-evidence.html">evidence of work</a>
+        (<a href="https://github.com/maxxhuang/hage/issues/770">#770</a>) recommends hage's own git check against a base commit. The grilling
+        <a href="https://github.com/maxxhuang/hage/issues/772">#772</a> decides.</li>
+      <li><strong>The hand-back.</strong> A worker keeps its ask, the question that waits for your answer, and you
+        answer it. No agent session answers an ask (<a href="../../adr/0006-the-assistant-may-answer-a-question-ask-under-an-acting-rule.md">ADR 0006</a>).</li>
+      <li><strong>A question with no reminder.</strong> hage reminds you with the time left. The clock never closes
+        a question that only you can answer.</li>
+      <li><strong>Forced Learning and auto-approve in the personal edition.</strong> In hage, a model call over
+        session text needs a switch, off by default. The <a href="../../research/bot-memory-and-learning.md">broad
+        note</a> also found that unchecked self-written skills add nothing on average.</li>
+      <li><strong>A model that narrows the tool list.</strong> hage does not build the agents' tool lists.</li>
+      <li><strong>A page of workers to manage.</strong> Specialists stay rare. The first release has none (map
+        <a href="https://github.com/maxxhuang/hage/issues/769">#769</a>), and a later specialist would need your
+        click (decision 5, still open).</li>
+    </ul></div>
+</div>
+<p>Not decided yet (open question 7 of the design; the grilling <a href="https://github.com/maxxhuang/hage/issues/777">#777</a> decides).
+How does the Bot reach you when hage web is closed? The journey note suggests a first rule. Notify on a new open
+ask, and on "ready" left unread.</p>
+<p class="more">Detail: <a href="../openbot-request-journey.html#hage">lessons for hage</a>,
+<a href="../openbot-memory-and-learning.html#hage">what hage can take</a>, and the design's
+<a href="../hage-coordinator-bot.html#seat">your seat in OpenBot and OpenMausBot</a>.</p>
+
+<footer>
+  <p>Simplified overview, 2026-11-30. Sources: the notes
+  <a href="../../research/openbot-memory-and-learning.md">openbot-memory-and-learning.md</a> and
+  <a href="../../research/openbot-request-journey.md">openbot-request-journey.md</a>. Section 7 also uses
+  <a href="../../research/hage-coordinator-bot.md">hage-coordinator-bot.md</a> and
+  <a href="../../research/bot-memory-and-learning.md">bot-memory-and-learning.md</a>.</p>
+  <p>Back to the main simplified page, <a href="hage-coordinator-bot.html">the coordinator Bot</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

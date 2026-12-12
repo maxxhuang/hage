@@ -1,0 +1,66 @@
+# hage verification map
+
+This folder is the maintained source for verifying hage's user-facing behavior. Read
+`../SKILL.md` first, then use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- `eval "$("$VH" up)"` started this run's instance from this worktree, and `"$VH" doctor`
+  prints only `ok` lines.
+- The work folder exists: `mkdir -p "$HV_ROOT/work"`.
+- The instance has no session that you created. A row with `origin: "foreign"` should not
+  exist (#419); if one does, you never drive it.
+
+## Driving conventions
+
+- Run CLI steps as `"$VH" hage …` and page calls as `"$VH" rpc …`. Never use bare `hage`.
+- Address sessions by the `s_…` id that `new` printed, or by a name that you gave.
+- Use the fake agents unless the change is about a real agent's behavior.
+- A local extension that is not in hage: `"$VH" up --ext <its folder>` installs it in
+  `$HAGE_HOME/extensions/<id>/` before the daemon starts; `--env NAME=VALUE` points it at a fake
+  service. Its feature file is in its own repo.
+- Wrap each step whose output is proof in `"$VH" record <feature>-<step> …`.
+
+## Proof and skip reporting
+
+- CLI proof: the command, its output and its exit code (`record`).
+- Page proof: a `shot` PNG that you opened and looked at, and the `rpc` reply that it shows.
+- State proof: a second, read-only view (`ls`, `watch --no-follow`, `session.list`, the fake
+  agent's log).
+- Report a path that you could not reach with the command that you tried and the missing
+  precondition. Do not report one entry point as verified through a different one.
+
+## Feature entry contract
+
+Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub-features`,
+`How to get to it (user POV)`, `Driving it with vh`, `Gotchas`.
+
+## Features
+
+- [Agent messages](./agent-messages.md): send an agent message; its wire and the card a wire opens.
+- [Agent CLI](./agent-cli.md): an agent session runs `hage whoami`, reads with its own cursor and budget, and gets `--json`.
+- [Session lifecycle](./session-lifecycle.md): create, prompt, watch, stop, resume and forget a session; Restore, Adopt and Undo after a close.
+- [Assistant queue](./assistant.md): open asks and loose ends in one ranked queue, seen, dismissed, and the record.
+- [Asks](./asks.md): an agent waits for permission, and the human allows or denies it from the CLI or the page.
+- [Session ask](./session-ask.md): the row's `sessionAsk` and the fallback when a handoff is the first request (#838).
+- [Session names](./session-names.md): name, rename and clear a session, and address it by name.
+- [Own session](./own-session.md): an agent describes or names its own session with no id; two sessions in one folder each change only their own.
+- [Fleet page](./fleet-page.md): hage web shows the sessions, and its API drives them; the ghosts of missing relatives. The ⌘K Palette (search) is in [Search](./search.md).
+- [Artifacts](./artifacts.md): the files and links of a session in one place, and the files that the finder hides because of the user's earlier marks.
+- [Skill uses](./skills.md): the skills a session loaded, by the person, the model or a schedule, in `hage skills` and `session.skills`.
+- [Model choice](./model-choice.md): the model catalog, a model and effort at spawn and on a live session, and the reported model on the CLI and the page.
+- [Plan progress](./plan.md): the agent's plan as done of total and the current item, in `hage plan`, `session.plan` and `plan` on each `session.list` row.
+- [cursor (read path)](./cursor.md): hage reads cursor-agent chats from its folders; the full chat from `store.db`, the transcript when the store fails its guard.
+- [Install channel](./install-channel.md): `hage --version` says release, source (branch, commit, dirty) or unmanaged, and the doctor install row shows the same label.
+- [Install script](./install-sh.md): `install.sh` installs the release with uv, checks uv's version, repairs a release install and refuses a source install.
+- [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.
+- [Update notice](./update-notice.md): a newer hage is out: one CLI line, a closable Needs you notice, the doctor row, and the off switches.
+- [Daemon LaunchAgent](./daemon-launchd.md): `hage daemon install` is refused in a verify instance; `hage daemon uninstall` unloads the job before it removes the plist (a fake `launchctl`).
+- [Uninstall](./uninstall.md): `hage uninstall` stops hage, removes what it wrote into each agent, and removes the tool; a dry run lists it.
+- [Toad views](./toad-views.md): the Conversation tab and Watch in Herdr show a session in Toad; a closed tool card builds its content when it opens.
+- [Page socket](./page-socket.md): the page's calls, events and journal follows on one WebSocket; an open does not wait behind slow polls.
+- [Update restart](./update.md): `hage update` holds new prompts, waits for busy sessions, restarts hage and resumes the sessions it interrupted; `hage update --check` shows the plan without changing anything, and `hage update` says "up to date" when there is nothing to do.
+- [Upgrade install](./upgrade.md): `hage update` installs the new code per install channel, upgrades the Toad and pi-acp pins, and rolls back a new hage that does not start.
+- [Search CLI](./search.md): `hage search` prints hits by section with a key; `index` takes an On disk session into the index set, and `resume` adopts it and resumes it with a model and effort.
+- [Scheduler CLI](./scheduler.md): `hage schedule` adds, lists, runs now, cancels, deletes and switches the schedules; a run in progress blocks a second run now.
+- [Doctor problems](./doctor.md): `hage doctor --problems` lists only the failing and warning rows, and the rows an update leaves: a PARTIAL claude hook, an old Watch view, the Toad and pi-acp pins, and the install row.

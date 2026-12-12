@@ -1,0 +1,8 @@
+/* The session panel's Schedules tab and the clock mark. */
+.ext-scheduler .sc-tab{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.ext-scheduler .sc-tab-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.ext-scheduler .sc-tab-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ext-scheduler .sc-tab-row{display:grid;grid-template-columns:1fr auto auto auto;gap:6px 10px;align-items:center;
+  padding:8px 10px;border-radius:var(--r-s);background:var(--wash)}
+.ext-scheduler .sc-tab-acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ext-scheduler .sc-mark-clock{pointer-events:none}

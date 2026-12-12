@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or "how do I...?"
+    url: https://github.com/maxxhuang/hage/discussions/categories/q-a
+    about: Ask in Q&A. Issues are for bugs and accepted changes.
+  - name: Proposal for a change or a new feature
+    url: https://github.com/maxxhuang/hage/discussions/categories/ideas
+    about: Post it in Ideas. The maintainer opens an issue if the proposal is accepted.
+  - name: Is my request in scope?
+    url: https://github.com/maxxhuang/hage/blob/main/SCOPE.md
+    about: The bar for each issue, and the ideas that hage has already rejected.
+  - name: Security problem
+    url: https://github.com/maxxhuang/hage/security/advisories/new
+    about: Report it in private. Do not open a public issue.

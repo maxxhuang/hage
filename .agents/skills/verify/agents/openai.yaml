@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify hage"
+  short_description: "Drive an isolated hage built from this worktree and capture proof"

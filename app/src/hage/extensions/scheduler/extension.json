@@ -1,0 +1,69 @@
+{
+  "id": "scheduler",
+  "name": "Scheduler",
+  "description": "Schedules that fire once, at an interval or on a cron, each with one action (a prompt to a session, an agent message or a command), their runs, and the global Schedules switch, kept in hage's store",
+  "api": 124,
+  "daemon": "daemon.py",
+  "page": "page.js",
+  "style": "page.css",
+  "commands": {
+    "schedule": "cli"
+  },
+  "access": {
+    "commands": {
+      "schedule": {
+        "help": "read"
+      }
+    },
+    "methods": {
+      "ls": "read",
+      "show": "read",
+      "runs": "read",
+      "run": "read",
+      "follow": "read",
+      "add": "talk",
+      "edit": "drive",
+      "rename": "drive",
+      "delete": "drive",
+      "pause": "drive",
+      "resume": "drive",
+      "run-now": "drive",
+      "ask-cancel": "drive",
+      "new-kept": "drive",
+      "cancel": "drive",
+      "on": "never",
+      "off": "never",
+      "overview": "read",
+      "preview": "read"
+    }
+  },
+  "settings": [
+    {
+      "key": "autoPauseAfter",
+      "label": "Pause a schedule after failed runs in a row",
+      "kind": "number",
+      "min": 1,
+      "max": 100,
+      "default": 5,
+      "says": "A schedule whose runs fail this many times in a row pauses itself, with the reason \"failed N times\". A failed, timed-out or not-driven run counts; a success or a resume starts the count again."
+    },
+    {
+      "key": "maxRuns",
+      "label": "Most scheduled runs at once",
+      "kind": "number",
+      "min": 1,
+      "max": 20,
+      "default": 5,
+      "says": "A firing that would start a run above this many running at once waits in its grace window, then is recorded as skipped."
+    },
+    {
+      "key": "maxSpawned",
+      "label": "Most live schedule sessions",
+      "kind": "number",
+      "min": 1,
+      "max": 20,
+      "default": 5,
+      "says": "A run that starts a schedule session waits while this many schedule sessions are live, then is recorded as skipped."
+    }
+  ]
+}

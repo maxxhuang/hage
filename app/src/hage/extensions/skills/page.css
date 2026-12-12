@@ -1,0 +1,86 @@
+/* origin inks: far apart in hue, so a 2px strip or a 7px mark still tells them apart */
+:root{--sk-human:#1D1D1F; --sk-model:#2563EB; --sk-scheduled:#B45309}
+:root[data-theme="dark"]{--sk-human:#F5F5F7; --sk-model:#60A5FA; --sk-scheduled:#FBBF24}
+/* A session's skill uses after its background jobs: name and origin on one line, the full name under it. */
+.ext-skills{word-break:normal;font-size:12px;margin-bottom:6px}
+.ext-skills .sku-list{list-style:none;margin:0;padding:0}
+.ext-skills .sku-l{min-width:0;padding:1px 0 3px}
+.ext-skills .sku-top,.ext-skills .sku-bottom{display:flex;gap:8px;min-width:0;align-items:baseline}
+.ext-skills .sku-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.ext-skills .sku-origin{flex:none;font-size:11px;color:var(--ink-soft)}
+.ext-skills .sku-model .sku-origin{color:var(--sk-model)}
+.ext-skills .sku-scheduled .sku-origin{color:var(--sk-scheduled)}
+.ext-skills .sku-time,.ext-skills .sku-full,.ext-skills .sku-sub{flex:none;font-size:10.5px;color:var(--ink-faint)}
+.ext-skills .sku-time{margin-left:auto}
+.ext-skills .sku-full{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-skills .sku-full:empty{display:none}
+.ext-skills .sku-err{font-size:11px;color:var(--caution);padding-top:2px}
+
+/* the origin marks: a dot for you, a diamond for the model, a clock for a schedule, an elbow for a subagent */
+.og-human{fill:var(--sk-human)}
+.og-model{fill:var(--sk-model)}
+.og-scheduled{fill:var(--card);stroke:var(--sk-scheduled);stroke-width:1.1;stroke-linecap:round}
+.og-scheduled path{fill:none}
+.og-sub{fill:none;stroke:var(--ink-faint);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+.og-icon{flex:none;vertical-align:-1px;overflow:visible}
+
+/* ---- the edge on a session node's right ---- */
+.ext-skills g.skn:active,.ext-skills g.skx:active{opacity:.7}
+.ext-skills .sk-hit{fill:transparent}
+.ext-skills .sk-spine{fill:none;stroke:var(--ink-faint);stroke-width:1.4}
+.ext-skills .sk-end,.ext-skills .sk-stub{fill:none;stroke:var(--ink-faint);stroke-width:.9;stroke-linecap:round}
+.ext-skills .sk-pill{fill:var(--card);stroke:var(--rule);stroke-width:.9}
+.ext-skills g.skn:hover .sk-pill{stroke:var(--ink-soft)}
+.ext-skills g.sk-open .sk-pill{stroke:var(--tint);stroke-width:1.4}
+.ext-skills text.sk-name{fill:var(--ink);font-weight:500}
+.ext-skills text.sk-count{fill:var(--ink-soft);font-weight:600;font-family:ui-monospace,monospace}
+.ext-skills text.sk-more{fill:var(--ink-soft)}
+.ext-skills g.skx:hover text{fill:var(--ink)}
+/* Tab: joined to the node's right border */
+.ext-skills .sk-tabf{fill:var(--card);stroke:var(--rule);stroke-width:.8;filter:drop-shadow(1px 0 1px var(--shadow-soft))}
+.plate-obs .ext-skills .sk-tabf{stroke:var(--ink-faint)}
+.ext-skills g.skx:hover .sk-tabf{stroke:var(--ink-soft)}
+.ext-skills g.sk-open .sk-tabf{stroke:var(--tint)}
+.ext-skills text.sk-tab-n{fill:var(--ink);font-weight:700}
+.ext-skills text.sk-tab-s{fill:var(--ink-faint)}
+.ext-skills .sk-strip-human{fill:var(--sk-human)}
+.ext-skills .sk-strip-model{fill:var(--sk-model)}
+.ext-skills .sk-strip-scheduled{fill:var(--sk-scheduled)}
+
+/* the hover card of a pill or the tab, in core's hover card */
+.sk-h{display:flex;align-items:center;gap:5px}
+.sk-h b{margin-left:2px}
+.sk-n{color:var(--ink-soft);font-size:11px;margin-left:auto;padding-left:8px}
+.sk-m{color:var(--ink-soft);font-size:11.5px;margin-top:2px}
+
+/* the timeline card, in the host's popover */
+.xlayer-popover .ext-skills{width:360px;max-width:100%;font-size:12px}
+.ext-skills .sk-pophead{font-size:11px;color:var(--ink-faint);padding:0 8px 6px}
+.ext-skills .sk-uses{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto}
+.ext-skills .sk-uses li{display:flex;align-items:baseline;gap:6px;padding:2px 4px;font-size:11.5px}
+.ext-skills .sk-t{color:var(--ink-faint);font-size:10.5px;flex:none;width:34px}
+.ext-skills .sk-o{flex:none;width:62px;color:var(--ink-soft)}
+.ext-skills .sk-o-model{color:var(--sk-model)}
+.ext-skills .sk-o-scheduled{color:var(--sk-scheduled)}
+.ext-skills .sk-in{color:var(--ink-soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-skills .tl{list-style:none;margin:0;padding:0 0 0 2px}
+.ext-skills .tl-i{position:relative}
+.ext-skills .tl-i::before{content:"";position:absolute;left:47px;top:0;bottom:0;border-left:1.4px solid var(--rule)}
+.ext-skills .tl-row,.ext-skills .tl-more{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;
+  padding:4px 6px;border-radius:var(--r-s);cursor:pointer;min-width:0;transition:background-color .12s,transform .12s}
+.ext-skills .tl-row:hover,.ext-skills .tl-more:hover{background:color-mix(in srgb,var(--sink) 70%,transparent)}
+.ext-skills .tl-row:active,.ext-skills .tl-more:active{transform:scale(.98);background:var(--sink)}
+.ext-skills .tl-row:focus-visible,.ext-skills .tl-more:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+.ext-skills .tl-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--card);border:1.4px solid var(--ink-soft);position:relative;z-index:1}
+.ext-skills .tl-open .tl-dot{background:var(--tint);border-color:var(--tint)}
+.ext-skills .tl-name{font-weight:600;flex:none}
+.ext-skills .tl-full{color:var(--ink-faint);font-size:10.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto}
+.ext-skills .tl-trail{display:flex;gap:1px;margin-left:auto;flex:none;align-items:center}
+.ext-skills .tl-trail .og-icon{width:8px;height:8px}
+.ext-skills .tl-sub{color:var(--ink-faint);font-size:10px;line-height:1}
+.ext-skills .tl .sk-uses{margin:0 0 4px 52px}
+.ext-skills .tl-more{color:var(--ink-soft);font-size:11.5px;padding-left:58px}
+@media (prefers-reduced-motion:reduce){
+  .ext-skills .tl-row,.ext-skills .tl-more,.ext-skills .tl-row:active,.ext-skills .tl-more:active{transition:none;transform:none}
+  .ext-skills g.skn:active,.ext-skills g.skx:active{opacity:1}
+}

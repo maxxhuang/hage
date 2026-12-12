@@ -1,0 +1,11 @@
+/* The Cards' form: a four-step stepper, one segmented control, and the Review in plain words. */
+.ext-scheduler .sc-steps{padding:10px 20px;border-bottom:.5px solid var(--rule-soft);display:flex}
+.ext-scheduler .sc-steps .grp button{display:inline-flex;gap:6px;align-items:center}
+.ext-scheduler .sc-sn{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;font-size:10px;font-weight:700;
+  box-shadow:inset 0 0 0 1px currentColor;font-variant-numeric:tabular-nums}
+.ext-scheduler .sc-steps button.past{color:var(--ink)}
+.ext-scheduler .sc-steps button.past .sc-sn{background:var(--ok);color:var(--on-ok);box-shadow:none}
+.ext-scheduler .sc-form-cards .sc-prevbox{position:sticky;top:0;align-self:start;padding:12px 14px;border-radius:var(--r-m);background:var(--wash)}
+.ext-scheduler .sc-review{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px 12px;margin:0 0 12px;font-size:13px}
+.ext-scheduler .sc-review dt{color:var(--ink-soft)}
+.ext-scheduler .sc-review dd{margin:0;font-weight:600;overflow-wrap:anywhere}

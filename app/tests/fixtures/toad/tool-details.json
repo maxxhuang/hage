@@ -1,0 +1,245 @@
+{
+ "replay": [
+  {
+   "sessionUpdate": "user_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "Check the billing-api tests."
+   }
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-markdown",
+   "title": "pytest tests/test_invoices.py",
+   "kind": "execute",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "```text\ninvoice 000 billed\ninvoice 001 billed\ninvoice 002 billed\ninvoice 003 billed\ninvoice 004 billed\ninvoice 005 billed\ninvoice 006 billed\ninvoice 007 billed\ninvoice 008 billed\ninvoice 009 billed\ninvoice 010 billed\ninvoice 011 billed\ninvoice 012 billed\ninvoice 013 billed\ninvoice 014 billed\ninvoice 015 billed\ninvoice 016 billed\ninvoice 017 billed\ninvoice 018 billed\ninvoice 019 billed\ninvoice 020 billed\ninvoice 021 billed\ninvoice 022 billed\ninvoice 023 billed\ninvoice 024 billed\ninvoice 025 billed\ninvoice 026 billed\ninvoice 027 billed\ninvoice 028 billed\ninvoice 029 billed\ninvoice 030 billed\ninvoice 031 billed\ninvoice 032 billed\ninvoice 033 billed\ninvoice 034 billed\ninvoice 035 billed\ninvoice 036 billed\ninvoice 037 billed\ninvoice 038 billed\ninvoice 039 billed\ninvoice 040 billed\ninvoice 041 billed\ninvoice 042 billed\ninvoice 043 billed\ninvoice 044 billed\ninvoice 045 billed\ninvoice 046 billed\ninvoice 047 billed\ninvoice 048 billed\ninvoice 049 billed\ninvoice 050 billed\ninvoice 051 billed\ninvoice 052 billed\ninvoice 053 billed\ninvoice 054 billed\ninvoice 055 billed\ninvoice 056 billed\ninvoice 057 billed\ninvoice 058 billed\ninvoice 059 billed\ninvoice 060 billed\ninvoice 061 billed\ninvoice 062 billed\ninvoice 063 billed\ninvoice 064 billed\ninvoice 065 billed\ninvoice 066 billed\ninvoice 067 billed\ninvoice 068 billed\ninvoice 069 billed\ninvoice 070 billed\ninvoice 071 billed\ninvoice 072 billed\ninvoice 073 billed\ninvoice 074 billed\ninvoice 075 billed\ninvoice 076 billed\ninvoice 077 billed\ninvoice 078 billed\ninvoice 079 billed\ninvoice 080 billed\ninvoice 081 billed\ninvoice 082 billed\ninvoice 083 billed\ninvoice 084 billed\ninvoice 085 billed\ninvoice 086 billed\ninvoice 087 billed\ninvoice 088 billed\ninvoice 089 billed\ninvoice 090 billed\ninvoice 091 billed\ninvoice 092 billed\ninvoice 093 billed\ninvoice 094 billed\ninvoice 095 billed\ninvoice 096 billed\ninvoice 097 billed\ninvoice 098 billed\ninvoice 099 billed\ninvoice 100 billed\ninvoice 101 billed\ninvoice 102 billed\ninvoice 103 billed\ninvoice 104 billed\ninvoice 105 billed\ninvoice 106 billed\ninvoice 107 billed\ninvoice 108 billed\ninvoice 109 billed\ninvoice 110 billed\ninvoice 111 billed\ninvoice 112 billed\ninvoice 113 billed\ninvoice 114 billed\ninvoice 115 billed\ninvoice 116 billed\ninvoice 117 billed\ninvoice 118 billed\ninvoice 119 billed\ninvoice 120 billed\ninvoice 121 billed\ninvoice 122 billed\ninvoice 123 billed\ninvoice 124 billed\ninvoice 125 billed\ninvoice 126 billed\ninvoice 127 billed\ninvoice 128 billed\ninvoice 129 billed\ninvoice 130 billed\ninvoice 131 billed\ninvoice 132 billed\ninvoice 133 billed\ninvoice 134 billed\ninvoice 135 billed\ninvoice 136 billed\ninvoice 137 billed\ninvoice 138 billed\ninvoice 139 billed\ninvoice 140 billed\ninvoice 141 billed\ninvoice 142 billed\ninvoice 143 billed\ninvoice 144 billed\ninvoice 145 billed\ninvoice 146 billed\ninvoice 147 billed\ninvoice 148 billed\ninvoice 149 billed\ninvoice 150 billed\ninvoice 151 billed\ninvoice 152 billed\ninvoice 153 billed\ninvoice 154 billed\ninvoice 155 billed\ninvoice 156 billed\ninvoice 157 billed\ninvoice 158 billed\ninvoice 159 billed\ninvoice 160 billed\ninvoice 161 billed\ninvoice 162 billed\ninvoice 163 billed\ninvoice 164 billed\ninvoice 165 billed\ninvoice 166 billed\ninvoice 167 billed\ninvoice 168 billed\ninvoice 169 billed\ninvoice 170 billed\ninvoice 171 billed\ninvoice 172 billed\ninvoice 173 billed\ninvoice 174 billed\ninvoice 175 billed\ninvoice 176 billed\ninvoice 177 billed\ninvoice 178 billed\ninvoice 179 billed\ninvoice 180 billed\ninvoice 181 billed\ninvoice 182 billed\ninvoice 183 billed\ninvoice 184 billed\ninvoice 185 billed\ninvoice 186 billed\ninvoice 187 billed\ninvoice 188 billed\ninvoice 189 billed\ninvoice 190 billed\ninvoice 191 billed\ninvoice 192 billed\ninvoice 193 billed\ninvoice 194 billed\ninvoice 195 billed\ninvoice 196 billed\ninvoice 197 billed\ninvoice 198 billed\ninvoice 199 billed\nTEXT_OUTPUT_END\n```"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-plain",
+   "title": "git status",
+   "kind": "execute",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "On branch BILL-1042\nnothing to commit\nPLAIN_OUTPUT_END"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-ansi",
+   "title": "ls --color",
+   "kind": "execute",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "\u001b[31minvoices.py\u001b[0m\nANSI_OUTPUT_END"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-diff",
+   "title": "Edit billing.py",
+   "kind": "edit",
+   "status": "completed",
+   "content": [
+    {
+     "type": "diff",
+     "path": "billing.py",
+     "oldText": "TAX = 0.1\n",
+     "newText": "TAX = 0.2\n"
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-resource",
+   "title": "Read notes.md",
+   "kind": "fetch",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "resource",
+      "resource": {
+       "uri": "file:///work/notes.md",
+       "mimeType": "text/markdown",
+       "text": "# Notes\nRESOURCE_TEXT"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-terminal",
+   "title": "npm test",
+   "kind": "execute",
+   "status": "completed",
+   "content": [
+    {
+     "type": "terminal",
+     "terminalId": "term-1"
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-failed",
+   "title": "make deploy",
+   "kind": "execute",
+   "status": "failed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "Error: exit status 2\nFAILED_OUTPUT_END"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-running",
+   "title": "tail -f app.log",
+   "kind": "execute",
+   "status": "in_progress",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "line 1"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-null",
+   "title": "cat config.toml",
+   "kind": "read",
+   "status": "in_progress",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "port = 8080\nNULL_KEPT_END"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "t-null",
+   "status": "completed",
+   "content": null,
+   "title": null
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-replace",
+   "title": "grep TODO",
+   "kind": "search",
+   "status": "in_progress",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "OLD_CONTENT"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "t-replace",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "billing.py:3 TODO\nREPLACED_END"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-subagent",
+   "title": "[Explore] Read invoices.py",
+   "kind": "read",
+   "status": "in_progress",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "SUBAGENT_OUTPUT"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "t-empty",
+   "title": "true",
+   "kind": "execute",
+   "status": "completed"
+  },
+  {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "REPLAY_DONE"
+   }
+  }
+ ],
+ "onPrompt": [
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "t-running",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "line 1\nline 2\nRUNNING_DONE"
+     }
+    }
+   ]
+  },
+  {
+   "sessionUpdate": "agent_message_chunk",
+   "content": {
+    "type": "text",
+    "text": "PROMPT_DONE"
+   }
+  }
+ ]
+}

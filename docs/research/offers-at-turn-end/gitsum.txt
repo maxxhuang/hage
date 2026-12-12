@@ -1,0 +1,24 @@
+
+## claude: 154 turns with a reconstructed state
+  cwd is a git repo: 154
+  [cwd] work left 30 (uncommitted 11, unpushed 19); final text mentions it 22; silent 8 (of silent: label D 4)
+  [any] work left 44 (uncommitted 24, unpushed 26); final text mentions it 28; silent 16 (of silent: label D 9)
+  reflog (cwd branch at turn end): {'pushed': 63, 'unknown': 53, 'ahead': 10, 'no-remote': 28}
+  reflog ahead and text silent: 0 of 10
+  reflog vs transcript (cwd ahead): {('pushed', False): 55, ('pushed', True): 8, ('ahead', True): 9, ('ahead', False): 1}
+  text mentions unlanded work (all turns): 44
+
+## agy: 59 turns with a reconstructed state
+  cwd is a git repo: 19
+  [cwd] work left 3 (uncommitted 0, unpushed 3); final text mentions it 0; silent 3 (of silent: label D 3)
+  [any] work left 3 (uncommitted 0, unpushed 3); final text mentions it 0; silent 3 (of silent: label D 3)
+  text mentions unlanded work (all turns): 3
+
+## all: 213 turns with a reconstructed state
+  cwd is a git repo: 173
+  [cwd] work left 33 (uncommitted 11, unpushed 22); final text mentions it 22; silent 11 (of silent: label D 7)
+  [any] work left 47 (uncommitted 24, unpushed 29); final text mentions it 28; silent 19 (of silent: label D 12)
+  reflog (cwd branch at turn end): {'pushed': 63, 'unknown': 53, 'ahead': 10, 'no-remote': 28, 'n/a': 59}
+  reflog ahead and text silent: 0 of 10
+  reflog vs transcript (cwd ahead): {('pushed', False): 55, ('pushed', True): 8, ('ahead', True): 9, ('ahead', False): 1}
+  text mentions unlanded work (all turns): 47

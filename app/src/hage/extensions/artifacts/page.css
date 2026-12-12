@@ -1,0 +1,207 @@
+/* Artifacts: the view (filters, then one table with a header row per session, groups of rows of one kind, and a bar for the selected rows), the window (that table for one session, in a modal layer) and the panel section (the same table for one session, then Look back and Open). */
+.ext-artifacts{word-break:normal;font-size:12.5px}
+.ext-artifacts.xmount-view{max-width:1100px;margin:16px auto;padding:0 16px}
+.ext-artifacts .art-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+.ext-artifacts .art-filters select,.ext-artifacts .art-filters input[type=search]{font:inherit;font-size:12px;color:var(--ink);background:var(--panel);
+  border:.5px solid var(--rule);border-radius:var(--r-s);padding:3px 6px;min-width:0}
+.ext-artifacts .art-filters input[type=search]{width:11em}
+.ext-artifacts .art-f-forgotten-l{color:var(--ink-soft);font-size:12px;white-space:nowrap}
+.ext-artifacts button.act.art-act{font-size:11px;padding:2px 8px}
+/* A URL's Open with no URL command is a link, drawn as the row's buttons. */
+.ext-artifacts a.act.art-open{box-sizing:border-box;font:500 11px/1 var(--sf);color:var(--tint);padding:2px 8px;
+  border-radius:var(--r-s);background:var(--panel);white-space:nowrap;text-decoration:none;
+  box-shadow:0 0 0 .5px var(--rule),0 1px 1.5px var(--shadow-soft)}
+.ext-artifacts a.act.art-open:hover{background:color-mix(in srgb,var(--tint) 7%,var(--panel))}
+
+/* The table scrolls in its own frame, so its headers stay under the page's sticky toolbar. */
+.ext-artifacts .art-list{max-height:calc(100vh - 200px);overflow:auto;border-radius:var(--r-m);background:var(--panel);box-shadow:0 0 0 .5px var(--rule);outline:none}
+.ext-artifacts .art-list:focus-visible:not(:has(tr.art-focus)){box-shadow:0 0 0 .5px var(--rule),0 0 0 3px color-mix(in srgb,var(--tint) 35%,transparent)}
+.ext-artifacts .art-list:has(> .art-none),.ext-artifacts .art-list:has(> .art-err),.ext-artifacts .art-list:empty{background:none;box-shadow:none}
+.ext-artifacts .art-grid{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.ext-artifacts .art-grid thead th{position:sticky;top:0;z-index:2;text-align:left;font-weight:500;font-size:11px;letter-spacing:.006em;color:var(--ink-faint);
+  padding:0;white-space:nowrap;background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-bottom:.5px solid var(--rule)}
+.ext-artifacts .art-sort{all:unset;display:block;cursor:default;padding:7px 10px 5px;border-radius:var(--r-s)}
+.ext-artifacts .art-sort:hover{color:var(--ink-soft)}
+.ext-artifacts .art-sort:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:-3px}
+.ext-artifacts th[aria-sort] .art-sort{color:var(--ink);font-weight:600}
+.ext-artifacts th[aria-sort="ascending"] .art-sort::after{content:" ▲";font-size:8px;color:var(--ink-soft)}
+.ext-artifacts th[aria-sort="descending"] .art-sort::after{content:" ▼";font-size:8px;color:var(--ink-soft)}
+.ext-artifacts .art-grid td{padding:5px 10px;border-bottom:.5px solid var(--rule-soft);vertical-align:baseline;white-space:nowrap;transition:background-color .12s}
+.ext-artifacts .art-group td{padding:10px 10px 5px;background:var(--panel);border-bottom:.5px solid var(--rule)}
+.ext-artifacts .art-session:not(:first-of-type) .art-group td{padding-top:16px}
+.ext-artifacts tr.art-row{cursor:default}
+.ext-artifacts tr.art-row:hover td{background:color-mix(in srgb,var(--sink) 55%,transparent)}
+.ext-artifacts tr.art-picked td,.ext-artifacts tr.art-picked:hover td{background:var(--pick)}
+.ext-artifacts tr.art-picked td:first-child{box-shadow:inset 3px 0 0 var(--pick-edge)}
+.ext-artifacts tr.art-focus td:first-child{box-shadow:inset 3px 0 0 var(--ink-faint)}
+.ext-artifacts tr.art-picked.art-focus td:first-child{box-shadow:inset 3px 0 0 var(--pick-edge)}
+.ext-artifacts .art-c-check,.ext-artifacts .art-h-check{width:1px;padding:5px 2px 5px 10px}
+.ext-artifacts .art-grid .art-group td.art-c-check{padding:10px 2px 5px 10px}
+.ext-artifacts .art-h-check{padding:5px 2px 3px 10px}
+.ext-artifacts .art-check{margin:0;vertical-align:-2px;accent-color:var(--tint);cursor:default}
+.ext-artifacts .art-check:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:1px}
+.ext-artifacts tr.art-inner .art-c-name{padding-left:30px}
+
+/* A group of rows of one kind: a disclosure arrow, its label and how many. */
+.ext-artifacts tr.art-bunch{cursor:default}
+.ext-artifacts tr.art-bunch:hover td{background:color-mix(in srgb,var(--sink) 55%,transparent)}
+.ext-artifacts tr.art-bunch.art-picked td,.ext-artifacts tr.art-bunch.art-picked:hover td{background:var(--pick)}
+.ext-artifacts .art-disclose{all:unset;flex:none;display:inline-grid;place-items:center;width:14px;height:14px;border-radius:4px;cursor:default;align-self:center}
+.ext-artifacts .art-disclose::before{content:"";width:5px;height:5px;border:solid var(--ink-soft);border-width:0 1.5px 1.5px 0;
+  transform:translateX(-1px) rotate(-45deg);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.ext-artifacts .art-disclose[aria-expanded="true"]::before{transform:translateY(-1px) rotate(45deg)}
+.ext-artifacts .art-disclose:hover{background:var(--wash)}
+.ext-artifacts .art-disclose:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent)}
+.ext-artifacts .art-bunch-label{flex:0 1 auto;min-width:0;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-bunch-n{flex:none;font-size:11px;color:var(--ink-faint)}
+
+/* The bar for the selected rows sits under the table, and floats at the bottom of the window while the table goes past it. */
+.ext-artifacts .art-bar-slot{position:sticky;bottom:12px;z-index:5;margin-top:8px}
+.ext-artifacts .art-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-radius:var(--r-m);
+  background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  box-shadow:0 0 0 .5px var(--rule),0 8px 24px var(--shadow-soft)}
+/* Only while new: the page puts the bar back into the page at each redraw, which would play it again. */
+.ext-artifacts .art-bar.art-rise{animation:ext-artifacts-rise .22s cubic-bezier(.2,.8,.2,1)}
+.ext-artifacts .art-bar-text{font-size:12px;font-weight:600;color:var(--ink);margin-right:4px;font-variant-numeric:tabular-nums}
+.ext-artifacts .art-toast{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;color:var(--ink-soft)}
+@keyframes ext-artifacts-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-transparency:reduce){.ext-artifacts .art-bar{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.ext-artifacts tr.art-h-acting th{padding:0}
+.ext-artifacts .art-head-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 10px;font-weight:400;font-size:12px;letter-spacing:0;color:var(--ink);white-space:normal}
+
+/* The panel: the same table for one session in a shorter frame, without the columns a narrow panel cannot hold. */
+.ext-artifacts.xmount-section .art-list{max-height:min(320px,45vh)}
+.ext-artifacts.xmount-section .art-h-mediaType,.ext-artifacts.xmount-section .art-c-media,
+.ext-artifacts.xmount-section .art-h-count,.ext-artifacts.xmount-section .art-c-count{display:none}
+.ext-artifacts.xmount-section .art-bar-slot{bottom:4px}
+.ext-artifacts .art-c-name{max-width:0;width:100%}
+.ext-artifacts .art-cell{display:flex;align-items:baseline;gap:6px;min-width:0}
+.ext-artifacts .art-desc{margin-top:2px;font-size:12px;line-height:1.35;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-why{margin-top:1px;font-size:11px;line-height:1.35;color:var(--caution);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-hid{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:11px;color:var(--ink-soft);border-bottom:.5px solid var(--rule-soft)}
+.ext-artifacts .art-context{margin-top:1px;font-size:11px;line-height:1.35;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-c-kind,.ext-artifacts .art-c-media,.ext-artifacts .art-c-when,.ext-artifacts .art-c-status{color:var(--ink-soft);font-size:11.5px}
+.ext-artifacts .art-c-media{font-size:10.5px}
+.ext-artifacts .art-c-count{text-align:right;color:var(--ink-soft);font-size:11.5px}
+.ext-artifacts .art-c-acts{text-align:right;padding-right:8px}
+.ext-artifacts .art-grid .art-acts{opacity:0;transition:opacity .12s}
+.ext-artifacts tr.art-row:hover .art-acts,.ext-artifacts tr.art-picked .art-acts,.ext-artifacts tr.art-row:focus-within .art-acts{opacity:1}
+@media (hover:none){.ext-artifacts .art-grid .art-acts{opacity:1}}
+.ext-artifacts .art-dismissed .art-c-name .art-value{color:var(--ink-faint)}
+
+.ext-artifacts .art-head{display:flex;align-items:center;gap:8px}
+.ext-artifacts .art-who{flex:1 1 auto;min-width:0;font-weight:600;font-size:12.5px;color:var(--art-task,var(--task-none));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-gap{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:11.5px;color:var(--caution);white-space:normal}
+.ext-artifacts .art-gap-text{flex:1 1 auto;min-width:0}
+
+.ext-artifacts .art-value{all:unset;flex:0 1 auto;min-width:0;cursor:pointer;color:var(--tint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--r-s)}
+.ext-artifacts .art-value:hover{text-decoration:underline}
+.ext-artifacts .art-value:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:1px}
+.ext-artifacts .art-dir{flex:1 1 0;min-width:3em;font-size:11px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-new{flex:none;font-size:10px;font-weight:600;color:var(--tint)}
+.ext-artifacts .art-gone-mark{flex:none;font-size:10px;color:var(--caution)}
+.ext-artifacts .art-gone .art-value{color:var(--ink-faint);text-decoration:line-through}
+.ext-artifacts .art-mark{font-size:11px;color:var(--x);border-radius:6px;padding:0 6px;box-shadow:inset 0 0 0 .8px var(--x);text-decoration:none;white-space:nowrap}
+.ext-artifacts a.art-mark:hover,.ext-artifacts button.art-mark:hover,.ext-artifacts .art-mark:focus-visible{background:var(--wash)}
+.ext-artifacts tr.art-sub td{padding-top:0;border-top:none}
+.ext-artifacts .art-sub-marks{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ext-artifacts .art-panel-acts{display:flex;gap:4px;padding-top:4px}
+.ext-artifacts .art-task-line{display:flex;align-items:baseline;gap:2px;font-size:12px;color:var(--ink-soft)}
+.ext-artifacts .art-looked{font-size:11px;color:var(--ink-soft);padding-top:3px}
+.ext-artifacts .art-looked.art-fade{animation:ext-artifacts-fade .2s ease-out}
+.ext-artifacts .art-looked-caution{color:var(--caution)}
+.ext-artifacts button.act.art-look{display:inline-flex;align-items:center;gap:5px}
+.ext-artifacts button.act.art-busy[disabled]{opacity:1;color:var(--ink-soft);cursor:progress}
+.ext-artifacts .art-spin{flex:none;width:9px;height:9px;border-radius:50%;border:1.5px solid color-mix(in srgb,currentColor 25%,transparent);
+  border-top-color:currentColor;animation:ext-artifacts-spin .8s linear infinite}
+@keyframes ext-artifacts-spin{to{transform:rotate(360deg)}}
+@keyframes ext-artifacts-fade{from{opacity:0}}
+.ext-artifacts .art-none{color:var(--ink-faint)}
+.ext-artifacts .art-err{font-size:11px;color:var(--caution);padding-top:2px}
+
+@media (prefers-reduced-motion:reduce){
+  .ext-artifacts .art-grid td,.ext-artifacts .art-grid .art-acts,.ext-artifacts .art-disclose::before{transition:none}
+  .ext-artifacts .art-bar,.ext-artifacts .art-looked{animation:none}
+  .ext-artifacts .art-spin{animation:ext-artifacts-pulse 1.6s ease-in-out infinite;border-color:currentColor}
+}
+@keyframes ext-artifacts-pulse{50%{opacity:.35}}
+
+.ext-artifacts .art-window{display:flex;flex-direction:column;min-height:0;flex:1;padding:14px 18px 12px}
+.ext-artifacts .art-window-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ext-artifacts .art-window-title{flex:1 1 auto;min-width:0;margin:0;font:600 15px/1.3 var(--sf);letter-spacing:-.012em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-window-body{display:flex;flex-direction:column;min-height:0;flex:1}
+.ext-artifacts .art-window .art-list{max-height:none;flex:1 1 auto;min-height:0}
+
+/* The viewer pane: the list on the left, the pane on the right (Split), or a rail of names and a reader (Reader). */
+.ext-artifacts .art-split{display:flex;flex:1 1 auto;min-height:0;min-width:0}
+.ext-artifacts .art-list-side{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0}
+.ext-artifacts .art-pane,.ext-artifacts .art-handle{display:none}
+.ext-artifacts .art-viewing .art-pane{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
+  background:var(--panel);border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--rule)}
+.ext-artifacts.xmount-view .art-viewing .art-pane{max-height:calc(100vh - 200px)}
+.ext-artifacts .art-layout-split.art-viewing .art-pane{flex:0 1 var(--art-pane-w,560px)}
+.ext-artifacts .art-layout-split.art-viewing .art-list-side{min-width:380px}
+.ext-artifacts .art-layout-split.art-viewing .art-handle{display:block;flex:none;width:10px;cursor:col-resize;position:relative;touch-action:none}
+.ext-artifacts .art-layout-split.art-viewing .art-handle::after{content:"";position:absolute;left:4px;top:calc(50% - 18px);height:36px;width:2px;
+  border-radius:2px;background:var(--rule)}
+.ext-artifacts .art-layout-split.art-viewing .art-handle:hover::after{background:var(--tint)}
+/* The pane holds the viewed row's actions, so the narrowed table drops its actions column too. */
+.ext-artifacts .art-layout-split.art-viewing .art-list-side :is(.art-h-kind,.art-c-kind,.art-h-mediaType,.art-c-media,.art-h-count,.art-c-count,
+  .art-h-acts,.art-c-acts,.art-dir){display:none}
+/* The rail: the names only. Reader at every width; Split below about 900px. */
+.ext-artifacts .art-layout-reader.art-viewing .art-list-side{flex:0 0 250px;min-width:0}
+.ext-artifacts .art-layout-reader.art-viewing .art-pane{flex:1 1 auto;margin-left:10px}
+.ext-artifacts .art-layout-reader.art-viewing .art-list-side :is(thead th:not(.art-h-check):not(.art-h-name),
+  td:not(.art-c-check):not(.art-c-name):not([colspan]),.art-dir,.art-desc,.art-context,.art-head .art-act){display:none}
+@media (max-width:900px){
+  .ext-artifacts .art-layout-split.art-viewing .art-list-side{flex:0 0 220px;min-width:0}
+  .ext-artifacts .art-layout-split.art-viewing .art-handle{display:none}
+  .ext-artifacts .art-layout-split.art-viewing .art-pane{flex:1 1 auto;margin-left:10px}
+  .ext-artifacts .art-layout-split.art-viewing .art-list-side :is(thead th:not(.art-h-check):not(.art-h-name),
+    td:not(.art-c-check):not(.art-c-name):not([colspan]),.art-dir,.art-desc,.art-context,.art-head .art-act){display:none}
+}
+/* The window grows while a file is in view: wider for Split, the whole screen for Reader. */
+.xlayer-box:has(.ext-artifacts .art-viewing){height:100%}
+.xlayer-box:has(.ext-artifacts .art-layout-split.art-viewing){width:min(1500px,100%)}
+.xlayer-box:has(.ext-artifacts .art-layout-reader.art-viewing){width:100%}
+
+.ext-artifacts .art-pane-head{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-bottom:.5px solid var(--rule)}
+.ext-artifacts .art-pane-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ext-artifacts .art-pane-title{display:flex;align-items:baseline;gap:8px;min-width:0}
+.ext-artifacts .art-pane-name{font-weight:600;font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ext-artifacts .art-pane-status{flex:none;font-size:10px;font-weight:600;padding:1px 6px;border-radius:6px;box-shadow:inset 0 0 0 .8px currentColor;color:var(--ink-faint)}
+.ext-artifacts .art-pane-found{color:var(--tint)}
+.ext-artifacts .art-pane-kept{color:var(--ok)}
+.ext-artifacts .art-pane-path{all:unset;cursor:pointer;display:block;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--ink-soft);
+  direction:rtl;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ext-artifacts .art-pane-path:hover,.ext-artifacts .art-pane-path:focus-visible{color:var(--tint)}
+.ext-artifacts .art-pane-meta{font-size:11px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ext-artifacts .art-pane-acts{display:flex;gap:4px;flex:none;align-items:center}
+.ext-artifacts .art-pane-body{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.ext-artifacts .art-pane-text{margin:0;padding:10px 14px;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);
+  white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.ext-artifacts .art-pane-image{padding:16px;display:flex;justify-content:center;align-items:flex-start}
+.ext-artifacts .art-pane-image img{max-width:100%;height:auto;border-radius:4px;box-shadow:0 0 0 .5px var(--rule)}
+.ext-artifacts .art-pane-pdf{flex:1 1 auto;min-height:420px;width:100%;border:0;background:var(--sink)}
+.ext-artifacts .art-pane-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;flex:1;min-height:160px;
+  color:var(--ink-soft);text-align:center;padding:20px}
+.ext-artifacts .art-pane-big{font-weight:600;font-size:14px;color:var(--ink)}
+.ext-artifacts .art-pane-faint{font-size:11px;color:var(--ink-faint)}
+.ext-artifacts .art-md{padding:12px 22px 24px;font-size:13.5px;line-height:1.6;max-width:78ch;color:var(--ink);overflow-wrap:anywhere}
+.ext-artifacts .art-md :is(h1,h2,h3,h4,h5,h6){line-height:1.3;margin:18px 0 6px}
+.ext-artifacts .art-md h1{font-size:20px;margin-top:6px}
+.ext-artifacts .art-md h2{font-size:16px}
+.ext-artifacts .art-md h3{font-size:14px}
+.ext-artifacts .art-md :is(p,ul,ol,blockquote,pre,table){margin:0 0 10px}
+.ext-artifacts .art-md ul{list-style:disc;padding-left:1.4em}
+.ext-artifacts .art-md ol{list-style:decimal;padding-left:1.6em}
+.ext-artifacts .art-md code{font:12px ui-monospace,Menlo,monospace;background:var(--sink);padding:1px 4px;border-radius:4px}
+.ext-artifacts .art-md pre{background:var(--sink);padding:8px 10px;border-radius:6px;overflow:auto}
+.ext-artifacts .art-md pre code{background:none;padding:0}
+.ext-artifacts .art-md blockquote{padding-left:10px;border-left:3px solid var(--rule);color:var(--ink-soft)}
+.ext-artifacts .art-md table{border-collapse:collapse}
+.ext-artifacts .art-md :is(th,td){border:.5px solid var(--rule);padding:3px 8px}
+.ext-artifacts .art-md hr{border:0;border-top:.5px solid var(--rule)}
+.ext-artifacts .art-md a{color:var(--tint)}
+.ext-artifacts .art-md .contains-task-list{list-style:none;padding-left:1.2em}
