@@ -2076,9 +2076,10 @@ function dismiss(id) {
 // The session row as the page holds it when a handler runs, not as the draw that made its button.
 const rowAt = (id) => fleet?.list.sessions.find((r) => r.sessionId === id) || null;
 const rowNow = (x) => rowAt(x.sessionId) || x;
-// A panel part a redraw brings up in place: not a control, a link or an extension mount.
+// A panel part a redraw brings up in place: not a control, a link or an extension mount. Nor a
+// resize grip: its pointerdown listener would stay on the part and capture the part's presses.
 const panelPart = (el) => el.nodeType === 1 && !el.classList.contains("xmount")
-  && !el.matches("button, input, select, textarea, a, label");
+  && !el.classList.contains("conv-grip") && !el.matches("button, input, select, textarea, a, label");
 
 function panelBody(x, inline) {
   const place = inline ? "inline" : panelPlace();

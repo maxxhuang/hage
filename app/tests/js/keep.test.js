@@ -337,3 +337,18 @@ test("a kid without a key is placed as it is, and an old child without a key is 
   assert.equal(parent.childNodes[0], fresh);
   assert.equal(plain.parentNode, null);
 });
+
+// fleet.js runs in the page, not under node: its panel rule is read from the source.
+const panelPart = new Function(`return ${require("node:fs").readFileSync(
+  require("node:path").join(__dirname, "../../src/hage/web/static/fleet.js"), "utf8")
+  .match(/const panelPart = (\(el\) => [\s\S]*?);\n/)[1]}`)();
+
+test("a panel redraw never brings a resize grip up as a part: the grip's drag would take the part's presses", () => {
+  const part = (tag, attrs, opts = {}) => el(tag, attrs, {nodeType: 1, ...opts});
+  const grip = part("div", {class: "conv-grip conv-grip-n", "data-edge": "n"});
+  const ctx = part("div", {id: "ctx"}, {kids: [part("div", {class: "bar"}), part("div", {class: "cbody"}), grip]});
+  const slot = part("div", {class: "conv-slot conv-said"}, {kids: [part("button", {class: "act"}, {text: "Model & effort"})]});
+  Keep.refresh(ctx, [part("div", {class: "bar"}), part("div", {class: "cbody conv-head"}), slot], panelPart);
+  assert.equal(ctx.childNodes[2], slot);
+  assert.equal(grip.parentNode, null);
+});
