@@ -145,6 +145,26 @@ async def test_a_session_hage_drives_and_a_terminal_also_runs_is_flagged(paths: 
         assert not adapter.created[0].stopped
 
 
+@pytest.mark.parametrize("resumed_after_stop", [True, False])
+async def test_a_terminal_that_resumed_an_interrupted_session_clears_its_mark(
+    paths: Paths, live_pid, resumed_after_stop: bool
+):
+    """A daemon stop marks a session interrupted. A person who resumes it in a terminal has
+    nothing left to resume in hage; a process older than the stop is the old agent lingering."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    stopped_at = time.time()
+    started = stopped_at + 5 if resumed_after_stop else stopped_at - 60
+    adapter.processes[live_pid] = _found(session_id=made["agentSessionId"], pid=live_pid)
+    handles = [ProcessHandle(pid=live_pid, argv=("fake",), ppid=1, started_at=started)]
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        await call(paths, "session.discover")
+        row = await _row(paths, made["sessionId"])
+        assert row["liveness"] == "alive"
+        assert (row["interrupted"] is None) is resumed_after_stop
+
+
 async def test_a_pane_that_ended_while_hage_was_away_is_ended_at_the_next_sweep(paths: Paths):
     """Its transcript exists, so its process did start; no process now means it ended."""
     adapter = FakeAdapter()

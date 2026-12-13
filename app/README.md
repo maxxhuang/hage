@@ -675,7 +675,8 @@ what a crash left. `turnCut` says a turn was running: it did not finish, and its
 sent again, because the agent could run the same tool calls twice. Check it before you go on.
 
 The mark stays until the session is resumed or you dismiss it (`session.dismissInterrupted`,
-one session or all). `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
+one session or all). A resume in a terminal also ends it: the sweep clears the mark when it finds
+the session's process started after the stop. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
 --interrupted` resumes them. hage web shows them as one problem in **Needs you** (see "The browser
 view"), with **Resume all** and a **×** that is the store's dismiss (the mark goes, for
 `hage ls` too), and keeps them in view in every span; each row says **stopped with the daemon**

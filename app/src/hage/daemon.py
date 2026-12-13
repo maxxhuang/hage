@@ -1760,6 +1760,17 @@ class Daemon:
         self.live_pids[session_id] = pid
         if self.exits is not None:
             self.exits.watch(pid)
+        self._resumed_elsewhere(session_id, pid)
+
+    def _resumed_elsewhere(self, session_id: str, pid: int) -> None:
+        """A process started after a daemon stop has resumed the conversation, so the stop's
+        mark has nothing left to resume. An older one is the stopped agent still exiting."""
+        started = self.pid_starts.get(pid)
+        with contextlib.suppress(UnknownSession):
+            mark = self.store.get(session_id).interrupted
+            # `started` comes from `ps` etime: whole seconds, so up to 1 s early.
+            if mark and started is not None and started > mark["at"] - 1:
+                self.store.set_interrupted(session_id, None)
 
     def _pid_exited(self, pid: int) -> None:
         for session_id, known in list(self.live_pids.items()):
