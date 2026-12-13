@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import discovery, grants, launch_agent, session_window, uninstall, update_check
+from . import dependencies, discovery, grants, launch_agent, session_window, uninstall, update_check
 from . import update as hage_update
 from .adapters.base import SESSION_ID_ENV
 from .client import (  # noqa: F401 - re-exported
@@ -45,6 +45,9 @@ def _leave_pane() -> None:
 
 
 async def _web(paths: Paths, port: int, open_browser: bool) -> int:
+    if problem := dependencies.start_problem("hage web"):
+        print(problem, file=sys.stderr)
+        return 1
     from . import web
 
     web.setup_log()
@@ -1192,6 +1195,9 @@ async def _main(argv: list[str]) -> int:
     if args.command == "daemon" and args.action:
         return await _launch_agent(paths, args.action, force=args.force)
     if args.command == "daemon":
+        if problem := dependencies.start_problem("hage daemon"):
+            print(problem, file=sys.stderr)
+            return 1
         from . import daemon as daemon_module
         from . import daemon_log
         from .store import StoreTooNew

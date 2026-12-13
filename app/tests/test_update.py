@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from conftest import FakeAdapter, call, gated, running_daemon
 
-from hage import cli, update, update_check, upgrade, version_check
+from hage import cli, dependencies, update, update_check, upgrade, version_check
 from hage.cli import _main
 from hage.install import InstallChannel
 from hage.paths import Paths
@@ -529,6 +529,7 @@ def check(monkeypatch) -> dict[str, Any]:
     state: dict[str, Any] = {
         "record": {"channel": "release", "installed": "0.1.1", "latest": "0.1.2"},
         "companions": [],
+        "deps": [],
     }
 
     async def run_check(paths):
@@ -539,6 +540,7 @@ def check(monkeypatch) -> dict[str, Any]:
 
     monkeypatch.setattr(update_check, "run_check", run_check)
     monkeypatch.setattr(update, "_companions", companions)
+    monkeypatch.setattr(dependencies, "source_problems", lambda channel: list(state["deps"]))
     return state
 
 
@@ -567,6 +569,10 @@ def test_a_checkout_whose_pull_is_skipped_has_nothing_to_pull():
 
 def test_a_companion_off_its_pin_is_something_to_do():
     assert _plan(companions=("pi-acp 0.0.33 -> 0.0.34",)).has_work
+
+
+def test_a_dependency_out_of_date_is_something_to_do():
+    assert _plan(deps=("websockets missing",)).has_work
 
 
 def test_a_daemon_on_another_version_is_something_to_do_even_with_nothing_new():
@@ -643,6 +649,42 @@ async def test_check_names_the_target_and_changes_nothing(
     assert "something to do: run `hage update`" in out
     assert restarts == [] and installs == []
     assert not paths.update_marker.exists()
+
+
+async def test_check_names_stale_dependencies_and_changes_nothing(
+    paths: Paths, adapter, check, restarts, installs, capsys
+):
+    check["record"]["latest"] = "0.1.1"
+    check["deps"].append("websockets missing")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "update", "--check"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "dependencies out of date: websockets missing" in out
+    assert "something to do: run `hage update`" in out
+    assert restarts == [] and installs == []
+
+
+async def test_check_json_names_stale_dependencies(paths: Paths, adapter, check, capsys):
+    check["record"]["latest"] = "0.1.1"
+    check["deps"].append("websockets missing")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "update", "--check", "--json"])
+    plan = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert plan["dependencies"] == ["websockets missing"]
+    assert plan["result"] == "something to do"
+
+
+async def test_update_installs_stale_dependencies_with_nothing_to_pull(
+    paths: Paths, adapter, check, restarts, installs
+):
+    check["record"]["latest"] = "0.1.1"
+    check["deps"].append("websockets missing")
+    async with running_daemon(paths, adapter):
+        assert await _main(["--home", str(paths.home), "update"]) == 0
+    assert len(installs) == 1
+    assert len(restarts) == 1
 
 
 async def test_check_exits_zero_when_nothing_is_to_do(paths: Paths, adapter, check, capsys):

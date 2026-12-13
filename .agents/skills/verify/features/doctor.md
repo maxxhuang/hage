@@ -9,6 +9,7 @@
 - `doctor-watch`: a `hage watch` process that started before hage's code last changed is named by pid, with the fix to open Watch in Herdr again.
 - `doctor-pins`: `Toad is the pinned version 0.6.20` and `pi-acp is the pinned version 0.0.34` are `ok` when the installed versions match the pins.
 - `doctor-fresh-home`: on a `HAGE_HOME` that does not exist yet (the first command after an install), every built-in extension loads: no `failed to load` line and no `extensions` FAIL row. The search extension does not open `search.db` there.
+- `doctor-dependencies`: for a source install, the row "The checkout's dependencies are installed" is `ok` when every declared dependency is in the tool venv, and `broken` with the reason `<name> missing` (or `<name> <version> installed, needs <specifier>`) and the fix `run hage update` when one is not. A release install shows `not applicable`. `hage web` and `hage daemon` print one line with the same fix when it is broken, and no traceback.
 - `doctor-install`: the row "Update this install with `hage update`" has an `install:` line with the `hage --version` label. `ok` line for a release or a clean `main` checkout (`install: ok; looked for the install channel, found 0.1.1 (release)`); `warn` for a checkout with tracked changes or off `main` (the reason: `hage update will not pull this checkout`); `warn` for an unmanaged copy, with the `install.sh` one-liner as its fix.
 
 ## How to get to it (user POV)
@@ -28,6 +29,7 @@ Preconditions: the baseline in `README.md`. The instance's HOME is scratch, so t
 - `"$VH" record doctor-pins "$VH" hage doctor | grep pinned`: `ok` for Toad 0.6.20 and pi-acp 0.0.34 when the installed versions are the pins.
 - `"$VH" record doctor-fresh-home bash -c "env -i HOME=$HV_ROOT/home-fresh HAGE_HOME=$HV_ROOT/fresh PATH=/usr/bin:/bin TMPDIR=$HV_ROOT/tmp HAGE_INFERENCE=off <worktree>/app/.venv/bin/python -m hage doctor --problems"`: the output has no `failed to load`, and `$HV_ROOT/fresh/search.db` does not exist. `$VH hage` always uses the instance's own home, which exists, so this one runs `env -i` with a new `HAGE_HOME` under `$HV_ROOT`.
 - `"$VH" record doctor-install-unmanaged "$VH" hage doctor --problems`: the vh instance is unmanaged, so the output has `warn  Update this install with` and `install: broken (hage was not installed by uv, so \`hage update\` cannot update it)`, then `fix:` with the `curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh` one-liner.
+- `"$VH" record doctor-dependencies "$VH" hage doctor`: on the scratch source install with a dependency removed from its tool venv (see [Upgrade install](./upgrade.md), Source dependencies), the row shows `broken`, `websockets missing`, and `run \`hage update\``. Restore it with `hage update` and run the command again: the row is `ok`.
 - `"$VH" record doctor-install-ok`: in the scratch release install of [Install channel](./install-channel.md), `hage doctor` prints `install: ok; looked for the install channel, found 0.1.1 (release)` under `Update this install with`.
 
 ## Gotchas

@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import install, update_check, upgrade, version_check
+from . import dependencies, install, update_check, upgrade, version_check
 from .agents import registry
 from .client import (
     Client,
@@ -94,6 +94,8 @@ class Plan:
     behind: int = 0
     # The companions off their pin, as lines.
     companions: tuple[str, ...] = ()
+    # source: what the checkout declares and the tool venv lacks.
+    deps: tuple[str, ...] = ()
     # None: no daemon runs.
     daemon: Daemon | None = None
 
@@ -124,7 +126,9 @@ class Plan:
 
     @property
     def has_work(self) -> bool:
-        return self.new_code or bool(self.companions) or self.mismatch is not None
+        return (
+            self.new_code or bool(self.companions) or bool(self.deps) or self.mismatch is not None
+        )
 
 
 async def plan(paths: Paths) -> Plan:
@@ -144,6 +148,7 @@ async def plan(paths: Paths) -> Plan:
         target=record.get("latest") if channel.channel == "release" and newer else None,
         behind=int(record.get("behind") or 0),
         companions=tuple(await _companions(paths)),
+        deps=tuple(await asyncio.to_thread(dependencies.source_problems, channel)),
         daemon=await _daemon(paths),
     )
 
@@ -240,6 +245,8 @@ def _plan_lines(found: Plan, paths: Paths) -> list[str]:
     lines = [f"target: {_target(found)}"]
     if skipped := found.skipped_pull:
         lines.append(f"pull: skipped, {skipped}")
+    if found.deps:
+        lines.append(f"dependencies out of date: {'; '.join(found.deps)}")
     lines += [f"companion: {line}" for line in found.companions]
     if found.daemon is None:
         lines.append("daemon: not running; nothing waits and nothing restarts")
@@ -296,6 +303,7 @@ def _plan_fields(found: Plan, paths: Paths) -> dict[str, Any]:
         "behind": found.behind,
         "pullSkipped": found.skipped_pull,
         "companions": list(found.companions),
+        "dependencies": list(found.deps),
         "mismatch": found.mismatch is not None,
         "autoCheck": update_check.off_reason(paths) or "on",
         "daemon": None
@@ -642,7 +650,8 @@ def _stays_stopped(paths: Paths, installed: Installed, exc: Exception) -> str:
             f" git -C {installed.root} reset --hard {installed.before_sha}"
         )
     if installed.reinstalled and installed.before.checkout:
-        lines.append(f"Then: uv tool install --reinstall --editable {installed.before.checkout}")
+        spec = upgrade.editable_spec(installed.before.checkout)
+        lines.append(f"Then: uv tool install --reinstall --editable {spec}")
     lines.append(f"Then run any hage command to start it. See {paths.log} and {paths.update_log}.")
     return "\n".join(lines)
 
