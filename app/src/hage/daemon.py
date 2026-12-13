@@ -4574,6 +4574,7 @@ class Daemon:
         return {
             "ok": True,
             "sessions": len(self.live),
+            "drivenSessions": sum(1 for live in self.live.values() if live.agent is not None),
             "instance": self.instance,
             "restartedByUpdate": self._update_marker is not None,
             "version": version_check.RUNNING,

@@ -9,6 +9,7 @@ evaluator is available here, and a check that a platform does not need would nev
 from __future__ import annotations
 
 import re
+import sys
 import tomllib
 from collections.abc import Iterable, Mapping
 from importlib import metadata
@@ -97,6 +98,14 @@ def start_problem(command: str) -> str | None:
     if not named:
         return None
     return f"{command}: dependencies out of date ({'; '.join(named)}); run `hage update`"
+
+
+def start_refused(command: str) -> bool:
+    """Prints the one line and returns True when a start must stop for its dependencies."""
+    if problem := start_problem(command):
+        print(problem, file=sys.stderr)
+        return True
+    return False
 
 
 def _holds(have: str, clause: str) -> bool:

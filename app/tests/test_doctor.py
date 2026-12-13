@@ -888,6 +888,18 @@ def test_the_web_launch_agent_is_not_applicable_without_a_plist(home, fake_launc
     assert fake_launch_agent.calls() == []
 
 
+def test_the_web_launch_agent_is_not_broken_after_a_deliberate_hage_web_stop(
+    home, fake_launch_agent
+):
+    web_plist(fake_launch_agent.folder)
+    Paths(home).web_stopped_marker.write_text("{}")
+    found = preflight._web_launch_agent(Paths(home))
+    assert found.state == "not applicable"
+    assert "hage web stop" in found.reason
+    assert "hage web start" in found.reason
+    assert fake_launch_agent.calls() == []
+
+
 def test_the_web_launch_agent_is_ok_when_launchd_loads_it_and_it_runs_this_hage(
     home, fake_launch_agent
 ):

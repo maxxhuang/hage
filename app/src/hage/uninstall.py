@@ -5,6 +5,7 @@ does not own; `--purge` also removes the home."""
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 import subprocess
 import sys
@@ -24,13 +25,34 @@ def owns_tool(home: Path) -> bool:
 
 
 def web_pid_path(home: Path, port: int) -> Path:
+    """The pid file of the `hage web` on `port`: a plain integer, the pid."""
     return home / f"web-{port}.pid"
+
+
+def web_info_path(home: Path, port: int) -> Path:
+    """What the `hage web` on `port` says of itself: its start and its code folder (JSON)."""
+    return home / f"web-{port}.json"
+
+
+def port_of(pid_file: Path) -> int:
+    return int(pid_file.name.removeprefix("web-").removesuffix(".pid"))
+
+
+def web_pid_files(home: Path) -> list[Path]:
+    return sorted(home.glob("web-*.pid"))
+
+
+def web_info(home: Path, port: int) -> dict | None:
+    try:
+        return json.loads(web_info_path(home, port).read_text())
+    except OSError, ValueError:
+        return None
 
 
 def web_processes(home: Path) -> list[tuple[Path, int]]:
     """The `hage web` processes that this home's pid files name, and are still running."""
     found = []
-    for file in sorted(home.glob("web-*.pid")):
+    for file in web_pid_files(home):
         try:
             pid = int(file.read_text())
         except OSError, ValueError:
@@ -39,6 +61,25 @@ def web_processes(home: Path) -> list[tuple[Path, int]]:
         if argv and command_is_hage(" ".join(argv), "web"):
             found.append((file, pid))
     return found
+
+
+def stop_web_processes(home: Path, *, port: int | None = None) -> list[int]:
+    """Stop the `hage web` processes that the pid files name (only the one on `port`, when given),
+    and remove their pid and info files. Returns the pids that did not stop."""
+    failed = []
+    for file, pid in web_processes(home):
+        if port is not None and port_of(file) != port:
+            continue
+        if not stop_process(pid, "web"):
+            failed.append(pid)
+            continue
+        remove_web_files(home, port_of(file))
+    return failed
+
+
+def remove_web_files(home: Path, port: int) -> None:
+    web_pid_path(home, port).unlink(missing_ok=True)
+    web_info_path(home, port).unlink(missing_ok=True)
 
 
 def uv_path() -> str | None:
@@ -134,15 +175,15 @@ async def run(
             )
             return 1
         launch_agent.remove_plist(launch_agent.WEB_LABEL)
-    for _file, pid in webs:
-        if not await asyncio.to_thread(stop_process, pid, "web"):
-            print(
-                f"hage uninstall: hage web (pid {pid}) did not stop; nothing else changed.",
-                file=sys.stderr,
-            )
-            return 1
-    for file in paths.home.glob("web-*.pid"):
-        file.unlink(missing_ok=True)
+    failed = await asyncio.to_thread(stop_web_processes, paths.home)
+    if failed:
+        print(
+            f"hage uninstall: hage web (pid {failed[0]}) did not stop; nothing else changed.",
+            file=sys.stderr,
+        )
+        return 1
+    for file in web_pid_files(paths.home):
+        remove_web_files(paths.home, port_of(file))
     await call("uninstall.agents", {"dryRun": False})
     if launch_agent.plist_path().exists():
         unloaded, text = await asyncio.to_thread(launch_agent.unload)
@@ -160,6 +201,8 @@ async def run(
             file=sys.stderr,
         )
         return 1
+    paths.stopped_marker.unlink(missing_ok=True)
+    paths.web_stopped_marker.unlink(missing_ok=True)
     if purge:
         shutil.rmtree(paths.home, ignore_errors=True)
     if needs_tool:

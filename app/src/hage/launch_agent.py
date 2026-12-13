@@ -198,6 +198,38 @@ def unload(label: str = LABEL) -> tuple[bool, str]:
     return code in (0, NOT_LOADED), text
 
 
+def stop(label: str = LABEL) -> tuple[bool, str]:
+    """Unload the job and disable it, so that a login does not load it again."""
+    unloaded, text = unload(label)
+    if not unloaded:
+        return False, text
+    code, text = launchctl("disable", f"gui/{os.getuid()}/{label}")
+    return code == 0, text
+
+
 def load(label: str = LABEL) -> tuple[bool, str]:
+    """Enable the job, then load it: `stop` leaves it disabled."""
+    launchctl("enable", f"gui/{os.getuid()}/{label}")
     code, text = launchctl("bootstrap", f"gui/{os.getuid()}", str(plist_path(label)))
     return code == 0, text
+
+
+def print_job(label: str = LABEL) -> tuple[int, str]:
+    """`launchctl print` of the job: 0 when it is loaded, NOT_LOADED when it is not."""
+    return launchctl("print", f"gui/{os.getuid()}/{label}")
+
+
+def plist_port(label: str = LABEL) -> int | None:
+    """The `--port` that the plist's ProgramArguments name, or None when it names none."""
+    try:
+        body = plistlib.loads(plist_path(label).read_bytes())
+    except OSError, ValueError:
+        return None
+    arguments = body.get("ProgramArguments", []) if isinstance(body, dict) else []
+    if "--port" not in arguments:
+        return None
+    index = arguments.index("--port")
+    try:
+        return int(arguments[index + 1])
+    except IndexError, ValueError:
+        return None

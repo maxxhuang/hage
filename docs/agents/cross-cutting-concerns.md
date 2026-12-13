@@ -55,7 +55,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   its inventory comment. A state that a person must act on after an update (a PARTIAL hook, an
   old process that loaded an older extension, an old Watch view) is a check whose fix names that
   act; `hage doctor --problems` shows it, since it prints only the failing and warning rows.
-  A start that the state would break (`hage web`, `hage daemon`) calls `dependencies.start_problem`
+  A start that the state would break (`hage web`, `hage daemon`) calls `dependencies.start_refused`
   first: it prints one line with the fix and stops, with no traceback (#910).
 - **Enforced by**: `app/tests/test_agent_guards.py`, `app/tests/test_doctor.py`, `app/tests/test_dependencies.py`; partly manual
 - **Paths**: `app/src/hage/preflight.py`, `app/src/hage/extensions/*/adapter.py`, `app/src/hage/extensions/*/doctor.py`
@@ -143,7 +143,10 @@ do). Some concerns have their own checklist or map; the action then points to it
   waits on a long job answers inside the 30 s method limit: it waits for a part of it, then says
   where the result shows (25 s, then "`hage <verb> ls` shows the result"). If it changes what
   a driven session sends, say what the views see through `hage acp-proxy` (Toad, and other ACP
-  clients).
+  clients). `hage daemon` and `hage web` start, stop, restart and status (and `install`,
+  `uninstall`) are CLI verbs, not RPC methods: the daemon may be down, and a stop must not depend
+  on it. Their caller checks are the methods `control.daemon`, `control.web` and `launchd.*`
+  (concern 27).
 - **Enforced by**: `app/tests/test_web.py`; partly manual
 - **Paths**: `app/src/hage/cli.py`, `app/src/hage/client.py`, `app/src/hage/web/**`, `app/src/hage/extensions/*/cli.py`, `app/src/hage/extensions/**/*.js`, `app/src/hage/extensions/**/*.css`
 
@@ -165,8 +168,8 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Action**: say what it does on each OS, as README "Install" does for `ps` and `lsof`. If one OS
   is not supported, the `hage doctor` row says so (concern 2). The LaunchAgents of the daemon
   (`hage daemon install`) and of `hage web` (`hage web install`) are macOS only; on Linux the
-  commands refuse, and the doctor fix names a systemd user unit (README "Run the daemon under
-  launchd"). Schedules fire only while the daemon runs (concern 33).
+  commands refuse. The doctor row of the daemon names a systemd user unit as its fix on Linux
+  (README "Run the daemon under launchd"); the row of the web LaunchAgent is macOS only. Schedules fire only while the daemon runs (concern 33).
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
 - **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`; partly manual

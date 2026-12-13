@@ -714,6 +714,13 @@ def _web_launch_agent(paths: Paths) -> Found:
     plist = launch_agent.plist_path(launch_agent.WEB_LABEL)
     if not plist.exists():
         return Found("not applicable", looked_for, reason="none installed")
+    if paths.web_stopped_marker.exists():
+        return Found(
+            "not applicable",
+            looked_for,
+            str(plist),
+            reason="stopped on purpose by `hage web stop`; `hage web start` starts it",
+        )
     try:
         body = plistlib.loads(plist.read_bytes())
     except OSError, ValueError:
@@ -727,7 +734,7 @@ def _web_launch_agent(paths: Paths) -> Found:
             str(plist),
             reason=f"it runs {program}, not this hage ({sys.executable})",
         )
-    code, _ = launch_agent.launchctl("print", f"gui/{os.getuid()}/{launch_agent.WEB_LABEL}")
+    code, _ = launch_agent.print_job(launch_agent.WEB_LABEL)
     if code == launch_agent.NOT_LOADED:
         return Found(
             "broken",

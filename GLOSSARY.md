@@ -619,6 +619,8 @@ _Avoid_: service (a systemd unit is the Linux equivalent, not hage's), autostart
 
 The **stopped on purpose** state is the daemon after `hage daemon stop`: the file `daemon.stopped` in the home
 keeps every command from starting the daemon until `hage daemon start`. A command says so, and `hage web` shows it.
+The web LaunchAgent is stopped on purpose after `hage web stop` (the file `web.stopped`, and a disabled job) until
+`hage web start`; `hage doctor` does not call it broken.
 _Avoid_: paused, disabled, down (a daemon that is down may still start on the next command).
 
 The **web LaunchAgent** is the macOS job that `hage web install` loads, so launchd starts `hage web`

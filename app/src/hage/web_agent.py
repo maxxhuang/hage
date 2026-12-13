@@ -8,21 +8,13 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from collections.abc import Awaitable, Callable
-from typing import Any
 
-from . import discovery, launch_agent, uninstall, update
-from .client import Client, connect_or_start, ping
+from . import discovery, launch_agent, uninstall
+from .client import CallerFacts, Client, connect_or_start, ping, poll_until
 from .paths import Paths
 
 START_WAIT = launch_agent.START_WAIT
-
-CallerFacts = Callable[[Client], Awaitable[dict[str, Any]]]
-
-
-def supervised_by_web_job(env: dict[str, str] | None = None) -> bool:
-    """True when the web LaunchAgent runs this process. Its job restarts `hage web` on update."""
-    return update.supervisor(env) == {"kind": "launchd", "label": launch_agent.WEB_LABEL}
+DEFAULT_PORT = 8765
 
 
 def serving(paths: Paths, port: int) -> bool:
@@ -77,13 +69,14 @@ async def _install(paths: Paths, client: Client, *, port: int, force: bool) -> i
     if not unloaded:
         print(f"hage web install: launchctl did not unload the job ({text})", file=sys.stderr)
         return 1
-    if not await asyncio.to_thread(_stop_foreground_web, paths, port):
+    if await asyncio.to_thread(uninstall.stop_web_processes, paths.home, port=port):
         print(
             f"hage web install: hage web on port {port} did not stop; the plist is at"
             f" {written['plist']}, not loaded",
             file=sys.stderr,
         )
         return 1
+    paths.web_stopped_marker.unlink(missing_ok=True)
     loaded, text = await asyncio.to_thread(launch_agent.load, launch_agent.WEB_LABEL)
     if not loaded:
         print(
@@ -91,29 +84,15 @@ async def _install(paths: Paths, client: Client, *, port: int, force: bool) -> i
             file=sys.stderr,
         )
         return 1
-    deadline = asyncio.get_running_loop().time() + START_WAIT
-    while not await asyncio.to_thread(serving, paths, port):
-        if asyncio.get_running_loop().time() > deadline:
-            print(
-                f"hage web install: launchd did not bring hage web up on port {port}; see"
-                f" {paths.web_stderr}",
-                file=sys.stderr,
-            )
-            return 1
-        await asyncio.sleep(0.2)
+    if not await poll_until(lambda: asyncio.to_thread(serving, paths, port), START_WAIT):
+        print(
+            f"hage web install: launchd did not bring hage web up on port {port}; see"
+            f" {paths.web_stderr}",
+            file=sys.stderr,
+        )
+        return 1
     print(f"hage web install: launchd runs hage web now on port {port} ({written['plist']}).")
     return 0
-
-
-def _stop_foreground_web(paths: Paths, port: int) -> bool:
-    """Stop the hage web that a person started by hand on this port. False if it did not stop."""
-    for file, pid in uninstall.web_processes(paths.home):
-        if file.name != f"web-{port}.pid":
-            continue
-        if not discovery.stop_process(pid, "web"):
-            return False
-        file.unlink(missing_ok=True)
-    return True
 
 
 async def _uninstall(paths: Paths, caller_facts: CallerFacts) -> int:

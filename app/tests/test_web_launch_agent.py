@@ -11,7 +11,7 @@ import sys
 import pytest
 from conftest import call, running_daemon
 
-from hage import discovery, launch_agent, web_agent
+from hage import discovery, launch_agent, uninstall, update, web_agent
 from hage.cli import _main
 from hage.client import AUTOSTART_ENV, RemoteError, ping
 from hage.extensions.claude.adapter import ClaudeAdapter
@@ -99,6 +99,7 @@ async def test_install_loads_the_web_job_after_it_unloads_the_old_one(
         assert await _main(["--home", str(paths.home), "web", "install"]) == 0
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/{WEB}",
+        f"enable gui/{os.getuid()}/{WEB}",
         f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / f'{WEB}.plist'}",
     ]
 
@@ -120,7 +121,7 @@ async def test_install_stops_a_foreground_web_on_its_port_after_the_job_is_unloa
         stops.append((pid, kind))
         return True
 
-    monkeypatch.setattr(discovery, "stop_process", stop)
+    monkeypatch.setattr(uninstall, "stop_process", stop)
     async with running(paths, adapter):
         code = await _main(["--home", str(paths.home), "web", "install", "--port", "9001"])
     assert code == 0
@@ -265,9 +266,9 @@ async def test_web_uninstall_starts_no_daemon_when_none_is_up(
 
 
 def test_the_web_follows_updates_only_when_no_web_job_runs_it():
-    assert web_agent.supervised_by_web_job({"XPC_SERVICE_NAME": WEB})
-    assert not web_agent.supervised_by_web_job({"XPC_SERVICE_NAME": "com.hage.daemon"})
-    assert not web_agent.supervised_by_web_job({})
+    assert update.supervised_by_web_job({"XPC_SERVICE_NAME": WEB})
+    assert not update.supervised_by_web_job({"XPC_SERVICE_NAME": "com.hage.daemon"})
+    assert not update.supervised_by_web_job({})
 
 
 async def test_the_launchd_web_install_method_rejects_a_port_that_is_not_a_port(paths, adapter):

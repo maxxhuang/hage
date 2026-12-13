@@ -573,7 +573,7 @@ def test_a_companion_off_its_pin_is_something_to_do():
 
 
 def test_a_dependency_out_of_date_is_something_to_do():
-    assert _plan(deps=("websockets missing",)).has_work
+    assert _plan(dependencies=("websockets missing",)).has_work
 
 
 def test_a_daemon_on_another_version_is_something_to_do_even_with_nothing_new():

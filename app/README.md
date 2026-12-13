@@ -238,7 +238,9 @@ It installs the code for the install channel that `hage --version` shows:
   skips the pull, and goes on. It never stashes, resets or switches the branch. It reinstalls
   when `app/pyproject.toml` changed, or when a dependency that the checkout declares is missing or
   outside its version in the tool venv, even with nothing pulled. The reinstall keeps the extras
-  of the install (`hage/app[search]`).
+  of the install (`hage/app[search]`). When no daemon runs and such a dependency is missing, the
+  daemon cannot start, so `hage update` installs first, with nothing to drain, and then starts the
+  daemon (`--no-restart` only installs).
 - **unmanaged** (any other copy): it refuses, prints the commands for each channel, and changes
   nothing.
 
@@ -340,7 +342,8 @@ hage uninstall --yes       # do it
 It does these steps, in this order:
 
 1. It stops each `hage web` that a `web-<port>.pid` file in `$HAGE_HOME` names, then the daemon.
-   A daemon stop ends each session that hage drives and marks it interrupted.
+   A daemon stop ends each session that hage drives and marks it interrupted. It removes the
+   marks `daemon.stopped` and `web.stopped`, so the tool does not keep a daemon off.
 2. It removes what hage wrote into each agent: the hook entry, the hook shim and the hage skill
    file. This is what `hage hook uninstall` removes, for each agent, including an agent whose
    extension is off. Other entries and files of the agent stay.
@@ -359,6 +362,7 @@ files.
   unloaded and its plist removed before the daemon stops, so launchd does not start it again.
 - The LaunchAgent of `hage web` (`hage web install`, see "Run the daemon under launchd") is unloaded
   and its plist removed before `hage web` stops, so launchd does not start it again.
+  The stopped-on-purpose marks `daemon.stopped` and `web.stopped` are removed too.
 - A LaunchAgent that you wrote by hand under another label, or in another folder, restarts
   `hage web` when it stops. Unload it yourself with `launchctl bootout` before `hage web stop`.
   `hage uninstall` does not touch it.
@@ -559,7 +563,7 @@ leaves the plist as it is.
   It says when the code is not the installed hage: run `hage daemon restart` then. `--json` gives
   the same facts.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
-  again. Otherwise it sends SIGTERM to the daemon. It waits for the daemon to end. The sessions that
+  again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the daemon. It waits for the daemon to end. The sessions that
   the daemon drove end as at any daemon stop; the command says how many, and that
   `hage resume --interrupted` resumes them.
 - `hage daemon stop` also writes `daemon.stopped` in the home. While that file exists, no command
@@ -573,9 +577,12 @@ leaves the plist as it is.
   without a terminal `--now` needs `--yes`. `--no-resume` leaves the interrupted sessions
   interrupted. It does not install the new code; `hage update` does.
 - `hage web start` runs `hage web` in a detached process on `--port` (8765 by default), or starts its
-  LaunchAgent when one is installed. `hage web stop` unloads that LaunchAgent, and stops each
-  `hage web` that a pid file in the home names. `hage web restart` stops and starts it.
-  `hage web status` lists each running `hage web` with its port, PID and owner.
+  LaunchAgent when one is installed. A LaunchAgent runs on the port that its plist names, so a
+  `--port` with another number is refused. `hage web stop` unloads and disables that LaunchAgent,
+  writes `web.stopped` in the home (`hage web start` removes it), and stops each `hage web` that a
+  pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
+  running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
+  whether that is the installed hage. `--json` gives the same facts.
 - An agent session cannot start, stop or restart the daemon or `hage web`. The command is refused.
 - On Linux, the daemon's systemd unit is stopped and started with `systemctl --user`. `hage web` has
   no LaunchAgent there; its `start` runs it in a detached process.
