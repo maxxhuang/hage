@@ -187,6 +187,7 @@ async def test_install_stops_the_hand_started_daemon_then_loads_the_plist(
     assert stops == [(os.getpid(), "daemon")]
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/{LABEL}",
+        f"print gui/{os.getuid()}/{LABEL}",
         f"enable gui/{os.getuid()}/{LABEL}",
         f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / f'{LABEL}.plist'}",
     ]
@@ -235,8 +236,44 @@ async def test_uninstall_removes_the_plist_and_unloads_the_job(
         code = await _main(["--home", str(paths.home), "daemon", "uninstall"])
     assert code == 0
     assert not (fake_launch_agent.folder / f"{LABEL}.plist").exists()
-    assert fake_launch_agent.calls() == [f"bootout gui/{os.getuid()}/{LABEL}"]
+    assert fake_launch_agent.calls() == [
+        f"bootout gui/{os.getuid()}/{LABEL}",
+        f"print gui/{os.getuid()}/{LABEL}",
+    ]
     assert "removed" in capsys.readouterr().out
+
+
+async def test_uninstall_returns_only_after_launchd_no_longer_lists_the_job(
+    paths, adapter, fake_launch_agent, stops, capsys
+):
+    async with running(paths, adapter):
+        await _main(["--home", str(paths.home), "daemon", "install"])
+        fake_launch_agent.reset()
+        fake_launch_agent.linger(2)
+        code = await _main(["--home", str(paths.home), "daemon", "uninstall"])
+    assert code == 0
+    assert not (fake_launch_agent.folder / f"{LABEL}.plist").exists()
+    assert fake_launch_agent.calls() == [
+        f"bootout gui/{os.getuid()}/{LABEL}",
+        f"print gui/{os.getuid()}/{LABEL}",
+        f"print gui/{os.getuid()}/{LABEL}",
+        f"print gui/{os.getuid()}/{LABEL}",
+    ]
+    assert "removed" in capsys.readouterr().out
+
+
+async def test_uninstall_keeps_the_plist_when_launchd_still_lists_the_job_after_the_wait(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    monkeypatch.setattr(launch_agent, "UNLOAD_WAIT", 0.0)
+    launch_agent.write_plist(
+        python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+    )
+    fake_launch_agent.linger(10**6)
+    code = await _main(["--home", str(paths.home), "daemon", "uninstall"])
+    assert code == 1
+    assert "still lists" in capsys.readouterr().err
+    assert (fake_launch_agent.folder / f"{LABEL}.plist").exists()
 
 
 async def test_a_plist_that_is_not_there_is_not_an_error_on_uninstall(
@@ -259,7 +296,10 @@ async def test_daemon_uninstall_starts_no_daemon_when_none_is_up(
     assert code == 0
     assert await ping(paths) is None
     assert not (fake_launch_agent.folder / f"{LABEL}.plist").exists()
-    assert fake_launch_agent.calls() == [f"bootout gui/{os.getuid()}/{LABEL}"]
+    assert fake_launch_agent.calls() == [
+        f"bootout gui/{os.getuid()}/{LABEL}",
+        f"print gui/{os.getuid()}/{LABEL}",
+    ]
 
 
 async def test_a_failed_unload_keeps_the_plist_so_the_next_uninstall_can_retry(

@@ -175,11 +175,29 @@ async def test_daemon_stop_under_launchd_unloads_the_job_and_stops_the_daemon(
     assert code == 0
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/com.hage.daemon",
+        f"print gui/{os.getuid()}/com.hage.daemon",
         f"disable gui/{os.getuid()}/com.hage.daemon",
     ]
     assert control_module.stopped_mark(paths) == {
         "supervisor": {"kind": "launchd", "label": "com.hage.daemon"}
     }
+
+
+async def test_daemon_stop_under_launchd_returns_only_after_launchd_no_longer_lists_the_job(
+    paths, adapter, fake_launch_agent, monkeypatch
+):
+    job_plist(fake_launch_agent)
+    fake_launch_agent.linger(2)
+    async with running_daemon(paths, adapter) as d:
+        sigterm_daemon(monkeypatch, d)
+        assert await _main(["--home", str(paths.home), "daemon", "stop"]) == 0
+    assert fake_launch_agent.calls() == [
+        f"bootout gui/{os.getuid()}/com.hage.daemon",
+        f"print gui/{os.getuid()}/com.hage.daemon",
+        f"print gui/{os.getuid()}/com.hage.daemon",
+        f"print gui/{os.getuid()}/com.hage.daemon",
+        f"disable gui/{os.getuid()}/com.hage.daemon",
+    ]
 
 
 async def test_daemon_stop_with_no_daemon_still_unloads_the_job(paths, fake_launch_agent, capsys):
@@ -188,6 +206,7 @@ async def test_daemon_stop_with_no_daemon_still_unloads_the_job(paths, fake_laun
     assert code == 0
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/com.hage.daemon",
+        f"print gui/{os.getuid()}/com.hage.daemon",
         f"disable gui/{os.getuid()}/com.hage.daemon",
     ]
     assert "was not running" in capsys.readouterr().out
@@ -369,6 +388,7 @@ async def test_web_stop_under_its_job_unloads_the_job_first(paths, web_pids, fak
     assert code == 0
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/{WEB_LABEL}",
+        f"print gui/{os.getuid()}/{WEB_LABEL}",
         f"disable gui/{os.getuid()}/{WEB_LABEL}",
     ]
     assert (fake_launch_agent.folder / f"{WEB_LABEL}.plist").exists()
@@ -504,6 +524,7 @@ async def test_web_stop_under_its_job_disables_the_job_and_keeps_it_stopped(
     assert await _main(["--home", str(paths.home), "web", "stop"]) == 0
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/{WEB_LABEL}",
+        f"print gui/{os.getuid()}/{WEB_LABEL}",
         f"disable gui/{os.getuid()}/{WEB_LABEL}",
     ]
     assert (paths.home / "web.stopped").exists()

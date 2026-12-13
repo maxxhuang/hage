@@ -79,16 +79,6 @@ async def gone(pid: int) -> bool:
     return False
 
 
-async def not_loaded(target: str) -> bool:
-    """launchd drops a job when its process has exited, which can be after `bootout` returns."""
-    deadline = time.monotonic() + WAIT
-    while time.monotonic() < deadline:
-        if launchctl("print", target).returncode == launch_agent.NOT_LOADED:
-            return True
-        await asyncio.sleep(0.2)
-    return False
-
-
 async def answering(paths: Paths, not_pid: int | None = None) -> dict:
     deadline = time.monotonic() + WAIT
     while time.monotonic() < deadline:
@@ -274,7 +264,7 @@ async def test_web_job_serves_and_uninstall_removes_it(launch_job, monkeypatch):
     )
 
     assert not job.plist.exists()
-    assert await not_loaded(job.target), launchctl("print", job.target).stdout
+    assert launchctl("print", job.target).returncode == launch_agent.NOT_LOADED
     assert await gone(web_pid)
 
 

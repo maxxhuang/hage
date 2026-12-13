@@ -99,6 +99,7 @@ async def test_install_loads_the_web_job_after_it_unloads_the_old_one(
         assert await _main(["--home", str(paths.home), "web", "install"]) == 0
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/{WEB}",
+        f"print gui/{os.getuid()}/{WEB}",
         f"enable gui/{os.getuid()}/{WEB}",
         f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / f'{WEB}.plist'}",
     ]
@@ -126,7 +127,7 @@ async def test_install_stops_a_foreground_web_on_its_port_after_the_job_is_unloa
         code = await _main(["--home", str(paths.home), "web", "install", "--port", "9001"])
     assert code == 0
     assert stops == [(777, "web")]
-    assert seen_at_stop == [[f"bootout gui/{os.getuid()}/{WEB}"]]
+    assert seen_at_stop == [[f"bootout gui/{os.getuid()}/{WEB}", f"print gui/{os.getuid()}/{WEB}"]]
     assert not (paths.home / "web-9001.pid").exists()
     assert (paths.home / "web-8765.pid").exists()
 
@@ -229,7 +230,35 @@ async def test_install_and_uninstall_leave_no_plist_and_unload_the_job(
         fake_launch_agent.reset()
         assert await _main(["--home", str(paths.home), "web", "uninstall"]) == 0
     assert not (fake_launch_agent.folder / f"{WEB}.plist").exists()
-    assert fake_launch_agent.calls() == [f"bootout gui/{os.getuid()}/{WEB}"]
+    assert fake_launch_agent.calls() == [
+        f"bootout gui/{os.getuid()}/{WEB}",
+        f"print gui/{os.getuid()}/{WEB}",
+    ]
+
+
+async def test_web_uninstall_returns_only_after_launchd_no_longer_lists_the_job(
+    paths, adapter, fake_launch_agent, stops, served
+):
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "web", "install"]) == 0
+        fake_launch_agent.linger(2)
+        assert await _main(["--home", str(paths.home), "web", "uninstall"]) == 0
+    assert not (fake_launch_agent.folder / f"{WEB}.plist").exists()
+    assert fake_launch_agent.calls()[-3:] == [f"print gui/{os.getuid()}/{WEB}"] * 3
+
+
+async def test_a_web_job_still_listed_after_the_wait_keeps_the_web_plist(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    monkeypatch.setattr(launch_agent, "UNLOAD_WAIT", 0.0)
+    launch_agent.write_web_plist(
+        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    )
+    fake_launch_agent.linger(10**6)
+    code = await _main(["--home", str(paths.home), "web", "uninstall"])
+    assert code == 1
+    assert "still lists" in capsys.readouterr().err
+    assert (fake_launch_agent.folder / f"{WEB}.plist").exists()
 
 
 async def test_uninstall_with_no_web_plist_is_not_an_error(
