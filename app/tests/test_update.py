@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
 from conftest import FakeAdapter, call, gated, running_daemon
 
-from hage import cli, dependencies, update, update_check, upgrade, version_check
+from hage import cli, dependencies, launch_agent, update, update_check, upgrade, version_check
 from hage.cli import _main
 from hage.install import InstallChannel
 from hage.paths import Paths
@@ -830,3 +831,48 @@ async def test_check_json_names_a_skipped_pull_when_the_checkout_is_not_behind(
     plan = json.loads(capsys.readouterr().out)
     assert plan["pullSkipped"] == "the checkout is on feature, not main"
     assert plan["behind"] == 0
+
+
+def test_restart_web_kicks_the_web_job_when_its_plist_is_installed(fake_launch_agent, tmp_path):
+    launch_agent.write_web_plist(
+        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+    )
+    assert update.restart_web() is True
+    assert fake_launch_agent.calls() == [f"kickstart -k gui/{os.getuid()}/com.hage.web"]
+
+
+def test_restart_web_does_nothing_without_a_web_plist(fake_launch_agent):
+    assert update.restart_web() is False
+    assert fake_launch_agent.calls() == []
+
+
+def test_restart_web_does_nothing_when_launchd_has_no_web_job_loaded(fake_launch_agent, tmp_path):
+    launch_agent.write_web_plist(
+        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+    )
+    fake_launch_agent.exit(launch_agent.NOT_LOADED)
+    assert update.restart_web() is False
+
+
+async def test_the_update_restarts_hage_web_once_after_the_daemon(
+    paths: Paths, adapter, restarts, monkeypatch, capsys
+):
+    web = []
+    monkeypatch.setattr(update, "restart_web", lambda: web.append(len(restarts)) or False)
+    async with running_daemon(paths, adapter):
+        await _new(paths)
+        assert await _main(["--home", str(paths.home), "update"]) == 0
+    assert web == [1]
+
+
+async def test_a_web_that_does_not_restart_is_said_and_the_update_still_succeeds(
+    paths: Paths, adapter, restarts, monkeypatch, capsys
+):
+    def kick():
+        raise RuntimeError("launchctl kickstart exited 5")
+
+    monkeypatch.setattr(update, "restart_web", kick)
+    async with running_daemon(paths, adapter):
+        await _new(paths)
+        assert await _main(["--home", str(paths.home), "update"]) == 0
+    assert "hage web did not restart: launchctl kickstart exited 5" in capsys.readouterr().err

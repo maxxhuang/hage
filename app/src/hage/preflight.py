@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import plistlib
 import re
 import shutil
 import signal
@@ -23,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import dependencies, discovery, install, toad, update_check, version_check
+from . import dependencies, discovery, install, launch_agent, toad, update_check, version_check
 from . import store as store_module
 from .adapters.base import ProcessHandle, ProcessSignature
 from .agent_skill import AgentSkill
@@ -708,6 +709,37 @@ def _install(paths: Paths) -> Found:
     return Found("ok", looked_for, label)
 
 
+def _web_launch_agent(paths: Paths) -> Found:
+    looked_for = f"the web LaunchAgent, {launch_agent.WEB_LABEL}"
+    plist = launch_agent.plist_path(launch_agent.WEB_LABEL)
+    if not plist.exists():
+        return Found("not applicable", looked_for, reason="none installed")
+    try:
+        body = plistlib.loads(plist.read_bytes())
+    except OSError, ValueError:
+        return Found("broken", looked_for, str(plist), reason=f"{plist} is not a readable plist")
+    arguments = body.get("ProgramArguments") if isinstance(body, dict) else None
+    program = arguments[0] if isinstance(arguments, list) and arguments else None
+    if program != sys.executable:
+        return Found(
+            "broken",
+            looked_for,
+            str(plist),
+            reason=f"it runs {program}, not this hage ({sys.executable})",
+        )
+    code, _ = launch_agent.launchctl("print", f"gui/{os.getuid()}/{launch_agent.WEB_LABEL}")
+    if code == launch_agent.NOT_LOADED:
+        return Found(
+            "broken",
+            looked_for,
+            str(plist),
+            reason="the job is not loaded, so launchd does not run hage web",
+        )
+    if code != 0:
+        return Found("unknown", looked_for, str(plist), reason=f"launchctl exited {code}")
+    return Found("ok", looked_for, f"{plist} (loaded)")
+
+
 def _dependencies(paths: Paths) -> Found:
     looked_for = "the checkout's dependencies in the tool venv"
     channel = install.install_channel()
@@ -856,6 +888,16 @@ CHECKS = (
         off=_model_off,
     ),
     Check(
+        "web-launch-agent",
+        "file",
+        Fix(
+            "run `hage web install` to write the web LaunchAgent and load it",
+            ("hage web install",),
+        ),
+        _web_launch_agent,
+        ("darwin",),
+    ),
+    Check(
         "dependencies",
         "file",
         Fix(
@@ -948,6 +990,15 @@ CORE = (
         "core",
         "`hage update` cannot upgrade this install, so it stays at its version or commit",
         (needs("install"),),
+        show_found=True,
+    ),
+    Feature(
+        "web-launch-agent",
+        "Keep hage web up at login, with its LaunchAgent",
+        "optional",
+        "core",
+        "`hage web` does not start at login, and launchd does not bring it back after a crash",
+        (needs("web-launch-agent"),),
         show_found=True,
     ),
     Feature(

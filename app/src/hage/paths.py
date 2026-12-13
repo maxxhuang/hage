@@ -93,6 +93,11 @@ class Paths:
         return self.home / "daemon.stderr"
 
     @property
+    def web_stderr(self) -> Path:
+        """What `hage web` writes to its stderr when its LaunchAgent runs it (#908)."""
+        return self.home / "web.stderr"
+
+    @property
     def update_marker(self) -> Path:
         """Written by `hage update` before the restart; the next daemon reads it and deletes it."""
         return self.home / "update.json"

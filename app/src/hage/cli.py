@@ -17,7 +17,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import dependencies, discovery, grants, launch_agent, session_window, uninstall, update_check
+from . import (
+    dependencies,
+    discovery,
+    grants,
+    launch_agent,
+    session_window,
+    uninstall,
+    update_check,
+    web_agent,
+)
 from . import update as hage_update
 from .adapters.base import SESSION_ID_ENV
 from .client import (  # noqa: F401 - re-exported
@@ -65,13 +74,17 @@ async def _web(paths: Paths, port: int, open_browser: bool) -> int:
         import webbrowser
 
         webbrowser.open(url)
-    follow = asyncio.ensure_future(_rerun_after_update(paths, port, first))
+    # The web LaunchAgent restarts this process on update, so it must not also run itself again.
+    follow = None
+    if not web_agent.supervised_by_web_job():
+        follow = asyncio.ensure_future(_rerun_after_update(paths, port, first))
     pid_file = uninstall.web_pid_path(paths.home, port)
     await asyncio.to_thread(pid_file.write_text, str(os.getpid()))
     try:
         await server.serve()
     finally:
-        follow.cancel()
+        if follow is not None:
+            follow.cancel()
         pid_file.unlink(missing_ok=True)
     return 0
 
@@ -432,9 +445,19 @@ def _parser() -> argparse.ArgumentParser:
     p_uninstall.add_argument("--purge", action="store_true", help="also remove ~/.hage")
     p_uninstall.add_argument("--yes", action="store_true", help="do not ask")
 
-    p_web = sub.add_parser("web", help="serve the fleet view to a browser on this machine")
+    p_web = sub.add_parser(
+        "web",
+        help="serve the fleet view to a browser on this machine, or install or uninstall its"
+        " LaunchAgent",
+    )
+    p_web.add_argument("action", nargs="?", choices=("install", "uninstall"))
     p_web.add_argument("--port", type=int, default=8765)
     p_web.add_argument("--open", action="store_true", help="open it in the default browser")
+    p_web.add_argument(
+        "--force",
+        action="store_true",
+        help="with install: replace a LaunchAgent plist that differs (the old one is kept as .bak)",
+    )
 
     p_new = sub.add_parser("new", help="create a session")
     # Not a fixed list: the daemon owns the adapter registry and answers for an
@@ -1194,6 +1217,14 @@ async def _main(argv: list[str]) -> int:
         _leave_pane()
     if args.command == "daemon" and args.action:
         return await _launch_agent(paths, args.action, force=args.force)
+    if args.command == "web" and args.action:
+        return await web_agent.run(
+            paths,
+            args.action,
+            port=args.port,
+            force=args.force,
+            caller_facts=_caller_facts,
+        )
     if args.command == "daemon":
         if problem := dependencies.start_problem("hage daemon"):
             print(problem, file=sys.stderr)

@@ -617,6 +617,9 @@ The **daemon LaunchAgent** is the macOS job that `hage daemon install` loads, so
 daemon at login and after a crash. A schedule fires only while the daemon runs.
 _Avoid_: service (a systemd unit is the Linux equivalent, not hage's), autostart (the CLI's lazy start).
 
+The **web LaunchAgent** is the macOS job that `hage web install` loads, so launchd starts `hage web`
+at login and after a crash. It is separate from the daemon LaunchAgent, with its own label.
+
 ## Request
 
 What the human asked for in one [Turn](#turn), inferred from the human's messages in it

@@ -8,8 +8,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import plistlib
 import sqlite3
 import stat
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -17,7 +19,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
-from hage import dependencies, discovery, preflight, version_check
+from hage import dependencies, discovery, launch_agent, preflight, version_check
 from hage.adapters.base import OperationUnavailable
 from hage.cli import _main
 from hage.extensions.agy import hook as agy_hook
@@ -872,6 +874,53 @@ def test_an_unmanaged_copy_is_fixed_by_the_install_sh_one_liner(bin_dir, home, m
     monkeypatch.setattr(preflight.install, "install_channel", lambda: unmanaged)
     fix = unmet(feature(preflight.diagnose(Paths(home)), "hage-install"), "install").check.fix
     assert INSTALL_SH in fix.text
+
+
+def web_plist(folder: Path, python: str = sys.executable) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    body = {"Label": "com.hage.web", "ProgramArguments": [python, "-m", "hage", "web"]}
+    (folder / "com.hage.web.plist").write_bytes(plistlib.dumps(body))
+
+
+def test_the_web_launch_agent_is_not_applicable_without_a_plist(home, fake_launch_agent):
+    found = preflight._web_launch_agent(Paths(home))
+    assert found.state == "not applicable"
+    assert fake_launch_agent.calls() == []
+
+
+def test_the_web_launch_agent_is_ok_when_launchd_loads_it_and_it_runs_this_hage(
+    home, fake_launch_agent
+):
+    web_plist(fake_launch_agent.folder)
+    found = preflight._web_launch_agent(Paths(home))
+    assert found.state == "ok"
+    assert fake_launch_agent.calls() == [f"print gui/{os.getuid()}/com.hage.web"]
+
+
+def test_the_web_launch_agent_is_broken_when_launchd_does_not_load_it(home, fake_launch_agent):
+    web_plist(fake_launch_agent.folder)
+    fake_launch_agent.exit(launch_agent.NOT_LOADED)
+    found = preflight._web_launch_agent(Paths(home))
+    assert found.state == "broken"
+    assert "not loaded" in found.reason
+
+
+def test_the_web_launch_agent_names_the_python_it_runs_when_that_is_another_hage(
+    home, fake_launch_agent
+):
+    web_plist(fake_launch_agent.folder, python="/old/venv/bin/python")
+    found = preflight._web_launch_agent(Paths(home))
+    assert found.state == "broken"
+    assert "/old/venv/bin/python" in found.reason
+
+
+def test_the_web_launch_agent_feature_is_optional_and_off_until_a_plist_exists(
+    bin_dir, home, monkeypatch, fake_launch_agent
+):
+    monkeypatch.setattr(preflight.sys, "platform", "darwin")
+    diagnosed = feature(preflight.diagnose(Paths(home)), "web-launch-agent")
+    assert diagnosed.feature.level == "optional"
+    assert diagnosed.state == "not applicable"
 
 
 def _source_checkout(tmp_path: Path, monkeypatch) -> None:
