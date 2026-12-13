@@ -4976,6 +4976,9 @@ The page also acts:
   `run_in_background`, or one claude moved to the background after its timeout (120 s by
   default) or to let a message in; the end is claude's task notification (`completed`,
   `failed`, `killed` at its time limit: 30 min for a moved command) or a `TaskStop` on the job.
+  A claude `Monitor` watch is a job too, labelled by its description, and it runs through its
+  events: it ends when its command ends (`done`, or `failed` with its code), at its time limit
+  (`stopped`), or by a `TaskStop`.
   omp has a reader with two kinds. A `bash` job: a `bash` call with `async: true` (or one
   omp's `bash.autoBackground` moved, off by default); the end is omp's `async-result` message,
   or a `hub` `wait`/`jobs`/`cancel` result; omp's exit kills the job, so a job with no end after

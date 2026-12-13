@@ -9,6 +9,13 @@ text, where claude's own notice comes last. The end is a `<task-notification>` w
 id; a `TaskStop` on it gives only its own result. A background subagent's notification has an id
 no Bash call gave, so it is not a job.
 Measured on 2.1.285 and 2.1.293, 2026-10-30.
+
+A Monitor call is a job too (kind `monitor`): `toolUseResult.taskId`, or with no `toolUseResult`
+the text "Monitor started (task <id>, …". Each line its command prints is a notification with an
+`<event>` and no `<status>`, so it does not end the job. It ends with a `<status>` (`completed`:
+"stream ended", or "(exit N)"; `failed`: "script failed (exit N)"), or at its time limit with the
+`<event>` "[Monitor expired after …]" and no status (stopped). Measured on 2.1.293 and 2.1.311 in
+736 Monitor calls, 2026-12-13.
 """
 
 from __future__ import annotations
@@ -23,8 +30,11 @@ from . import subagents as claude_subagents
 from .subagents import STATES
 
 _NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
-_TAG = re.compile(r"<(task-id|status|summary)>(.*?)</\1>", re.S)
-_EXIT = re.compile(r"exit code (-?\d+)")
+_TAG = re.compile(r"<(task-id|status|summary|event)>(.*?)</\1>", re.S)
+# The last one: a Bash summary quotes the command first.
+_EXIT = re.compile(r"exit(?: code)? (-?\d+)")
+_MONITOR_ID = re.compile(r"^Monitor started \(task (\w+)")
+_EXPIRED = "[Monitor expired after "
 _OUTPUT = re.compile(r"Output is being written to: (\S+?\.output)")
 # claude writes its notice after any stdout so far, so it starts a line, not the text (#823).
 _ID = re.compile(
@@ -35,6 +45,8 @@ _STOPS = {"TaskStop": "task_id", "KillShell": "shell_id"}
 # A subagent's Bash result can have no `toolUseResult` (2.1.293): its text names the job.
 _WANTED = (
     '"Bash"',
+    '"Monitor"',
+    "Monitor started (task ",
     "TaskStop",
     "KillShell",
     "backgroundTaskId",
@@ -97,8 +109,8 @@ def _take(record: dict[str, Any], found: _Jobs) -> None:
         for block in _blocks(record):
             if block.get("type") != "tool_use" or not isinstance(block.get("input"), dict):
                 continue
-            if block.get("name") == "Bash":
-                found.calls[block.get("id")] = (block["input"], at)
+            if block.get("name") in ("Bash", "Monitor"):
+                found.calls[block.get("id")] = (block["name"], block["input"], at)
             elif block.get("name") in _STOPS:
                 task = block["input"].get(_STOPS[block["name"]])
                 if isinstance(task, str):
@@ -109,13 +121,20 @@ def _take(record: dict[str, Any], found: _Jobs) -> None:
         for body in _NOTE.findall(text):
             tags = dict(_TAG.findall(body))
             task = tags.get("task-id")
-            if task and task not in found.ends:
-                code = _EXIT.search(tags.get("summary", ""))
-                found.ends[task] = (
-                    STATES.get(tags.get("status", ""), "ended"),
-                    int(code.group(1)) if code else None,
-                    at,
-                )
+            if not task or task in found.ends:
+                continue
+            status = tags.get("status")
+            if status is None and "event" in tags:
+                # A Monitor's event: it runs on, unless the event is its time limit.
+                if tags["event"].startswith(_EXPIRED):
+                    found.ends[task] = ("stopped", None, at)
+                continue
+            codes = _EXIT.findall(tags.get("summary", ""))
+            found.ends[task] = (
+                STATES.get(status or "", "ended"),
+                int(codes[-1]) if codes else None,
+                at,
+            )
 
 
 def _take_results(record: dict[str, Any], at: float | None, found: _Jobs) -> None:
@@ -130,26 +149,32 @@ def _take_results(record: dict[str, Any], at: float | None, found: _Jobs) -> Non
             continue
         if call_id not in found.calls:
             continue
-        raw, started_at = found.calls[call_id]
+        name, raw, started_at = found.calls[call_id]
         text = _text_of(block.get("content"))
+        monitor = name == "Monitor"
         notice = 0
         if "toolUseResult" in record:
-            task = outcome.get("backgroundTaskId") if isinstance(outcome, dict) else None
+            key = "taskId" if monitor else "backgroundTaskId"
+            task = outcome.get(key) if isinstance(outcome, dict) else None
+        elif monitor:
+            named = _MONITOR_ID.match(text)
+            task = named and named.group(1)
         else:
             named = list(_ID.finditer(text))
             task = named and (named[-1].group(1) or named[-1].group(2))
             notice = named[-1].start() if named else 0
-        if not isinstance(task, str) or not task:
+        if not isinstance(task, str) or not task or block.get("is_error"):
             continue
-        command = str(raw.get("command") or "")
-        output = (_OUTPUT.findall(text, notice) or [None])[-1]
+        socket = raw.get("ws") if isinstance(raw.get("ws"), dict) else {}
+        command = str(raw.get("command") or socket.get("url") or "")
         found.jobs[task] = {
             "id": task,
             "toolUseId": call_id,
+            "kind": "monitor" if monitor else "bash",
             "label": one_line(raw.get("description") or command),
             "command": command,
-            "how": "asked" if raw.get("run_in_background") else "moved",
-            "output": output,
+            "how": "asked" if monitor or raw.get("run_in_background") else "moved",
+            "output": None if monitor else (_OUTPUT.findall(text, notice) or [None])[-1],
             "startedAt": started_at if started_at is not None else at,
         }
 
@@ -164,7 +189,7 @@ def _row(job: dict[str, Any], started_in: _Jobs, also_ends: _Jobs | None = None)
     stop = next((f for f in files if task in f.stopped), None)
     if state == "running" and stop:
         state, ended_at = "stopped", stop.stopped[task]
-    return job_row(job, state, code, ended_at, job["output"])
+    return job_row(job, state, code, ended_at, job["output"], job["kind"])
 
 
 def _texts(record: dict[str, Any]) -> list[str]:

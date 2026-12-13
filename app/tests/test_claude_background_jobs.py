@@ -360,25 +360,105 @@ def test_a_subagent_notification_stays_out_of_the_list(tmp_path):
     assert claude_subagents.subagents(transcript) == []
 
 
-def test_a_monitor_and_a_plain_bash_call_are_not_jobs(tmp_path):
-    assert (
-        claude_jobs.background_jobs(
-            write(
-                tmp_path,
-                [
-                    bash("toolu_1", "ls"),
-                    result("toolu_1", "a\nb"),
-                    call("toolu_2", "Monitor", command="tail -f x", description="watch"),
-                    result("toolu_2", "Monitor started (task bmon1)", taskId="bmon1"),
-                    queued(
-                        "<task-notification>\n<task-id>bmon1</task-id>\n<summary>Monitor event</summary>"
-                        "\n<event>x</event>\n</task-notification>"
-                    ),
-                ],
-            )
-        )
-        == []
+def test_a_plain_bash_call_is_not_a_job(tmp_path):
+    transcript = write(tmp_path, [bash("toolu_1", "ls"), result("toolu_1", "a\nb")])
+    assert claude_jobs.background_jobs(transcript) == []
+
+
+MONITOR_STARTED = (
+    "Monitor started (task {job}, expires in 30m unless the source ends first; you get one "
+    "notice at expiry — re-arm if you still need the watch). You will be notified on each event."
+)
+
+
+def monitor(job: str = "bmon1") -> list[dict]:
+    """A Monitor call and its start, measured on claude 2.1.311 (2026-12-12)."""
+    return [
+        call(
+            "toolu_2", "Monitor", command="tail -f x", description="issue move", timeout_ms=1800000
+        ),
+        result(
+            "toolu_2",
+            MONITOR_STARTED.format(job=job),
+            taskId=job,
+            timeoutMs=1800000,
+            persistent=False,
+        ),
+    ]
+
+
+def event(job: str, text: str, at: str = "2026-10-29T10:05:00.000Z") -> dict:
+    return queued(
+        f'<task-notification>\n<task-id>{job}</task-id>\n<summary>Monitor event: "issue move"'
+        f"</summary>\n<event>{text}</event>\n</task-notification>",
+        at,
     )
+
+
+def test_a_monitor_is_a_job_that_runs_through_its_events(tmp_path):
+    """Each line a Monitor's command prints comes as a notification with no `<status>`."""
+    job = only(write(tmp_path, [*monitor(), event("bmon1", "#100 transfer ok")]))
+    assert {k: job[k] for k in ("id", "toolUseId", "kind", "label", "command", "how")} == {
+        "id": "bmon1",
+        "toolUseId": "toolu_2",
+        "kind": "monitor",
+        "label": "issue move",
+        "command": "tail -f x",
+        "how": "asked",
+    }
+    assert (job["state"], job["endedAt"]) == ("running", None)
+
+
+def test_a_monitor_that_expires_is_stopped(tmp_path):
+    expired = (
+        "[Monitor expired after 30m with 1 event delivered. Re-arm it if you still need the watch.]"
+    )
+    last = event("bmon1", expired, "2026-10-29T10:30:00.000Z")
+    job = only(write(tmp_path, [*monitor(), event("bmon1", "#100 transfer ok"), last]))
+    assert (job["state"], job["exitCode"], job["endedAt"]) == (
+        "stopped",
+        None,
+        epoch("2026-10-29T10:30:00.000Z"),
+    )
+
+
+def test_a_monitor_whose_command_ends_has_its_exit_code(tmp_path):
+    ends = {
+        ("completed", 'Monitor "issue move" stream ended'): ("done", None),
+        ("completed", 'Monitor "issue move" ended without producing output (exit 0)'): ("done", 0),
+        ("failed", 'Monitor "issue move" script failed (exit 144)'): ("failed", 144),
+    }
+    for (status, summary), want in ends.items():
+        end = queued(note("bmon1", status, summary, "toolu_2"), "2026-10-29T10:06:00.000Z")
+        job = only(write(tmp_path, [*monitor(), event("bmon1", "x"), end]))
+        assert (job["state"], job["exitCode"]) == want, summary
+
+
+def test_task_stop_on_a_monitor_stops_it(tmp_path):
+    job = only(
+        write(
+            tmp_path,
+            [
+                *monitor(),
+                call("toolu_3", "TaskStop", task_id="bmon1"),
+                result("toolu_3", "stopped task bmon1", at="2026-10-29T10:07:00.000Z"),
+            ],
+        )
+    )
+    assert job["state"] == "stopped"
+
+
+def test_a_monitor_with_no_tool_use_result_is_named_by_its_text(tmp_path):
+    """A subagent's Monitor result has no `toolUseResult` (2.1.293): its text names the task."""
+    started = monitor("bmon2")
+    del started[1]["toolUseResult"]
+    assert only(write(tmp_path, started))["id"] == "bmon2"
+
+
+def test_a_monitor_call_that_failed_is_no_job(tmp_path):
+    failed = result("toolu_2", "<tool_use_error>InputValidationError</tool_use_error>", error=True)
+    failed["toolUseResult"] = "InputValidationError: Monitor failed"
+    assert claude_jobs.background_jobs(write(tmp_path, [monitor()[0], failed])) == []
 
 
 def test_no_transcript_gives_no_jobs(tmp_path):
