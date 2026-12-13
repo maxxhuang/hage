@@ -152,6 +152,17 @@ async def test_a_run_stops_the_daemon_removes_the_agents_then_the_tool(
     assert stubbed["uv"] == [["tool", "uninstall", "hage"]]
 
 
+async def test_a_run_clears_the_stopped_on_purpose_mark_even_without_purge(
+    paths, adapter, capsys, stubbed
+):
+    paths.stopped_marker.write_text("{}")
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
+    assert code == 0
+    assert not paths.stopped_marker.exists()
+    assert paths.home.exists()
+
+
 async def test_an_unmanaged_install_is_refused_before_anything_changes(
     paths, adapter, capsys, stubbed, monkeypatch
 ):

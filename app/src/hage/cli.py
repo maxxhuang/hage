@@ -26,6 +26,7 @@ from . import (
     session_window,
     uninstall,
     update_check,
+    version_check,
     web_agent,
 )
 from . import update as hage_update
@@ -36,6 +37,7 @@ from .client import (  # noqa: F401 - re-exported
     RemoteError,
     connect_or_start,
     ping,
+    poll_until,
 )
 from .herdr import drop_pane_identity
 from .install import install_channel
@@ -55,8 +57,7 @@ def _leave_pane() -> None:
 
 
 async def _web(paths: Paths, port: int, open_browser: bool) -> int:
-    if problem := dependencies.start_problem("hage web"):
-        print(problem, file=sys.stderr)
+    if dependencies.start_refused("hage web"):
         return 1
     from . import web
 
@@ -77,16 +78,18 @@ async def _web(paths: Paths, port: int, open_browser: bool) -> int:
         webbrowser.open(url)
     # The web LaunchAgent restarts this process on update, so it must not also run itself again.
     follow = None
-    if not web_agent.supervised_by_web_job():
+    if not hage_update.supervised_by_web_job():
         follow = asyncio.ensure_future(_rerun_after_update(paths, port, first))
     pid_file = uninstall.web_pid_path(paths.home, port)
+    info = {"startedAt": time.time(), "codePath": version_check.CODE_PATH}
     await asyncio.to_thread(pid_file.write_text, str(os.getpid()))
+    await asyncio.to_thread(uninstall.web_info_path(paths.home, port).write_text, json.dumps(info))
     try:
         await server.serve()
     finally:
         if follow is not None:
             follow.cancel()
-        pid_file.unlink(missing_ok=True)
+        uninstall.remove_web_files(paths.home, port)
     return 0
 
 
@@ -396,11 +399,11 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_daemon = sub.add_parser(
-        "daemon", help="run the daemon in the foreground, or install or uninstall its LaunchAgent"
+        "daemon",
+        help="run the daemon in the foreground; start, stop, restart or status it; or install or"
+        " uninstall its LaunchAgent",
     )
-    p_daemon.add_argument(
-        "action", nargs="?", choices=("install", "uninstall", "start", "stop", "restart", "status")
-    )
+    p_daemon.add_argument("action", nargs="?", choices=("install", "uninstall", *control.ACTIONS))
     p_daemon.add_argument("--json", action="store_true", help="with status: the facts as JSON")
     p_daemon.add_argument("--now", action="store_true", help="with restart: cut the running turns")
     p_daemon.add_argument("--yes", action="store_true", help="answer yes to a question about cuts")
@@ -456,15 +459,16 @@ def _parser() -> argparse.ArgumentParser:
 
     p_web = sub.add_parser(
         "web",
-        help="serve the fleet view to a browser on this machine, or install or uninstall its"
-        " LaunchAgent",
+        help="serve the fleet view to a browser on this machine; start, stop, restart or status"
+        " it; or install or uninstall its LaunchAgent",
     )
+    p_web.add_argument("action", nargs="?", choices=("install", "uninstall", *control.ACTIONS))
     p_web.add_argument(
-        "action",
-        nargs="?",
-        choices=("install", "uninstall", "start", "stop", "restart", "status"),
+        "--port",
+        type=int,
+        default=None,
+        help="the port (default 8765; a LaunchAgent keeps its own)",
     )
-    p_web.add_argument("--port", type=int, default=8765)
     p_web.add_argument("--json", action="store_true", help="with status: the facts as JSON")
     p_web.add_argument("--detached", action="store_true", help=argparse.SUPPRESS)
     p_web.add_argument("--open", action="store_true", help="open it in the default browser")
@@ -1158,16 +1162,13 @@ async def _install_launch_agent(paths: Paths, client: Client, *, force: bool = F
             file=sys.stderr,
         )
         return 1
-    deadline = asyncio.get_running_loop().time() + launch_agent.START_WAIT
-    while not await ping(paths):
-        if asyncio.get_running_loop().time() > deadline:
-            print(
-                f"hage daemon install: launchd did not bring the daemon up; see {paths.log}"
-                f" and {paths.daemon_stderr}",
-                file=sys.stderr,
-            )
-            return 1
-        await asyncio.sleep(0.2)
+    if not await poll_until(lambda: ping(paths), launch_agent.START_WAIT):
+        print(
+            f"hage daemon install: launchd did not bring the daemon up; see {paths.log}"
+            f" and {paths.daemon_stderr}",
+            file=sys.stderr,
+        )
+        return 1
     print(f"hage daemon install: launchd runs the daemon now ({written['plist']}).")
     return 0
 
@@ -1231,7 +1232,7 @@ async def _main(argv: list[str]) -> int:
 
     if args.command in ("daemon", "web"):
         _leave_pane()
-    if args.command == "daemon" and args.action in control.DAEMON_ACTIONS:
+    if args.command == "daemon" and args.action in control.ACTIONS:
         return await control.daemon(
             paths,
             args.action,
@@ -1243,7 +1244,7 @@ async def _main(argv: list[str]) -> int:
         )
     if args.command == "daemon" and args.action:
         return await _launch_agent(paths, args.action, force=args.force)
-    if args.command == "web" and args.action in control.WEB_ACTIONS:
+    if args.command == "web" and args.action in control.ACTIONS:
         return await control.web(
             paths,
             args.action,
@@ -1256,13 +1257,12 @@ async def _main(argv: list[str]) -> int:
         return await web_agent.run(
             paths,
             args.action,
-            port=args.port,
+            port=args.port or web_agent.DEFAULT_PORT,
             force=args.force,
             caller_facts=_caller_facts,
         )
     if args.command == "daemon":
-        if problem := dependencies.start_problem("hage daemon"):
-            print(problem, file=sys.stderr)
+        if dependencies.start_refused("hage daemon"):
             return 1
         from . import daemon as daemon_module
         from . import daemon_log
@@ -1275,7 +1275,7 @@ async def _main(argv: list[str]) -> int:
             return 1
         return 0
     if args.command == "web":
-        return await _web(paths, args.port, args.open)
+        return await _web(paths, args.port or web_agent.DEFAULT_PORT, args.open)
     if args.command == "doctor":
         return await doctor(paths, problems=args.problems)
     if args.command == "update-companions":
@@ -1303,6 +1303,8 @@ async def _main(argv: list[str]) -> int:
                 "hage resume: --model and --effort name one session, not --interrupted"
             )
 
+    if args.command == "update" and await hage_update.stranded(paths):
+        return await hage_update.run_without_daemon(paths, args)
     client = await _cli_client(paths)
     try:
         if args.command == "new":

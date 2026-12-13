@@ -103,6 +103,11 @@ class Paths:
         return self.home / "daemon.stopped"
 
     @property
+    def web_stopped_marker(self) -> Path:
+        """Written by `hage web stop`: the web LaunchAgent stays off until `hage web start` (#909)."""
+        return self.home / "web.stopped"
+
+    @property
     def control_log(self) -> Path:
         """What a detached `hage web restart` prints, since it runs in its own process (#909)."""
         return self.home / "control.log"

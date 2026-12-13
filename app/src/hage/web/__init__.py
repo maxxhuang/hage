@@ -427,7 +427,7 @@ def create_app(
         try:
             client = await Client.connect(paths)
         except FileNotFoundError, ConnectionRefusedError:
-            raise Refused(_down(paths)) from None
+            raise Refused(await asyncio.to_thread(_down, paths)) from None
         try:
             return await asyncio.wait_for(client.call(method, params, on_notification), timeout)
         except TimeoutError as exc:

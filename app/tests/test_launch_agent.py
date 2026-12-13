@@ -187,6 +187,7 @@ async def test_install_stops_the_hand_started_daemon_then_loads_the_plist(
     assert stops == [(os.getpid(), "daemon")]
     assert fake_launch_agent.calls() == [
         f"bootout gui/{os.getuid()}/{LABEL}",
+        f"enable gui/{os.getuid()}/{LABEL}",
         f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / f'{LABEL}.plist'}",
     ]
     assert "launchd runs the daemon" in out

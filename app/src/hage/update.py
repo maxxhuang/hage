@@ -31,6 +31,7 @@ from .client import (
     connect_or_start,
     launchctl_kickstart,
     ping,
+    poll_until,
 )
 from .discovery import stop_process
 from .install import InstallChannel, install_channel
@@ -95,7 +96,7 @@ class Plan:
     # The companions off their pin, as lines.
     companions: tuple[str, ...] = ()
     # source: what the checkout declares and the tool venv lacks.
-    deps: tuple[str, ...] = ()
+    dependencies: tuple[str, ...] = ()
     # None: no daemon runs.
     daemon: Daemon | None = None
 
@@ -127,7 +128,10 @@ class Plan:
     @property
     def has_work(self) -> bool:
         return (
-            self.new_code or bool(self.companions) or bool(self.deps) or self.mismatch is not None
+            self.new_code
+            or bool(self.companions)
+            or bool(self.dependencies)
+            or self.mismatch is not None
         )
 
 
@@ -148,7 +152,7 @@ async def plan(paths: Paths) -> Plan:
         target=record.get("latest") if channel.channel == "release" and newer else None,
         behind=int(record.get("behind") or 0),
         companions=tuple(await _companions(paths)),
-        deps=tuple(await asyncio.to_thread(dependencies.source_problems, channel)),
+        dependencies=tuple(await asyncio.to_thread(dependencies.source_problems, channel)),
         daemon=await _daemon(paths),
     )
 
@@ -245,8 +249,8 @@ def _plan_lines(found: Plan, paths: Paths) -> list[str]:
     lines = [f"target: {_target(found)}"]
     if skipped := found.skipped_pull:
         lines.append(f"pull: skipped, {skipped}")
-    if found.deps:
-        lines.append(f"dependencies out of date: {'; '.join(found.deps)}")
+    if found.dependencies:
+        lines.append(f"dependencies out of date: {'; '.join(found.dependencies)}")
     lines += [f"companion: {line}" for line in found.companions]
     if found.daemon is None:
         lines.append("daemon: not running; nothing waits and nothing restarts")
@@ -303,7 +307,7 @@ def _plan_fields(found: Plan, paths: Paths) -> dict[str, Any]:
         "behind": found.behind,
         "pullSkipped": found.skipped_pull,
         "companions": list(found.companions),
-        "dependencies": list(found.deps),
+        "dependencies": list(found.dependencies),
         "mismatch": found.mismatch is not None,
         "autoCheck": update_check.off_reason(paths) or "on",
         "daemon": None
@@ -375,6 +379,11 @@ def supervisor(
             if units:
                 return {"kind": "systemd", "unit": units[-1]}
     return None
+
+
+def supervised_by_web_job(env: dict[str, str] | None = None) -> bool:
+    """True when the web LaunchAgent runs this process: its job restarts `hage web` on update."""
+    return supervisor(env) == {"kind": "launchd", "label": launch_agent.WEB_LABEL}
 
 
 def restart_command(supervisor: dict[str, str], uid: int) -> list[str]:
@@ -486,20 +495,9 @@ async def _running_since(paths: Paths, pid: int | None, expected: str) -> bool:
     return answer is not None and answer.get("pid") != pid and answer.get("version") == expected
 
 
-async def _wait_until(check: Callable[[], Any], limit: float, failure: str) -> None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + limit
-    while not await _true(check):
-        if loop.time() >= deadline:
-            raise RuntimeError(failure)
-        await asyncio.sleep(0.2)
-
-
-async def _true(check: Callable[[], Any]) -> bool:
-    result = check()
-    if isinstance(result, Awaitable):
-        result = await result
-    return bool(result)
+async def _wait_until(check: Callable[[], Awaitable[bool]], limit: float, failure: str) -> None:
+    if not await poll_until(check, limit):
+        raise RuntimeError(failure)
 
 
 async def run(client: Client, paths: Paths, args: Any) -> int:
@@ -521,14 +519,44 @@ async def run(client: Client, paths: Paths, args: Any) -> int:
         return 0
     if args.no_restart:
         return await _install_only(paths)
-    if args.detached or (caller is None and not _run_by_web_job()):
+    if args.detached or (caller is None and not supervised_by_web_job()):
         return await _update(client, paths, args, caller=caller)
     return _detach(paths, args, caller)
 
 
-def _run_by_web_job() -> bool:
-    """A command that the web LaunchAgent's process runs: its restart kicks that job (#908)."""
-    return supervisor() == {"kind": "launchd", "label": launch_agent.WEB_LABEL}
+async def stranded(paths: Paths) -> bool:
+    """No daemon runs, and its start would refuse for the checkout's dependencies (#910): the
+    install is what lets it start."""
+    if await ping(paths) is not None:
+        return False
+    return await asyncio.to_thread(dependencies.start_problem, "hage daemon") is not None
+
+
+async def run_without_daemon(paths: Paths, args: Any) -> int:
+    """`hage update` for a stranded daemon: nothing runs to drain, so install, then start it."""
+    try:
+        upgrade.check_uv()
+    except InstallError as exc:
+        _say(f"hage update: {exc}.")
+        return 1
+    try:
+        installed = await asyncio.to_thread(install_new_code, paths)
+    except (InstallError, OSError, subprocess.SubprocessError) as exc:
+        _say(f"hage update: the install failed: {exc}. Nothing was restarted.")
+        return 1
+    _report_install(installed)
+    if args.no_restart:
+        _say("Not restarted (--no-restart). No daemon runs; the next command starts it.")
+        return 0
+    try:
+        client = await connect_or_start(paths)
+    except DaemonUnreachable as exc:
+        _say(f"hage update: the new code is installed, but the daemon did not start: {exc}")
+        return 1
+    await client.close()
+    _say("hage started the daemon with the new code.")
+    await _finish(paths)
+    return 0
 
 
 async def _caller_session(client: Client) -> str | None:
@@ -573,28 +601,37 @@ async def _install_only(paths: Paths) -> int:
     return 0
 
 
+@dataclass(frozen=True)
+class DrainOptions:
+    """The flags that the busy-session rules read, and the command that names itself in their text."""
+
+    now: bool
+    yes: bool
+    command: str
+
+
 async def drain(
-    client: Client, args: Any, caller: str | None, interactive: bool
+    client: Client, options: DrainOptions, caller: str | None, interactive: bool
 ) -> dict[str, Any] | None:
     """Hold new prompts and wait for the busy sessions, or cut them, as `hage update` does. None
     when the wait is refused: the drain has ended, and nothing changed."""
     status = await client.call("update.begin", {"caller": caller})
     keep = asyncio.ensure_future(_renew(client, caller))
     try:
-        if not args.now:
-            status = await _wait_idle(client, status, caller)
+        if not options.now:
+            status = await _wait_idle(client, status, caller, options)
         if status["busy"]:
-            if not await _may_cut(status, args, interactive):
+            if not await _may_cut(status, options, interactive):
                 await _end(client)
                 return None
-        if status["busy"] and args.now:
+        if status["busy"] and options.now:
             _say(
-                f"Stopping now: {_turns(status)} will be cut and not sent again."
-                " They resume after the update."
+                f"{options.command}: stopping now: {_turns(status)} will be cut and not sent"
+                " again. They resume after it."
             )
     except asyncio.CancelledError:
         await _end(client)
-        _say("Update cancelled. Held prompts are sent now.")
+        _say(f"{options.command}: cancelled. Held prompts are sent now.")
         raise
     finally:
         if not keep.done():
@@ -604,7 +641,9 @@ async def drain(
 
 async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -> int:
     interactive = sys.stdin.isatty() and not args.detached
-    status = await drain(client, args, caller, interactive)
+    status = await drain(
+        client, DrainOptions(now=args.now, yes=args.yes, command="hage update"), caller, interactive
+    )
     if status is None:
         return 1
 
@@ -711,7 +750,9 @@ async def _renew(client: Client, caller: str | None) -> None:
             await client.call("update.status", {"caller": caller})
 
 
-async def _wait_idle(client: Client, status: dict[str, Any], caller: str | None) -> dict[str, Any]:
+async def _wait_idle(
+    client: Client, status: dict[str, Any], caller: str | None, options: DrainOptions
+) -> dict[str, Any]:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + DRAIN_LIMIT
     shown: str | None = None
@@ -722,7 +763,7 @@ async def _wait_idle(client: Client, status: dict[str, Any], caller: str | None)
             noun = "session" if count == 1 else "sessions"
             _say(
                 f"Waiting for {count} {noun} to finish: {text}. Ctrl-C to cancel, or run"
-                " `hage update --now` to stop them."
+                f" `{options.command} --now` to stop them."
             )
             shown = text
         await asyncio.sleep(DRAIN_POLL)
@@ -730,30 +771,31 @@ async def _wait_idle(client: Client, status: dict[str, Any], caller: str | None)
     return status
 
 
-async def _may_cut(status: dict[str, Any], args: Any, interactive: bool) -> bool:
-    """Whether the update goes on with busy sessions. A soft restart that timed out, and a hard
+async def _may_cut(status: dict[str, Any], options: DrainOptions, interactive: bool) -> bool:
+    """Whether the command goes on with busy sessions. A soft restart that timed out, and a hard
     restart, ask on a terminal; with no terminal they refuse, and change nothing."""
-    if args.yes:
+    if options.yes:
         return True
+    command = options.command
     if not interactive:
-        if args.now:
+        if options.now:
             _say(
-                f"hage update: stopping now cuts {_turns(status)}. Add --yes to cut them."
+                f"{command}: stopping now cuts {_turns(status)}. Add --yes to cut them."
                 " Nothing changed."
             )
         else:
             _say(
-                f"hage update: {_turns(status)} still busy after"
-                f" {int(DRAIN_LIMIT // 60)} min. Nothing changed. Run `hage update --now` to"
-                " cut them and update."
+                f"{command}: {_turns(status)} still busy after"
+                f" {int(DRAIN_LIMIT // 60)} min. Nothing changed. Run `{command} --now` to"
+                " cut them and go on."
             )
         return False
-    if not args.now:
+    if not options.now:
         _say(f"Busy after {int(DRAIN_LIMIT // 60)} min: {_busy_text(status['busy'])}.")
-    answer = await asyncio.to_thread(input, f"Cut {_turns(status)} and update now? [y/N] ")
+    answer = await asyncio.to_thread(input, f"Cut {_turns(status)} now? [y/N] ")
     if answer.strip().lower() in ("y", "yes"):
         return True
-    _say("Update cancelled. Held prompts are sent now.")
+    _say(f"{command}: cancelled. Held prompts are sent now.")
     return False
 
 

@@ -19,9 +19,9 @@
 Preconditions: the baseline in `README.md`. Use the verify instance only. No real `launchctl` or `systemctl` is run: the instance's home is not the default home, so no LaunchAgent serves it (`launch_agent.serves`), and the status shows owner "none".
 
 - `daemon-status`: `"$VH" record daemon-status "$VH" hage daemon status`. Exit 0; the output says `daemon: running` and a pid.
-- `daemon-stop-marks`: `"$VH" record daemon-stop-marks "$VH" hage daemon stop`. Exit 0. Then `ls "$HV_ROOT/home/daemon.stopped"` (the instance's home, as `$VH` prints it) exists. `"$VH" record daemon-stop-marks-refused "$VH" hage ls` exits 1 and prints "stopped with `hage daemon stop`".
+- `daemon-stop-marks`: `"$VH" record daemon-stop-marks "$VH" hage daemon stop`. Exit 0 and prints "It interrupted 0 sessions" (a verify instance drives no session unless the run started one; then it names the count and `hage resume --interrupted`). Then `ls "$HV_ROOT/home/daemon.stopped"` (the instance's home, as `$VH` prints it) exists. `"$VH" record daemon-stop-marks-refused "$VH" hage ls` exits 1 and prints "stopped with `hage daemon stop`".
 - `daemon-start-clears`: `"$VH" record daemon-start-clears "$VH" hage daemon start`. Exit 0, the mark is gone, and `"$VH" hage ls` answers.
-- `web-control`: `"$VH" record web-control-start "$VH" hage web start --port <free port>`, then `"$VH" record web-control-status "$VH" hage web status`, then `"$VH" record web-control-stop "$VH" hage web stop`. Each exits 0; the status line names the port and the pid.
+- `web-control`: `"$VH" record web-control-start "$VH" hage web start --port <free port>`, then `"$VH" record web-control-status "$VH" hage web status`, then `"$VH" record web-control-stop "$VH" hage web stop`. Each exits 0; the status line names the port and the pid. The status also has `started` and `code` lines: the code line is the folder of the code that `hage web` runs, and an `installed` line says whether it matches the installed hage (a verify instance runs its own checkout, so the line may say NOT the installed hage).
 
 ## Gotchas
 

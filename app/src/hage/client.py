@@ -6,7 +6,7 @@ import asyncio
 import os
 import plistlib
 import sys
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,18 @@ TURN_FAILED = -32013
 
 class DaemonUnreachable(RuntimeError):
     pass
+
+
+async def poll_until(check: Callable[[], Awaitable[Any]], limit: float, step: float = 0.2) -> Any:
+    """The first truthy result of `check`, polled every `step` s; None when `limit` s pass first."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + limit
+    while True:
+        if result := await check():
+            return result
+        if loop.time() >= deadline:
+            return None
+        await asyncio.sleep(step)
 
 
 class RemoteError(RuntimeError):
@@ -74,6 +86,8 @@ class Client:
             if "method" in message and on_notification is not None:
                 on_notification(message["method"], message.get("params") or {})
 
+
+CallerFacts = Callable[[Client], Awaitable[dict[str, Any]]]
 
 # The variables a launchd or systemd job sets for the process it runs. A daemon that a command
 # starts is not that job's process, so it must not inherit them (`hage update`, #687).

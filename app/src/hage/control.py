@@ -1,7 +1,8 @@
 """`hage daemon start|stop|restart|status` and `hage web start|stop|restart|status` (#909).
 
 The logic runs in the CLI process, not in the daemon: the daemon may be down, and a stop must not
-depend on it. Only the daemon's own check (`control.daemon`, `control.web`) runs in the daemon."""
+depend on it. The daemon checks only the caller, through its `control.daemon` and `control.web`
+methods."""
 
 from __future__ import annotations
 
@@ -12,20 +13,25 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from . import dependencies, discovery, launch_agent, uninstall, update, version_check, web_agent
-from .client import Client, DaemonUnreachable, connect_or_start, launchctl_kickstart, ping
+from .client import (
+    CallerFacts,
+    Client,
+    DaemonUnreachable,
+    connect_or_start,
+    launchctl_kickstart,
+    ping,
+    poll_until,
+)
 from .paths import Paths
 
-DAEMON_ACTIONS = ("start", "stop", "restart", "status")
-WEB_ACTIONS = ("start", "stop", "restart", "status")
+ACTIONS = ("start", "stop", "restart", "status")
 WEB_LABEL = launch_agent.WEB_LABEL
 STOP_WAIT = 15.0
-CallerFacts = Callable[[Any], Awaitable[dict[str, Any]]]
 
 
 def mark_stopped(paths: Paths, supervisor: dict[str, str] | None) -> None:
@@ -44,10 +50,6 @@ def stopped_mark(paths: Paths) -> dict[str, Any] | None:
         return None
     except ValueError:
         return {"supervisor": None}
-
-
-def installed_code_path() -> str:
-    return version_check.CODE_PATH
 
 
 def spawn_detached(command: list[str], log: Path) -> None:
@@ -73,16 +75,6 @@ async def _granted(paths: Paths, caller_facts: CallerFacts, method: str) -> None
         await client.call(method)
     finally:
         await client.close()
-
-
-async def _gone(paths: Paths) -> bool:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + STOP_WAIT
-    while await ping(paths) is not None:
-        if loop.time() >= deadline:
-            return False
-        await asyncio.sleep(0.1)
-    return True
 
 
 async def daemon(
@@ -122,8 +114,9 @@ async def _restart(paths: Paths, caller_facts: CallerFacts, args: Options) -> in
         return await _start(paths)
     client = await Client.connect(paths)
     client.facts = await caller_facts(client)
+    drain = update.DrainOptions(now=args.now, yes=args.yes, command="hage daemon restart")
     try:
-        status = await update.drain(client, args, None, sys.stdin.isatty())
+        status = await update.drain(client, drain, None, sys.stdin.isatty())
     finally:
         await client.close()
     if status is None:
@@ -145,8 +138,7 @@ async def _restart(paths: Paths, caller_facts: CallerFacts, args: Options) -> in
 
 
 async def _start(paths: Paths) -> int:
-    if problem := dependencies.start_problem("hage daemon"):
-        print(problem, file=sys.stderr)
+    if dependencies.start_refused("hage daemon"):
         return 1
     mark = stopped_mark(paths) or {}
     clear_stopped(paths)
@@ -193,13 +185,7 @@ async def _job_up(paths: Paths, owner: str) -> int:
 
 
 async def _wait_running(paths: Paths) -> dict[str, Any] | None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + STOP_WAIT
-    while loop.time() < deadline:
-        if answer := await ping(paths):
-            return answer
-        await asyncio.sleep(0.1)
-    return None
+    return await poll_until(lambda: ping(paths), STOP_WAIT, 0.1)
 
 
 async def _status(paths: Paths, as_json: bool) -> int:
@@ -220,7 +206,7 @@ async def _daemon_facts(paths: Paths) -> dict[str, Any]:
         "version": None,
         "startedAt": None,
         "codePath": None,
-        "installedCodePath": installed_code_path(),
+        "installedCodePath": version_check.CODE_PATH,
         "matchesInstalled": None,
         "owner": None,
     }
@@ -257,28 +243,43 @@ def _owner(supervisor: dict[str, str] | None) -> str:
     return f"systemd unit {supervisor['unit']}"
 
 
+def _started_text(stamp: float | None) -> str:
+    if stamp is None:
+        return "unknown"
+    return time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(stamp))
+
+
+def _installed_text(matches: bool | None, restart: str) -> str:
+    if matches is None:
+        return "unknown: it does not say which code it runs"
+    if matches:
+        return "matches the installed hage"
+    return f"NOT the installed hage ({version_check.CODE_PATH}). Run `{restart}` to load it."
+
+
 def _daemon_text(facts: dict[str, Any]) -> str:
     if not facts["running"]:
         if facts["stoppedOnPurpose"]:
             return "daemon: not running; stopped on purpose (`hage daemon start` starts it)"
         return "daemon: not running; the next command starts it"
-    started = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(facts["startedAt"]))
     lines = [
         "daemon: running",
         f"  {'pid':<12}{facts['pid']}",
         f"  {'version':<12}{facts['version']}",
-        f"  {'started':<12}{started}",
+        f"  {'started':<12}{_started_text(facts['startedAt'])}",
         f"  {'code':<12}{facts['codePath']}",
+        f"  {'installed':<12}{_installed_text(facts['matchesInstalled'], 'hage daemon restart')}",
+        f"  {'owner':<12}{facts['owner']}",
     ]
-    if facts["matchesInstalled"]:
-        lines.append(f"  {'installed':<12}matches the installed hage")
-    else:
-        lines.append(
-            f"  {'installed':<12}NOT the installed hage ({facts['installedCodePath']}). Run"
-            " `hage daemon restart` to load it."
-        )
-    lines.append(f"  {'owner':<12}{facts['owner']}")
     return "\n".join(lines)
+
+
+def _interrupted_text(count: int) -> str:
+    if count == 0:
+        return "It interrupted no session."
+    if count == 1:
+        return "It interrupted 1 session; `hage resume --interrupted` resumes it."
+    return f"It interrupted {count} sessions; `hage resume --interrupted` resumes them."
 
 
 async def _stop(paths: Paths) -> int:
@@ -300,14 +301,25 @@ async def _stop(paths: Paths) -> int:
     if not await _gone(paths):
         print("hage daemon stop: the daemon still answers after its stop.", file=sys.stderr)
         return 1
-    print("hage daemon stop: the daemon stopped. No command starts it until `hage daemon start`.")
+    interrupted = _interrupted_text(answer.get("drivenSessions", 0))
+    print(
+        f"hage daemon stop: the daemon stopped. {interrupted} No command starts the daemon until"
+        " `hage daemon start`."
+    )
     return 0
+
+
+async def _gone(paths: Paths) -> bool:
+    async def absent() -> bool:
+        return await ping(paths) is None
+
+    return bool(await poll_until(absent, STOP_WAIT, 0.1))
 
 
 async def _job_stopped(paths: Paths, job: dict[str, str]) -> bool:
     """Unload the launchd job or stop the systemd unit, so the job does not start the daemon again."""
     if job["kind"] == "launchd":
-        ok, text = await asyncio.to_thread(launch_agent.unload)
+        ok, text = await asyncio.to_thread(launch_agent.stop, launch_agent.LABEL)
         if ok:
             return True
         message = f"launchctl did not unload the job ({text})"
@@ -352,7 +364,7 @@ async def web(
     paths: Paths,
     action: str,
     *,
-    port: int,
+    port: int | None,
     caller_facts: CallerFacts,
     as_json: bool = False,
     detached: bool = False,
@@ -363,6 +375,16 @@ async def web(
         await _granted(paths, caller_facts, "control.web")
     if action == "stop":
         return _web_stop(paths)
+    if _web_job_installed() and (job_port := launch_agent.plist_port(WEB_LABEL)) is not None:
+        if port is not None and port != job_port:
+            print(
+                f"hage web {action}: the web LaunchAgent runs on port {job_port}, not {port}."
+                f" Run `hage web install --port {port} --force` to move it.",
+                file=sys.stderr,
+            )
+            return 1
+        port = job_port
+    port = port or web_agent.DEFAULT_PORT
     if action == "start":
         return await _web_start(paths, port)
     return await _web_restart(paths, port, detached)
@@ -373,47 +395,65 @@ def _web_job_installed() -> bool:
 
 
 def _launchd_pid() -> int | None:
-    code, text = launch_agent.launchctl("print", f"gui/{os.getuid()}/{WEB_LABEL}")
+    code, text = launch_agent.print_job(WEB_LABEL)
     found = PID_IN_PRINT.search(text) if code == 0 else None
     return int(found.group(1)) if found else None
 
 
 def _web_running(paths: Paths) -> list[dict[str, Any]]:
     job_pid = _launchd_pid() if _web_job_installed() else None
-    return [
-        {
-            "port": int(file.name.removeprefix("web-").removesuffix(".pid")),
-            "pid": pid,
-            "owner": "launchd job " + WEB_LABEL if pid == job_pid else "a command started it",
-        }
-        for file, pid in uninstall.web_processes(paths.home)
-    ]
+    rows = []
+    for file, pid in uninstall.web_processes(paths.home):
+        port = uninstall.port_of(file)
+        info = uninstall.web_info(paths.home, port) or {}
+        code = info.get("codePath")
+        rows.append(
+            {
+                "port": port,
+                "pid": pid,
+                "owner": "launchd job " + WEB_LABEL if pid == job_pid else "a command started it",
+                "startedAt": info.get("startedAt"),
+                "codePath": code,
+                "matchesInstalled": None if code is None else code == version_check.CODE_PATH,
+            }
+        )
+    return rows
 
 
 def _web_status(paths: Paths, as_json: bool) -> int:
     running = _web_running(paths)
     if as_json:
-        print(json.dumps({"running": running, "launchdJob": _web_job_installed()}))
+        print(
+            json.dumps(
+                {
+                    "running": running,
+                    "launchdJob": _web_job_installed(),
+                    "installedCodePath": version_check.CODE_PATH,
+                }
+            )
+        )
         return 0
     if not running:
         print("web: not running")
     for row in running:
         print(f"web: running on port {row['port']} (pid {row['pid']}), owner: {row['owner']}")
+        print(f"  {'started':<12}{_started_text(row['startedAt'])}")
+        print(f"  {'code':<12}{row['codePath'] or 'unknown'}")
+        print(f"  {'installed':<12}{_installed_text(row['matchesInstalled'], 'hage web restart')}")
     return 0
 
 
 def _web_stop(paths: Paths) -> int:
     if _web_job_installed():
-        unloaded, text = launch_agent.unload(WEB_LABEL)
-        if not unloaded:
+        stopped, text = launch_agent.stop(WEB_LABEL)
+        if not stopped:
             print(f"hage web stop: launchctl did not unload the job ({text})", file=sys.stderr)
             return 1
     found = uninstall.web_processes(paths.home)
-    for file, pid in found:
-        if not discovery.stop_process(pid, "web"):
-            print(f"hage web stop: hage web (pid {pid}) did not stop.", file=sys.stderr)
-            return 1
-        file.unlink(missing_ok=True)
+    if failed := uninstall.stop_web_processes(paths.home):
+        print(f"hage web stop: hage web (pid {failed[0]}) did not stop.", file=sys.stderr)
+        return 1
+    paths.web_stopped_marker.write_text("{}")
     print(
         "hage web stop: hage web stopped." if found else "hage web stop: hage web was not running."
     )
@@ -424,14 +464,14 @@ async def _web_start(paths: Paths, port: int) -> int:
     if web_agent.serving(paths, port):
         print(f"hage web start: hage web already runs on port {port}.")
         return 0
-    if problem := dependencies.start_problem("hage web"):
-        print(problem, file=sys.stderr)
+    if dependencies.start_refused("hage web"):
         return 1
     try:
         client = await connect_or_start(paths)
         await client.close()
     except DaemonUnreachable as exc:
         print(f"hage web start: {exc}; the page shows it.", file=sys.stderr)
+    paths.web_stopped_marker.unlink(missing_ok=True)
     if _web_job_installed():
         loaded, _ = await asyncio.to_thread(launch_agent.load, WEB_LABEL)
         if not loaded:
@@ -463,17 +503,14 @@ async def _web_start(paths: Paths, port: int) -> int:
 
 
 async def _web_serving(paths: Paths, port: int) -> bool:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + STOP_WAIT
-    while loop.time() < deadline:
-        if await asyncio.to_thread(web_agent.serving, paths, port):
-            return True
-        await asyncio.sleep(0.2)
-    return False
+    answer = await poll_until(
+        lambda: asyncio.to_thread(web_agent.serving, paths, port), STOP_WAIT, 0.2
+    )
+    return bool(answer)
 
 
 async def _web_restart(paths: Paths, port: int, detached: bool) -> int:
-    if not detached and web_agent.supervised_by_web_job():
+    if not detached and update.supervised_by_web_job():
         command = [
             sys.executable,
             "-m",

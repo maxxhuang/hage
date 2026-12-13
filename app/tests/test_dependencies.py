@@ -40,6 +40,15 @@ def _receipt(extras: list[str]) -> dict:
     return {"tool": {"requirements": [{"name": "hage", "extras": extras}]}}
 
 
+REAL_START_PROBLEM = dependencies.start_problem
+
+
+@pytest.fixture(autouse=True)
+def real_start_problem(monkeypatch):
+    """conftest stubs `start_problem` for every test; these tests check the real one."""
+    monkeypatch.setattr(dependencies, "start_problem", REAL_START_PROBLEM)
+
+
 @pytest.fixture(autouse=True)
 def no_receipt(monkeypatch):
     monkeypatch.setattr(install, "read_receipt", lambda prefix=None: None)
@@ -180,6 +189,45 @@ async def test_the_daemon_prints_one_line_and_starts_nothing_when_a_dependency_i
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert "hage daemon: dependencies out of date (websockets missing)" in err
+
+
+async def test_hage_update_installs_first_when_no_daemon_can_start_for_a_dependency(
+    paths: Paths, stale_checkout, monkeypatch, capsys
+):
+    """No daemon runs and the start refuses: nothing to drain, so `hage update` installs, then
+    starts the daemon. It does not wait for a daemon that the install would have to start."""
+    from hage import cli, upgrade
+    from hage import update as hage_update
+    from hage.client import DaemonUnreachable
+
+    events: list[str] = []
+
+    async def refused(paths, *args, **kwargs):
+        events.append("lazy start")
+        raise DaemonUnreachable("the daemon stopped at start")
+
+    class Connected:
+        async def close(self) -> None:
+            return None
+
+    async def started(paths, *args, **kwargs):
+        events.append("start")
+        return Connected()
+
+    monkeypatch.setattr(cli, "connect_or_start", refused)
+    monkeypatch.setattr(hage_update, "connect_or_start", started)
+    monkeypatch.setattr(upgrade, "check_uv", lambda: None)
+    monkeypatch.setattr(
+        hage_update, "install_new_code", lambda paths: events.append("install") or object()
+    )
+    monkeypatch.setattr(hage_update, "_report_install", lambda installed: None)
+
+    async def no_doctor(paths):
+        return None
+
+    monkeypatch.setattr(hage_update, "_finish", no_doctor)
+    assert await _main(["--home", str(paths.home), "update"]) == 0
+    assert events == ["install", "start"]
 
 
 def test_start_problem_is_none_when_nothing_is_missing(monkeypatch, tmp_path, venv):

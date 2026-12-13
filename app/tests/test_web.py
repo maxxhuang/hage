@@ -12,6 +12,7 @@ import re
 import shlex
 import socket
 import sys
+import threading
 
 import httpx2
 import pytest
@@ -353,6 +354,27 @@ async def test_with_no_daemon_the_page_loads_and_says_so(paths):
     assert page.status_code == 200
     assert reply.status_code == 503
     assert reply.json()["error"] == "daemon-unreachable"
+
+
+async def test_with_no_daemon_the_stopped_mark_is_read_off_the_loop(paths, monkeypatch):
+    """The mark is a file read on each refused call, so it runs off the daemon loop (concern 30)."""
+    loop_thread = threading.get_ident()
+    ran_on: list[int] = []
+    real_down = web._down
+
+    def down(paths):
+        ran_on.append(threading.get_ident())
+        return real_down(paths)
+
+    monkeypatch.setattr(web, "_down", down)
+    async with browser(paths) as b:
+        reply = await b.post(
+            "/api/rpc",
+            json={"method": "session.list"},
+            headers={"X-Hage-Token": "s3cret"},
+        )
+    assert reply.status_code == 503
+    assert ran_on and loop_thread not in ran_on
 
 
 async def test_a_daemon_error_comes_back_as_the_daemons_words(paths, daemon):

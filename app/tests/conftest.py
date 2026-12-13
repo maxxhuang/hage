@@ -870,6 +870,16 @@ def no_supervisor(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
+# `dependencies.start_problem` reads the tool venv's distributions and the install channel. A test
+# that starts a daemon or `hage web` through the CLI sees no host state (concern 29); the tests of
+# `start_problem` itself restore it (test_dependencies.py).
+@pytest.fixture(autouse=True)
+def no_host_dependencies(monkeypatch):
+    from hage import dependencies
+
+    monkeypatch.setattr(dependencies, "start_problem", lambda command: None)
+
+
 # A shell with the open trace on must not turn it on in a test's hage web, Toad or proxy.
 @pytest.fixture(autouse=True)
 def no_open_trace(monkeypatch):
