@@ -284,10 +284,10 @@ async def test_a_daemon_half_reads_jobs_as_session_background_jobs_gives_them(pa
         {"id": "bq1", "state": "running", "endedAt": None},
         {"id": "bq2", "state": "done", "endedAt": 9.0},
     ]
-    async with running_daemon(paths, adapter) as daemon:
+    async with running_daemon(paths, adapter):
         sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
         alive = await call(paths, "ext.probe.jobs", {"id": sid})
-        daemon.store.set_liveness(sid, "unknown")
+        await call(paths, "session.stop", {"sessionId": sid})
         gone = await call(paths, "ext.probe.jobs", {"id": sid})
         core = await call(paths, "session.backgroundJobs", {"sessionId": sid})
     assert [j["state"] for j in alive["backgroundJobs"]] == ["running", "done"]

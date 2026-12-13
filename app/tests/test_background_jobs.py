@@ -12,6 +12,7 @@ import test_codex_background_jobs as codex
 import test_omp_background_jobs as omp_jobs
 from conftest import FakeAdapter, call, running_daemon
 
+from hage.adapters.base import Discovered, ProcessHandle
 from hage.cli import _main
 from hage.extensions.agy.adapter import AgyAdapter
 from hage.extensions.claude.adapter import ClaudeAdapter
@@ -22,6 +23,37 @@ from hage.paths import Paths
 
 async def new_session(paths: Paths) -> str:
     return (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+
+
+def foreign(d) -> str:
+    """A session hage found and does not drive, with no process: not alive."""
+    sid = "s_foreign1"
+    d.store.adopt(
+        session_id=sid,
+        agent_type="fake",
+        agent_session_id="f-1",
+        cwd="/tmp",
+        transcript_path=None,
+        last_activity_at=time.time(),
+        discovered_at=time.time(),
+    )
+    return sid
+
+
+def in_terminal(adapter: FakeAdapter, pid: int):
+    """The scan that shows `pid` as the fake agent of a session that a terminal started: hage
+    finds it and does not drive it, so its stored liveness stays `unknown`."""
+    adapter.processes[pid] = Discovered(
+        agent_session_id="f-1", path="/t/f.jsonl", cwd="/work", last_activity_at=time.time()
+    )
+    handles = [ProcessHandle(pid=pid, argv=("fake",), started_at=time.time())]
+    return lambda: handles
+
+
+async def found_session(paths: Paths) -> dict:
+    await call(paths, "session.discover")
+    [row] = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
+    return row
 
 
 async def test_session_background_jobs_gives_what_the_agent_records(paths: Paths) -> None:
@@ -40,13 +72,25 @@ async def test_a_running_job_of_a_session_that_is_not_alive_ended(paths: Paths) 
         {"id": "bq2", "state": "failed", "endedAt": 9.0},
     ]
     async with running_daemon(paths, adapter) as d:
-        sid = await new_session(paths)
-        d.store.set_liveness(sid, "unknown")
+        sid = foreign(d)
         reply = await call(paths, "session.backgroundJobs", {"sessionId": sid})
     assert [(j["state"], j["endedAt"]) for j in reply["backgroundJobs"]] == [
         ("ended", None),
         ("failed", 9.0),
     ]
+
+
+async def test_a_running_job_of_a_live_session_hage_does_not_drive_runs(
+    paths: Paths, live_pid: int
+) -> None:
+    """Alive is what the session's process does now, not the liveness stored at discovery."""
+    adapter = FakeAdapter()
+    adapter.job_list = [{"id": "bq1", "state": "running", "endedAt": None}]
+    async with running_daemon(paths, adapter, scan=in_terminal(adapter, live_pid)):
+        row = await found_session(paths)
+        reply = await call(paths, "session.backgroundJobs", {"sessionId": row["sessionId"]})
+    assert (row["origin"], row["liveness"]) == ("foreign", "alive")
+    assert [j["state"] for j in reply["backgroundJobs"]] == ["running"]
 
 
 async def test_a_process_whose_state_the_agent_read_outlives_the_session(paths: Paths) -> None:
@@ -61,8 +105,7 @@ async def test_a_process_whose_state_the_agent_read_outlives_the_session(paths: 
         }
     ]
     async with running_daemon(paths, adapter) as d:
-        sid = await new_session(paths)
-        d.store.set_liveness(sid, "unknown")
+        sid = foreign(d)
         reply = await call(paths, "session.backgroundJobs", {"sessionId": sid})
     assert [j["state"] for j in reply["backgroundJobs"]] == ["running"]
 

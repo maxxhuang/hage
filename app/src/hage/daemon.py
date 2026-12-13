@@ -5911,7 +5911,7 @@ class Daemon:
         )
         readable = found is not None
         found = found or []
-        if row.liveness != "alive":
+        if self._liveness(row)[0] != "alive":
             found = ended(found)
         return {"sessionId": row.session_id, "readable": readable, "subagents": found}
 
@@ -5930,7 +5930,7 @@ class Daemon:
         )
         readable = found is not None
         found = found or []
-        if row.liveness != "alive":
+        if self._liveness(row)[0] != "alive":
             found = [job if job.get("outlivesSession") else ended_if_running(job) for job in found]
         return {"sessionId": row.session_id, "readable": readable, "backgroundJobs": found}
 
