@@ -6,6 +6,7 @@
 
 - `release`: `uv tool upgrade hage`. After a rollback, the receipt pins the old version, so the update installs `hage@latest` instead.
 - `source`: `git pull --ff-only` on a clean `main`; a reinstall when `app/pyproject.toml` changed; a skipped pull prints its reason.
+- `source-dependencies`: a reinstall when the checkout declares a dependency that the tool venv lacks, with nothing to pull. The reinstall keeps the install's extras (`hage/app[search]`).
 - `unmanaged`: a copy that uv did not install is refused before the drain, and nothing changes.
 - `rollback-release`: a new hage that does not start is replaced by the old version; the store backup is restored when that start migrated the store.
 - `rollback-source`: no automatic rollback. hage stays stopped, and the update prints the old commit and the commands to go back.
@@ -26,6 +27,7 @@ Preconditions: the baseline in `README.md` is not needed. Run each install in a 
 - Source: a scratch repo with a copy of the worktree on `main`, a bare origin, and a clone as the checkout. Install with `uv tool install --editable <checkout>/app` into the scratch tool dir. Push a version bump from a peer clone, then `hage update`: expect `pulled main`, the reinstall, and `hage --version` = `source, main@<sha>`.
 - Source failure: push a commit whose `app/src/hage/__main__.py` stops at import. `hage update` exits 1 with `hage stays stopped`, and the printed `git reset --hard` restores the checkout.
 - Unmanaged: run `hage update` from the worktree's `app/.venv/bin/hage`. Expect exit 1 and the `not installed by uv` message.
+- Source dependencies: on the scratch source install of `Source` (nothing to pull), remove a declared dependency from the scratch tool venv, for example `uv pip uninstall --python <scratch tool venv>/bin/python websockets`. Expect `hage update --check` to exit 1 with `dependencies out of date: websockets missing`, and `hage web` to print one line with `run \`hage update\`` and no traceback. Then `hage update` exits 0 and reinstalls (`reinstalled for dependencies out of date`); `hage update --check` exits 0 and `websockets` is installed again.
 
 ## Gotchas
 
