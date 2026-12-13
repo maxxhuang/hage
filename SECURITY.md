@@ -155,8 +155,13 @@ access. The points below say what hage protects, and what it stores, opens and r
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each
   `web-<port>.pid` file in the hage home. It runs `uv tool uninstall hage` (on the default home
   only), and with `--purge` it deletes the hage home. It removes the hook entries, shims and
-  skill files that hage wrote into each agent's folders, and the daemon's LaunchAgent plist (after
-  it unloads the job), and nothing else. An agent session cannot run it.
+  skill files that hage wrote into each agent's folders, and the LaunchAgent plists of the daemon
+  and of `hage web` (after it unloads each job), and nothing else. An agent session cannot run it.
+- **LaunchAgent (`hage web install`, macOS).** It writes `com.hage.web.plist` into
+  `~/Library/LaunchAgents` (or `HAGE_LAUNCH_AGENTS_DIR`) and loads it, as the daemon's install does
+  below. launchd then runs `python -m hage web --port <port>` as your user at each login and after
+  each crash. The plist holds the `PATH` and the agent-binary paths of the install, and no secret.
+  An agent session cannot run it or `hage web uninstall`.
 - **LaunchAgent (`hage daemon install`, macOS).** It writes `com.hage.daemon.plist` into
   `~/Library/LaunchAgents` (or `HAGE_LAUNCH_AGENTS_DIR`) and loads it with `launchctl bootstrap`,
   with your permissions. launchd then runs `python -m hage daemon` as your user at each login and

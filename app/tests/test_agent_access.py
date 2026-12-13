@@ -174,6 +174,8 @@ async def test_update_is_ungated_for_an_agent_caller_with_every_level_off(paths,
         (["ext", "inferred", "suggestName"], "ext"),
         (["daemon", "install"], "daemon install"),
         (["daemon", "uninstall"], "daemon uninstall"),
+        (["web", "install"], "web install"),
+        (["web", "uninstall"], "web uninstall"),
     ],
 )
 async def test_never_operations_are_refused_with_no_switch(paths, agent, argv, operation):

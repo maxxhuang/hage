@@ -104,6 +104,10 @@ async def run(
         for item in agent["paths"]:
             verb = "entry   " if item["entry"] else "remove  "
             lines.append(f"  {verb} {item['path']}")
+    web_plist = launch_agent.plist_path(launch_agent.WEB_LABEL)
+    if web_plist.exists():
+        lines.append(f"unload  launchd job {launch_agent.WEB_LABEL} (the web LaunchAgent)")
+        lines.append(f"remove  {web_plist}")
     agent_plist = launch_agent.plist_path()
     if agent_plist.exists():
         lines.append(f"unload  launchd job {launch_agent.LABEL} (the LaunchAgent)")
@@ -119,6 +123,17 @@ async def run(
         print("dry run: nothing changed")
         return 0
 
+    # The web job goes before its process stops: a KeepAlive job would start hage web again.
+    if web_plist.exists():
+        unloaded, text = await asyncio.to_thread(launch_agent.unload, launch_agent.WEB_LABEL)
+        if not unloaded:
+            print(
+                f"hage uninstall: launchctl did not unload {launch_agent.WEB_LABEL} ({text});"
+                " nothing else changed.",
+                file=sys.stderr,
+            )
+            return 1
+        launch_agent.remove_plist(launch_agent.WEB_LABEL)
     for _file, pid in webs:
         if not await asyncio.to_thread(stop_process, pid, "web"):
             print(

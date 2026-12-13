@@ -19,6 +19,7 @@ Preconditions: the baseline in `README.md`.
 
 - Install the claude hook: `"$VH" hage hook install --agent claude`. It writes into the scratch `HOME`.
 - Record the plan: `"$VH" record uninstall-dry-run "$VH" hage uninstall --dry-run`. The output names the claude settings file and the shim under `$HV_ROOT/h`, and it says that the tool is kept. `"$VH" hage hook status` must still say installed.
+- LaunchAgents in the plan: with a scratch `$LA` folder (see `daemon-launchd.md`) and a placeholder `$LA/com.hage.web.plist`, `"$VH" record uninstall-dry-run-web "$VH" hage uninstall --dry-run` lists `unload  launchd job com.hage.web (the web LaunchAgent)` and `remove <plist>` after the agents' entries and before the tool line. The dry run changes nothing: the placeholder stays. See `web-launchd.md`.
 - Record the refusal: `"$VH" record uninstall-refused-unmanaged "$VH" hage uninstall --yes`. The instance runs from a `uv sync` venv with no uv receipt, so the exit code is 1, and the claude settings file still holds the hage entry.
 
 ## Gotchas

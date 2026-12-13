@@ -161,13 +161,14 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Trigger**: the feature uses an OS feature: a process table (`ps`, `lsof`, `/proc`), an exit
   watch (kqueue, pidfd), AppleScript, or a path that differs per OS.
 - **Action**: say what it does on each OS, as README "Install" does for `ps` and `lsof`. If one OS
-  is not supported, the `hage doctor` row says so (concern 2). The daemon's LaunchAgent
-  (`hage daemon install`) is macOS only; on Linux the command refuses, and the doctor fix names
-  a systemd user unit (README "Run the daemon under launchd"). Schedules fire only while the daemon runs (concern 33).
+  is not supported, the `hage doctor` row says so (concern 2). The LaunchAgents of the daemon
+  (`hage daemon install`) and of `hage web` (`hage web install`) are macOS only; on Linux the
+  commands refuse, and the doctor fix names a systemd user unit (README "Run the daemon under
+  launchd"). Schedules fire only while the daemon runs (concern 33).
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_discovery.py`; partly manual
-- **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`; partly manual
+- **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
 

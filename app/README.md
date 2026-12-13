@@ -269,9 +269,10 @@ runs another version than the one installed, or hage's code on disk changed afte
 loaded it (a local edit, or an update installed with `--no-restart`), that is a **version
 mismatch**. Each hage command prints one stderr line, and hage web lists a problem in Needs you:
 "hage is running X, installed is Y. Run `hage update` to finish." Neither restarts anything. A daemon older than this check names no
-version, so it shows as "an older version". `hage update` restarts the daemon, and `hage web` runs
-itself again on the new code, at the same port; its pages reload. Its Conversation tab Toads stop
-with it, as at any stop. It works on macOS and Linux.
+version, so it shows as "an older version". `hage update` restarts the daemon. `hage web` runs
+itself again on the new code, at the same port, or, when its LaunchAgent runs it, `hage update`
+restarts it through that job. Its pages reload. Its Conversation tab Toads stop with it, as at any
+stop. It works on macOS and Linux.
 
 - **Rollback.** The new hage must answer with its version within 30 s of the restart. If it does
   not, the update rolls back:
@@ -292,9 +293,9 @@ with it, as at any stop. It works on macOS and Linux.
 - **Sessions.** The update resumes the sessions it interrupted, also a session whose turn it cut.
   The cut prompt is not sent again. `--no-resume` leaves them interrupted (`hage resume
   --interrupted`).
-- **Restart.** Under launchd, `hage update` restarts the daemon with `launchctl kickstart -k`.
-  Under systemd (a user unit), it runs `systemctl --user restart`. Otherwise it stops the daemon,
-  and the next hage command starts it. A daemon that a command starts does not take the launchd
+- **Restart.** Under launchd, `hage update` restarts the daemon with `launchctl kickstart -k`, and
+  `hage web` the same way when its LaunchAgent is installed. Under systemd (a user unit), it runs
+  `systemctl --user restart`. Otherwise it stops the daemon, and the next hage command starts it. A daemon that a command starts does not take the launchd
   or systemd identity of that command, so it is never restarted as another job.
 - **From an agent session.** A driven session's `hage update` runs in a separate process that
   logs to `$HAGE_HOME/update.log`. The session's own turn is cut, and the session resumes after
@@ -345,8 +346,11 @@ files.
 - An agent session cannot run `hage uninstall`; it is Never for agent sessions.
 - The LaunchAgent of the daemon (`hage daemon install`, see "Run the daemon under launchd") is
   unloaded and its plist removed before the daemon stops, so launchd does not start it again.
-- A LaunchAgent that you wrote for `hage web` (see "Run the daemon under launchd") restarts it
-  when it stops. Unload it first with `launchctl bootout`. `hage uninstall` does not touch it.
+- The LaunchAgent of `hage web` (`hage web install`, see "Run the daemon under launchd") is unloaded
+  and its plist removed before `hage web` stops, so launchd does not start it again.
+- A LaunchAgent that you wrote by hand under another label, or in another folder, restarts
+  `hage web` when it stops. Unload it first with `launchctl bootout`. `hage uninstall` does not
+  touch it.
 - A `hage web` that runs with another `HAGE_HOME` is not stopped; stop it with Ctrl-C.
 - `hage uninstall` reads the process table with `ps`, as the daemon does (see "Install").
 
@@ -490,23 +494,36 @@ The install serves the default home (`~/.hage`) only. It stops a daemon that you
 and the sessions that daemon drives end, as at any daemon stop: run it when no turn runs. An
 agent session cannot run it.
 
-For `hage web`, or a daemon plist that you write yourself, write one plist for each, in
-`~/Library/LaunchAgents/`, with `ProgramArguments` such as `<path>/hage daemon` (or
-`<path>/hage web`). The keys that matter:
+On macOS, `hage web install` does the same for `hage web`: it writes
+`~/Library/LaunchAgents/com.hage.web.plist` and loads it, so `hage web` starts at login and comes
+back after a crash. The job runs `python -m hage web --port <port>` (8765 unless `--port` says
+otherwise). The plist holds the `PATH` and the agent paths of the shell that ran the install, as the
+daemon's does. Its stdout and stderr go to `$HAGE_HOME/web.stderr`. The job sets `ProcessType` to
+`Interactive` (see below).
+
+`hage web install` follows the rules of `hage daemon install`: an existing plist with another body
+is not replaced without `--force` (the old file is kept as `com.hage.web.plist.bak`), the install
+serves the default home only, and an agent session cannot run it. It unloads the job, stops a
+`hage web` that you started by hand on the same port, loads the job, and waits until the web
+answers. `hage web uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
+Linux has no `hage web install`; keep `hage web` up there with a systemd user unit.
+
+For a daemon plist that you write yourself, write one in `~/Library/LaunchAgents/`, with
+`ProgramArguments` such as `<path>/hage daemon`. The keys that matter:
 
 - `EnvironmentVariables` → `PATH`: launchd gives a short `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`).
   Put the folders of the agent binaries, `node` and `claude` on it, or set the `HAGE_*` paths of
   the agents (`HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_PI_ACP`, `HAGE_PI`;
   see "Configuration"). Set `HAGE_HOME` only for a home other than `~/.hage`. Then run
   `hage doctor` with the same environment.
-- `ProcessType` → `Interactive`, for `hage web` only: the job and its children (the Toad apps and
-  the acp-proxies that it starts) get the interactive CPU class. Without it they run at the default
+- `ProcessType` → `Interactive`, for `hage web` only (`hage web install` writes it): the job and
+  its children (the Toad apps and the acp-proxies that it starts) get the interactive CPU class. Without it they run at the default
   class and lose CPU to other work on a loaded machine (a busy loop got 1.00 core as an `Interactive`
   job and 0.79-0.92 core as a default job at load 70-190). The class also takes CPU from your other
   apps while the machine is loaded. Leave the daemon at the default: its agent children inherit the
   class of their parent, so `Interactive` there would raise the agents too.
 - `KeepAlive` (`true`) and `RunAtLoad` (`true`): launchd starts the daemon again after it stops.
-  `hage daemon install` writes both.
+  `hage daemon install` and `hage web install` write both.
   Without them, the next `hage` command starts it, as it does with no plist.
 - `StandardOutPath` and `StandardErrorPath`: these get only what comes before the log is set up.
   The daemon's log is `$HAGE_HOME/daemon.log` all the same. `hage web` logs to its stderr.
@@ -1283,7 +1300,7 @@ one writer: two processes on it never see each other's turns and damage its reco
 | `HAGE_SESSION_ID` | Set by hage, not by you: the hage session id in the process of a session hage starts, with `HAGE_HOME` set to the home of the daemon that started it, so `hage describe` and `hage name` find their own session (see "Your own session"). |
 | `HAGE_INFERENCE` | `off` stops the model summaries (Subject, Activity, History text, artifact descriptions) and meaning search; `on` turns them on. Unset, they run only in the default `~/.hage`: a test home summarises nothing unless told. |
 | `HAGE_AUTOSTART` | `0` stops the lazy start: a command with no daemon running fails with "daemon is not running" instead of starting one. The tests set it. |
-| `HAGE_LAUNCH_AGENTS_DIR` | The folder of the daemon's LaunchAgent plist, for `hage daemon install` (default `~/Library/LaunchAgents`). The tests set it, so no test writes the real folder. |
+| `HAGE_LAUNCH_AGENTS_DIR` | The folder of the LaunchAgent plists of the daemon and of `hage web`, for `hage daemon install` and `hage web install` (default `~/Library/LaunchAgents`). The tests set it, so no test writes the real folder. |
 | `HAGE_NO_UPDATE_CHECK` | `1` stops the daemon's update check, so it makes no network call for a newer hage, and no update notice shows (see "Upgrade"). The tests set it. |
 | `HAGE_CLAUDE_ACP` | Path to `claude-agent-acp` if it is not on `PATH`. |
 | `HAGE_OMP` | Path to `omp` if it is not on `PATH`. |
@@ -5628,7 +5645,7 @@ after it finds the caller (below), and before the command runs. Each operation h
 | Talk | on | `message send`, `reply`, `withdraw`; `assistant draft`; `schedule add` of a message schedule |
 | Organise | on | `name`, `describe` and `assign` on its own session, `name --advise`, `task new`, `task rename` and `task set` on the task of its own session, `artifacts keep`/`--look-back`, `search index` and `search unindex` (the index set of sessions on disk; no target rule), the On disk rescan (`ext.search.rescan`) |
 | Drive | off | `new`, `prompt`, `resume`, `stop`, `cancel`, never on its own session; `search resume`; `schedule add` of a prompt (never to its own session), `edit`, `rename`, `delete`, `pause`, `resume`, `run now`, `cancel`, `ask-cancel`, `new-kept` (for a command schedule: `pause` only) |
-| Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
+| Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `web install`, `web uninstall`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
 
 Core keeps its table in `hage.grants.CORE` (socket method → level); an extension declares its
 own in `extension.json` (`access`, see "hage extensions"). An operation with no level is refused

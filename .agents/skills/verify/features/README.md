@@ -56,6 +56,7 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.
 - [Update notice](./update-notice.md): a newer hage is out: one CLI line, a closable Needs you notice, the doctor row, and the off switches.
 - [Daemon LaunchAgent](./daemon-launchd.md): `hage daemon install` is refused in a verify instance; `hage daemon uninstall` unloads the job before it removes the plist (a fake `launchctl`).
+- [Web LaunchAgent](./web-launchd.md): `hage web install` is refused in a verify instance; `hage web uninstall` unloads the job before it removes the plist (a fake `launchctl`).
 - [Uninstall](./uninstall.md): `hage uninstall` stops hage, removes what it wrote into each agent, and removes the tool; a dry run lists it.
 - [Toad views](./toad-views.md): the Conversation tab and Watch in Herdr show a session in Toad; a closed tool card builds its content when it opens.
 - [Page socket](./page-socket.md): the page's calls, events and journal follows on one WebSocket; an open does not wait behind slow polls.

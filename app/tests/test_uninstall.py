@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import call, running_daemon
 
-from hage import discovery, uninstall
+from hage import discovery, launch_agent, uninstall
 from hage.cli import _main
 from hage.extensions.agy.adapter import AgyAdapter
 from hage.extensions.claude.adapter import ClaudeAdapter
@@ -271,4 +271,60 @@ async def test_a_failed_unload_keeps_the_launch_agent_plist_and_the_daemon(
     assert code == 1
     assert "launchctl did not unload" in capsys.readouterr().err
     assert (fake_launch_agent.folder / "com.hage.daemon.plist").exists()
+    assert stopped == []
+
+
+async def test_a_run_unloads_the_web_launch_agent_before_hage_web_stops(
+    paths, adapter, monkeypatch, fake_launch_agent
+):
+    (paths.home / "web-8765.pid").write_text("777")
+    web = [discovery.Process(777, 1, 0, ("/x/bin/hage", "web", "--port", "8765"))]
+    monkeypatch.setattr(discovery, "table", lambda: web)
+    launch_agent.write_web_plist(
+        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    )
+    seen_at_stop = []
+
+    def stop(pid, kind):
+        seen_at_stop.append((pid, kind, fake_launch_agent.calls()))
+        return True
+
+    monkeypatch.setattr(uninstall, "stop_process", stop)
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
+    assert code == 0
+    assert seen_at_stop[0] == (777, "web", [f"bootout gui/{os.getuid()}/com.hage.web"])
+    assert not (fake_launch_agent.folder / "com.hage.web.plist").exists()
+
+
+async def test_a_dry_run_lists_the_web_launch_agent_it_would_unload_and_remove(
+    paths, adapter, fake_launch_agent, capsys
+):
+    launch_agent.write_web_plist(
+        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    )
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "uninstall", "--dry-run"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert f"remove  {fake_launch_agent.folder / 'com.hage.web.plist'}" in out
+    assert "unload  launchd job com.hage.web" in out
+    assert (fake_launch_agent.folder / "com.hage.web.plist").exists()
+    assert fake_launch_agent.calls() == []
+
+
+async def test_a_failed_web_unload_keeps_the_web_plist_and_the_daemon(
+    paths, adapter, monkeypatch, fake_launch_agent, capsys
+):
+    stopped = []
+    monkeypatch.setattr(uninstall, "stop_process", lambda pid, kind: stopped.append(pid) or True)
+    launch_agent.write_web_plist(
+        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    )
+    fake_launch_agent.exit(5)
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
+    assert code == 1
+    assert "launchctl did not unload com.hage.web" in capsys.readouterr().err
+    assert (fake_launch_agent.folder / "com.hage.web.plist").exists()
     assert stopped == []

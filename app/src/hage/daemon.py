@@ -3630,9 +3630,18 @@ class Daemon:
         return {**result, "skill": skill, "state": self._hook_state(part)}
 
     async def _rpc_launchd_install(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
+        return await self._write_launchd_plist(params, web=False)
+
+    async def _rpc_launchd_webInstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
+        return await self._write_launchd_plist(params, web=True)
+
+    async def _write_launchd_plist(self, params: dict[str, Any], *, web: bool) -> dict[str, Any]:
         path_env, python = params.get("path"), params.get("python")
         if not isinstance(path_env, str) or not isinstance(python, str) or not python:
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "path and python are strings")
+        port = params.get("port")
+        if web and (not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536):
+            raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "port is a number from 1 to 65535")
         if not launch_agent.supported():
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "a LaunchAgent is macOS only")
         if not launch_agent.serves(self.paths.home):
@@ -3644,21 +3653,34 @@ class Daemon:
             isinstance(v, str) for v in agent_env.values()
         ):
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "agentEnv is a map of strings")
+        env = launch_agent.agent_env(agent_env)
+        force = bool(params.get("force"))
         try:
-            written = await asyncio.to_thread(
-                launch_agent.write_plist,
-                python=python,
-                path_env=path_env,
-                stderr=self.paths.daemon_stderr,
-                env=launch_agent.agent_env(agent_env),
-                force=bool(params.get("force")),
-            )
+            if web:
+                written = await asyncio.to_thread(
+                    launch_agent.write_web_plist,
+                    python=python,
+                    path_env=path_env,
+                    port=port,
+                    log=self.paths.web_stderr,
+                    env=env,
+                    force=force,
+                )
+            else:
+                written = await asyncio.to_thread(
+                    launch_agent.write_plist,
+                    python=python,
+                    path_env=path_env,
+                    stderr=self.paths.daemon_stderr,
+                    env=env,
+                    force=force,
+                )
         except launch_agent.PlistConflict as exc:
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, str(exc)) from None
         backup = written["backup"]
         return {
             "plist": str(written["plist"]),
-            "label": launch_agent.LABEL,
+            "label": launch_agent.WEB_LABEL if web else launch_agent.LABEL,
             "backup": str(backup) if backup else None,
             "changed": written["changed"],
         }
@@ -3666,6 +3688,10 @@ class Daemon:
     async def _rpc_launchd_uninstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """The check of `hage daemon uninstall` for its caller (grants: never for an agent). The
         CLI unloads the job and removes the plist (#764)."""
+        return {}
+
+    async def _rpc_launchd_webUninstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
+        """The check of `hage web uninstall` for its caller, as `launchd.uninstall` (#908)."""
         return {}
 
     async def _rpc_uninstall_agents(self, params: dict[str, Any], send: Any) -> dict[str, Any]:

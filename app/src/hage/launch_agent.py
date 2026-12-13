@@ -1,5 +1,6 @@
-"""The macOS LaunchAgent that keeps the daemon up (#764). `hage daemon install` writes its plist
-and loads it; `hage daemon uninstall` and `hage uninstall` unload it and remove the plist.
+"""The macOS LaunchAgents that keep the daemon (#764) and `hage web` (#908) up. `hage daemon install`
+and `hage web install` write a plist and load it; their `uninstall` commands and `hage uninstall`
+unload it and remove the plist.
 
 The plist folder (`HAGE_LAUNCH_AGENTS_DIR`) and the `launchctl` on PATH are the seams: a test
 fakes both, so no test loads a job or writes the real folder."""
@@ -17,6 +18,7 @@ from typing import Any
 from .paths import is_default_home
 
 LABEL = "com.hage.daemon"
+WEB_LABEL = "com.hage.web"
 AGENTS_DIR_ENV = "HAGE_LAUNCH_AGENTS_DIR"
 LAUNCHCTL_LIMIT = 10.0
 # `launchctl` exits with this when no job of the label is loaded.
@@ -44,10 +46,10 @@ def serves(home: Path) -> bool:
     return is_default_home(home)
 
 
-def plist_path() -> Path:
+def plist_path(label: str = LABEL) -> Path:
     folder = os.environ.get(AGENTS_DIR_ENV)
     base = Path(folder) if folder else Path.home() / "Library" / "LaunchAgents"
-    return base / f"{LABEL}.plist"
+    return base / f"{label}.plist"
 
 
 def agent_env(source: Mapping[str, str]) -> dict[str, str]:
@@ -68,16 +70,31 @@ def plist_body(
     }
 
 
+def web_plist_body(
+    *, python: str, path_env: str, port: int, log: Path, env: Mapping[str, str] | None = None
+) -> dict[str, Any]:
+    return {
+        "Label": WEB_LABEL,
+        "ProgramArguments": [python, "-m", "hage", "web", "--port", str(port)],
+        "EnvironmentVariables": {"PATH": path_env, **(env or {})},
+        "KeepAlive": True,
+        "RunAtLoad": True,
+        "ProcessType": "Interactive",
+        "StandardOutPath": str(log),
+        "StandardErrorPath": str(log),
+    }
+
+
 class PlistConflict(Exception):
     """The plist on disk differs from the body this install writes, and `force` is off."""
 
-    def __init__(self, path: Path, changed: list[str]) -> None:
+    def __init__(self, path: Path, changed: list[str], job: str = "daemon") -> None:
         self.path = path
         self.changed = changed
         super().__init__(
             f"{path} differs from what this install writes ({', '.join(changed)}). Nothing was"
-            " changed. Run `hage daemon install --force` to replace it (the old file is kept as"
-            f" {path.name}.bak), or `hage daemon uninstall` first, then install again."
+            f" changed. Run `hage {job} install --force` to replace it (the old file is kept as"
+            f" {path.name}.bak), or `hage {job} uninstall` first, then install again."
         )
 
 
@@ -106,24 +123,18 @@ def differences(path: Path, body: dict[str, Any]) -> list[str]:
     return names
 
 
-def write_plist(
-    *,
-    python: str,
-    path_env: str,
-    stderr: Path,
-    env: Mapping[str, str] | None = None,
-    force: bool = False,
+def write_body(
+    body: dict[str, Any], *, label: str = LABEL, job: str = "daemon", force: bool = False
 ) -> dict[str, Any]:
-    """Write the plist. One that differs from this body stays unless `force`; with `force` it moves
-    to `<name>.bak` first. An identical one is written again with no backup."""
-    path = plist_path()
-    body = plist_body(python=python, path_env=path_env, stderr=stderr, env=env)
+    """Write the plist of `label`. One that differs from `body` stays unless `force`; with `force`
+    it moves to `<name>.bak` first. An identical one is written again with no backup."""
+    path = plist_path(label)
     changed: list[str] = []
     backup = None
     if path.exists():
         changed = differences(path, body)
         if changed and not force:
-            raise PlistConflict(path, changed)
+            raise PlistConflict(path, changed, job)
         if changed:
             backup = path.with_name(f"{path.name}.bak")
             os.replace(path, backup)
@@ -132,8 +143,34 @@ def write_plist(
     return {"plist": path, "backup": backup, "changed": changed}
 
 
-def remove_plist() -> bool:
-    path = plist_path()
+def write_plist(
+    *,
+    python: str,
+    path_env: str,
+    stderr: Path,
+    env: Mapping[str, str] | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    return write_body(
+        plist_body(python=python, path_env=path_env, stderr=stderr, env=env), force=force
+    )
+
+
+def write_web_plist(
+    *,
+    python: str,
+    path_env: str,
+    port: int,
+    log: Path,
+    env: Mapping[str, str] | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    body = web_plist_body(python=python, path_env=path_env, port=port, log=log, env=env)
+    return write_body(body, label=WEB_LABEL, job="web", force=force)
+
+
+def remove_plist(label: str = LABEL) -> bool:
+    path = plist_path(label)
     existed = path.exists()
     path.unlink(missing_ok=True)
     return existed
@@ -155,12 +192,12 @@ def launchctl(*args: str) -> tuple[int, str]:
     return done.returncode, (done.stderr or done.stdout).strip()
 
 
-def unload() -> tuple[bool, str]:
+def unload(label: str = LABEL) -> tuple[bool, str]:
     """Stop the job and forget it. A job that is not loaded is unloaded already."""
-    code, text = launchctl("bootout", f"gui/{os.getuid()}/{LABEL}")
+    code, text = launchctl("bootout", f"gui/{os.getuid()}/{label}")
     return code in (0, NOT_LOADED), text
 
 
-def load() -> tuple[bool, str]:
-    code, text = launchctl("bootstrap", f"gui/{os.getuid()}", str(plist_path()))
+def load(label: str = LABEL) -> tuple[bool, str]:
+    code, text = launchctl("bootstrap", f"gui/{os.getuid()}", str(plist_path(label)))
     return code == 0, text

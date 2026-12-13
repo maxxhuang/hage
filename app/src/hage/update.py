@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import install, update_check, upgrade, version_check
+from . import install, launch_agent, update_check, upgrade, version_check
 from .agents import registry
 from .client import (
     Client,
@@ -375,6 +375,26 @@ def restart_command(supervisor: dict[str, str], uid: int) -> list[str]:
     return ["systemctl", "--user", "restart", supervisor["unit"]]
 
 
+def restart_web() -> bool:
+    """Restart `hage web` through its LaunchAgent (#908). False when no web job is installed or
+    loaded, so there is no web to restart. Raises when launchctl cannot restart it."""
+    if not launch_agent.plist_path(launch_agent.WEB_LABEL).exists():
+        return False
+    done = subprocess.run(
+        launchctl_kickstart(launch_agent.WEB_LABEL, os.getuid(), replace=True),
+        capture_output=True,
+        text=True,
+        timeout=RESTART_LIMIT,
+        check=False,
+    )
+    if done.returncode == launch_agent.NOT_LOADED:
+        return False
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout).strip()
+        raise RuntimeError(f"launchctl kickstart exited {done.returncode}: {detail}")
+    return True
+
+
 def restarted_since(first_instance: str, ping: dict[str, Any]) -> bool:
     """A daemon that an update started, and not the one `hage web` first saw."""
     return ping.get("restartedByUpdate") is True and ping.get("instance") != first_instance
@@ -589,6 +609,10 @@ async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -
         )
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         return await _roll_back(client, paths, args, installed, status, exc, backups_before)
+    try:
+        await asyncio.to_thread(restart_web)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        _say(f"hage web did not restart: {exc}. Run `hage web uninstall`, then `hage web install`.")
     _say("hage restarted with the new code. The held prompts are sent after the resume.")
     await _finish(paths)
     return 0
