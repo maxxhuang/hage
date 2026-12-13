@@ -88,7 +88,8 @@ a turn:
 - **codex:** `echo:<text>` replies `<text>`. `slow` runs until it is interrupted. `ask` and
   `patch` wait for an approval (needs `--mode default`). `question` asks a codex question.
   `fail` fails the turn. `crash` ends the process. See the docstring of `tests/fake_codex.py`.
-- **agy:** `echo:<text>`, `slow`, `tool` and `crash`. See `tests/fake_agy.py`.
+- **agy:** `echo:<text>`, `slow`, `tool`, `crash` (an exit with no result) and `spent` (an error
+  result, then an exit, as a spent quota). See `tests/fake_agy.py`.
 
 Feature recipes are in [`features/README.md`](features/README.md). Use the feature file
 for each user path that the change touches.
@@ -159,6 +160,11 @@ failed attempt too.
   binary that keeps its login under `HOME` is not logged in there. This mode costs model
   usage, and it was not proven when this skill was written. When a real agent fails to
   start for a login reason, report that. Never point `HOME` at the real home to fix it.
+- **Real agy sign-in:** with `--agents real`, `hage new --agent agy` fails with "authentication
+  failed or timed out" until the scratch `HOME` links the real keychain folder:
+  `mkdir -p "$HV_ROOT/home/Library" && ln -s "$HOME/Library/Keychains" "$HV_ROOT/home/Library/Keychains"`.
+  Link it after `up`, only for a walk that needs a real agy turn, and `unlink` it before `down`
+  (measured 2026-12-13). `agy models` in the daemon log still says "Please sign in"; turns work.
 - `hage ls` and the doctor say "agy: not installed" with the fake agy. Sessions on the fake
   agy work anyway.
 - `$VH hage allow|deny|answer` run as the human. In a test instance that is correct: you
