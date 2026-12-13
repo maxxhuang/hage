@@ -3685,6 +3685,14 @@ class Daemon:
             "changed": written["changed"],
         }
 
+    async def _rpc_control_daemon(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
+        """The check of `hage daemon start|stop|restart` for its caller (grants: never for an agent)."""
+        return {}
+
+    async def _rpc_control_web(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
+        """The check of `hage web start|stop|restart` for its caller (grants: never for an agent)."""
+        return {}
+
     async def _rpc_launchd_uninstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """The check of `hage daemon uninstall` for its caller (grants: never for an agent). The
         CLI unloads the job and removes the plist (#764)."""
@@ -4570,6 +4578,7 @@ class Daemon:
             "restartedByUpdate": self._update_marker is not None,
             "version": version_check.RUNNING,
             "codeLoadedAt": version_check.LOADED_AT,
+            "codePath": version_check.CODE_PATH,
             "draining": self.drain.active,
             "updateNotice": self._notices.get("updateNotice"),
             "pid": os.getpid(),

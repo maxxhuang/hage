@@ -98,6 +98,16 @@ class Paths:
         return self.home / "web.stderr"
 
     @property
+    def stopped_marker(self) -> Path:
+        """Written by `hage daemon stop`: no command starts the daemon until `hage daemon start` (#909)."""
+        return self.home / "daemon.stopped"
+
+    @property
+    def control_log(self) -> Path:
+        """What a detached `hage web restart` prints, since it runs in its own process (#909)."""
+        return self.home / "control.log"
+
+    @property
     def update_marker(self) -> Path:
         """Written by `hage update` before the restart; the next daemon reads it and deletes it."""
         return self.home / "update.json"

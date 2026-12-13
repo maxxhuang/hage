@@ -212,3 +212,29 @@ async def test_a_launchctl_that_hangs_is_killed_and_reaped(root, monkeypatch):
         await connect_or_start(default_paths(root))
 
     assert processes[0].returncode is not None
+
+
+async def test_a_daemon_stopped_on_purpose_is_not_started_by_a_command(
+    root, launchctl, spawned, monkeypatch
+):
+    loaded_plist(root / "home")
+    paths = default_paths(root)
+    paths.stopped_marker.write_text("{}")
+
+    with pytest.raises(DaemonUnreachable, match="hage daemon start"):
+        await connect_or_start(paths)
+
+    assert launchctl.lines() == []
+    assert spawned == []
+
+
+async def test_uninstall_may_reach_a_daemon_that_was_stopped_on_purpose(root, spawned, monkeypatch):
+    monkeypatch.setattr(client_module, "START_TIMEOUT", 0.3)
+    paths = default_paths(root)
+    paths.stopped_marker.write_text("{}")
+
+    with pytest.raises(DaemonUnreachable) as exc:
+        await connect_or_start(paths, ignore_stop=True)
+
+    assert "stopped with" not in str(exc.value)
+    assert spawned == ["/usr/bin/false"]

@@ -15,6 +15,7 @@ from .paths import Paths, default_home, is_default_home
 
 START_TIMEOUT = 15.0
 AUTOSTART_ENV = "HAGE_AUTOSTART"
+STOPPED_TEXT = "the daemon was stopped with `hage daemon stop`; run `hage daemon start`"
 # `session.prompt` with `wait`: the prompt was sent and its turn started, then failed.
 TURN_FAILED = -32013
 
@@ -171,13 +172,18 @@ async def _await_launchd_daemon(paths: Paths) -> Client:
     raise DaemonUnreachable(f"launchd did not bring the daemon up; see {paths.log}")
 
 
-async def connect_or_start(paths: Paths, autostart: bool = True) -> Client:
-    """Lazy autostart: the first CLI call brings the daemon up. No auto-restart."""
+async def connect_or_start(
+    paths: Paths, autostart: bool = True, ignore_stop: bool = False
+) -> Client:
+    """Lazy autostart: the first CLI call brings the daemon up. No auto-restart. A daemon that
+    `hage daemon stop` stopped is not started, unless `ignore_stop` (`hage uninstall`)."""
     try:
         return await Client.connect(paths)
     except FileNotFoundError, ConnectionRefusedError:
         if not autostart or os.environ.get(AUTOSTART_ENV) == "0":
             raise DaemonUnreachable("daemon is not running") from None
+    if paths.stopped_marker.exists() and not ignore_stop:
+        raise DaemonUnreachable(STOPPED_TEXT)
 
     paths.ensure()
     if await _kickstart_launchd_daemon(paths):

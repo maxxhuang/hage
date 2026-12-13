@@ -841,6 +841,28 @@ def fake_launch_agent(tmp_path_factory, monkeypatch):
     )
 
 
+# `hage daemon` and `hage web` under a systemd user unit call `systemctl --user`. The CI runner is
+# a systemd job and a Mac has no systemctl, so every test runs a fake that records each call.
+@pytest.fixture(autouse=True)
+def fake_systemctl(tmp_path_factory, monkeypatch):
+    from types import SimpleNamespace
+
+    root = tmp_path_factory.mktemp("systemctl")
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    calls = root / "systemctl.calls"
+    exit_code = root / "systemctl.exit"
+    exit_code.write_text("0")
+    script = bin_dir / "systemctl"
+    script.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\nexit "$(cat "{exit_code}")"\n')
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return SimpleNamespace(
+        calls=lambda: calls.read_text().splitlines() if calls.exists() else [],
+        exit=lambda code: exit_code.write_text(str(code)),
+    )
+
+
 # The CI runner is a systemd job; an in-process test daemon must not take it for its supervisor.
 @pytest.fixture(autouse=True)
 def no_supervisor(monkeypatch):

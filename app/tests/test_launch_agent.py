@@ -272,3 +272,12 @@ async def test_a_failed_unload_keeps_the_plist_so_the_next_uninstall_can_retry(
     assert code == 1
     assert "launchctl did not unload" in capsys.readouterr().err
     assert (fake_launch_agent.folder / f"{LABEL}.plist").exists()
+
+
+async def test_install_clears_a_daemon_stopped_on_purpose(paths, adapter, fake_launch_agent, stops):
+    from hage import control
+
+    control.mark_stopped(paths, None)
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
+    assert not paths.stopped_marker.exists()

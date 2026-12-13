@@ -521,9 +521,14 @@ async def run(client: Client, paths: Paths, args: Any) -> int:
         return 0
     if args.no_restart:
         return await _install_only(paths)
-    if args.detached or caller is None:
+    if args.detached or (caller is None and not _run_by_web_job()):
         return await _update(client, paths, args, caller=caller)
     return _detach(paths, args, caller)
+
+
+def _run_by_web_job() -> bool:
+    """A command that the web LaunchAgent's process runs: its restart kicks that job (#908)."""
+    return supervisor() == {"kind": "launchd", "label": launch_agent.WEB_LABEL}
 
 
 async def _caller_session(client: Client) -> str | None:
@@ -531,22 +536,18 @@ async def _caller_session(client: Client) -> str | None:
     return who["sessionId"] if who.get("known") else None
 
 
-def _detach(paths: Paths, args: Any, caller: str) -> int:
-    """A driven session's update runs in a new process, so the restart does not stop it.
-    The log keeps what it prints."""
-    command = [
-        sys.executable,
-        "-m",
-        "hage",
-        "--home",
-        str(paths.home),
-        "update",
-        "--detached",
-        "--caller",
-        caller,
-    ]
+def _detach(paths: Paths, args: Any, caller: str | None) -> int:
+    """A driven session's update, or one that the web job runs, goes on in a new process, so the
+    restart does not stop it. The log keeps what it prints."""
+    command = [sys.executable, "-m", "hage", "--home", str(paths.home), "update", "--detached"]
+    if caller is not None:
+        command += ["--caller", caller]
     if args.no_resume:
         command.append("--no-resume")
+    if args.now:
+        command.append("--now")
+    if args.yes:
+        command.append("--yes")
     with paths.update_log.open("ab") as log:
         subprocess.Popen(
             command,
@@ -555,9 +556,8 @@ def _detach(paths: Paths, args: Any, caller: str) -> int:
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-    print(
-        f"Updating: this session stops and resumes after the update. Log: {paths.update_log}",
-    )
+    who = "this session stops and resumes after the update" if caller else "hage restarts"
+    print(f"Updating: {who}. Log: {paths.update_log}")
     return 0
 
 
@@ -573,8 +573,11 @@ async def _install_only(paths: Paths) -> int:
     return 0
 
 
-async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -> int:
-    interactive = sys.stdin.isatty() and not args.detached
+async def drain(
+    client: Client, args: Any, caller: str | None, interactive: bool
+) -> dict[str, Any] | None:
+    """Hold new prompts and wait for the busy sessions, or cut them, as `hage update` does. None
+    when the wait is refused: the drain has ended, and nothing changed."""
     status = await client.call("update.begin", {"caller": caller})
     keep = asyncio.ensure_future(_renew(client, caller))
     try:
@@ -583,7 +586,7 @@ async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -
         if status["busy"]:
             if not await _may_cut(status, args, interactive):
                 await _end(client)
-                return 1
+                return None
         if status["busy"] and args.now:
             _say(
                 f"Stopping now: {_turns(status)} will be cut and not sent again."
@@ -596,6 +599,14 @@ async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -
     finally:
         if not keep.done():
             keep.cancel()
+    return status
+
+
+async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -> int:
+    interactive = sys.stdin.isatty() and not args.detached
+    status = await drain(client, args, caller, interactive)
+    if status is None:
+        return 1
 
     keep = asyncio.ensure_future(_renew(client, caller))
     backups_before = upgrade.backups(paths)

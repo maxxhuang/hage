@@ -617,6 +617,10 @@ The **daemon LaunchAgent** is the macOS job that `hage daemon install` loads, so
 daemon at login and after a crash. A schedule fires only while the daemon runs.
 _Avoid_: service (a systemd unit is the Linux equivalent, not hage's), autostart (the CLI's lazy start).
 
+The **stopped on purpose** state is the daemon after `hage daemon stop`: the file `daemon.stopped` in the home
+keeps every command from starting the daemon until `hage daemon start`. A command says so, and `hage web` shows it.
+_Avoid_: paused, disabled, down (a daemon that is down may still start on the next command).
+
 The **web LaunchAgent** is the macOS job that `hage web install` loads, so launchd starts `hage web`
 at login and after a crash. It is separate from the daemon LaunchAgent, with its own label.
 

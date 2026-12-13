@@ -959,3 +959,15 @@ def test_a_release_install_is_not_applicable_to_the_checkout_dependencies(
     monkeypatch.setattr(preflight.install, "install_channel", lambda: release)
     diagnosed = feature(preflight.diagnose(Paths(home)), "source-dependencies")
     assert diagnosed.state == "not applicable"
+
+
+def test_a_daemon_stopped_on_purpose_is_a_problem_that_names_the_start(home):
+    from hage import control
+
+    paths = Paths(home)
+    assert feature(preflight.diagnose(paths), "daemon-stopped").state == "not applicable"
+
+    control.mark_stopped(paths, None)
+    diagnosed = feature(preflight.diagnose(paths), "daemon-stopped")
+    assert diagnosed.state == "unavailable"
+    assert "hage daemon start" in unmet(diagnosed, "daemon-stopped").check.fix.commands[0]

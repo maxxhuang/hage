@@ -693,6 +693,8 @@ function troubleBox() {
   const said = {
     "daemon-unreachable": ["The daemon is not running.",
       "hage web does not restart it. Start it with any hage command, then retry."],
+    "daemon-stopped": ["The daemon was stopped on purpose.",
+      "No command starts it until you run `hage daemon start`. Then retry."],
     "bridge-gone": ["hage web has stopped, or is restarting.", "This page reloads when hage web answers."],
   }[trouble.kind] || ["The daemon refused a read.", trouble.message];
   return h("div", {class: "callout", role: "alert"},
@@ -2034,7 +2036,7 @@ async function handBack(draw, a) {
 }
 
 function refusal(error) {
-  if (error.kind === "bridge-gone" || error.kind === "daemon-unreachable") {
+  if (error.kind === "bridge-gone" || error.kind === "daemon-unreachable" || error.kind === "daemon-stopped") {
     return `Not sent: ${error.message}. The ask is still pending.`;
   }
   const name = REFUSED[error.code];

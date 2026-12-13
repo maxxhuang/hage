@@ -83,6 +83,8 @@ CORE: dict[str, tuple[str, str]] = {
     "launchd.uninstall": (NEVER, "daemon uninstall"),
     "launchd.webInstall": (NEVER, "web install"),
     "launchd.webUninstall": (NEVER, "web uninstall"),
+    "control.daemon": (NEVER, "daemon start, stop or restart"),
+    "control.web": (NEVER, "web start, stop or restart"),
     **{
         f"extensions.{m}": (NEVER, "extensions")
         for m in ("list", "ui", "reload", "setOn", "contract", "pageFailed", "fromWeb", "events")
