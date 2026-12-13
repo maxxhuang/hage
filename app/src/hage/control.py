@@ -156,7 +156,7 @@ async def _start(paths: Paths) -> int:
             return 1
         return await _job_up(paths, "systemd unit " + job["unit"])
     if launch_agent.supported() and launch_agent.serves(paths.home):
-        if launch_agent.plist_path().exists():
+        if launch_agent.plist_path(launch_agent.LABEL).exists():
             return await _start_job(paths)
     client = await connect_or_start(paths)
     await client.close()
@@ -165,7 +165,7 @@ async def _start(paths: Paths) -> int:
 
 
 async def _start_job(paths: Paths) -> int:
-    loaded, _ = await asyncio.to_thread(launch_agent.load)
+    loaded, _ = await asyncio.to_thread(launch_agent.load, launch_agent.LABEL)
     if not loaded:
         await asyncio.to_thread(
             subprocess.run, launchctl_kickstart(launch_agent.LABEL, os.getuid()), check=False
@@ -352,7 +352,7 @@ def _job_of(paths: Paths, supervisor: dict[str, str] | None) -> dict[str, str] |
     if supervisor is not None:
         return supervisor
     if launch_agent.supported() and launch_agent.serves(paths.home):
-        if launch_agent.plist_path().exists():
+        if launch_agent.plist_path(launch_agent.LABEL).exists():
             return {"kind": "launchd", "label": launch_agent.LABEL}
     return None
 

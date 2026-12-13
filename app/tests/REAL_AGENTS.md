@@ -201,14 +201,19 @@ kept home's `daemon.log`, then the test transcript under
 
 ## The launchd test (#764)
 
-`test_launch_agent_real.py` loads a LaunchAgent job into the real launchd, waits for the daemon to
-answer, kills it and checks that launchd starts it again. It is opt-in and macOS only:
+`test_launch_agent_real.py` loads LaunchAgent jobs into the real launchd. Three cases: the daemon
+job comes back after a kill (#764); a web job serves, then `hage web uninstall` removes it (#908);
+`hage daemon stop` leaves the job disabled and unloaded, and `hage daemon start` enables and runs
+it again (#909). It is opt-in and macOS only:
 
 ```sh
 cd app
 HAGE_REAL_LAUNCHD=1 timeout 900 uv run pytest -q -m real_launchd
 ```
 
-The job has a test label (`com.hage.daemon.test-<random>`), a plist in a temp folder, and a temp
-home with a temp `HOME`. It never touches `com.hage.daemon`, `~/Library/LaunchAgents`, the live
-`~/.hage` daemon or the shared ledger. It stops and removes the job in a `finally`.
+A job has a test label (`com.hage.daemon.test-<random>` or `com.hage.web.test-<random>`), a plist in
+a temp folder, and a temp home with a temp `HOME`. It never touches `com.hage.daemon`,
+`com.hage.web`, `~/Library/LaunchAgents`, the live `~/.hage` daemon or the shared ledger. Teardown
+runs in a fixture: it boots the job out, enables its label, removes the plist and stops the job's
+processes, even when the test fails. Enabling leaves an `=> enabled` entry in
+`launchctl print-disabled`, which is harmless.
