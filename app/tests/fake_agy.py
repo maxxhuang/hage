@@ -3,7 +3,8 @@
 
 Each prompt "echo:<text>" is answered in two deltas. A prompt that starts with `slow` takes
 `FAKE_AGY_SLOW` seconds, `tool` runs one tool step, `fail` answers and then ends the turn with an error `result`
-as agy's "The stream was interrupted" does, `crash` ends the process in the turn,
+as agy's "The stream was interrupted" does, `crash` ends the process in the turn with no `result`,
+`spent` ends the turn with an error `result` and then the process, as agy's "Spend cap breached" does,
 and `/help` or `/clear` (agy's own commands) end it as agy does: an error `result`, exit 2.
 `schedule` writes its replies to the transcript under `FAKE_AGY_HOME` at once, but holds them
 on stdout for `FAKE_AGY_SCHEDULE` seconds, as agy does while a cron runs (#264). `cron` is a
@@ -353,8 +354,11 @@ for line in sys.stdin:
         result("SUCCESS", response=done)
         continue
     if text.startswith("crash"):
-        result("ERROR", "model went away")
+        sys.stderr.write("model went away\n")
         sys.exit(3)
+    if text.startswith("spent"):
+        result("ERROR", "Spend cap breached for project: projects/1")
+        sys.exit(1)
     reply = f"echo:{text}"
     half = len(reply) // 2
     update("agent_response", "ACTIVE", text_delta=reply[:half])

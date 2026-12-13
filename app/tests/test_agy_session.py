@@ -351,6 +351,22 @@ async def test_an_exit_in_a_turn_fails_it_and_reports_the_exit(tmp_path, spawns)
         await session.prompt("too late")
 
 
+async def test_an_exit_after_agys_error_result_keeps_the_session(tmp_path, spawns):
+    session, seen = await created(tmp_path)
+    try:
+        with pytest.raises(OperationUnavailable, match="Spend cap breached"):
+            await session.prompt("spent")
+        assert await session.prompt("again") == "end_turn"
+        assert "echo:again" in texts(seen)
+        assert not [u for u in seen if u["update"]["sessionUpdate"] == "session_exit"]
+        assert [flag(a, "--conversation") for a in argvs(spawns)] == [
+            None,
+            session.agent_session_id,
+        ]
+    finally:
+        await session.stop()
+
+
 async def test_replies_behind_a_running_schedule_show_from_the_transcript(
     tmp_path, spawns, transcripts, monkeypatch
 ):
@@ -686,6 +702,22 @@ async def test_a_crash_marks_the_session_and_the_next_prompt_resumes(
         assert d.store.get(sid).liveness == "exited-crashed"
         again = await call(paths, "session.prompt", {"sessionId": sid, "text": "hello"})
         assert again["resumed"] is True and again["stopReason"] == "end_turn"
+        await call(paths, "session.stop", {"sessionId": sid})
+
+
+async def test_an_inference_error_that_ends_agy_keeps_the_session_live(
+    paths, adapter, tmp_path, spawns
+):
+    async with daemon_with_agy(paths, adapter, tmp_path) as d:
+        sid = (await call(paths, "session.new", {"agent": "agy", "cwd": str(tmp_path)}))[
+            "sessionId"
+        ]
+        with pytest.raises(RemoteError, match="Spend cap breached"):
+            await call(paths, "session.prompt", {"sessionId": sid, "text": "spent"})
+        await until(lambda: len(argvs(spawns)) == 2)
+        assert sid in d.live and d.store.get(sid).liveness == "alive"
+        again = await call(paths, "session.prompt", {"sessionId": sid, "text": "hello"})
+        assert again["resumed"] is False and again["stopReason"] == "end_turn"
         await call(paths, "session.stop", {"sessionId": sid})
 
 

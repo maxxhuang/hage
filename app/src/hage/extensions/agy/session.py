@@ -85,6 +85,7 @@ class AgySession(SpawnedProcess):
         # agy's schedules die with its process (#798): a view ends the ones made before this.
         self.process_started_at = None
         self._reader: asyncio.Task[None] | None = None
+        self._revive: asyncio.Task[None] | None = None
         self._turns: deque[asyncio.Future[str]] = deque()
         # Each turn's prompt, to give back the ones a cancel ends before they ran.
         self._texts: dict[asyncio.Future[str], str] = {}
@@ -141,11 +142,15 @@ class AgySession(SpawnedProcess):
         self._turns.append(turn)
         self._texts[turn] = text
         turn.add_done_callback(lambda t: self._texts.pop(t, None))
-        line = json.dumps({"event": "user", "message": {"content": text}}) + "\n"
         with contextlib.suppress(BrokenPipeError, ConnectionResetError):
-            self._proc.stdin.write(line.encode())
+            self._send(text)
             await self._proc.stdin.drain()
         return await turn
+
+    def _send(self, text: str) -> None:
+        assert self._proc is not None and self._proc.stdin is not None
+        line = json.dumps({"event": "user", "message": {"content": text}}) + "\n"
+        self._proc.stdin.write(line.encode())
 
     async def set_config_option(self, key: str, value: str | None) -> None:
         """Takes effect at the next turn. The daemon calls it only between turns. None: agy's
@@ -173,6 +178,24 @@ class AgySession(SpawnedProcess):
                 await self._spawn(self._id)
             except OperationUnavailable as exc:
                 self._die(exc.reason)
+
+    async def _go_on(self) -> None:
+        """agy ends its process after some failed turns (a spent quota). The conversation goes
+        on in a new process, and the prompts sent since the failure, which never ran, go to it."""
+        async with self._lock:
+            if self._dead or self._ending:
+                return
+            self._up.clear()
+            self._restate = False
+            try:
+                await self._spawn(self._id)
+            except OperationUnavailable as exc:
+                self._die(exc.reason)
+                return
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                for turn in self._turns:
+                    self._send(self._texts[turn])
+                await self._proc.stdin.drain()
 
     async def cancel(self) -> list[str]:
         """Restarts agy. The prompts queued behind the running turn never ran: they end
@@ -329,12 +352,13 @@ class AgySession(SpawnedProcess):
     async def _read(self, proc: asyncio.subprocess.Process, ready: asyncio.Future[str]) -> None:
         assert proc.stdout is not None and proc.stderr is not None
         errors = asyncio.create_task(self._drain_stderr(proc.stderr))
+        last = None
         async for raw in proc.stdout:
             try:
                 message = json.loads(raw)
             except ValueError:
                 continue
-            event = message.get("event")
+            event = last = message.get("event")
             if event == "init":
                 if not ready.done():
                     ready.set_result(str(message.get("conversation_id") or ""))
@@ -355,7 +379,11 @@ class AgySession(SpawnedProcess):
         if not ready.done():
             ready.set_exception(OperationUnavailable(self._why(code)))
         elif proc is self._proc and not self._ending:
-            self._die(self._why(code))
+            if last == "result" and self._error is not None:
+                self._revive = asyncio.create_task(self._go_on())
+                self._revive.add_done_callback(_log_failure)
+            else:
+                self._die(self._why(code))
 
     def _stop_tail(self) -> None:
         task, self._tail = self._tail, None

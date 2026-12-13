@@ -74,6 +74,9 @@ new process. The interrupted text stays in the conversation.
   prompts after it do not run:
   - a line that is not JSON: `failed to decode stream input: invalid character …`
   - `{"event":"user"}`: `stream input "user" message is missing the "message" field`
+- **[M]** A turn that the model service refuses ends the same way: an error `result`
+  (`Spend cap breached for project: …`), then the process exits about 0.1 s later. Seen in hage's
+  journal on 2026-12-13, twice.
 - **[S]** `stream input "user" message has no content`. A line with `content: []` was
   sent after a fatal line, so its effect is not measured.
 - **[S]** `user` is the only input event. There is no `interrupt`, `cancel` or control
