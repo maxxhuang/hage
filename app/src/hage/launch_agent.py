@@ -25,8 +25,9 @@ LAUNCHCTL_LIMIT = 10.0
 # `launchctl` exits with this when no job of the label is loaded.
 NOT_LOADED = 113
 START_WAIT = 15.0
-# launchd lists a stopping job until its process exits.
-UNLOAD_WAIT = 15.0
+# launchd lists a stopping job until its process exits; it kills the process after its default
+# ExitTimeOut of 20 s.
+UNLOAD_WAIT = 25.0
 # The agent binaries that a daemon reads when it starts. A launchd job does not inherit the shell's
 # environment, so the install carries these. Test seams that point writes elsewhere never persist.
 AGENT_ENVS = (
@@ -212,12 +213,11 @@ def unload(label: str = LABEL) -> tuple[bool, str]:
 
 
 def stop(label: str = LABEL) -> tuple[bool, str]:
-    """Unload the job and disable it, so that a login does not load it again."""
-    unloaded, text = unload(label)
-    if not unloaded:
-        return False, text
+    """Disable the job, so that a login does not load it again, then unload it."""
     code, text = launchctl("disable", f"gui/{os.getuid()}/{label}")
-    return code == 0, text
+    if code != 0:
+        return False, text
+    return unload(label)
 
 
 def load(label: str = LABEL) -> tuple[bool, str]:
