@@ -14,6 +14,7 @@ import test_claude_background_jobs as claude
 import test_omp_background_jobs as omp
 from conftest import builtin, call, running_daemon
 
+from hage.adapters.base import Discovered, ProcessHandle
 from hage.extensions.agy.adapter import AgyAdapter
 from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.omp import adapter as omp_adapter
@@ -182,7 +183,17 @@ def test_an_archived_session_carries_no_jobs():
     assert hage.rows == {} and hage.read == []
 
 
-class OnlyThisClaude(ClaudeAdapter):
+class SeesItsProcess:
+    """Recognizes the test's live process (`live`, by pid) as its agent's, as a sweep sees an
+    agent that a terminal started."""
+
+    live: dict[int, Discovered] = {}
+
+    def recognize_process(self, handle: ProcessHandle) -> Discovered | None:
+        return self.live.get(handle.pid)
+
+
+class OnlyThisClaude(SeesItsProcess, ClaudeAdapter):
     """Finds no session in the user's own claude folder."""
 
     def enumerate_sessions(self, cutoff):
@@ -200,36 +211,51 @@ def only_background_jobs(tmp_path, monkeypatch):
     monkeypatch.setattr(extension_host, "BUILTINS", builtins)
 
 
-class AgyAdoptedOnly(AgyAdapter):
+class AgyAdoptedOnly(SeesItsProcess, AgyAdapter):
     """Its home is the test's; the session stays as the test adopted it."""
 
     def enumerate_sessions(self, since):
         return []
 
 
-class OnlyThisOmp(omp_adapter.OmpAdapter):
+class OnlyThisOmp(SeesItsProcess, omp_adapter.OmpAdapter):
     """Finds no session in the user's own omp folder."""
 
     def enumerate_sessions(self, since):
         return []
 
 
-def adopt_alive(d, agent, transcript, agent_session_id="sess"):
+def alive(adapter, name, pid, transcript, agent_session_id="sess"):
+    """The scan that shows `pid` as the agent `name`, holding the session of `transcript`."""
+    adapter.live = {
+        pid: Discovered(
+            agent_session_id=agent_session_id,
+            path=str(transcript),
+            cwd="/tmp",
+            last_activity_at=time.time(),
+            pid=pid,
+        )
+    }
+    handles = [ProcessHandle(pid=pid, argv=(name,), started_at=time.time())]
+    return lambda: handles
+
+
+async def adopt_alive(paths, d, agent, transcript, agent_session_id="sess"):
     sid = d.store.adopt(
         session_id=f"s_{agent}",
         agent_type=agent,
         agent_session_id=agent_session_id,
         cwd="/tmp",
-        transcript_path=transcript,
+        transcript_path=str(transcript),
         last_activity_at=time.time(),
         discovered_at=time.time(),
     ).session_id
-    d.store.set_liveness(sid, "alive")
+    await call(paths, "session.discover")
     return sid
 
 
 async def test_a_claude_job_after_the_turn_ended_reaches_the_row(
-    only_background_jobs, paths, tmp_path
+    only_background_jobs, paths, tmp_path, live_pid
 ):
     """The case of #584: `run_in_background`, the turn ended, the job still runs."""
     transcript = claude.write(
@@ -239,8 +265,10 @@ async def test_a_claude_job_after_the_turn_ended_reaches_the_row(
             claude.asked("toolu_1", "bq1"),
         ],
     )
-    async with running_daemon(paths, None, adapters={"claude": OnlyThisClaude()}) as d:
-        sid = adopt_alive(d, "claude", transcript)
+    claude_ = OnlyThisClaude()
+    scan = alive(claude_, "claude", live_pid, transcript)
+    async with running_daemon(paths, None, adapters={"claude": claude_}, scan=scan) as d:
+        sid = await adopt_alive(paths, d, "claude", transcript)
         row = await wait_for_row(paths, sid, lambda r: "background-jobs" in r["ext"])
         assert row["turn"] != "running"
         assert row["ext"]["background-jobs"]["running"]["count"] == 1
@@ -251,7 +279,9 @@ async def test_a_claude_job_after_the_turn_ended_reaches_the_row(
         await wait_for_row(paths, sid, lambda r: "background-jobs" not in r["ext"])
 
 
-async def test_an_agy_job_with_no_end_reaches_the_row(only_background_jobs, paths, tmp_path):
+async def test_an_agy_job_with_no_end_reaches_the_row(
+    only_background_jobs, paths, tmp_path, live_pid
+):
     home = tmp_path / "agy"
     transcript = agy.transcript(
         home,
@@ -260,20 +290,24 @@ async def test_an_agy_job_with_no_end_reaches_the_row(only_background_jobs, path
             agy.backgrounded(6, "2026-10-29T06:38:42Z", "sleep 900"),
         ],
     )
-    async with running_daemon(paths, None, adapters={"agy": AgyAdoptedOnly(home=str(home))}) as d:
-        sid = adopt_alive(d, "agy", str(transcript), agent_session_id=agy.CID)
+    agy_ = AgyAdoptedOnly(home=str(home))
+    scan = alive(agy_, "agy", live_pid, transcript, agent_session_id=agy.CID)
+    async with running_daemon(paths, None, adapters={"agy": agy_}, scan=scan) as d:
+        sid = await adopt_alive(paths, d, "agy", transcript, agent_session_id=agy.CID)
         row = await wait_for_row(paths, sid, lambda r: "background-jobs" in r["ext"])
         running = row["ext"]["background-jobs"]["running"]
         assert (running["count"], running["newest"]) == (1, "Wait for build")
 
 
 async def test_an_omp_async_bash_job_reaches_the_row(
-    only_background_jobs, paths, tmp_path, monkeypatch
+    only_background_jobs, paths, tmp_path, monkeypatch, live_pid
 ):
     monkeypatch.setattr(omp_adapter, "DAEMONS_ROOT", str(tmp_path / "run"))
     transcript = omp.write(tmp_path, omp.bash("c1", "bg_1", "make test", i="Running the tests"))
-    async with running_daemon(paths, None, adapters={"omp": OnlyThisOmp()}) as d:
-        sid = adopt_alive(d, "omp", transcript)
+    omp_ = OnlyThisOmp()
+    scan = alive(omp_, "omp", live_pid, transcript)
+    async with running_daemon(paths, None, adapters={"omp": omp_}, scan=scan) as d:
+        sid = await adopt_alive(paths, d, "omp", transcript)
         row = await wait_for_row(paths, sid, lambda r: "background-jobs" in r["ext"])
         running = row["ext"]["background-jobs"]["running"]
         assert (running["count"], running["newest"]) == (1, "Running the tests")

@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from conftest import FakeAdapter, LoopingAdapter, call, running_daemon
+from test_background_jobs import foreign, found_session, in_terminal
 from test_conversation import toads_python
 from test_drive import Refusing
 
@@ -2137,13 +2138,23 @@ async def test_a_running_subagent_of_a_session_that_is_not_alive_ended(paths: Pa
         {"toolUseId": "toolu_2", "state": "failed"},
     ]
     async with running_daemon(paths, adapter) as d:
-        sid = await new_session(paths)
-        d.store.set_liveness(sid, "unknown")
+        sid = foreign(d)
         reply = await call(paths, "session.subagents", {"sessionId": sid})
     assert [(s["state"], s.get("endedAt")) for s in reply["subagents"]] == [
         ("ended", 5.0),
         ("failed", None),
     ]
+
+
+async def test_a_running_subagent_of_a_live_session_hage_does_not_drive_runs(
+    paths: Paths, live_pid: int
+) -> None:
+    adapter = FakeAdapter()
+    adapter.subagent_list = [{"toolUseId": AGENT_CALL, "state": "running", "lastAt": 5.0}]
+    async with running_daemon(paths, adapter, scan=in_terminal(adapter, live_pid)):
+        row = await found_session(paths)
+        reply = await call(paths, "session.subagents", {"sessionId": row["sessionId"]})
+    assert [s["state"] for s in reply["subagents"]] == ["running"]
 
 
 # -- Toad's prompt history (#226) -------------------------------------------------------

@@ -810,8 +810,14 @@ that explains the member.
   missing, as agy), `failed` =
   failed with its code, `killed` = stopped (at the 30 min limit of a moved command, or by the
   person). A `TaskStop` (older: `KillShell`) on the id writes no notification, only its own
-  result: stopped. A `Monitor` task has a task id too but no Bash call, so it is not a job.
-  Also give `kind` (`bash`, or `process` for a named process the agent supervises, omp's
+  result: stopped. A `Monitor` call is a job of kind `monitor` (2.1.293 and 2.1.311, 736 calls,
+  measured 2026-12-13): `toolUseResult.taskId`, or in a subagent's file with no `toolUseResult`
+  the text "Monitor started (task <id>, …"; always asked. Each event is a `<task-notification>`
+  with an `<event>` and no `<status>`, which is no end; the end is a `<status>` (`completed`:
+  "stream ended" or "(exit N)"; `failed`: "script failed (exit N)"), the `<event>` "[Monitor
+  expired after …]" with no status (stopped), or a `TaskStop`. An agent's event watch is a job:
+  an event with no status must not end it.
+  Also give `kind` (`bash`, `monitor` for a claude event watch, or `process` for a named process the agent supervises, omp's
   `hub op:"start"`), and for a process whose state is read from its own record (it can outlive
   the session) `outlivesSession: true`, so the daemon does not turn it into `ended`; `note` says
   why a state is a guess. Build each row with `job_row`. A reader of an agent
