@@ -55,7 +55,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   its inventory comment. A state that a person must act on after an update (a PARTIAL hook, an
   old process that loaded an older extension, an old Watch view) is a check whose fix names that
   act; `hage doctor --problems` shows it, since it prints only the failing and warning rows.
-- **Enforced by**: `app/tests/test_agent_guards.py`, `app/tests/test_doctor.py`; partly manual
+  A start that the state would break (`hage web`, `hage daemon`) calls `dependencies.start_problem`
+  first: it prints one line with the fix and stops, with no traceback (#910).
+- **Enforced by**: `app/tests/test_agent_guards.py`, `app/tests/test_doctor.py`, `app/tests/test_dependencies.py`; partly manual
 - **Paths**: `app/src/hage/preflight.py`, `app/src/hage/extensions/*/adapter.py`, `app/src/hage/extensions/*/doctor.py`
 
 ### 3. Terminal hosts

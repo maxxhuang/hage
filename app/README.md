@@ -236,7 +236,9 @@ It installs the code for the install channel that `hage --version` shows:
 - **source** (`uv tool install --editable hage/app`): it runs `git pull --ff-only` when the
   checkout is on `main`, has no tracked changes, and can fast-forward. Otherwise it prints why it
   skips the pull, and goes on. It never stashes, resets or switches the branch. It reinstalls
-  when `app/pyproject.toml` changed, so a new dependency is installed.
+  when `app/pyproject.toml` changed, or when a dependency that the checkout declares is missing or
+  outside its version in the tool venv, even with nothing pulled. The reinstall keeps the extras
+  of the install (`hage/app[search]`).
 - **unmanaged** (any other copy): it refuses, prints the commands for each channel, and changes
   nothing.
 
@@ -244,7 +246,8 @@ It needs uv 0.9.13 or later. `uv self update` upgrades uv.
 
 **Nothing to do.** `hage update` makes the same check as `--check` first. When no newer release
 is out (or a checkout has no commit it can pull), every companion is at its pin, and the running
-daemon runs the installed code, it prints "hage is up to date" and exits 0. It holds no prompt,
+daemon runs the installed code, and the checkout's dependencies are in the tool venv, it prints
+"hage is up to date" and exits 0. It holds no prompt,
 installs nothing and restarts nothing. A checkout that is behind but cannot be pulled (tracked
 changes, or another branch) counts as up to date, and the line says why the pull is skipped. A
 check that cannot run (no network) does not stop the update.
@@ -252,8 +255,9 @@ check that cannot run (no network) does not stop the update.
 **`hage update --check`** makes the check now, over the network, and saves its result to
 `$HAGE_HOME/update-check.json`. It changes nothing and starts no daemon. It prints the target
 (`0.4.0 -> 0.5.0 (release)`, or the commits that `origin/main` is ahead), a skipped pull and why,
-the companions off their pin, the busy sessions that an update would wait for (when the daemon
-runs), how the restart goes, and a version mismatch. It ignores `HAGE_NO_UPDATE_CHECK` and the
+the companions off their pin, the dependencies out of date (`dependencies out of date: websockets
+missing`), the busy sessions that an update would wait for (when the daemon runs), how the restart
+goes, and a version mismatch. It ignores `HAGE_NO_UPDATE_CHECK` and the
 Settings switch, and says so. Exit codes, as in `git diff --exit-code`: 0 nothing to do, 1
 something to do, 2 the check could not run (no network, a copy installed another way, uv missing
 or too old). `--json` prints the same plan as fields. To update only when something is to do,
@@ -309,6 +313,11 @@ as `0.5.0 (release)` or `0.5.0 (source, main@abc1234)`. It is ok for a release a
 a clean `main`. It warns for a checkout with tracked changes or on another branch (`hage update`
 will not pull it), and for a copy that was not installed by uv: install a release with the
 `install.sh` one-liner in Install.
+
+`hage doctor` also has the row "The checkout's dependencies are installed" for a source install. It
+names each dependency that is missing or outside its version (`websockets missing`) and says to run
+`hage update`. `hage web` and `hage daemon` do the same check when they start. With a dependency out
+of date, each prints one line with the fix and stops, with no traceback.
 
 1. When the daemon starts, it replaces each stale hook shim and extension. Run `hage hook
    status`: if it says PARTIAL for claude, run `hage hook install` again. omp and pi sessions that

@@ -13,6 +13,7 @@ An operator runs `hage update` after a change to the code. It holds new prompts,
 - `check`: `hage update --check` makes a fresh check and prints the target, a skipped pull and why, the companions off their pin, the busy sessions, the restart method and a version mismatch. It changes nothing and starts no daemon. Exit 0: nothing to do; 1: something to do; 2: the check could not run.
 - `check-json`: `hage update --check --json` prints the same plan as fields (`result`, `target`, `pullSkipped`, `mismatch`, `daemon`).
 - `up-to-date`: `hage update` with nothing to do prints `hage is up to date` and exits 0, with no drain, install or restart.
+- `stale-dependencies`: `hage update --check` names `dependencies out of date: <name> missing` for a dependency the checkout declares and the tool venv lacks, and exits 1. A `hage update` with nothing to pull reinstalls it.
 - `mismatch-restart`: a daemon whose code on disk changed after it loaded (a local edit, or an earlier `--no-restart`) is restarted by `hage update`, even when nothing new is installed.
 
 ## How to get to it (user POV)

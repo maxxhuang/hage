@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import discovery, install, toad, update_check, version_check
+from . import dependencies, discovery, install, toad, update_check, version_check
 from . import store as store_module
 from .adapters.base import ProcessHandle, ProcessSignature
 from .agent_skill import AgentSkill
@@ -708,6 +708,17 @@ def _install(paths: Paths) -> Found:
     return Found("ok", looked_for, label)
 
 
+def _dependencies(paths: Paths) -> Found:
+    looked_for = "the checkout's dependencies in the tool venv"
+    channel = install.install_channel()
+    if channel.channel != "source":
+        return Found("not applicable", looked_for, reason="only a source install has a checkout")
+    label = channel.describe(channel.version)
+    if named := dependencies.source_problems(channel):
+        return Found("broken", looked_for, label, reason="; ".join(named))
+    return Found("ok", looked_for, label)
+
+
 ITERM_APPS = ("/Applications/iTerm.app", "~/Applications/iTerm.app")
 
 
@@ -844,6 +855,15 @@ CHECKS = (
         lambda paths: _binary("claude", None, ("--version",)),
         off=_model_off,
     ),
+    Check(
+        "dependencies",
+        "file",
+        Fix(
+            "run `hage update`, which installs the dependencies that the checkout declares",
+            ("hage update",),
+        ),
+        _dependencies,
+    ),
 )
 
 # Before 0.9.1 `agent focus` moved only the server's focus, never an attached client's view.
@@ -929,6 +949,15 @@ CORE = (
         "`hage update` cannot upgrade this install, so it stays at its version or commit",
         (needs("install"),),
         show_found=True,
+    ),
+    Feature(
+        "source-dependencies",
+        "The checkout's dependencies are installed",
+        "required",
+        "core",
+        "a command runs the checkout's code with a dependency missing or too old, and can fail"
+        " with a traceback; `hage update` installs them",
+        (needs("dependencies"),),
     ),
     Feature(
         "agent-grant-check",

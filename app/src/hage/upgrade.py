@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import install, toad, version_check
+from . import dependencies, install, toad, version_check
 from .adapters.base import AgentAdapter
 from .install import InstallChannel
 from .paths import Paths
@@ -79,11 +79,15 @@ def install_source(before: InstallChannel) -> Installed:
     before_sha = install.git_out(root, "rev-parse", "HEAD")
     pulled, note = _pull(root, before)
     after_sha = install.git_out(root, "rev-parse", "HEAD")
-    reinstalled = _changed(root, checkout, before_sha, after_sha)
+    changed = _changed(root, checkout, before_sha, after_sha)
+    stale = dependencies.source_problems(before)
+    reinstalled = changed or bool(stale)
     if reinstalled:
         tool = _tool()
-        _uv(["tool", "install", *_python(tool), "--reinstall", "--editable", str(checkout)])
-        note = f"{note}; reinstalled for a changed pyproject.toml"
+        spec = editable_spec(checkout)
+        _uv(["tool", "install", *_python(tool), "--reinstall", "--editable", spec])
+        cause = "a changed pyproject.toml" if changed else "dependencies out of date"
+        note = f"{note}; reinstalled for {cause}"
     return Installed(
         before,
         before_sha=before_sha,
@@ -92,6 +96,12 @@ def install_source(before: InstallChannel) -> Installed:
         reinstalled=reinstalled,
         note=note,
     )
+
+
+def editable_spec(checkout: Path) -> str:
+    """The checkout to install, with the extras that the install was made with."""
+    extras = dependencies.receipt_extras()
+    return f"{checkout}[{','.join(extras)}]" if extras else str(checkout)
 
 
 def _pull(root: Path, before: InstallChannel) -> tuple[bool, str]:

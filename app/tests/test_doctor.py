@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
-from hage import discovery, preflight, version_check
+from hage import dependencies, discovery, preflight, version_check
 from hage.adapters.base import OperationUnavailable
 from hage.cli import _main
 from hage.extensions.agy import hook as agy_hook
@@ -872,3 +872,41 @@ def test_an_unmanaged_copy_is_fixed_by_the_install_sh_one_liner(bin_dir, home, m
     monkeypatch.setattr(preflight.install, "install_channel", lambda: unmanaged)
     fix = unmet(feature(preflight.diagnose(Paths(home)), "hage-install"), "install").check.fix
     assert INSTALL_SH in fix.text
+
+
+def _source_checkout(tmp_path: Path, monkeypatch) -> None:
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "pyproject.toml").write_text('[project]\ndependencies = ["websockets>=17.2"]\n')
+    channel = InstallChannel("source", "0.1.0", checkout=app, branch="main", commit="abc1234")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: channel)
+    monkeypatch.setattr(dependencies, "installed_versions", lambda: {})
+    monkeypatch.setattr(dependencies, "receipt_extras", lambda: ())
+
+
+def test_a_checkout_dependency_the_tool_venv_lacks_is_fixed_by_hage_update(
+    bin_dir, home, tmp_path, monkeypatch
+):
+    _source_checkout(tmp_path, monkeypatch)
+    diagnosed = feature(preflight.diagnose(Paths(home)), "source-dependencies")
+    assert diagnosed.state == "unavailable"
+    missing = unmet(diagnosed, "dependencies")
+    assert missing.reason == "websockets missing"
+    assert missing.check.fix.commands == ("hage update",)
+
+
+async def test_doctor_names_the_missing_checkout_dependency(
+    bin_dir, home, tmp_path, monkeypatch, capsys
+):
+    _source_checkout(tmp_path, monkeypatch)
+    await _main(["--home", str(home), "doctor"])
+    assert "websockets missing" in capsys.readouterr().out
+
+
+def test_a_release_install_is_not_applicable_to_the_checkout_dependencies(
+    bin_dir, home, monkeypatch
+):
+    release = InstallChannel("release", "0.1.0")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: release)
+    diagnosed = feature(preflight.diagnose(Paths(home)), "source-dependencies")
+    assert diagnosed.state == "not applicable"

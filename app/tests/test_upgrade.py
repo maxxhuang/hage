@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hage import toad, update, upgrade
+from hage import dependencies, toad, update, upgrade
 from hage.install import InstallChannel
 from hage.paths import Paths
 
@@ -50,6 +50,11 @@ def receipt(monkeypatch):
     tool: dict = {"python": "3.14", "requirements": [{"name": "hage"}]}
     monkeypatch.setattr(upgrade, "_tool", lambda: tool)
     return tool
+
+
+@pytest.fixture(autouse=True)
+def dependencies_in_place(monkeypatch):
+    monkeypatch.setattr(dependencies, "source_problems", lambda channel: [])
 
 
 def test_a_release_is_upgraded_in_place(uv_calls, receipt):
@@ -262,6 +267,45 @@ def test_a_changed_pyproject_reinstalls_the_checkout(tmp_path, uv_calls, receipt
     assert installed.pulled and installed.reinstalled
     assert uv_calls == [
         ["tool", "install", "--python", "3.14", "--reinstall", "--editable", str(work / "app")]
+    ]
+
+
+@requires_git
+def test_stale_dependencies_reinstall_the_checkout_with_nothing_to_pull(
+    tmp_path, uv_calls, receipt, monkeypatch
+):
+    work, _ = _repo(tmp_path)
+    monkeypatch.setattr(dependencies, "source_problems", lambda channel: ["websockets missing"])
+
+    installed = upgrade.install_source(_source(work, branch="main"))
+
+    assert installed.reinstalled
+    assert installed.note.endswith("reinstalled for dependencies out of date")
+    assert uv_calls == [
+        ["tool", "install", "--python", "3.14", "--reinstall", "--editable", str(work / "app")]
+    ]
+
+
+@requires_git
+def test_the_reinstall_keeps_the_extras_the_install_was_made_with(
+    tmp_path, uv_calls, receipt, monkeypatch
+):
+    work, peer = _repo(tmp_path)
+    _push_from_peer(peer, "app/pyproject.toml", "version = 2\n")
+    monkeypatch.setattr(dependencies, "receipt_extras", lambda: ("search",))
+
+    upgrade.install_source(_source(work, branch="main"))
+
+    assert uv_calls == [
+        [
+            "tool",
+            "install",
+            "--python",
+            "3.14",
+            "--reinstall",
+            "--editable",
+            f"{work / 'app'}[search]",
+        ]
     ]
 
 
