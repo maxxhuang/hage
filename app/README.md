@@ -298,7 +298,9 @@ stop. It works on macOS and Linux.
   The cut prompt is not sent again. `--no-resume` leaves them interrupted (`hage resume
   --interrupted`).
 - **Restart.** Under launchd, `hage update` restarts the daemon with `launchctl kickstart -k`, and
-  `hage web` the same way when its LaunchAgent is installed. Under systemd (a user unit), it runs
+  `hage web` the same way when its LaunchAgent is installed. A `hage update` that a `hage web`
+  process runs goes on in a detached process, so that kick does not stop it (see "Start, stop and
+  status"). Under systemd (a user unit), it runs
   `systemctl --user restart`. Otherwise it stops the daemon, and the next hage command starts it. A daemon that a command starts does not take the launchd
   or systemd identity of that command, so it is never restarted as another job.
 - **From an agent session.** A driven session's `hage update` runs in a separate process that
@@ -358,8 +360,8 @@ files.
 - The LaunchAgent of `hage web` (`hage web install`, see "Run the daemon under launchd") is unloaded
   and its plist removed before `hage web` stops, so launchd does not start it again.
 - A LaunchAgent that you wrote by hand under another label, or in another folder, restarts
-  `hage web` when it stops. Unload it first with `launchctl bootout`. `hage uninstall` does not
-  touch it.
+  `hage web` when it stops. Unload it yourself with `launchctl bootout` before `hage web stop`.
+  `hage uninstall` does not touch it.
 - A `hage web` that runs with another `HAGE_HOME` is not stopped; stop it with Ctrl-C.
 - `hage uninstall` reads the process table with `ps`, as the daemon does (see "Install").
 
@@ -542,10 +544,42 @@ A `hage` command in `~/.hage` that finds no daemon, while `com.hage.daemon` is l
 its own, so launchd's daemon is the only one (#690). A plist with `HAGE_HOME` set to another home
 is not used for `~/.hage`. The launchd path is macOS only.
 
-Loading a changed plist (`launchctl bootout`, then `launchctl bootstrap`) restarts the daemon,
-and a daemon stop ends the process of every session that hage drives. Change the plist when no
+Writing a changed plist (`hage daemon install --force`) restarts the daemon, and a daemon stop ends
+the process of every session that hage drives. Change the plist when no
 turn runs; resume the sessions after. `hage update` restarts the daemon through its job, and
 leaves the plist as it is.
+
+### Start, stop and status
+
+`hage daemon` and `hage web` take the same verbs: `start`, `stop`, `restart` and `status`. Their
+`install` and `uninstall` verbs stay as above.
+
+- `hage daemon status` shows if the daemon runs, its PID, its version, when it loaded its code, the
+  folder of that code, and its owner: a launchd job, a systemd unit, or none (a command started it).
+  It says when the code is not the installed hage: run `hage daemon restart` then. `--json` gives
+  the same facts.
+- `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
+  again. Otherwise it sends SIGTERM to the daemon. It waits for the daemon to end. The sessions that
+  the daemon drove end as at any daemon stop; the command says how many, and that
+  `hage resume --interrupted` resumes them.
+- `hage daemon stop` also writes `daemon.stopped` in the home. While that file exists, no command
+  starts the daemon, and a command says: "the daemon was stopped with `hage daemon stop`; run
+  `hage daemon start`". A hook does not start it either. `hage web` serves the page and says so.
+  `hage uninstall` still works while the file exists.
+- `hage daemon start` removes `daemon.stopped`. A job that runs the daemon is started again (the
+  launchd job is loaded, or the systemd unit starts). Otherwise a command starts the daemon. When
+  one already runs, `start` prints its status and exits 0.
+- `hage daemon restart` waits for the running turns, as `hage update` does: `--now` cuts them, and
+  without a terminal `--now` needs `--yes`. `--no-resume` leaves the interrupted sessions
+  interrupted. It does not install the new code; `hage update` does.
+- `hage web start` runs `hage web` in a detached process on `--port` (8765 by default), or starts its
+  LaunchAgent when one is installed. `hage web stop` unloads that LaunchAgent, and stops each
+  `hage web` that a pid file in the home names. `hage web restart` stops and starts it.
+  `hage web status` lists each running `hage web` with its port, PID and owner.
+- An agent session cannot start, stop or restart the daemon or `hage web`. The command is refused.
+- On Linux, the daemon's systemd unit is stopped and started with `systemctl --user`. `hage web` has
+  no LaunchAgent there; its `start` runs it in a detached process.
+- A detached `hage web restart` writes its output to `$HAGE_HOME/control.log`.
 
 ### Session names
 
@@ -717,6 +751,10 @@ row can be resumed the box offers only the ×.
 
 `hage update` resumes the sessions its restart interrupted, also a cut turn, whatever this
 setting says (see "Upgrade").
+
+`hage daemon stop` is a daemon stop on purpose. It leaves the same marks, and also leaves
+`daemon.stopped` in the home, which keeps every command from starting the daemon until
+`hage daemon start` (see "Start, stop and status").
 
 A cursor-agent session that hage stops ends the `worker-server` that its `cursor-agent acp`
 started for its folder, and the language server that the worker started. A worker that another
@@ -5654,7 +5692,7 @@ after it finds the caller (below), and before the command runs. Each operation h
 | Talk | on | `message send`, `reply`, `withdraw`; `assistant draft`; `schedule add` of a message schedule |
 | Organise | on | `name`, `describe` and `assign` on its own session, `name --advise`, `task new`, `task rename` and `task set` on the task of its own session, `artifacts keep`/`--look-back`, `search index` and `search unindex` (the index set of sessions on disk; no target rule), the On disk rescan (`ext.search.rescan`) |
 | Drive | off | `new`, `prompt`, `resume`, `stop`, `cancel`, never on its own session; `search resume`; `schedule add` of a prompt (never to its own session), `edit`, `rename`, `delete`, `pause`, `resume`, `run now`, `cancel`, `ask-cancel`, `new-kept` (for a command schedule: `pause` only) |
-| Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `web install`, `web uninstall`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
+| Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `daemon start`, `daemon stop`, `daemon restart`, `web install`, `web uninstall`, `web start`, `web stop`, `web restart`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
 
 Core keeps its table in `hage.grants.CORE` (socket method → level); an extension declares its
 own in `extension.json` (`access`, see "hage extensions"). An operation with no level is refused

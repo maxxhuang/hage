@@ -740,6 +740,18 @@ def _web_launch_agent(paths: Paths) -> Found:
     return Found("ok", looked_for, f"{plist} (loaded)")
 
 
+def _daemon_stopped(paths: Paths) -> Found:
+    looked_for = "the daemon is not stopped on purpose"
+    if not paths.stopped_marker.exists():
+        return Found("not applicable", looked_for, reason="hage daemon stop did not run")
+    return Found(
+        "broken",
+        looked_for,
+        str(paths.stopped_marker),
+        reason="hage daemon stop ran, so no command starts the daemon",
+    )
+
+
 def _dependencies(paths: Paths) -> Found:
     looked_for = "the checkout's dependencies in the tool venv"
     channel = install.install_channel()
@@ -906,6 +918,12 @@ CHECKS = (
         ),
         _dependencies,
     ),
+    Check(
+        "daemon-stopped",
+        "file",
+        Fix("run `hage daemon start` to start the daemon again", ("hage daemon start",)),
+        _daemon_stopped,
+    ),
 )
 
 # Before 0.9.1 `agent focus` moved only the server's focus, never an attached client's view.
@@ -1000,6 +1018,14 @@ CORE = (
         "`hage web` does not start at login, and launchd does not bring it back after a crash",
         (needs("web-launch-agent"),),
         show_found=True,
+    ),
+    Feature(
+        "daemon-stopped",
+        "The daemon is started, not stopped on purpose",
+        "required",
+        "core",
+        "no hage command starts the daemon, so none runs until `hage daemon start`",
+        (needs("daemon-stopped"),),
     ),
     Feature(
         "source-dependencies",

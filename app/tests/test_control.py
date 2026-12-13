@@ -1,0 +1,425 @@
+"""`hage daemon start|stop|restart|status` and `hage web start|stop|restart|status` (#909).
+
+The LaunchAgents and `systemctl` are fakes (conftest `fake_launch_agent`, `fake_systemctl`); the
+process table and the signal to a pid are fakes, so no test signals a process that is not its own."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+
+import pytest
+from conftest import call, running_daemon
+
+from hage import control as control_module
+from hage import discovery, uninstall, update, version_check, web_agent
+from hage.cli import _main
+from hage.client import ping
+
+
+def sigterm_daemon(monkeypatch, d) -> list[tuple[int, str]]:
+    """`stop_process` sends SIGTERM to the in-process daemon: its own handler ends `serve`."""
+    loop = asyncio.get_running_loop()
+    sent: list[tuple[int, str]] = []
+
+    def stop(pid: int, kind: str) -> bool:
+        sent.append((pid, kind))
+        loop.call_soon_threadsafe(lambda: d._stop_future.done() or d._stop_future.set_result(None))
+        return True
+
+    monkeypatch.setattr(discovery, "stop_process", stop)
+    return sent
+
+
+async def test_daemon_stop_ends_the_daemon_and_leaves_it_stopped_on_purpose(
+    paths, adapter, fake_launch_agent, monkeypatch, capsys
+):
+    async with running_daemon(paths, adapter) as d:
+        sent = sigterm_daemon(monkeypatch, d)
+        code = await _main(["--home", str(paths.home), "daemon", "stop"])
+        assert await ping(paths) is None
+    assert code == 0
+    assert sent == [(os.getpid(), "daemon")]
+    assert paths.stopped_marker.exists()
+    assert fake_launch_agent.calls() == []
+    assert "hage daemon stop" in capsys.readouterr().out
+
+
+async def test_daemon_stop_with_no_daemon_still_leaves_the_mark(paths, monkeypatch, capsys):
+    code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    assert code == 0
+    assert paths.stopped_marker.exists()
+    assert "was not running" in capsys.readouterr().out
+
+
+async def test_daemon_status_names_the_pid_and_the_code_the_daemon_runs(paths, adapter, capsys):
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "status"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "daemon: running" in out
+    assert f"pid         {os.getpid()}" in out
+    assert "installed   matches the installed hage" in out
+
+
+async def test_daemon_status_flags_a_daemon_that_runs_other_code(
+    paths, adapter, monkeypatch, capsys
+):
+    monkeypatch.setattr(control_module, "installed_code_path", lambda: "/elsewhere/hage")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "status"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "NOT the installed hage (/elsewhere/hage)" in out
+    assert "hage daemon restart" in out
+
+
+async def test_daemon_status_json_gives_the_same_facts(paths, adapter, capsys):
+    async with running_daemon(paths, adapter):
+        assert await _main(["--home", str(paths.home), "daemon", "status", "--json"]) == 0
+    facts = json.loads(capsys.readouterr().out)
+    assert facts["running"] is True
+    assert facts["pid"] == os.getpid()
+    assert facts["matchesInstalled"] is True
+    assert facts["stoppedOnPurpose"] is False
+
+
+async def test_daemon_status_says_a_stopped_daemon_is_stopped_on_purpose(paths, capsys):
+    control_module.mark_stopped(paths, None)
+    code = await _main(["--home", str(paths.home), "daemon", "status"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "daemon: not running" in out
+    assert "stopped on purpose" in out
+
+
+async def test_daemon_start_clears_the_mark_and_bootstraps_the_job(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    control_module.mark_stopped(paths, None)
+    fake_launch_agent.folder.mkdir(parents=True)
+    (fake_launch_agent.folder / "com.hage.daemon.plist").write_bytes(b"plist")
+
+    async def ping_once_bootstrapped(paths):
+        if not fake_launch_agent.calls():
+            return None
+        return {"pid": 4321, "version": "0.1.0", "codeLoadedAt": 0, "codePath": "/x"}
+
+    monkeypatch.setattr(control_module, "ping", ping_once_bootstrapped)
+    code = await _main(["--home", str(paths.home), "daemon", "start"])
+    assert code == 0
+    assert not paths.stopped_marker.exists()
+    assert fake_launch_agent.calls() == [
+        f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / 'com.hage.daemon.plist'}"
+    ]
+    assert "launchd runs the daemon now" in capsys.readouterr().out
+
+
+async def test_daemon_start_when_one_runs_prints_its_status_and_starts_nothing(
+    paths, adapter, fake_launch_agent, capsys
+):
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "start"])
+    assert code == 0
+    assert fake_launch_agent.calls() == []
+    assert "daemon: running" in capsys.readouterr().out
+
+
+async def test_daemon_start_without_a_job_starts_the_daemon_the_lazy_way(
+    paths, fake_launch_agent, monkeypatch
+):
+    control_module.mark_stopped(paths, None)
+    started = []
+
+    async def lazy(paths, *args, **kwargs):
+        started.append(paths.stopped_marker.exists())
+        return _Closed()
+
+    monkeypatch.setattr(control_module, "connect_or_start", lazy)
+    monkeypatch.setattr(control_module, "ping", _never_answers)
+    code = await _main(["--home", str(paths.home), "daemon", "start"])
+    assert code == 0
+    assert started == [False]
+    assert fake_launch_agent.calls() == []
+
+
+class _Closed:
+    async def close(self) -> None:
+        return None
+
+
+async def _never_answers(paths):
+    return None
+
+
+async def test_daemon_stop_under_launchd_unloads_the_job_and_stops_the_daemon(
+    paths, adapter, fake_launch_agent, monkeypatch
+):
+    job_plist(fake_launch_agent)
+    async with running_daemon(paths, adapter) as d:
+        sigterm_daemon(monkeypatch, d)
+        code = await _main(["--home", str(paths.home), "daemon", "stop"])
+        assert await ping(paths) is None
+    assert code == 0
+    assert fake_launch_agent.calls() == [f"bootout gui/{os.getuid()}/com.hage.daemon"]
+    assert control_module.stopped_mark(paths) == {
+        "supervisor": {"kind": "launchd", "label": "com.hage.daemon"}
+    }
+
+
+async def test_daemon_stop_with_no_daemon_still_unloads_the_job(paths, fake_launch_agent, capsys):
+    job_plist(fake_launch_agent)
+    code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    assert code == 0
+    assert fake_launch_agent.calls() == [f"bootout gui/{os.getuid()}/com.hage.daemon"]
+    assert "was not running" in capsys.readouterr().out
+
+
+async def test_a_failed_unload_keeps_the_daemon_running_and_clears_the_mark(
+    paths, adapter, fake_launch_agent, monkeypatch, capsys
+):
+    job_plist(fake_launch_agent)
+    fake_launch_agent.exit(5)
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "stop"])
+        assert await ping(paths) is not None
+    assert code == 1
+    assert not paths.stopped_marker.exists()
+    assert "launchctl did not unload" in capsys.readouterr().err
+
+
+def job_plist(fake_launch_agent) -> None:
+    fake_launch_agent.folder.mkdir(parents=True, exist_ok=True)
+    (fake_launch_agent.folder / "com.hage.daemon.plist").write_bytes(b"plist")
+
+
+async def test_daemon_stop_under_systemd_stops_the_unit_and_says_so(
+    paths, adapter, fake_systemctl, monkeypatch
+):
+    monkeypatch.setattr(
+        update, "supervisor", lambda *a, **k: {"kind": "systemd", "unit": "hage.service"}
+    )
+    async with running_daemon(paths, adapter) as d:
+        sigterm_daemon(monkeypatch, d)
+        code = await _main(["--home", str(paths.home), "daemon", "stop"])
+        assert await ping(paths) is None
+    assert code == 0
+    assert fake_systemctl.calls() == ["--user stop hage.service"]
+    assert control_module.stopped_mark(paths) == {
+        "supervisor": {"kind": "systemd", "unit": "hage.service"}
+    }
+
+
+async def test_daemon_start_after_a_systemd_stop_starts_the_recorded_unit(
+    paths, fake_systemctl, monkeypatch, capsys
+):
+    control_module.mark_stopped(paths, {"kind": "systemd", "unit": "hage.service"})
+
+    async def ping_once_started(paths):
+        if not fake_systemctl.calls():
+            return None
+        return {"pid": 4321, "version": "0.1.0", "codeLoadedAt": 0, "codePath": "/x"}
+
+    monkeypatch.setattr(control_module, "ping", ping_once_started)
+    assert await _main(["--home", str(paths.home), "daemon", "start"]) == 0
+    assert fake_systemctl.calls() == ["--user start hage.service"]
+    assert not paths.stopped_marker.exists()
+
+
+@pytest.fixture
+def restarts(monkeypatch):
+    """A daemon restart that records its arguments, and does not restart anything."""
+    calls: list[dict] = []
+
+    async def fake_restart(paths, *, pid, supervisor, expected):
+        calls.append(
+            {
+                "pid": pid,
+                "supervisor": supervisor,
+                "expected": expected,
+                "marker": paths.update_marker.exists(),
+            }
+        )
+
+    monkeypatch.setattr(update, "restart_daemon", fake_restart)
+    monkeypatch.setattr(update, "DRAIN_POLL", 0.01)
+    monkeypatch.setattr(update, "DRAIN_LIMIT", 0.3)
+    return calls
+
+
+async def test_daemon_restart_drains_then_restarts_and_marks_a_resume(paths, adapter, restarts):
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "restart"])
+    assert code == 0
+    assert len(restarts) == 1
+    assert restarts[0]["expected"] == version_check.installed()
+    assert restarts[0]["marker"] is True
+    assert json.loads(paths.update_marker.read_text()) == {"resume": True}
+
+
+async def test_daemon_restart_with_a_busy_session_and_no_terminal_changes_nothing(
+    paths, adapter, restarts, capsys
+):
+    async with running_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/w"}))["sessionId"]
+        adapter.created[-1].hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "long", "wait": False})
+        await asyncio.sleep(0.05)
+        code = await _main(["--home", str(paths.home), "daemon", "restart", "--now"])
+    assert code == 1
+    assert restarts == []
+    assert not paths.update_marker.exists()
+    assert "Nothing changed" in capsys.readouterr().err
+
+
+async def test_daemon_restart_with_no_daemon_starts_one_and_restarts_nothing(
+    paths, restarts, monkeypatch, capsys
+):
+    started = []
+
+    async def lazy(paths, *args, **kwargs):
+        started.append(True)
+        return _Closed()
+
+    monkeypatch.setattr(control_module, "connect_or_start", lazy)
+    monkeypatch.setattr(control_module, "ping", _never_answers)
+    code = await _main(["--home", str(paths.home), "daemon", "restart"])
+    assert code == 0
+    assert started == [True]
+    assert restarts == []
+
+
+WEB_LABEL = "com.hage.web"
+
+
+@pytest.fixture
+def web_pids(monkeypatch):
+    """The process table for `hage web`: pid 777 runs `hage web` on the port in its pid file."""
+    running = {777: ("/venv/bin/python", "-m", "hage", "web", "--port", "8765")}
+    monkeypatch.setattr(discovery, "argv_of", lambda pid: running.get(pid))
+    monkeypatch.setattr(uninstall, "argv_of", lambda pid: running.get(pid))
+    stopped: list[tuple[int, str]] = []
+
+    def stop(pid, kind):
+        stopped.append((pid, kind))
+        running.pop(pid, None)
+        return True
+
+    monkeypatch.setattr(discovery, "stop_process", stop)
+    return stopped
+
+
+def web_pid_file(paths, port: int = 8765, pid: int = 777) -> None:
+    (paths.home / f"web-{port}.pid").write_text(str(pid))
+
+
+def web_job(fake_launch_agent) -> None:
+    fake_launch_agent.folder.mkdir(parents=True, exist_ok=True)
+    (fake_launch_agent.folder / f"{WEB_LABEL}.plist").write_bytes(b"plist")
+
+
+async def test_web_status_names_the_port_and_the_pid_of_a_running_web(paths, web_pids, capsys):
+    web_pid_file(paths)
+    code = await _main(["--home", str(paths.home), "web", "status"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "web: running on port 8765 (pid 777)" in out
+
+
+async def test_web_status_says_when_no_web_runs(paths, web_pids, capsys):
+    code = await _main(["--home", str(paths.home), "web", "status"])
+    assert code == 0
+    assert "web: not running" in capsys.readouterr().out
+
+
+async def test_web_stop_ends_a_foreground_web_and_removes_its_pid_file(paths, web_pids):
+    web_pid_file(paths)
+    code = await _main(["--home", str(paths.home), "web", "stop"])
+    assert code == 0
+    assert web_pids == [(777, "web")]
+    assert not (paths.home / "web-8765.pid").exists()
+
+
+async def test_web_stop_under_its_job_unloads_the_job_first(paths, web_pids, fake_launch_agent):
+    web_job(fake_launch_agent)
+    web_pid_file(paths)
+    code = await _main(["--home", str(paths.home), "web", "stop"])
+    assert code == 0
+    assert fake_launch_agent.calls() == [f"bootout gui/{os.getuid()}/{WEB_LABEL}"]
+    assert (fake_launch_agent.folder / f"{WEB_LABEL}.plist").exists()
+
+
+async def test_web_start_runs_a_detached_web_on_the_port(paths, monkeypatch, capsys):
+    spawned: list[list[str]] = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    serving = iter([False, True])
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
+    code = await _main(["--home", str(paths.home), "web", "start", "--port", "9001"])
+    assert code == 0
+    assert spawned == [
+        [sys.executable, "-m", "hage", "--home", str(paths.home), "web", "--port", "9001"]
+    ]
+    assert "hage web start: running on port 9001" in capsys.readouterr().out
+
+
+def test_a_detached_process_starts_in_a_new_session(tmp_path, monkeypatch):
+    seen: list[dict] = []
+    monkeypatch.setattr(control_module.subprocess, "Popen", lambda cmd, **kw: seen.append(kw))
+    control_module.spawn_detached(["hage", "web"], tmp_path / "web.stderr")
+    assert seen[0]["start_new_session"] is True
+
+
+async def test_web_start_under_its_job_bootstraps_the_job_and_starts_nothing_by_hand(
+    paths, fake_launch_agent, monkeypatch
+):
+    web_job(fake_launch_agent)
+    spawned: list = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    serving = iter([False, True])
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
+    code = await _main(["--home", str(paths.home), "web", "start"])
+    assert code == 0
+    assert spawned == []
+    assert fake_launch_agent.calls() == [
+        f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / f'{WEB_LABEL}.plist'}"
+    ]
+
+
+async def test_web_restart_under_its_job_kicks_the_job_from_a_detached_process(
+    paths, fake_launch_agent, monkeypatch
+):
+    web_job(fake_launch_agent)
+    monkeypatch.setenv("XPC_SERVICE_NAME", WEB_LABEL)
+    spawned: list[list[str]] = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    code = await _main(["--home", str(paths.home), "web", "restart"])
+    assert code == 0
+    assert "--detached" in spawned[0]
+    assert fake_launch_agent.calls() == []
+
+
+async def test_web_restart_detached_kicks_the_web_job_and_waits_for_it(
+    paths, fake_launch_agent, monkeypatch
+):
+    web_job(fake_launch_agent)
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: True)
+    code = await _main(["--home", str(paths.home), "web", "restart", "--detached"])
+    assert code == 0
+    assert fake_launch_agent.calls() == [f"kickstart -k gui/{os.getuid()}/{WEB_LABEL}"]
+
+
+async def test_hage_web_says_the_daemon_was_stopped_on_purpose(paths):
+    from test_web import browser
+
+    control_module.mark_stopped(paths, None)
+    async with browser(paths) as b:
+        reply = await b.post(
+            "/api/rpc",
+            json={"method": "session.list"},
+            headers={"X-Hage-Token": "s3cret"},
+        )
+    assert reply.status_code == 503
+    assert reply.json()["error"] == "daemon-stopped"
+    assert "hage daemon stop" in reply.json()["message"]

@@ -38,6 +38,8 @@ def installed() -> str:
 # Read once per process: a daemon keeps the code it loaded until it restarts.
 RUNNING = installed()
 LOADED_AT = time.time()
+# The folder of the code this process loaded: `hage daemon status` compares it with the install.
+CODE_PATH = str(Path(__file__).resolve().parent)
 
 
 def code_changed_at() -> float | None:

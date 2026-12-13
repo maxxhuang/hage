@@ -876,3 +876,20 @@ async def test_a_web_that_does_not_restart_is_said_and_the_update_still_succeeds
         await _new(paths)
         assert await _main(["--home", str(paths.home), "update"]) == 0
     assert "hage web did not restart: launchctl kickstart exited 5" in capsys.readouterr().err
+
+
+async def test_an_update_run_by_the_web_job_detaches_so_the_web_kick_cannot_stop_it(
+    paths: Paths, adapter, restarts, monkeypatch, capsys
+):
+    monkeypatch.setenv("XPC_SERVICE_NAME", launch_agent.WEB_LABEL)
+    spawned: list[dict] = []
+    _fake_update_spawn(monkeypatch, lambda cmd, kw: spawned.append({"cmd": cmd, **kw}))
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "update", "--now", "--yes"])
+
+    assert code == 0
+    assert restarts == []
+    assert spawned[0]["start_new_session"] is True
+    assert "--caller" not in spawned[0]["cmd"]
+    assert {"--now", "--yes"} <= set(spawned[0]["cmd"])
+    assert "stops and resumes" not in capsys.readouterr().out

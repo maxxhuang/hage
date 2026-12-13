@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import (
+    control,
     dependencies,
     discovery,
     grants,
@@ -397,7 +398,15 @@ def _parser() -> argparse.ArgumentParser:
     p_daemon = sub.add_parser(
         "daemon", help="run the daemon in the foreground, or install or uninstall its LaunchAgent"
     )
-    p_daemon.add_argument("action", nargs="?", choices=("install", "uninstall"))
+    p_daemon.add_argument(
+        "action", nargs="?", choices=("install", "uninstall", "start", "stop", "restart", "status")
+    )
+    p_daemon.add_argument("--json", action="store_true", help="with status: the facts as JSON")
+    p_daemon.add_argument("--now", action="store_true", help="with restart: cut the running turns")
+    p_daemon.add_argument("--yes", action="store_true", help="answer yes to a question about cuts")
+    p_daemon.add_argument(
+        "--no-resume", action="store_true", help="with restart: leave the interrupted sessions"
+    )
     p_daemon.add_argument(
         "--force",
         action="store_true",
@@ -450,8 +459,14 @@ def _parser() -> argparse.ArgumentParser:
         help="serve the fleet view to a browser on this machine, or install or uninstall its"
         " LaunchAgent",
     )
-    p_web.add_argument("action", nargs="?", choices=("install", "uninstall"))
+    p_web.add_argument(
+        "action",
+        nargs="?",
+        choices=("install", "uninstall", "start", "stop", "restart", "status"),
+    )
     p_web.add_argument("--port", type=int, default=8765)
+    p_web.add_argument("--json", action="store_true", help="with status: the facts as JSON")
+    p_web.add_argument("--detached", action="store_true", help=argparse.SUPPRESS)
     p_web.add_argument("--open", action="store_true", help="open it in the default browser")
     p_web.add_argument(
         "--force",
@@ -1098,6 +1113,7 @@ async def _launch_agent(paths: Paths, action: str, *, force: bool = False) -> in
         return 1
     if action == "uninstall":
         return await _uninstall_launch_agent(paths)
+    control.clear_stopped(paths)
     client = await connect_or_start(paths)
     client.facts = await _caller_facts(client)
     try:
@@ -1180,7 +1196,7 @@ async def _uninstall_launch_agent(paths: Paths) -> int:
 
 
 async def _uninstall(paths: Paths, args: Any) -> int:
-    client = await connect_or_start(paths)
+    client = await connect_or_start(paths, ignore_stop=True)
     client.facts = await _caller_facts(client)
     ask = (lambda q: input(q).strip().lower() in ("y", "yes")) if sys.stdin.isatty() else None
     try:
@@ -1215,8 +1231,27 @@ async def _main(argv: list[str]) -> int:
 
     if args.command in ("daemon", "web"):
         _leave_pane()
+    if args.command == "daemon" and args.action in control.DAEMON_ACTIONS:
+        return await control.daemon(
+            paths,
+            args.action,
+            caller_facts=_caller_facts,
+            as_json=args.json,
+            now=args.now,
+            yes=args.yes,
+            no_resume=args.no_resume,
+        )
     if args.command == "daemon" and args.action:
         return await _launch_agent(paths, args.action, force=args.force)
+    if args.command == "web" and args.action in control.WEB_ACTIONS:
+        return await control.web(
+            paths,
+            args.action,
+            port=args.port,
+            caller_facts=_caller_facts,
+            as_json=args.json,
+            detached=args.detached,
+        )
     if args.command == "web" and args.action:
         return await web_agent.run(
             paths,

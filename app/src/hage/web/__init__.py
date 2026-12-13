@@ -46,7 +46,7 @@ from .. import artifact_view
 from .. import toad as toad_view
 from ..agents import form as agent_form
 from ..agents import registry
-from ..client import Client, DaemonUnreachable, RemoteError
+from ..client import STOPPED_TEXT, Client, DaemonUnreachable, RemoteError
 from ..herdr import agent_name
 from ..jsonrpc import METHOD_NOT_FOUND, SESSION_NOT_FOUND, SESSION_RESUMING, UNAVAILABLE
 from ..open_trace import FILL_WAIT
@@ -427,7 +427,7 @@ def create_app(
         try:
             client = await Client.connect(paths)
         except FileNotFoundError, ConnectionRefusedError:
-            raise Refused(_unreachable("the daemon is not running")) from None
+            raise Refused(_down(paths)) from None
         try:
             return await asyncio.wait_for(client.call(method, params, on_notification), timeout)
         except TimeoutError as exc:
@@ -1181,5 +1181,12 @@ async def unless_gone(request: Request, work: Awaitable[Any]) -> bool:
     return False
 
 
-def _unreachable(message: str) -> JSONResponse:
-    return JSONResponse({"error": "daemon-unreachable", "message": message}, status_code=503)
+def _unreachable(message: str, kind: str = "daemon-unreachable") -> JSONResponse:
+    return JSONResponse({"error": kind, "message": message}, status_code=503)
+
+
+def _down(paths: Paths) -> JSONResponse:
+    """The daemon is not running: `hage daemon stop` said so, or nothing has started it (#909)."""
+    if paths.stopped_marker.exists():
+        return _unreachable(STOPPED_TEXT, "daemon-stopped")
+    return _unreachable("the daemon is not running")

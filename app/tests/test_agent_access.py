@@ -176,6 +176,12 @@ async def test_update_is_ungated_for_an_agent_caller_with_every_level_off(paths,
         (["daemon", "uninstall"], "daemon uninstall"),
         (["web", "install"], "web install"),
         (["web", "uninstall"], "web uninstall"),
+        (["daemon", "stop"], "daemon start, stop or restart"),
+        (["daemon", "start"], "daemon start, stop or restart"),
+        (["daemon", "restart"], "daemon start, stop or restart"),
+        (["web", "start"], "web start, stop or restart"),
+        (["web", "stop"], "web start, stop or restart"),
+        (["web", "restart"], "web start, stop or restart"),
     ],
 )
 async def test_never_operations_are_refused_with_no_switch(paths, agent, argv, operation):
