@@ -172,7 +172,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   (README "Run the daemon under launchd"); the row of the web LaunchAgent is macOS only. Schedules fire only while the daemon runs (concern 33).
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`; partly manual
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_launch_agent_real.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents

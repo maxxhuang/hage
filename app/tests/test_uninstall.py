@@ -267,7 +267,9 @@ async def test_a_run_unloads_the_launch_agent_before_the_daemon_stops(
         code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
     assert code == 0
     assert not (fake_launch_agent.folder / "com.hage.daemon.plist").exists()
-    assert seen_at_stop == [[f"bootout gui/{os.getuid()}/com.hage.daemon"]]
+    assert seen_at_stop == [
+        [f"bootout gui/{os.getuid()}/com.hage.daemon", f"print gui/{os.getuid()}/com.hage.daemon"]
+    ]
 
 
 async def test_a_failed_unload_keeps_the_launch_agent_plist_and_the_daemon(
@@ -304,7 +306,11 @@ async def test_a_run_unloads_the_web_launch_agent_before_hage_web_stops(
     async with running(paths, adapter):
         code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
     assert code == 0
-    assert seen_at_stop[0] == (777, "web", [f"bootout gui/{os.getuid()}/com.hage.web"])
+    assert seen_at_stop[0] == (
+        777,
+        "web",
+        [f"bootout gui/{os.getuid()}/com.hage.web", f"print gui/{os.getuid()}/com.hage.web"],
+    )
     assert not (fake_launch_agent.folder / "com.hage.web.plist").exists()
 
 

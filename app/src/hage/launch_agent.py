@@ -11,6 +11,7 @@ import os
 import plistlib
 import subprocess
 import sys
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,9 @@ LAUNCHCTL_LIMIT = 10.0
 # `launchctl` exits with this when no job of the label is loaded.
 NOT_LOADED = 113
 START_WAIT = 15.0
+# launchd lists a stopping job until its process exits; it kills the process after its default
+# ExitTimeOut of 20 s.
+UNLOAD_WAIT = 25.0
 # The agent binaries that a daemon reads when it starts. A launchd job does not inherit the shell's
 # environment, so the install carries these. Test seams that point writes elsewhere never persist.
 AGENT_ENVS = (
@@ -193,18 +197,27 @@ def launchctl(*args: str) -> tuple[int, str]:
 
 
 def unload(label: str = LABEL) -> tuple[bool, str]:
-    """Stop the job and forget it. A job that is not loaded is unloaded already."""
+    """Stop the job, forget it, and wait until launchd no longer lists it. A job that is not loaded
+    is unloaded already."""
     code, text = launchctl("bootout", f"gui/{os.getuid()}/{label}")
-    return code in (0, NOT_LOADED), text
+    if code == NOT_LOADED:
+        return True, text
+    if code != 0:
+        return False, text
+    deadline = time.monotonic() + UNLOAD_WAIT
+    while print_job(label)[0] != NOT_LOADED:
+        if time.monotonic() >= deadline:
+            return False, f"launchd still lists {label} {UNLOAD_WAIT:.0f} s after bootout"
+        time.sleep(0.2)
+    return True, ""
 
 
 def stop(label: str = LABEL) -> tuple[bool, str]:
-    """Unload the job and disable it, so that a login does not load it again."""
-    unloaded, text = unload(label)
-    if not unloaded:
-        return False, text
+    """Disable the job, so that a login does not load it again, then unload it."""
     code, text = launchctl("disable", f"gui/{os.getuid()}/{label}")
-    return code == 0, text
+    if code != 0:
+        return False, text
+    return unload(label)
 
 
 def load(label: str = LABEL) -> tuple[bool, str]:
