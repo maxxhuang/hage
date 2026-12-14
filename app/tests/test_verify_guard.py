@@ -353,3 +353,31 @@ def test_move_to_herdr_refused_for_chat_hage_drives_without_daemon(tmp_path, ins
         tmp_path, [_driven_row("s_drv")], MOVE, {"sessionId": "s_drv"}, instance_home
     )
     assert result.returncode == 3
+
+
+def _guard_cli(
+    tmp_path: Path, listing: dict, asks: dict, *args: str
+) -> subprocess.CompletedProcess:
+    sessions_file = tmp_path / "sessions.json"
+    asks_file = tmp_path / "asks.json"
+    sessions_file.write_text(json.dumps(listing))
+    asks_file.write_text(json.dumps(asks))
+    return subprocess.run(
+        [sys.executable, "-I", str(GUARD), "cli", str(sessions_file), str(asks_file), *args],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_cli_mode_refuses_a_name_of_a_foreign_session_in_the_daemon_listing(tmp_path) -> None:
+    listing = {"sessions": [_row("s_foreign", None, name="billing")]}
+    result = _guard_cli(tmp_path, listing, {"asks": []}, "stop", "billing")
+    assert result.returncode == 3
+    assert "s_foreign" in result.stderr
+
+
+def test_cli_mode_allows_a_plain_call_when_the_daemon_lists_nothing(tmp_path) -> None:
+    result = _guard_cli(tmp_path, {}, {}, "ls")
+    assert result.returncode == 0, result.stderr

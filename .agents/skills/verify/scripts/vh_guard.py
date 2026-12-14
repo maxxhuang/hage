@@ -4,8 +4,8 @@
 A test daemon recognizes only agent processes whose files are under its own HOME. A foreign row
 can still appear, and it can be a real conversation. A call that drives it adds a second writer.
 Usage:
-  vh_guard.py cli <sessions.json> <asks.json> <arg>...
-  vh_guard.py rpc <sessions.json> <asks.json> <method> <params-json>
+  vh_guard.py cli <sessions.json> <asks.json> <arg>...   (`hage ls --json`, `hage pending --json`)
+  vh_guard.py rpc <sessions.json> <asks.json> <method> <params-json>   (web `session.list`, `ask.pending`)
 The rpc check reads the instance's HOME from HV_HOME and its daemon's pid from HV_DAEMON_PID.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
@@ -31,7 +31,8 @@ def refuse(why: str) -> None:
 
 def load(path: str, key: str) -> list[dict]:
     with open(path) as f:
-        return json.load(f).get("result", {}).get(key, [])
+        data = json.load(f)
+    return (data.get("result") or data).get(key, [])
 
 
 def foreign_handles(sessions: list[dict]) -> dict[str, str]:
