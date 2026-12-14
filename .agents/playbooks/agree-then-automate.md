@@ -27,7 +27,7 @@ Before you ask the owner anything, classify the question:
 - **A fact** (what the code does, what a tool supports, which variant behaves better): find it yourself in the code, the docs or a run, or settle it with the Prototype playbook. Do not ask the owner.
 - **A preference** (what the owner wants): ask the owner. Ask one question per turn. Explain each option in plain words. Put the recommended option first. Use the harness's question tool (`AskUserQuestion` on Claude Code). This rule overrides a skill that asks a round of questions.
 
-Phase 2 ends when no decision is open and the owner confirms the agreement. In the next turn, ask the owner to approve the public text that the spec needs: its pull request, the comments on it, and the closing comments on its tickets.
+Phase 2 ends when no decision is open and the owner confirms the agreement. Before the first public post of the spec, ask the owner once to approve its public text: the spec issue and its ticket issues, a grilling issue for an escalation, its pull request, the comments on it, and the closing comments on its tickets. For `/wayfinder`, ask before it charts the map, because charting creates issues. For `/grill-with-docs`, ask in the turn after the owner confirms the agreement.
 
 #### Phase 3. Contract
 
