@@ -120,8 +120,9 @@ same.
 ```
 
 `down` stops the web PID first, because the web starts a daemon when it finds none. Then it
-stops the daemon PID, with TERM and then KILL after 10 s. A daemon stop also ends the agents
-that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
+stops the daemon PID, with TERM and then KILL after 10 s. It also stops the process whose pid
+`daemon.lock` in the instance's home names, when that process runs this instance's `HAGE_HOME`
+(a daemon that `hage daemon start` made). A daemon stop also ends the agents that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
 has this instance's `HAGE_HOME`. It names those processes. Read each one, then stop it by its
 exact PID. `down` then removes `$HV_ROOT` and keeps the evidence folder. Run `down` after every
 failed attempt too.
@@ -152,7 +153,9 @@ failed attempt too.
 - Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
   `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
 - `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call. You do not call it
-  yourself.
+  yourself. A `hage` call reads the sessions and asks from the daemon through the CLI
+  (`hage ls --json`, `hage pending --json`), so it works with hage web stopped. An `rpc` call
+  reads them through hage web, as it must.
 
 ## Gotchas
 
@@ -162,9 +165,12 @@ failed attempt too.
   start for a login reason, report that. Never point `HOME` at the real home to fix it.
 - **Real agy sign-in:** with `--agents real`, `hage new --agent agy` fails with "authentication
   failed or timed out" until the scratch `HOME` links the real keychain folder:
-  `mkdir -p "$HV_ROOT/home/Library" && ln -s "$HOME/Library/Keychains" "$HV_ROOT/home/Library/Keychains"`.
+  `scratch="$HV_ROOT/home" && mkdir -p "$scratch/Library" && ln -s "$HOME/Library/Keychains" "$scratch/Library/Keychains"`.
   Link it after `up`, only for a walk that needs a real agy turn, and `unlink` it before `down`
   (measured 2026-12-13). `agy models` in the daemon log still says "Please sign in"; turns work.
+- **`hage web stop` in a test:** it stops the web that `up` started, and the page and `vh rpc`
+  stop answering. `hage` calls still work. The doctor then fails on the web lines. Run
+  `"$VH" restart-web` to serve the same port again; its token changes.
 - `hage ls` and the doctor say "agy: not installed" with the fake agy. Sessions on the fake
   agy work anyway.
 - `$VH hage allow|deny|answer` run as the human. In a test instance that is correct: you
