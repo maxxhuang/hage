@@ -63,7 +63,8 @@ export const jobRows = (forms) => forms.filter((f) => f.jobs && !f.realTurn).map
   ({id: `job/${f.id}`, sessionId: f.id, agent: f.agent, kind: "job", tier: 7, at: f.jobs.jobs[0]?.startedAt ?? null,
     label: f.jobs.newest, count: f.jobs.count}));
 
-export const jobWhat = (row) => `running a job: ${row.label}${row.count > 1 ? ` +${row.count - 1} more` : ""}`;
+// The count comes first: the row clips its end.
+export const jobWhat = (row) => (row.count > 1 ? `running ${row.count} jobs, newest: ${row.label}` : `running a job: ${row.label}`);
 
 // How long a turn has run: "42 s", "4 min", "2 h 17 min".
 export function ran(at, now) {
