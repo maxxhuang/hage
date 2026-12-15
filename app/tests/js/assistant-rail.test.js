@@ -183,7 +183,7 @@ test("the rows that are not queue items are the running and job rows", async () 
   assert.equal(notQueued(item("a", "ask", 1)), false);
 });
 
-test("a job row with more jobs says how many first, so the row's clip keeps the count; a job with no start time has no age", async () => {
+test("a job row with more jobs says how many first; a job with no start time has no age", async () => {
   const {jobRows, jobWhat} = await load();
   const two = {count: 2, newest: "npm test", jobs: [{id: "b", label: "npm test", startedAt: null, subagentLabel: null},
     {id: "a", label: "just check", startedAt: 40, subagentLabel: null}]};
