@@ -139,9 +139,6 @@ class Assistant:
         self._tell(self.queue.found_nothing(turn_id, tail))
 
     def _tell(self, changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        for sid in {c["sessionId"] for c in changes if c["change"] == "came"}:
-            if (s := self.hage.sessions.get(sid)) is not None:
-                self._note_terminal(s)
         for change in changes:
             self.hage.emit("changed", change)
         self.notes.changes(changes)
@@ -150,6 +147,9 @@ class Assistant:
         for sid in {c["sessionId"] for c in changes}:
             self._mark(sid)
             self.hage.emit("marksChanged", {"sessionId": sid})
+        for sid in {c["sessionId"] for c in changes if c["change"] == "came"}:
+            if (s := self.hage.sessions.get(sid)) is not None:
+                self._note_terminal(s)
         return changes
 
     def _mark(self, session_id: str) -> None:
@@ -237,7 +237,8 @@ class Assistant:
                 self.stopped_since.pop(sid, None)
         for sid in open_sessions:
             s = sessions.get(sid)
-            if s is None or s["live"] or self.hage.state.get(TERMINAL + sid) is None:
+            closed = s is not None and s["ownTerminal"] and not s["live"]
+            if not closed or self.hage.state.get(TERMINAL + sid) is None:
                 self.stopped_since.pop(sid, None)
             elif at - self.stopped_since.setdefault(sid, at) >= CLOSED_SECONDS:
                 self.stopped_since.pop(sid, None)

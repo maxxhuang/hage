@@ -359,9 +359,9 @@ async def test_sessions_not_seen_closed_in_their_terminal_keep_their_items(paths
         for sid in (live, unseen, driven, resumed):
             await feed(paths, sid, turn=f"t_{sid}")
         daemon.store.set_runs_in(resumed, "hage")
+        del daemon.live_pids[resumed]
         at = time.time()
         await swept(paths, daemon, at)
-        del daemon.live_pids[resumed]
         await swept(paths, daemon, at + 3600)
         kept = set(await swept(paths, daemon, at + 3720))
     assert kept == {"t_s_live", "t_s_unseen", "t_s_driven", "t_s_resumed"}
