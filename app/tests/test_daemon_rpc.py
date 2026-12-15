@@ -63,6 +63,26 @@ async def test_an_extension_reads_when_the_driven_agents_process_started(
     await client.close()
 
 
+async def test_an_extension_reads_whether_a_session_runs_in_its_own_terminal(
+    daemon: Daemon, paths: Paths
+):
+    client = await connect(paths)
+    driven = (await client.call("session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+    for sid, origin, runs_in in (("s_term", "foreign", "hage"), ("s_pane", "created", "pane")):
+        daemon.store.create_session(
+            session_id=sid,
+            agent_type="fake",
+            origin=origin,
+            cwd="/tmp",
+            mode=None,
+            created_at=1.0,
+            runs_in=runs_in,
+        )
+    own = {s: daemon.extension_sessions(s)[0]["ownTerminal"] for s in (driven, "s_term", "s_pane")}
+    assert own == {driven: False, "s_term": True, "s_pane": True}
+    await client.close()
+
+
 async def test_the_agents_id_is_bound_to_the_apps_in_the_store(daemon: Daemon, paths: Paths):
     client = await connect(paths)
     result = await client.call("session.new", {"agent": "fake", "cwd": "/tmp"})

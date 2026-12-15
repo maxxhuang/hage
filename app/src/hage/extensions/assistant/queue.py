@@ -6,7 +6,8 @@ with `left`, so a turn fed again does not come back; it goes with the record aft
 days. The record is `rec/<time>/<n><random>`, one key for each event. `s/<sessionId>` is the
 latest turn start of each session: a loose end that ended before it is stale when it arrives.
 `stopped/<sessionId>` is the latest `session.stop` of it: until a turn starts after it, a loose end
-that arrives is gone, as it is the turn the stop cut, told late.
+that arrives is gone, as it is the turn the stop cut, told late. `closed/<sessionId>` is the same
+for a session closed in its own terminal.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ STARTED = "s/"
 READ_RESULT = "read-result/"
 ASK = "ask/"
 STOPPED = "stopped/"
+CLOSED = "closed/"
 
 Kind = Literal["ask", "decision", "approval", "error", "interrupted", "action", "offer", "result"]
 TIERS: dict[str, int] = {
@@ -42,6 +44,7 @@ TIERS: dict[str, int] = {
 # An item up to this tier is red: its session is in the Needs you lane. Offers and results are not.
 RED_TIER = 4
 Why = Literal["superseded", "dismissed", "gone", "closed", "read"]
+GoneHow = Literal["forgotten", "archived", "stopped", "terminal-closed"]
 
 
 class Part(BaseModel):
@@ -123,11 +126,12 @@ class Queue:
                 self._log("replaced", item)
                 return [_change(item, "came")]
             started = self.state.get(STARTED + end.sessionId)
-            stopped = self.state.get(STOPPED + end.sessionId)
-            if stopped is not None and (started is None or started < stopped):
-                self._put({**item, **self._fresh(), "left": self._left("gone", "stopped")})
-                self._log("gone", item, "stopped")
-                return []
+            for mark, how in ((STOPPED, "stopped"), (CLOSED, "terminal-closed")):
+                ended = self.state.get(mark + end.sessionId)
+                if ended is not None and (started is None or started < ended):
+                    self._put({**item, **self._fresh(), "left": self._left("gone", how)})
+                    self._log("gone", item, how)
+                    return []
             if started is not None and end.at < started:
                 self._put({**item, **self._fresh(), "left": self._left("superseded")})
                 self._log("superseded", item)
@@ -212,19 +216,22 @@ class Queue:
                 return []
             return [self._leave(item, "closed", how)]
 
-    def gone(
-        self, session_id: str, how: Literal["forgotten", "archived", "stopped"]
-    ) -> list[Change]:
-        """The session was forgotten, archived or stopped: every item of it leaves, asks too.
-        The turn a stop cut may end after it: its loose end enters gone."""
+    def gone(self, session_id: str, how: GoneHow) -> list[Change]:
+        """The session was forgotten, archived, stopped or closed in its terminal: every item
+        of it leaves, asks too.
+        The turn a stop cut may end after it, and a closed session's last turn may be told
+        late: its loose end enters gone."""
         with self.lock:
             self.state.delete(READ_RESULT + session_id)
             changes = [self._leave(i, "gone", how) for i in self._open(session_id)]
             if how == "forgotten":
                 self.state.delete(STARTED + session_id)
                 self.state.delete(STOPPED + session_id)
+                self.state.delete(CLOSED + session_id)
             elif how == "stopped":
                 self.state.put(STOPPED + session_id, self.now())
+            elif how == "terminal-closed":
+                self.state.put(CLOSED + session_id, self.now())
             return changes
 
     def _leave(self, item: dict[str, Any], why: Why, how: str | None = None) -> Change:

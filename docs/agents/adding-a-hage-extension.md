@@ -872,6 +872,9 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 127 adds `ctx.text.clip(text, px, font)` (page half): the longest head of `text`, with
   `…`, whose measured width in `font` fits `px`; `""` when not even `…` fits (#904). The Rail
   pills of `subagents`, `skills` and `background-jobs` cut with it.
+  Level 128 adds `ownTerminal` to a session's facts (`hage.sessions.get`, `resolve`): true for a
+  foreign session or one in a pane while hage does not drive it. The Assistant keeps a mark of
+  each session it saw `live` with `ownTerminal`, and drops its items when it closes.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.
