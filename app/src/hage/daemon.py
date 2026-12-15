@@ -3224,7 +3224,7 @@ class Daemon:
             "agentSessionId": r.agent_session_id,
             "sessionAsk": asks.get(r.session_id),
             "processStartedAt": self._process_started(r.session_id),
-            "ownTerminal": _own_terminal(r),
+            "ownTerminal": _own_terminal(r) and not self._drives(r),
         }
 
     def _question_tool(self, r: Any) -> str | None:

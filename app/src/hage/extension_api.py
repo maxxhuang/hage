@@ -103,8 +103,8 @@ FORGET_LEVEL = 121
 # started, else None (#798, exposed by #768); `hage.agent_api` has its sources,
 # `AgentSession.process_started_at` and `ProcessHandle.started_at`.
 PROCESS_STARTED_LEVEL = 124
-# From this level a session's facts carry `ownTerminal`: the agent runs in its own terminal and
-# hage does not drive it (a foreign session, or one in a pane).
+# From this level a session's facts carry `ownTerminal`: hage does not drive the session, and it
+# was started outside hage or runs in a pane, so its own terminal runs it.
 OWN_TERMINAL_LEVEL = 128
 # A prompt that counts as the human's (`hage.sessions.prompt(origin=)`, API level 41): a
 # prepared reply is the human's own turn; an act under an acting rule is sent for the human.

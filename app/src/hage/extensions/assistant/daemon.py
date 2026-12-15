@@ -34,6 +34,9 @@ PRUNE_SECONDS = 3600.0
 # A session in its own terminal that the sweeps see stopped for this long was closed. A move to
 # a Herdr pane, or a take-over, runs it again within one sweep.
 CLOSED_SECONDS = 120.0
+# A session the Assistant saw running in its own terminal: only such a session can close there.
+# hage sees no process of some agents (cursor on Linux, pi without its extension).
+TERMINAL = "terminal/"
 LOOSE_END = "looseEnd"
 TOP = "top"
 LOOSE_ENDS = "looseEnds"
@@ -136,6 +139,9 @@ class Assistant:
         self._tell(self.queue.found_nothing(turn_id, tail))
 
     def _tell(self, changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        for sid in {c["sessionId"] for c in changes if c["change"] == "came"}:
+            if (s := self.hage.sessions.get(sid)) is not None:
+                self._note_terminal(s)
         for change in changes:
             self.hage.emit("changed", change)
         self.notes.changes(changes)
@@ -177,6 +183,7 @@ class Assistant:
         self.hage.emit("marksChanged", {"sessionId": session_id})
 
     def forgotten(self, p: Any) -> None:
+        self.hage.state.delete(TERMINAL + p.sessionId)
         self._gone(p.sessionId, "forgotten")
 
     def ended(self, p: Any) -> None:
@@ -207,20 +214,34 @@ class Assistant:
         if self.actor is not None:
             self.actor.resume()
 
+    def _note_terminal(self, s: dict[str, Any]) -> None:
+        """Kept in the state, so a close while the daemon was down counts. A session hage
+        drives now (also one it took over) loses the mark: hage watches its exit."""
+        key = TERMINAL + s["id"]
+        if s["live"] and s["ownTerminal"]:
+            if self.hage.state.get(key) is None:
+                self.hage.state.put(key, True)
+        elif s["live"] and self.hage.state.get(key) is not None:
+            self.hage.state.delete(key)
+
     def _closed_terminals(self, at: float) -> None:
-        """Items of a session closed in its own terminal leave, also when it closed while the
-        daemon was down. An exit hage watched as the driver (a taken-over session stopped
-        idle, a crash) has a known liveness: those items stay."""
+        """Items of a session seen running in its own terminal leave once the sweeps see it
+        stopped for `CLOSED_SECONDS`. Every live session is noted, as an agent with no
+        turn-end hook (codex) tells its last turn only after its process ended."""
+        sessions = {s["id"]: s for s in self.hage.sessions.list()}
+        for s in sessions.values():
+            self._note_terminal(s)
         open_sessions = {i["sessionId"] for i in self.queue.ranked()}
         for sid in list(self.stopped_since):
             if sid not in open_sessions:
-                del self.stopped_since[sid]
+                self.stopped_since.pop(sid, None)
         for sid in open_sessions:
-            s = self.hage.sessions.get(sid)
-            if s is None or s["live"] or not s["ownTerminal"] or s["liveness"] != "unknown":
+            s = sessions.get(sid)
+            if s is None or s["live"] or self.hage.state.get(TERMINAL + sid) is None:
                 self.stopped_since.pop(sid, None)
             elif at - self.stopped_since.setdefault(sid, at) >= CLOSED_SECONDS:
-                del self.stopped_since[sid]
+                self.stopped_since.pop(sid, None)
+                self.hage.state.delete(TERMINAL + sid)
                 self._gone(sid, "terminal-closed")
 
     def tick(self) -> None:
