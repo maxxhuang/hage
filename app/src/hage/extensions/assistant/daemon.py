@@ -3,8 +3,9 @@
 Open asks enter at `ask.opened` and leave at `ask.closed`. Loose ends are fed, one for each
 turn, through `Assistant.add_loose_end` (detection in this folder) or the public `add` (another
 extension). A loose end leaves when a new turn starts in its session, when the human dismisses
-it, or when its session is forgotten, archived or stopped (`session.stop`). While a session has a loose end the human has
-not seen, its attention is `unseen-result`.
+it, or when its session is forgotten, archived, stopped (`session.stop`) or closed in its own
+terminal. While a session has a loose end the human has not seen, its attention is
+`unseen-result`.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from .acts import register_acts
 from .chat import register_chat
 from .looseends import register_detection
 from .notify import Notes, declare
-from .queue import LooseEnd, Queue
+from .queue import GoneHow, LooseEnd, Queue
 from .rules import register_rules
 from .running import register_running
 from .send import register_send
@@ -30,6 +31,9 @@ TICK_SECONDS = 1.0
 # The late items of one restart make one summary once none came for this long.
 LATE_QUIET_SECONDS = 2.0
 PRUNE_SECONDS = 3600.0
+# A session in its own terminal that the sweeps see stopped for this long was closed. A move to
+# a Herdr pane, or a take-over, runs it again within one sweep.
+CLOSED_SECONDS = 120.0
 LOOSE_END = "looseEnd"
 TOP = "top"
 LOOSE_ENDS = "looseEnds"
@@ -118,6 +122,8 @@ class Assistant:
         self.queue = Queue(hage.state)
         self.notes = Notes(hage, self.queue)
         self.swept = False
+        # When the sweeps first saw a terminal session with open items stopped.
+        self.stopped_since: dict[str, float] = {}
         self.pruned = 0.0
         self.detection: Any = None
         self.actor: Any = None
@@ -166,26 +172,30 @@ class Assistant:
         self._tell(self.queue.supersede(p.sessionId, p.at))
         self.hage.emit("marksChanged", {"sessionId": p.sessionId})
 
+    def _gone(self, session_id: str, how: GoneHow) -> None:
+        self._tell(self.queue.gone(session_id, how))
+        self.hage.emit("marksChanged", {"sessionId": session_id})
+
     def forgotten(self, p: Any) -> None:
-        self._tell(self.queue.gone(p.sessionId, "forgotten"))
-        self.hage.emit("marksChanged", {"sessionId": p.sessionId})
+        self._gone(p.sessionId, "forgotten")
 
     def ended(self, p: Any) -> None:
         if p.stopped:
-            self._tell(self.queue.gone(p.sessionId, "stopped"))
-            self.hage.emit("marksChanged", {"sessionId": p.sessionId})
+            self._gone(p.sessionId, "stopped")
 
     def archived(self, p: Any) -> None:
         if p.archived:
-            self._tell(self.queue.gone(p.sessionId, "archived"))
-            self.hage.emit("marksChanged", {"sessionId": p.sessionId})
+            self._gone(p.sessionId, "archived")
 
     def sweep_done(self, p: Any) -> None:
+        if not self.swept:
+            self.swept = True
+            self._first_sweep()
+        self._closed_terminals(p.sweptAt)
+
+    def _first_sweep(self) -> None:
         """After a start or a reload: asks that closed while no Assistant listened leave,
         open ones enter, and the unseen marks (memory only) are pushed again."""
-        if self.swept:
-            return
-        self.swept = True
         pending = {a["askId"]: a for a in self.hage.asks.pending()}
         for ask_id in self.queue.open_asks():
             if ask_id not in pending:
@@ -196,6 +206,22 @@ class Assistant:
             self._mark(sid)
         if self.actor is not None:
             self.actor.resume()
+
+    def _closed_terminals(self, at: float) -> None:
+        """Items of a session closed in its own terminal leave, also when it closed while the
+        daemon was down. An exit hage watched as the driver (a taken-over session stopped
+        idle, a crash) has a known liveness: those items stay."""
+        open_sessions = {i["sessionId"] for i in self.queue.ranked()}
+        for sid in list(self.stopped_since):
+            if sid not in open_sessions:
+                del self.stopped_since[sid]
+        for sid in open_sessions:
+            s = self.hage.sessions.get(sid)
+            if s is None or s["live"] or not s["ownTerminal"] or s["liveness"] != "unknown":
+                self.stopped_since.pop(sid, None)
+            elif at - self.stopped_since.setdefault(sid, at) >= CLOSED_SECONDS:
+                del self.stopped_since[sid]
+                self._gone(sid, "terminal-closed")
 
     def tick(self) -> None:
         if (late := self.queue.late_summary(LATE_QUIET_SECONDS)) is not None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import time
 
@@ -102,6 +103,29 @@ def why_left(item) -> str:
 
 async def item(paths, item_id):
     return (await call(paths, f"ext.{ID}.item", {"id": item_id}))["item"]
+
+
+def stored(daemon, origin, runs_in, sid="s_term", exited=None):
+    daemon.store.create_session(
+        session_id=sid,
+        agent_type="fake",
+        origin=origin,
+        cwd="/tmp",
+        mode=None,
+        created_at=time.time(),
+        liveness="unknown",
+        runs_in=runs_in,
+    )
+    if exited is not None:
+        daemon.store.mark_exited(
+            sid, liveness=exited, reason="x", exited_at=time.time(), tell=False
+        )
+    return sid
+
+
+async def swept(paths, daemon, at) -> list[str]:
+    daemon.extensions.notify("sweep.done", {"adopted": [], "live": 0, "sweptAt": at})
+    return [i["id"] for i in await queue(paths, daemon)]
 
 
 async def test_an_ask_enters_first_and_leaves_when_it_closes(paths, adapter, feeder):
@@ -280,6 +304,50 @@ async def test_a_process_exit_keeps_the_item(paths, adapter, feeder):
         daemon.store.mark_exited(sid, liveness="exited-crashed", reason="x", exited_at=time.time())
         await daemon.sweep()
         assert [i["id"] for i in await queue(paths, daemon)] == ["t_1"]
+
+
+@pytest.mark.parametrize(("origin", "runs_in"), [("foreign", "hage"), ("created", "pane")])
+async def test_a_terminal_session_closed_for_two_minutes_takes_its_items(
+    paths, adapter, feeder, origin, runs_in
+):
+    async with running_daemon(paths, adapter) as daemon:
+        sid = stored(daemon, origin, runs_in)
+        await feed(paths, sid)
+        at = time.time()
+        first = await swept(paths, daemon, at)
+        soon = await swept(paths, daemon, at + 60)
+        later = await swept(paths, daemon, at + 120)
+        gone = await item(paths, "t_1")
+    assert first == soon == ["t_1"] and later == []
+    assert (why_left(gone), gone["left"]["how"]) == ("gone", "terminal-closed")
+
+
+async def test_a_closed_terminal_sessions_late_loose_end_enters_gone(paths, adapter, feeder):
+    async with running_daemon(paths, adapter) as daemon:
+        sid = stored(daemon, "foreign", "hage")
+        await feed(paths, sid)
+        at = time.time()
+        await swept(paths, daemon, at)
+        await swept(paths, daemon, at + 120)
+        await feed(paths, sid, turn="t_late", at=at)
+        left = await queue(paths, daemon)
+        late = await item(paths, "t_late")
+    assert left == []
+    assert (why_left(late), late["left"]["how"]) == ("gone", "terminal-closed")
+
+
+async def test_a_live_terminal_session_and_driven_ones_keep_their_items(paths, adapter, feeder):
+    async with running_daemon(paths, adapter) as daemon:
+        live = stored(daemon, "foreign", "hage", sid="s_live")
+        driven = stored(daemon, "created", "hage", sid="s_driven")
+        taken = stored(daemon, "foreign", "hage", sid="s_taken", exited="exited-clean")
+        daemon.live_pids[live] = os.getpid()
+        for sid in (live, driven, taken):
+            await feed(paths, sid, turn=f"t_{sid}")
+        at = time.time()
+        await swept(paths, daemon, at)
+        kept = set(await swept(paths, daemon, at + 3600))
+    assert kept == {"t_s_live", "t_s_driven", "t_s_taken"}
 
 
 async def test_a_stopped_session_takes_its_items(paths, adapter, feeder):

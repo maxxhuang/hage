@@ -68,7 +68,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 127
+API_LEVEL = 128
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -103,6 +103,9 @@ FORGET_LEVEL = 121
 # started, else None (#798, exposed by #768); `hage.agent_api` has its sources,
 # `AgentSession.process_started_at` and `ProcessHandle.started_at`.
 PROCESS_STARTED_LEVEL = 124
+# From this level a session's facts carry `ownTerminal`: the agent runs in its own terminal and
+# hage does not drive it (a foreign session, or one in a pane).
+OWN_TERMINAL_LEVEL = 128
 # A prompt that counts as the human's (`hage.sessions.prompt(origin=)`, API level 41): a
 # prepared reply is the human's own turn; an act under an acting rule is sent for the human.
 Origin = Literal["prepared reply", "acting rule"]

@@ -1725,6 +1725,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   steps, and the default must be on a step (#905).
   Level 127 adds `ctx.text.clip(text, px, font)` to the page half: text cut by its measured width,
   so it ends inside its room (#904).
+  Level 128 adds `ownTerminal` to a session's facts (`hage.sessions.get`, `resolve`): true for a
+  session hage did not start, or one in a pane, whose own terminal runs it. It stays true after
+  hage takes it over; read `live` and `liveness` for what runs it now.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -1876,7 +1879,9 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   its transcript, now only agy's, and `questionTool` (level 29): the name of the agent's
   question tool that reaches the human in this session (claude `AskUserQuestion`, omp and pi
   `ask_user`), or `None` for codex, agy and a session hage does not drive; `startedBy`
-  (level 91): `{extension, label}` of a session an extension created with a label, else `None`),
+  (level 91): `{extension, label}` of a session an extension created with a label, else `None`;
+  `ownTerminal` (level 128): true for a session hage did not start or one in a pane, also after
+  hage takes it over),
   `hage.sessions.resolve(handle)` (level 20: the form of the
   one session a full id, a session name (current or former, any case) or a unique id prefix
   addresses, in that order; `LookupError` with the text to show when it is none or several),
@@ -3149,8 +3154,12 @@ daemon halves changed, the page does not reload.
   starts in its session (**superseded**), when you dismiss it (it does not come back for that
   turn), or when its session is forgotten, archived or stopped with `hage stop` or Stop in hage
   web (**gone**). A stop also takes the loose end of the turn it cut, so a stopped session does
-  not come back as interrupted or error. A crash, an idle stop by an extension or a hand-over to
-  a terminal does not remove an item, and there is no time limit. A **result to review** (kind `result`) is a turn that
+  not come back as interrupted or error. A session in its own terminal (one hage did not start,
+  or one in a pane) that the sweeps see stopped for 2 minutes, with no exit that hage watched,
+  was closed there: its items leave (**gone**, `how` is `terminal-closed`), also when it closed
+  while hage was down, and a late loose end of it enters gone. For a session hage drives (also
+  one it took over), a crash, an idle stop by an extension or a hand-over to a terminal does
+  not remove an item, and there is no time limit. A **result to review** (kind `result`) is a turn that
   ended with finished work to read and no loose end: detection makes one when it finds no loose
   end and the final text reports work (20 characters or more, so "Done." is not one). Its quote
   is the first line of the final text and `found` is `report`. It has no prepared reply, no
@@ -4579,7 +4588,7 @@ The field holds the session's most blocking open loose end, so each item in the 
 has a glow on its session, in the colour that the Assistant gives its kind. Its glow breathes while you have not seen the item (the session's
 attention is `unseen-result`), and holds still at three quarters strength after you open the item in the
 Assistant or open the session. It stays until the item leaves the queue: a new turn starts, you
-dismiss the item, or the session is forgotten, archived or stopped. After a daemon start, a glow can hold still until
+dismiss the item, or the session is forgotten, archived, stopped or closed in its own terminal. After a daemon start, a glow can hold still until
 the first sweep ends, when the Assistant marks its unseen items again.
 
 A result to review glows Result silver, and its session gets the ink dot while you

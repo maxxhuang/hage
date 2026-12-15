@@ -814,7 +814,8 @@ The **Assistant's** one ranked list of what sessions wait on the human for: open
 approval; error or interrupted; action; offer; result to review), then oldest first. The **Rail**'s Running tier (running turns, and running **background jobs** of an idle session) is not in the queue. A loose end leaves when a new turn starts in its
 session, when the human dismisses it, or when its session is forgotten, archived or stopped
 (`session.stop`; the turn the stop cut leaves no loose end); an ask leaves only as an ask ends.
-Any other process exit does not remove an item. The Assistant's **record** keeps
+A session in its own terminal that the sweeps see stopped for 2 minutes, with no exit hage watched,
+was closed there: all its items leave. Any other process exit does not remove an item. The Assistant's **record** keeps
 each item's events (came, seen, superseded, dismissed, gone, closed, read) for 14 days, so the queue can
 say why each item left. Not **Needs you**, which also holds problems and notices: an ask in both
 is the same ask.
