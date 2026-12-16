@@ -7,6 +7,7 @@
 - `release`: `uv tool upgrade hage`. After a rollback, the receipt pins the old version, so the update installs `hage@latest` instead.
 - `source`: `git pull --ff-only` on a clean `main`; a reinstall when `app/pyproject.toml` changed; a skipped pull prints its reason.
 - `source-dependencies`: a reinstall when the checkout declares a dependency that the tool venv lacks, with nothing to pull. The reinstall keeps the install's extras (`hage/app[search]`).
+- `no-daemon`: when no daemon runs and a declared dependency is missing, the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910). With `--no-restart` it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
 - `unmanaged`: a copy that uv did not install is refused before the drain, and nothing changes.
 - `rollback-release`: a new hage that does not start is replaced by the old version; the store backup is restored when that start migrated the store.
 - `rollback-source`: no automatic rollback. hage stays stopped, and the update prints the old commit and the commands to go back.
@@ -19,15 +20,23 @@
 
 ## Driving it with vh
 
-Preconditions: the baseline in `README.md` is not needed. Run each install in a scratch folder with `env -i`, a scratch `HOME`, `HAGE_HOME`, `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR` and `npm_config_prefix` (the vh pattern). No live `~/.hage`, uv tool or npm prefix is touched.
+Preconditions: a vh instance (`"$VH" up`) for its fake agents and the unmanaged step; the baseline in `README.md` is not needed. Run each install in a scratch folder with `env -i` and this scratch env (the vh pattern):
 
-- Release: build wheels of the worktree's `app/` at 0.1.0 and 0.1.1 with `uv build --wheel`. A 0.1.2 build adds a store migration and stops after it (for the rollback). A 0.1.3 build is the fixed one. Put the wheels in separate folders for each phase.
-- Install 0.1.0 with `UV_FIND_LINKS=<folder of 0.1.0>`, start the daemon with `hage ls`, then run `hage update` with `UV_FIND_LINKS=<folder with 0.1.1>`. Expect `hage 0.1.0 -> 0.1.1 (release)` and `hage --version` = 0.1.1.
-- Rollback: run `hage update` with `UV_FIND_LINKS` on a folder whose newest wheel is 0.1.2. Expect exit 1, `hage is back on 0.1.1`, the store `PRAGMA user_version` as before (`sqlite3 <HAGE_HOME>/hage.db`), and a file in `<HAGE_HOME>/backups/`.
+- `PATH` with the folders of `uv`, `git` and `lsof`; a scratch `HOME`, `HAGE_HOME`, `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_CACHE_DIR` and `npm_config_prefix`.
+- `HAGE_INFERENCE=off`, `HAGE_NOTIFY=off` and `HAGE_NO_UPDATE_CHECK=1`.
+- `HAGE_CODEX="$HV_ROOT/bin/codex"` and `HAGE_AGY="$HV_ROOT/bin/agy"` (the vh fakes). Without them, the scratch daemon runs the real codex, which starts a `git ls-remote` of `openai/plugins`.
+- `UV_NO_INDEX=1` for each `hage update` run. The update's check asks PyPI, and a hage on PyPI would replace the find-links wheel. The first install needs PyPI for the dependencies.
+
+The scratch `HOME` is required: it prevents a kickstart of the live `hage web` LaunchAgent job when the update restarts hage. No live `~/.hage`, uv tool, web job or npm prefix is touched.
+
+- Release: copy the worktree's `app/` to a scratch folder with `rsync -aL --exclude .venv` (`-L`, because `app/LICENSE` is a symlink). Build wheels of the copy at 0.1.0 and 0.1.1 with `uv build --wheel -o <folder>`, and change `version` in its `pyproject.toml` between the builds. A 0.1.2 build adds a store migration and stops after it (for the rollback). A 0.1.3 build is the fixed one. Put the wheels in separate folders for each phase.
+- Install 0.1.0 with `UV_FIND_LINKS=<folder of 0.1.0>`, start the daemon with `hage ls`, then run `hage update` with `UV_FIND_LINKS=<folder with 0.1.1>`. Expect `hage 0.1.0 -> 0.1.1 (release): installed the latest hage without the pin of the rollback` (the `hage==0.1.0` install pinned the receipt), then `hage restarted with the new code`, and `hage --version` = 0.1.1. A receipt with no pin gives `upgraded hage`.
+- Rollback: run `hage update` with `UV_FIND_LINKS` on a folder whose newest wheel is 0.1.2. The folder must also hold the 0.1.1 wheel: the rollback reinstalls `hage==0.1.1`, or it prints `The rollback to 0.1.1 failed too`. Expect exit 1, `hage is back on 0.1.1`, the store `PRAGMA user_version` as before (`sqlite3 <HAGE_HOME>/hage.db`), and a file in `<HAGE_HOME>/backups/`.
 - Source: a scratch repo with a copy of the worktree on `main`, a bare origin, and a clone as the checkout. Install with `uv tool install --editable <checkout>/app` into the scratch tool dir. Push a version bump from a peer clone, then `hage update`: expect `pulled main`, the reinstall, and `hage --version` = `source, main@<sha>`.
 - Source failure: push a commit whose `app/src/hage/__main__.py` stops at import. `hage update` exits 1 with `hage stays stopped`, and the printed `git reset --hard` restores the checkout.
-- Unmanaged: run `hage update` from the worktree's `app/.venv/bin/hage`. Expect exit 1 and the `not installed by uv` message.
-- Source dependencies: on the scratch source install of `Source` (nothing to pull), remove a declared dependency from the scratch tool venv, for example `uv pip uninstall --python <scratch tool venv>/bin/python websockets`. Expect `hage update --check` to exit 1 with `dependencies out of date: websockets missing`, and `hage web` to print one line with `run \`hage update\`` and no traceback. Then `hage update` exits 0 and reinstalls (`reinstalled for dependencies out of date`); `hage update --check` exits 0 and `websockets` is installed again.
+- Unmanaged: the vh instance runs the worktree's `app/.venv`, which uv did not install. `"$VH" record upgrade-unmanaged "$VH" hage update`: expect exit 1 and the `not installed by uv` message.
+- Source dependencies: on the scratch source install of `Source` (nothing to pull), remove a declared dependency from the scratch tool venv, for example `uv pip uninstall --python <scratch tool venv>/bin/python websockets`. Expect `hage update --check` to exit 1 with `dependencies out of date: websockets missing`, and `hage web` to print one line with `run \`hage update\`` and no traceback. Then `hage update` exits 0 and reinstalls (`reinstalled for dependencies out of date`); `hage update --check` exits 0 and `websockets` is installed again. With a daemon running, this is the drain and restart path.
+- No daemon: remove the dependency again, stop the scratch daemon by its exact PID, then `hage update`. Expect `hage started the daemon with the new code.` and a new daemon PID.
 
 ## Gotchas
 

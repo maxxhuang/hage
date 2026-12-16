@@ -61,7 +61,10 @@ history does not change.
   is its latency over the median latency of the other views in that round (floor 100 ms). The
   spare is in no round, so a single hidden view is never recycled for latency. In `views.jsonl`,
   `base` and `current` are from the last round that gave the view a ratio, while the trigger is the
-  median of its last three ratios. The shown view is never recycled, and a draft survives.
+  median of its last three ratios. A view gets no ratio in a round where the median latency of
+  the others is at least `RECYCLE_SLOW_ROUND` (2x) the quietest round median of the last 60
+  rounds, so a load on the whole machine recycles no view for latency. The shown view is never
+  recycled, and a draft survives.
   The next open is cold, with trace reason `recycled`. Recipe: `"$VH" up --env HAGE_TRACE_OPENS=1`, five codex
   sessions, one browser tab (Kept conversations default 5) that visits each session in turn;
   `views.jsonl` gives `appMb` and `probeMs` per view.
@@ -94,21 +97,6 @@ history does not change.
   hage's `history above; live from here` mark. The web Toad shows no "connected" toast (#602):
   with the fix, no frame repaints after about 0.2 s; without it, a frame at about 0.5 s shows it.
 
-## Measurements behind the pressure trigger
-
-`conversation_retention.mjs`, fake codex, Toad 0.6.20, macOS (2026-11, #563). RSS in MiB.
-
-| Workload | server | app | proxy |
-| --- | --- | --- | --- |
-| short view | 72 | 96 | 28 |
-| large view (eight `output:5000`, Full history, last card open) | 72 | 123 | 28 |
-| 60 live turns more on one view | | +45 | |
-
-- Five kept short views: 976–982 MiB summed. Five large ones: about 1.1–1.2 GiB.
-- `HAGE_CONV_PRESSURE_MB=600` with 5 views kept 3.
-- 1536 MiB is above the default working set of five views in one tab (so pressure does not
-  undo the count), and below what a second tab, an unpatched Toad or long use reaches.
-
 ## How to get to it (user POV)
 
 - Page: pick a session that hage drives, open the panel's **Conversation** tab, and click a tool
@@ -139,21 +127,22 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
   <h/trace/opens.jsonl> <fake-codex.jsonl> A,B,C <refill sid> <control sid> <pairs>`. The
   refill click session and the control click session are never on the list when clicked. It restarts hage web with
   `"$VH" restart-web` (the daemon and the sessions stay; the page loads again with the new token),
-  and writes `refill-run.json` and `refill-tab.png`. Needs `HAGE_TRACE_OPENS=1` at `vh up`.
+  and writes `refill-run.json`. Needs `HAGE_TRACE_OPENS=1` at `vh up`.
 - **Conversation tab.** `node .agents/skills/verify/scripts/toad_web_cards.mjs "$PORT" "$S" <scratch chrome dir> "$EVIDENCE"`.
   `closed rows` has `▶ 🔧 exec_command ✔` and no `line …`; after the click, `open rows` has
   `line 2000` and `OUTPUT_END`. Look at `web-closed.png` and `web-open.png`.
 - **Seeded child's replay (#731).** A codex parent with `echo:` prompt, then
   `"$VH" hage new --agent codex --parent <parent> --start seed --name <child>`. Send the child an
   agent message as the parent (`CODEX_THREAD_ID=<parent's agentSessionId>` in `$HV_ROOT/extra.env`,
-  then `"$VH" hage message send <child> echo:…`; empty the file after). Let its turn end, then
+  then `"$VH" hage message send <child> echo:…`; after it, remove only the `CODEX_THREAD_ID` line,
+  since the file also holds the `vh up --env` values that `vh restart-web` reads again). Let its turn end, then
   `"$VH" hage watch <child> --no-follow` (the handoff line sits under the `▶ (extension)` turn) and
   replay it through `"$VH" hage acp-proxy <child>`: an ACP client sends `initialize`, then
   `session/load`, and reads the `session/update` notifications until the reply. The update list
   is what Toad reads. The extension turn is a `completed` tool card whose text starts with the
   handoff line, and the replay ends with `history above; live from here`. A second, typed turn
   shows its text with no card and no handoff line.
-  The fake codex answers only a prompt that starts with `echo:`, and an agent message's prompt starts
+  The fake codex answers only a prompt that starts with `echo:` or `say:`, and an agent message's prompt starts
   with the hage wrapper, so that turn gets no reply: check the card's place before the next typed
   turn and its reply instead.
 - **Speed and content, without hage.** `uv run --directory app python tests/bench_toad_replay.py`
@@ -241,6 +230,23 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
   must have `prompts: 1` (one `turn/start` with the text in the fake codex log), `duringFill: true`
   (`keyTaken` before `fillDone` in the record) and `replyRows: 2` (the prompt and its reply are drawn).
 
+### Measurements behind the pressure trigger
+
+`conversation_retention.mjs`, fake codex, Toad 0.6.20, macOS (2026-11, #563). RSS in MiB. These are
+the reference values for `MODE=workload` and `MODE=pressure` in **Kept views and memory**.
+
+| Workload | server | app | proxy |
+| --- | --- | --- | --- |
+| short view | 72 | 96 | 28 |
+| large view (eight `output:5000`, Full history, last card open) | 72 | 123 | 28 |
+| 60 live turns more on one view | | +45 | |
+
+- Five kept short views: 976–982 MiB summed. Five large ones: about 1.1–1.2 GiB.
+- `HAGE_CONV_PRESSURE_MB=600` with 5 views kept 3.
+- The default limit (a tenth of RAM, from 1 to 4 GiB) is above the working set of five short
+  views in one tab (about 980 MiB), so pressure does not undo the count. A second tab, an
+  unpatched Toad or long use can go above it.
+
 ## Gotchas
 
 - `vh restart-web` gives hage web a new token: a page loaded before it is dead until it loads
@@ -250,7 +256,8 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
 
 
 - Toad runs a prompt that starts with a shell word (`echo:…`) as a shell command, in Toad's
-  project folder. Type plain text, and check the fake agent's log, not the screen.
+  project folder. Type `say:<text>` (the fake codex answers it, and Toad does not run it), and
+  check the fake agent's log, not the screen.
 - Toad's own `tools.expand` setting `fail` or `success` closes an open card when an update
   changes its status. hage sets `never`. Use `never` to prove an update to an open card.
 - `tests/test_toad_tool_details.py` compares the patched Toad with Toad without the patch, card by

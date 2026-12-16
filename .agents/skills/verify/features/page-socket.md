@@ -29,9 +29,20 @@ tab on a busy machine: Toad shows without a wait for the polls.
 ## Driving it with vh
 
 - `page-socket-calls`, `page-socket-guard`, `page-socket-streams`: the pytest file
-  `app/tests/test_page_socket.py` drives a real `hage web` on a port with `websockets`; the page
-  side, with a fake WebSocket, is `app/tests/js/page-socket.test.js`.
-- `page-socket-slow-polls`: make five fake codex sessions with one turn each
+  `app/tests/test_page_socket.py` drives a real `hage web` on a port with `websockets`. Its guard
+  tests send another Origin, no Origin, and a wrong or missing token; no test sends a wrong Host.
+  The page side, with a fake WebSocket, is `app/tests/js/page-socket.test.js`.
+- `page-socket-drop`: only `just test-js page-socket` drives it (a drop fails the calls in flight
+  as `bridge-gone` and sends none of them again; the reconnect backoff).
+- By hand: run `source "$HV_ROOT/instance.env"` for `PORT` and `TOKEN`, make a codex session and
+  prompt it once. With `"$PY"` (the app venv has `websockets`), connect to
+  `ws://127.0.0.1:$PORT/api/page/ws` with `origin="http://127.0.0.1:$PORT"`. Send `{"token":…}`:
+  the reply is `{"ready": true}`. `{"id":1,"method":"session.list","params":{"tempCwd":"show"}}` gets
+  `{"id":1,"result":…}`; `{"id":2,"method":"nope.x"}` gets `"status":403` with
+  `nope.x is not forwarded by hage web`; `{"follow":7,"sessionId":<sid>,"since":0}` gets
+  `{"follow":7,"line":…}` lines. The same connect with `origin="http://evil.example"` fails with
+  HTTP 403, and a first message `{"token":"guess"}` closes the socket with 1008.
+- `page-socket-slow-polls`: run `source "$HV_ROOT/instance.env"` for `PORT` and `EVIDENCE`. Make five fake codex sessions with one turn each
   (`"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name x1`, then
   `"$VH" hage prompt <sid> "echo:hi"`). Start two proxies from the skill folder, each in its own
   background job, and keep their exact PIDs (`lsof -nP -iTCP:<port> -sTCP:LISTEN`):
@@ -42,10 +53,9 @@ tab on a busy machine: Toad shows without a wait for the polls.
   `node scripts/conversation_slow_polls.mjs <p0|p6> "$HV_ROOT/chrome-<n>" <sid> > "$EVIDENCE/slow-<n>.txt"`.
   Its last line gives `readyMs`, `slowestOpenMs`, `heldAtIdle` (must be empty), `socketCalls`
   (the page's calls by method) and `httpRpc`. Stop the proxies by their PIDs before `"$VH" down`.
-- A before run: put the page scripts of the base commit in place
-  (`git checkout <base> -- app/src/hage/web/static/fleet.js app/src/hage/web/static/ext-host.js`;
-  hage web serves them from disk), run one 6 s probe, then put yours back. #839 measured
-  ready 28 s and an open request of 6.1 s before, 0.45 s and 25 ms after.
+- Reference values: #839 measured ready 28 s and an open request of 6.1 s on the 6 s proxy before
+  the socket, 0.45 s and 25 ms after. The repository history has no commit from before #839, so
+  a before run cannot be made from it.
 
 ## Gotchas
 

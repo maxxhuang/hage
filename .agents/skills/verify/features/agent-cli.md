@@ -25,7 +25,7 @@ Preconditions: the baseline in `README.md`.
 
 - Make the reader: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name reader`, and note its
   `agentSessionId`.
-- Make the target with a transcript: fake codex writes none, so use fake agy:
+- Make the target with a transcript: the fake codex rollout has no messages, so use fake agy:
   `"$VH" hage new --agent agy --cwd "$HV_ROOT/work" --name watched-agy`, then
   `"$VH" hage prompt watched-agy schedule --watch` (its `schedule` writes the transcript).
 - Record `agent-cli-whoami` with an empty `$HV_ROOT/extra.env`.
@@ -37,6 +37,8 @@ Preconditions: the baseline in `README.md`.
 
 ## Gotchas
 
-- `hage read` on a fake codex session says that it has no transcript on disk. Use fake agy's `schedule`.
-- An `echo:` prompt to fake agy writes no transcript record; only `schedule` and `cron` do.
+- The fake codex writes a rollout on the first turn, so `hage read` on it exits 0, but the body has
+  no messages. Use fake agy's `schedule` to get messages to read.
+- An `echo:` prompt to fake agy writes no transcript record; only `schedule`, `cron`, `own-cron` and a
+  `manage_task … TaskId "<id>"` kill do.
 - Make and prompt sessions with an empty `extra.env`: those are the human's commands.

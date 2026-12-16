@@ -49,8 +49,9 @@ eval "$("$VH" up --agents real)" # real agent binaries; see Gotchas before you u
 - `bin/`: wrappers for `tests/fake_codex.py` and `tests/fake_agy.py`.
 
 It starts the daemon, then `hage web` on a free port, and keeps each exact PID. It sets
-`HAGE_INFERENCE=off`. It is ready when it prints `export HV_ROOT=…`, because the daemon has
-answered `hage ls` and the page has served its token. The `eval` exports `HV_ROOT`, and every
+`HAGE_INFERENCE=off` (no model calls) and `HAGE_NOTIFY=off` (no macOS notifications). It is
+ready when it prints `export HV_ROOT=…`, because the daemon has answered `hage ls` and the page
+has served its token. The `eval` exports `HV_ROOT`, and every
 other `$VH` command needs it. Keep one shell, or export `HV_ROOT` again in each new shell.
 
 The evidence folder is `<worktree>/.verify-evidence/<run-id>/`. It is printed on stderr, and
@@ -70,7 +71,10 @@ Read-only. Every line must say `ok`:
 - The web answers with this run's token.
 - The daemon is not the live daemon.
 
-On any `FAIL`, run `$VH down`, then `$VH up` again. Do not drive an instance that fails doctor.
+On any `FAIL`, run `$VH down`, then `$VH up` again. After `"$VH" hage daemon stop` and
+`"$VH" hage daemon start`, the doctor fails on the daemon lines for good, because the daemon PID
+that `up` recorded is gone. Run `$VH down` and `$VH up`. Do not drive an instance that fails
+doctor.
 `$VH hage doctor` is hage's own feature check, inside the instance. It is not this check.
 
 ## Drive
@@ -78,15 +82,15 @@ On any `FAIL`, run `$VH down`, then `$VH up` again. Do not drive an instance tha
 | Surface | How |
 |---|---|
 | CLI | `"$VH" hage <args>`. The same arguments as `hage`. For example: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name demo` prints the new `s_…` id on its last line. |
-| Web API | `"$VH" rpc <method> '<json params>'`. This is the call the page makes, sent through hage web with the token. Allowed methods are `FORWARDED` in `app/src/hage/web/__init__.py`. List rows with `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`. |
+| Web API | `"$VH" rpc <method> '<json params>'`. This is the call the page makes, sent through hage web with the token. Allowed methods are `FORWARDED` in `app/src/hage/web/__init__.py`. List rows with `"$VH" rpc session.list '{"tempCwd":"show"}'`. |
 | Web page | `"$VH" shot <name> [path] [wait-ms]` makes a headless Chrome screenshot of `http://127.0.0.1:$PORT<path>` at `<evidence>/<name>.png`. Use a wait of 6000 ms for the fleet. Then read the PNG and look at it. |
-| Proof of a command | `"$VH" record <name> <cmd…>` saves the command, its output and its exit code at `<evidence>/<name>.txt`. It runs `<cmd…>` in your own environment, so a hage command goes in as `"$VH" record <name> "$VH" hage …`; a bare `hage` there reaches the live daemon. |
+| Proof of a command | `"$VH" record <name> <cmd…>` saves the command, its output and its exit code at `<evidence>/<name>.txt`. It runs `<cmd…>` in your own environment, so a hage command goes in as `"$VH" record <name> "$VH" hage …`; a bare `hage` there reaches the live daemon. It runs `<cmd…>` as its own process, not in your shell: a shell function does not work there. Put the steps in a script file and record the script. |
 
 Make the agent's work folder `mkdir -p "$HV_ROOT/work"`. The fake agents act on the text of
 a turn:
 
 - **codex:** `echo:<text>` replies `<text>`. `slow` runs until it is interrupted. `ask` and
-  `patch` wait for an approval (needs `--mode default`). `question` asks a codex question.
+  `patch` wait for an approval, in every `--mode`. `question` asks a codex question.
   `fail` fails the turn. `crash` ends the process. See the docstring of `tests/fake_codex.py`.
 - **agy:** `echo:<text>`, `slow`, `tool`, `crash` (an exit with no result) and `spent` (an error
   result, then an exit, as a spent quota). See `tests/fake_agy.py`.
@@ -130,7 +134,7 @@ failed attempt too.
 ## Helpers
 
 - `scripts/vh`: run it with no arguments for usage. Its subcommands are `up`, `doctor`,
-  `hage`, `rpc`, `shot`, `record` and `down`.
+  `hage`, `rpc`, `shot`, `record`, `restart-web` and `down`.
 - `scripts/page_steps.mjs`: drives one page in headless Chrome through a list of steps (`nav:`,
   `click:`, `type:`, `read:`, `shot:`, `wait:`, `key:`, `chord:`, `size:`) and writes the shots and a JSON of
   each `read`. Use it for a click path that no feature script covers.
@@ -161,7 +165,7 @@ failed attempt too.
 
 - **`--agents real`:** it uses the agent binaries on `PATH`, with the scratch `HOME`. A
   binary that keeps its login under `HOME` is not logged in there. This mode costs model
-  usage, and it was not proven when this skill was written. When a real agent fails to
+  usage. Real agy turns work with the keychain link below. When a real agent fails to
   start for a login reason, report that. Never point `HOME` at the real home to fix it.
 - **Real agy sign-in:** with `--agents real`, `hage new --agent agy` fails with "authentication
   failed or timed out" until the scratch `HOME` links the real keychain folder:
@@ -171,6 +175,14 @@ failed attempt too.
 - **`hage web stop` in a test:** it stops the web that `up` started, and the page and `vh rpc`
   stop answering. `hage` calls still work. The doctor then fails on the web lines. Run
   `"$VH" restart-web` to serve the same port again; its token changes.
+- **Real `pi` and `cursor-agent` at daemon start:** every instance, also with the fake agents,
+  runs the real `pi --list-models` and `cursor-agent --list-models` from `PATH` with the scratch
+  `HOME`. Both fail sign-in there. There is no fake cursor or pi. Do not report the
+  sign-in failures as a bug.
+- **`$HV_ROOT/extra.env`:** each `$VH` call reads it. It holds the `--env` values of `vh up`, and
+  a recipe that acts as an agent appends `CODEX_THREAD_ID=<agentSessionId>` to it. To act as the
+  human again, delete only your `CODEX_THREAD_ID` line. Do not empty the file: that drops the
+  `--env` values.
 - `hage ls` and the doctor say "agy: not installed" with the fake agy. Sessions on the fake
   agy work anyway.
 - `$VH hage allow|deny|answer` run as the human. In a test instance that is correct: you

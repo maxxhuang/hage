@@ -1,4 +1,4 @@
-# Scheduler CLI
+# Scheduler
 
 `hage schedule` adds, lists, shows, changes and deletes the schedules that the built-in `scheduler`
 extension fires, runs a schedule now, lists its runs, cancels a run in progress and turns the
@@ -6,6 +6,13 @@ Schedules switch on or off. The rules are in ADR 0010: a run now is refused whil
 schedule is in progress, above a cap, or with the switch off; a run now works on a paused or a done
 schedule, and a busy target makes it wait in the grace window. A cancel or a delete says what stays.
 Each verb is one daemon method (`ext.scheduler.<verb>`), and `hage ext` refuses it from a shell.
+The Schedules view (`/?view=scheduler.schedules`) lists every hage schedule and the agents' own
+schedules, with the Table look (default), Agenda and Cards. A row opens the inspector (facts, run
+history, the live run, the verbs). The form follows the look: Table opens one sheet; Agenda is a
+sentence whose brackets each open a picker; Cards is a four-step stepper ending in a review. Delete
+asks for a confirmation. The header has the Schedules switch, the caps and the filters. A session's
+panel has a Schedules tab. The page reads `overview` and `session.list {schedules: true}`, and the
+form checks with `preview` before it saves.
 
 ## Sub-features
 
@@ -26,22 +33,37 @@ Each verb is one daemon method (`ext.scheduler.<verb>`), and `hage ext` refuses 
 - `sc-create-ways`: every way to create a schedule saves its row and the run fires: the human's CLI, an agent's CLI at Talk
   (a message allowed; a prompt, a new or kept session, a command and an owner other than the agent's own refused) and at Drive
   (no command, no bypass mode, no prompt to its own session), and the web forms. The pairwise table is in
-  `app/tests/test_scheduler_ways.py` (#849). A held message run does not end while agent-messages' `list` is not public
-  (the daemon log then says `ext.agent-messages.list is not public`): a message run stays `running` and later fires are skipped (#853).
+  `app/tests/test_scheduler_ways.py` (#849).
 - `sc-per-run-fail`: a failed run of a new-session schedule keeps its session, stopped and resumable (`hage ls --all --temp`).
 - `sc-kept-reuse`: a kept schedule's second run prompts the session the first run started (the same `sessionId` in `runs`).
 - `sc-kept-gone`: a kept session that is closed or forgotten fails the run with `kept-session-gone`; the schedule stays active and `show` names the problem. `schedule new-kept` makes the next run start a new kept session.
 - `sc-end-retire`: a kept schedule whose end date passes after its run retires its kept session (`--end forget`: stopped and forgotten) and reads done.
 - `sc-restart-settle`: a per-run session whose run ended is forgotten by the first tick after a daemon stop, even when the stop came before its settle (a SIGKILL of the daemon, then a start).
+- `sc-ask-cancel`: `hage schedule ask-cancel <session> <schedule id>` asks the agent to cancel its own cron (a claude session cron or an agy cron); a schedule that is not open, or that agy cannot cancel, is refused, exit 1.
+- `sc-page-table`: the view lists the schedules in the Table look, sorted by next fire.
+- `sc-page-inspect`: a row opens the inspector with the facts, the run history and the verbs.
+- `sc-page-form`: New schedule shows the plain-words preview and the next fires; a bad interval is refused inline.
+- `sc-page-agenda-form`: the Agenda's New schedule is one sentence; a bracket opens its picker, and a name taken by another schedule shows as the banner.
+- `sc-page-cards-form`: the Cards' New schedule is four steps; Next stops on a step with a problem and shows it; the Review says the schedule in plain words and Add saves it.
+- `sc-page-owner`: `hage schedule add --owner session:<handle>` shows the owner in the inspector.
+- `sc-page-steady`: the element under the pointer stays while nothing it shows changes (no hover flicker), and every press on a row or a chip makes a click (#821).
+- `sc-page-agent-open`: an agent schedule's row opens its session with Open session (#822).
+- `sc-agent-resumed`: an agy cron reads `ended` once its session is stopped and resumed (#798), and its row
+  is no longer `cancellable` (#873). A claude wakeup does the same, proven only by the real-agent test
+  `test_a_claude_wakeup_shows_ended_after_its_session_is_stopped_and_resumed` (claude is not logged in under `vh`).
+- `sc-page-edit-session`: Edit on a prompt schedule enables the Session button, which opens the session picker (Table look); a new session saves and `show` names it.
 
 ## How to get to it (user POV)
 
 - CLI: `hage schedule …` in a shell. `hage schedule help` lists the verbs.
 - A schedule is named by its name or its id. A session in a prompt is named as `hage ls` names it.
+- Page: `hage web`, then the Schedules view (`/?view=scheduler.schedules`), or a session panel's Schedules tab.
 
 ## Driving it with vh
 
 Preconditions: the baseline in `README.md`.
+
+### CLI
 
 - Make a codex target: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name sched-target`.
 - `sc-add`: `"$VH" record sc-add "$VH" hage schedule add --name nightly --every 1h --prompt sched-target --text "echo:hello"`.
@@ -63,7 +85,6 @@ Preconditions: the baseline in `README.md`.
   "Schedules fire while no hage command runs" (the daemon was started by hand). `"$VH" hage schedule pause nightly`
   then `doctor --problems` shows no scheduler row; `resume` brings the warning back. Start the instance with
   `"$VH" up --env XPC_SERVICE_NAME=com.example.verify` and the same row reads ok: the daemon reports a launchd label.
-
 - `sc-run-done`: `AT=$(date -v+1M "+%Y-%m-%d %H:%M")`, then `"$VH" hage schedule add --name once --at "$AT" --prompt sched-target --text echo:fired-once`.
   Wait about 75 s; `"$VH" record sc-run-done-ls "$VH" hage schedule ls --done` lists `once`. Then
   `"$VH" record sc-run-done "$VH" hage schedule run now once`, `runs once` shows a `runNow` run, and the
@@ -105,9 +126,41 @@ Preconditions: the baseline in `README.md`.
   shows that pid), start the daemon again with `HV_EXEC=1 "$VH" hage daemon &`, record its pid as the last `DAEMON_PID=` in
   `instance.env`, and read `session.forgotten`: the tombstone's `forgottenAt` must come after the old pid's death. A TERM stop
   settles inside its own shutdown, so use KILL to show the restart path.
-- The doctor in the next instance: `sc-doctor` below (the daemon reports its supervisor to the CLI process).
 
 Read the state after each write with `"$VH" hage schedule ls --all` (a read-only view).
+
+### Page
+
+- Start the instance, make a target (`"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name sched-target`),
+  add `nightly` (`--every 1h --prompt sched-target --text echo:hello`) and a command schedule.
+- `sc-page-table`: `"$VH" shot sched-table "/?view=scheduler.schedules" 6000`, then read the PNG.
+- `sc-page-inspect`: `page_steps.mjs` with a `click:` on the row; `shot:` the inspector.
+- `sc-page-form`: `page_steps.mjs` with a click on New schedule; check the preview text.
+- `sc-page-agenda-form`: set the look with `click:button[data-look=agenda]`, then `click:button|New schedule`.
+  Click the `.sc-br|Once on` bracket and set its select with a `read:` that changes the value and fires
+  `change`. The session bracket opens a `Pick a session…` button: click it, then the session's hit in the
+  ⌘K Palette, which draws the pick (`click:.pal-hit|sched-target`). Fill the text bracket like the first one, then
+  `click:button.act.fill|Add schedule`.
+- `sc-page-cards-form`: `click:button[data-look=cards]`, `click:button|New schedule`, then `Next` once
+  on the When step, then again: the Do step names no session and stays (`shot:`). Pick the session with
+  `click:[data-f=target] button` (its text is `Pick a session…`), then `click:.pal-hit|sched-target`
+  in the picker. Type the text in `[data-f=text] textarea`, then Next through Owner & limits
+  (type the name in `[data-f=name] input`) to the Review; `click:button.act.fill|Add schedule`.
+- `sc-page-steady`: with `nightly` in the table, `node "$S/scheduler_steady.mjs" "$PORT" "$HV_ROOT/chrome"`
+  (`S` is the verify `scripts` folder; `PORT` is in `$HV_ROOT/instance.env`). It prints a JSON and exits 0 when
+  nothing under the pointer was replaced with the same text or moved in 20 s, and every press clicked.
+- `sc-page-agent-open`: start an agy session in a folder outside `/tmp` (the page reads `session.list` with
+  temp folders hidden) and prompt it `own-cron`: the fake writes a `schedule` cron that the schedules reader
+  reads (`*/1 * * * *`, prompt `PING`). `session.list {"schedules": true, "window": "all"}` then lists it. Run
+  `node "$S/scheduler_agent_open.mjs" "$PORT" "$HV_ROOT/chrome" "$EVIDENCE/agent-open.png"`: it exits 0 when the panel shows the session.
+- `sc-agent-resumed`: start an agy session and prompt it `own-cron` (the fake writes a `schedule` cron
+  in agy 1.5.23's shape, stamped now). `"$VH" rpc session.list '{"ids":["<s>"],"schedules":true,"tempCwd":"show"}'`
+  shows it `active`; `hage stop`, wait 1 s, `hage resume`, and the same read shows it `ended` with no next fire.
+  A second `own-cron` after the resume gets a new task id (the fake goes on from the transcript's
+  last step, as agy does) and reads `active` beside the `ended` one.
+- `sc-page-edit-session`: `page_steps.mjs` with `click:td.sc-name|nightly`, `click:button|Edit`, then
+  `click:[data-f=target] button` and `click:.pal-hit|sched-other` in the picker, then `click:button.act.fill|Save`.
+  `show nightly` names the new session. On edit, the Table form's Session button has no `disabled` attribute.
 
 ## Gotchas
 
@@ -117,64 +170,6 @@ Read the state after each write with `"$VH" hage schedule ls --all` (a read-only
 - `run <run-id> --follow` streams until the run ends, with no time limit; Ctrl-C stops the watch, not the run. `--json` prints nothing until the run ends.
 - The `XPC_SERVICE_NAME` of `up --env` only stands in for a LaunchAgent label. No LaunchAgent is installed, and the
   late-fire warning needs a timer that does not run; the unit tests in `app/tests/test_scheduler_doctor.py` cover that case.
-
-# Scheduler page (hage web)
-
-The Schedules view (`/?view=scheduler.schedules`) lists every hage schedule and the agents' own
-schedules, with the Table look (default), Agenda and Cards. A row opens the inspector (facts, run
-history, the live run, the verbs). The form follows the look: Table opens one sheet; Agenda is a
-sentence whose brackets each open a picker; Cards is a four-step stepper ending in a review. Delete
-asks for a confirmation. The header has the Schedules switch, the caps and the filters. A session's
-panel has a Schedules tab. The page reads `overview` and `session.list {schedules: true}`, and the
-form checks with `preview` before it saves.
-
-## Sub-features
-
-- `sc-page-table`: the view lists the schedules in the Table look, sorted by next fire.
-- `sc-page-inspect`: a row opens the inspector with the facts, the run history and the verbs.
-- `sc-page-form`: New schedule shows the plain-words preview and the next fires; a bad interval is refused inline.
-- `sc-page-agenda-form`: the Agenda's New schedule is one sentence; a bracket opens its picker, and a name taken by another schedule shows as the banner.
-- `sc-page-cards-form`: the Cards' New schedule is four steps; Next stops on a step with a problem and shows it; the Review says the schedule in plain words and Add saves it.
-- `sc-page-owner`: `hage schedule add --owner session:<handle>` shows the owner in the inspector.
-- `sc-page-steady`: the element under the pointer stays while nothing it shows changes (no hover flicker), and every press on a row or a chip makes a click (#821).
-- `sc-page-agent-open`: an agent schedule's row opens its session with Open session (#822).
-- `sc-agent-resumed`: an agy cron reads `ended` once its session is stopped and resumed (#798), and its row
-  is no longer `cancellable` (#873). A claude wakeup does the same, proven only by the real-agent test
-  `test_a_claude_wakeup_shows_ended_after_its_session_is_stopped_and_resumed` (claude is not logged in under `vh`).
-- `sc-page-edit-session`: Edit on a prompt schedule enables the Session field (Table look); a new session saves and `show` names it.
-
-## Driving it with vh
-
-- Start the instance, make a target (`"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name sched-target`),
-  add `nightly` (`--every 1h --prompt sched-target --text echo:hello`) and a command schedule.
-- `sc-page-table`: `"$VH" shot sched-table "/?view=scheduler.schedules" 6000`, then read the PNG.
-- `sc-page-inspect`: `page_steps.mjs` with a `click:` on the row; `shot:` the inspector.
-- `sc-page-form`: `page_steps.mjs` with a click on New schedule; check the preview text.
-- `sc-page-agenda-form`: set the look with `click:button[data-look=agenda]`, then `click:button|New schedule`.
-  Click the `.sc-br|Once on` bracket and set its select with a `read:` that changes the value and fires
-  `change`; then fill the session and text brackets the same way and `click:button.act.fill|Add schedule`.
-- `sc-page-cards-form`: `click:button[data-look=cards]`, `click:button|New schedule`, then `Next` once
-  on the When step, then again: the Do step names no session and stays (`shot:`). Pick the session with
-  the `[data-f=target] select`, type the text in `[data-f=text] textarea`, then Next through Owner & limits
-  (type the name in `[data-f=name] input`) to the Review; `click:button.act.fill|Add schedule`.
-- `sc-page-steady`: with `nightly` in the table, `node "$S/scheduler_steady.mjs" "$PORT" "$HV_ROOT/chrome"`
-  (`S` is the verify `scripts` folder; `PORT` is in `$HV_ROOT/instance.env`). It prints a JSON and exits 0 when
-  nothing under the pointer was replaced with the same text or moved in 20 s, and every press clicked.
-- `sc-page-agent-open`: the fake agy writes no `schedule` step that hage reads, so make one. Start an agy
-  session in a folder outside `/tmp` (the page reads `session.list` with temp folders hidden), prompt it `cron`,
-  then append to its `brain/<cid>/.system_generated/logs/transcript.jsonl` under `$HV_ROOT/home/.gemini/antigravity-cli`
-  a `PLANNER_RESPONSE` with the tool call `schedule` (`{"CronExpression": "*/5 * * * *", "Prompt": "check the build"}`)
-  and a `RUNNING` `GENERIC` step whose content is `Tool is running as a background task with task id: <cid>/task-51`.
-  `session.list {"schedules": true, "window": "all"}` then lists it. Run
-  `node "$S/scheduler_agent_open.mjs" "$PORT" "$HV_ROOT/chrome" "$EVIDENCE/agent-open.png"`: it exits 0 when the panel shows the session.
-- `sc-agent-resumed`: start an agy session and prompt it `own-cron` (the fake writes a `schedule` cron
-  in agy 1.5.23's shape, stamped now). `"$VH" rpc session.list '{"ids":["<s>"],"schedules":true,"tempCwd":"show"}'`
-  shows it `active`; `hage stop`, wait 1 s, `hage resume`, and the same read shows it `ended` with no next fire.
-  A second `own-cron` after the resume gets a new task id (the fake goes on from the transcript's
-  last step, as agy does) and reads `active` beside the `ended` one.
-- `sc-page-edit-session`: `page_steps.mjs` with `click:td.sc-name|nightly`, `click:button|Edit`, then a `read:` that
-  sets `[data-f=target] select` to another session and dispatches `change`, then `click:button.act.fill|Save`.
-  `show nightly` names the new session. The Table form's Session select reads `disabled: false` on edit.
 - Dark mode: set the web setting `theme` to `dark` (its Settings row, kept by the bridge in
   `web/settings.py`), then `nav:` the page again.
   The look is kept in `hage.schedules.look`. Three Layouts: not yet automated.

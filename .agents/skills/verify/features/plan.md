@@ -1,6 +1,6 @@
 # Plan progress
 
-hage reads the plan or todo list an agent keeps for a session (claude `TodoWrite` or `TaskCreate`/`TaskUpdate`, codex `update_plan`, omp `todo`, agy `task.md`) and gives it as done of total and the current item. `hage plan <session>` prints it, `session.plan` gives it, and each `session.list` row from hage web has `plan`. A plan that the newest turn did not change is `stale`. No plan is `null`, never "0/0".
+hage reads the plan or todo list an agent keeps for a session (claude `TodoWrite` or `TaskCreate`/`TaskUpdate`, codex `update_plan`, omp `todo`, agy `task.md`, cursor the chat's root todo list) and gives it as done of total and the current item. `hage plan <session>` prints it, `session.plan` gives it, and each `session.list` row from hage web has `plan`. A plan that the newest turn did not change is `stale`. No plan is `null`, never "0/0".
 
 ## Sub-features
 
@@ -10,11 +10,13 @@ hage reads the plan or todo list an agent keeps for a session (claude `TodoWrite
 - `plan-json`: `--json` prints the `session.plan` reply, with `stale`.
 - `plan-web-row`: `session.list` through hage web has `plan` on the row.
 - `plan-fresh`: a new `update_plan` clears `stale`; an `abandoned` step leaves the count.
+- `plan-card`: the session-node card shows the plan.
 
 ## How to get to it (user POV)
 
 - CLI: `hage plan <session>` and `hage plan <session> --json`.
-- Page: the card shows it (#574); until then, `session.list` through `"$VH" rpc`.
+- Page: the session-node card shows it in the **Plan** slot (or as a plan chip under the trail,
+  setting **+ Plan progress**), and **Next** can show the current item with a `plan` tag.
 
 ## Driving it with vh
 
@@ -28,6 +30,10 @@ text `plan:<step>=<status>,...`.
 - `"$VH" hage prompt pl-one "hello"`, then `"$VH" record plan-stale "$VH" hage plan pl-one`: the first line ends
   `(the newest turn did not change it)`; `"$VH" record plan-json "$VH" hage plan pl-one --json` has `"stale": true`.
 - `"$VH" record plan-web-row "$VH" rpc session.list '{"tempCwd":"show"}'`: the row has `"plan":{"done":1,"total":3,...}`.
+- `"$VH" shot plan-card / 6000`, then open the PNG. Look for `1/3 · Write` in the Plan row of the
+  `pl-one` card, dimmed because the plan is stale. The shot can cut the card: a `page_steps.mjs`
+  `read:` of the leaf element whose text matches `1/3` finds `1/3 · Write` (an SVG text). **Next** shows the plan item only when no ask or ended
+  turn comes first.
 - `"$VH" hage prompt pl-one "plan:Read=completed,Write=completed,Test=abandoned"`, then
   `"$VH" record plan-fresh "$VH" hage plan pl-one` prints `2/2` with no stale note.
 

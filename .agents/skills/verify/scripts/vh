@@ -31,7 +31,7 @@ inst_env() {
   local e=(env -i
     PATH="$HV_ROOT/bin:$PATH" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL="${SHELL:-/bin/zsh}"
     TMPDIR="$HV_ROOT/tmp" LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-xterm-256color}"
-    HOME="$HV_ROOT/home" HAGE_HOME="$HAGE_HOME_DIR" HAGE_INFERENCE=off HV_BUILD="$REPO"
+    HOME="$HV_ROOT/home" HAGE_HOME="$HAGE_HOME_DIR" HAGE_INFERENCE=off HAGE_NOTIFY=off HV_BUILD="$REPO"
     CODEX_HOME="$HV_ROOT/home/.codex" HAGE_CODEX_QUEUE_HOME="$HV_ROOT/home/.codex"
     CURSOR_CONFIG_DIR="$HV_ROOT/home/.cursor" CURSOR_DATA_DIR="$HV_ROOT/home/.cursor"
     HAGE_CLAUDE_SKILLS="$HV_ROOT/home/.claude/skills" HAGE_CURSOR_SKILLS="$HV_ROOT/home/.cursor/skills"

@@ -10,24 +10,25 @@ When an agent in a gating mode wants to run a tool, it waits for the human. The 
 - `ask-web`: the page answers the same ask through `ask.answer`.
 - `ask-question`: an agent's question tool opens a Question ask (`kinds: answer, reject_once`
   with `questions`); `hage answer <a_…> 1=<choice>` or `ask.answer {kind: "answer", answers}`
-  answers it, `hage deny` declines it (#425). Needs a real claude (`AskUserQuestion`), omp or
-  pi (`ask_user`); the fakes have no question tool. The unit path is
+  answers it, `hage deny` declines it (#425). The fake codex's `question` turn raises one; a
+  real claude (`AskUserQuestion`), omp or pi (`ask_user`) raises one too. The unit path is
   `uv run pytest -q tests/test_elicitation.py tests/test_question_tool.py`, and the real path
   `uv run pytest -q -m real_agent -k question`.
 - `ask-question-toad`: `hage acp-proxy` shows a Question in Toad as one dialog per question,
   each choice a button, plus **✎ Other: type my own answer** and **Decline** (#427); multiSelect choices are ☐/☑ check boxes with **Done (N checked)** (#428). The fake codex's
   `question` turn raises one (`blue`, `red`, with descriptions).
 - `ask-question-steps`: on the page, a Question with 2+ questions is a stepper (#801): a bar
-  with a segment per question and one for Review, **‹ Back** / **Next ›**, a Review step with
+  with a segment per question and one for Review, **‹ Back** / **Next ›** (**Review ›** on the
+  last question), a Review step with
   **Change** links, and **Send answers** only on Review once every question has an answer. A
   1-question Question keeps the plain form. To raise one, send `hook.permission` (`agent:
-  "omp"`, `event: "question"`, the row's `agentSessionId`, the omp pid and `questions`) on a
+  "omp"`, `event: "question"`, `sessionId` = the row's `agentSessionId`, the omp pid and
+  `questions`) on a
   real omp session and keep the connection open; the reply carries the answers. Drive the
   clicks in headless Chrome over CDP. The unit path is `just test-js ask-steps`.
 - `ask-hook-view`: a hook ask (omp's or pi's `ask_user`, a claude hook ask) on a session hage
   drives reaches the views that are already open, as a gate ask does: `hage watch` prints
   `[blocked on you]` and `[answered]`, and Toad opens its dialog (#537).
-
 - `ask-clears`: an ask answered anywhere leaves the page's ask block within about 2 s in every
   view, however slow the full read of every row is: the page reads `ask.pending` on its own timer.
 
@@ -49,11 +50,12 @@ Preconditions: the baseline in `README.md`.
   Then `"$VH" hage pending` says `nothing waiting on you`.
 - **Turn ended.** `"$VH" record ask-watch "$VH" hage watch "$S" --no-follow`. It shows
   `[blocked on you] a_…`, then `[answered] a_… accept`, then `■ turn ended: end_turn`.
-- **Deny.** Raise again, then `"$VH" hage deny <a_…>`. The `watch` replay shows the ask
-  answered with a reject.
+- **Deny.** Raise again, then `"$VH" hage deny <a_…>`. It prints `<a_…> reject_once (decline)`.
+  The `watch` replay shows `[answered] a_… decline`.
 - **Page.** Raise again. `"$VH" rpc ask.pending '{}'` lists the ask, with `askId` and `kinds`.
-  `"$VH" shot ask-needs-you / 6000` shows the red **One session is waiting on you** bar, and the
-  node says `waiting on you: touch x`. Then `"$VH" rpc ask.answer '{"askId":"a_…","kind":"allow_once"}'`
+  `"$VH" shot ask-needs-you / 6000` shows the header pill `1 waiting` (the default Needs you
+  style is the badge; Settings > Look > Needs you = Strip shows the red **One session is waiting
+  on you** bar instead), and the node says `waiting on you: touch x`. Then `"$VH" rpc ask.answer '{"askId":"a_…","kind":"allow_once"}'`
   replies `"optionId":"accept"`, and `watch` shows `[answered] a_… accept`.
 - **Question in Toad.** Make a codex session (any mode), then `"$VH" hage prompt "$S" question &`.
   Drive a headless Toad with Toad's own Python (`head -1 "$(command -v toad)"`) and a script
@@ -70,13 +72,13 @@ Preconditions: the baseline in `README.md`.
   --cwd "$HV_ROOT/work"`. A new omp starts with no login under the scratch `HOME`, but it
   cannot run a model turn, so it cannot call `ask_user` itself. Stand in for the model: write
   the line that `adapters/hage_extension.ts` writes to `$HV_ROOT/h/daemon.sock`
-  (`hook.permission`, `agent: "omp"`, `event: "question"`, the payload with the row's
-  `agentSessionId`, the omp pid from `pgrep -P <daemon pid>`, `toolCallId` and `questions`),
+  (`hook.permission`, `agent: "omp"`, `event: "question"`, the payload with `sessionId` set to
+  the row's `agentSessionId`, the omp pid from `pgrep -P <daemon pid>`, `toolCallId` and
+  `questions`, each with plain-string `options`),
   and keep the connection open for the reply. Start `"$VH" hage watch "$S"` and the headless
   Toad (as in **Question in Toad**) first, then raise the ask. Toad shows the dialog. Enter
   picks the first choice, and the reply line has `"stdout": {"answers": …}`. `watch` shows
   `[blocked on you] a_…  other  <question>`, then `[answered] a_…  answer`.
-
 - **Block clears after a Toad answer.** Raise a permission ask on a new session (one session per
   run: a Toad that was open over an ask declined from the CLI can keep its old dialog). Start
   `SLOW_MESSAGE='"session.list"' SLOW_UNLESS='"ids"' uv run --no-project --with aiohttp python
@@ -89,9 +91,7 @@ Preconditions: the baseline in `README.md`.
 
 ## Gotchas
 
-- The fake codex asks hage only in `--mode default`. In `auto`, codex's own reviewer decides,
-  and no ask appears.
+- The fake codex raises an ask in every mode, `--mode auto` too.
 - `vh` runs the CLI as the human, so `allow` is accepted. On the live daemon, an agent session
   is refused. That refusal is a separate feature, and `vh` cannot show it.
-- `ask.answer` takes `kind`, one of the ask's `kinds`. The deny step was not driven when this
-  map was written. Record what `deny` prints.
+- `ask.answer` takes `kind`, one of the ask's `kinds`.

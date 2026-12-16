@@ -29,14 +29,15 @@ count bead. A press on the bead opens a card with the pair's messages.
 Preconditions: the baseline in `README.md`.
 
 - Make two codex sessions: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name am-from`, then the
-  same with `--name am-to`.
+  same with `--name am-to`. For `am-wire-lanes`, first run `"$VH" hage task new "wire demo"` and give
+  `am-to` also `--task wire-demo`.
 - Send as `am-from`: take its `agentSessionId` from `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`
   and append `CODEX_THREAD_ID=<that id>` to `$HV_ROOT/extra.env` (as in `assistant.md`). Then
   `"$VH" record am-send "$VH" hage message send am-to "echo:short one"`. Send 3 or more, one of 10 or more lines.
 - Drive the card: `. "$HV_ROOT/instance.env"; timeout 120 node .agents/skills/verify/scripts/agent_messages_card_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE"`.
   It prints the scroll, size, fold and resize facts as JSON and writes `card-1-open.png` to `card-4-resized.png`.
-- `am-wire-lanes`: put the recipient in a task (`"$VH" hage task new "wire demo"`, `"$VH" hage assign am-to wire-demo`),
-  send to it, then `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/lanes_wires_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" lw`.
+- `am-wire-lanes`: the recipient must be in a task before you set `CODEX_THREAD_ID` (`--task` as in
+  the first step, or `"$VH" hage assign am-to wire-demo` as the human). Send to it, then `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/lanes_wires_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" lw`.
   In Swimlanes it shoots 1600 px (a wire), 1000 px (a card out of its row: no wire), the row scrolled the
   other way, and Message wires: Hide, and writes `lw-report.json` with each card's middle and its row's edges.
   `hage new` prints the `agentSessionId` line on stderr.
@@ -59,5 +60,7 @@ Preconditions: the baseline in `README.md`.
 
 - The scroll check after a resize proves something only when the card overflows at that size; the
   script sets 700×250px first.
+- With `CODEX_THREAD_ID` in `extra.env`, the CLI is that agent session. `"$VH" hage assign am-to …`
+  then exits 1 with `hage assign changes only your own session`.
 - A card dragged larger than the room under it runs past the window's edge: hage places a popover
   only at open.

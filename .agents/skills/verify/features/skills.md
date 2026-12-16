@@ -6,7 +6,7 @@ hage reads the skills that a session loaded from the agent's own record: the per
 
 - `skills-human`: a `$name` skill block is a `human` use.
 - `skills-model`: a read of a skill's `SKILL.md` is a `model` use, named from its plugin path.
-- `skills-once`: a skill read again in one turn is one use.
+- `skills-once`: a skill read again in one turn is one use. Unit tests prove it; vh cannot drive it.
 - `skills-json`: `--json` prints the `session.skills` reply.
 - `skills-none`: a session with no transcript yet prints `no transcript yet: skill uses not readable`.
 - `skills-rail`: with Skills on the node All and Skill nodes Rail, a node shows one name pill per skill (`×N`, origin marks) outside its right border.
@@ -32,14 +32,17 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
 - **Model, named from the path.** In a new turn:
   `"$VH" hage prompt sk-one "skill:model:/x/.codex/plugins/cache/mk/tools/1.0/skills/wayfinder/SKILL.md"`. The list then has
   `model      tools:wayfinder`.
-- **Once per turn.** Send the same `skill:model:…` prompt again: the list has a second `tools:wayfinder`
-  line (a new turn), and no more in the first.
+- **A new turn is a new use.** Send the same `skill:model:…` prompt again: the list has a second
+  `tools:wayfinder` line. This does not prove `skills-once`: the fake codex writes one skill record
+  per turn, so only the unit tests (`app/tests/test_*_skill_uses.py`) prove it.
 - **JSON and the page method.** `"$VH" record skills-json "$VH" hage skills sk-one --json` and
   `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{readable, skills}`.
 
 - **The page.** Make three codex sessions; prompt `skill:human:grilling`, then several `skill:model:/x/.codex/plugins/cache/mk/tools/1.0/skills/<n>/SKILL.md` turns on one, and none on another.
-  `"$VH" shot skills-rail-all /` shows the Rail. Set the style or scope by writing `{"tempDirs":"show","skillNodes":"tab"}` or `{"skillsTree":"recent"}` into `$HV_ROOT/h/web-settings.json` (the bridge reads it at each request), then `shot` again.
+  `"$VH" shot skills-rail-all /` shows the Rail. Set the style or scope by writing `{"tempDirs":"show","skillNodes":"tab"}` or `{"tempDirs":"show","skillsTree":"recent"}` into `$HV_ROOT/h/web-settings.json` (the bridge reads it at each request), then `shot` again.
   `"$VH" rpc session.list '{"span":"all","tempCwd":"show","skills":true}'` shows `skills` and `turnStartedAt` on each row.
+- **Off.** Write `{"tempDirs":"show","skillsTree":"off"}`, then call `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`
+  without `skills`: no row has `skills`. hage web keeps a caller's `"skills":true`, so do not send it here.
 - **A press.** `shot` cannot click. Drive headless Chrome over its debugging port (press the element `g.skn` or `g.skx` with `Input.dispatchMouseEvent`) and capture with `Page.captureScreenshot`; `rpc` shows the data the press reads.
 
 ## Gotchas
@@ -47,3 +50,5 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
 - The fake agent only fakes the agent binary. A claim about what a real agent records needs a real
   transcript: run the readers read-only against one (see the research in #444) and report counts, not content.
 - A session with a transcript and no skill use prints `no skill uses`.
+- The daemon keeps a transcript miss for 5 s. A `hage skills` within 5 s after `no transcript yet` can
+  print it again after the first turn: wait more than 5 s.
