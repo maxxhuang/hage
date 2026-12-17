@@ -12,7 +12,7 @@ When the installed hage differs from the running daemon (an update installed, th
 ## How to get to it (user POV)
 
 - CLI: any `hage` command after `uv tool upgrade` and before the daemon restarts.
-- Page: the Needs you list (the header count and the strip) in `hage web`.
+- Page: the Needs you badge in the header of `hage web` (the default); click it to open the list. With Settings → Look → Needs you set to Strip, the list shows as a strip instead.
 
 ## Driving it with vh
 
@@ -21,12 +21,13 @@ Preconditions: the baseline in `README.md`. The running daemon keeps the version
 - `"$VH" record mismatch-none "$VH" hage ls` prints no version line (both versions match).
 - Move the installed version: the installed metadata is `hage-<version>.dist-info/METADATA` under `app/.venv/lib/python3.14/site-packages/` (find it with `ls`). Change its `Version:` line to `0.0.0-verify`, and restore it at the end.
 - `"$VH" record mismatch-cli "$VH" hage ls`: stderr has `hage is running <daemon version>, installed is 0.0.0-verify. Run \`hage update\` to finish.` and stdout has the table.
-- `"$VH" record mismatch-web "$VH" rpc session.list '{"tempCwd":"show"}'`: the reply has `versionMismatch` with the same `running` and `installed`.
-- `"$VH" shot mismatch-page /` (wait 6000 ms): the Needs you count includes one problem for the version; open it from the strip and read its text.
-- Restore the `Version:` line to the daemon's version, then `"$VH" record mismatch-clear "$VH" hage ls`: no version line, and `versionMismatch` is `null`.
+- Wait 6 s: the daemon refreshes `versionMismatch` every 5 s. Then `"$VH" record mismatch-web "$VH" rpc session.list '{"tempCwd":"show"}'`: the reply has `versionMismatch` with the same `running` and `installed`.
+- Page: from the skill folder, `node scripts/page_steps.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE" mismatch-page nav:/ shot:badge click:.waits-badge 'read:list:document.querySelector(".waits-pop").innerText' shot:open`. The badge counts every problem of the instance (for example "10 problems"), and `mismatch-page.json` has the version line in the `list` read. `vh shot` cannot open the badge.
+- Restore the `Version:` line to the daemon's version, then `"$VH" record mismatch-clear "$VH" hage ls`: no version line. Wait 6 s, then `"$VH" rpc session.list '{"tempCwd":"show"}'`: `versionMismatch` is `null`.
+- `mismatch-code`: `touch app/src/hage/version_check.py` in the worktree, then `"$VH" record mismatch-code "$VH" hage ls`: stderr says `but its code changed on disk since it started`. Only a new daemon clears it: run `"$VH" down` after this step.
 
 ## Gotchas
 
 - The daemon reports the version it loaded. Changing the dist-info before `up` changes both sides, and no mismatch shows.
 - A daemon started by code older than this check reports no version: the line says `an older version`.
-- An editable checkout keeps the version string `0.1.0` across code changes. The check reads the file times too, so a touched source file is a mismatch (`mismatch-code`); a restart clears it.
+- An editable checkout keeps the version string `0.1.0` across code changes. The check reads the file times too, so a touched source file is a mismatch (`mismatch-code`); a restart clears it. Any `*.py` edit in the worktree while the instance runs, also by another agent, makes `mismatch-none` and `mismatch-clear` fail.

@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `uninstall-dry-run`: the plan lists the claude hook entry and the shim; both stay on disk and the daemon still answers.
+- `uninstall-dry-run`: the plan lists the claude hook entry, the shim and the claude skill file; all stay on disk and the daemon still answers.
 - `uninstall-unmanaged`: a real run of a hage that uv did not install refuses before it changes anything.
 - `uninstall-run`: a real run stops `hage web` and the daemon, removes the listed entries, and keeps the hage home. It needs a uv tool install (see Gotchas).
 - `uninstall-tool`: in the default home, the tool is removed with `uv tool uninstall hage`. It needs a uv tool install in a home that is the default.
@@ -18,12 +18,12 @@
 Preconditions: the baseline in `README.md`.
 
 - Install the claude hook: `"$VH" hage hook install --agent claude`. It writes into the scratch `HOME`.
-- Record the plan: `"$VH" record uninstall-dry-run "$VH" hage uninstall --dry-run`. The output names the claude settings file and the shim under `$HV_ROOT/h`, and it says that the tool is kept. `"$VH" hage hook status` must still say installed.
+- Record the plan: `"$VH" record uninstall-dry-run "$VH" hage uninstall --dry-run`. The output names the claude settings file, the shim under `$HV_ROOT/h` and the claude skill file, and it says that the tool is kept. `"$VH" hage hook status` must still say `claude: available — …`: check for `available` (the removed state says `not installed`, which also holds the word `installed`).
 - LaunchAgents in the plan: with a scratch `$LA` folder (see `daemon-launchd.md`) and a placeholder `$LA/com.hage.web.plist`, `"$VH" record uninstall-dry-run-web "$VH" hage uninstall --dry-run` lists `unload  launchd job com.hage.web (the web LaunchAgent)` and `remove <plist>` after the agents' entries and before the tool line. The dry run changes nothing: the placeholder stays. See `web-launchd.md`.
 - Record the refusal: `"$VH" record uninstall-refused-unmanaged "$VH" hage uninstall --yes`. The instance runs from a `uv sync` venv with no uv receipt, so the exit code is 1, and the claude settings file still holds the hage entry.
 
 ## Gotchas
 
 - `vh` runs from a venv with no uv receipt. Its real run therefore refuses, and nothing changes. The real run and the tool step need hage installed as a uv tool, in a home that is the default (a scratch `HOME` with no `HAGE_HOME`). `vh` cannot make that home. The run in that home is proven by `app/tests/test_uninstall.py`, which stubs the stop and the `uv` call.
-- The uninstall stops only the PIDs it verifies with `ps`: a `hage daemon` and a `hage web` named by their pid files in the home. It never stops a process by name.
+- The uninstall stops only the PIDs it verifies with `ps`: the daemon pid from its `daemon.ping` reply, and each `hage web` named by a `web-<port>.pid` file in the home. It never stops a process by name.
 - A LaunchAgent that restarts the daemon is not in the instance. Do not add one.

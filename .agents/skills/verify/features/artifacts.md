@@ -32,10 +32,10 @@ user can list it and Keep it.
 
 ## Driving it with vh
 
-Preconditions: the baseline in `README.md`. The finder reads a session's transcript, and the
-fake codex writes none, so use the fake agy: `scripts/agy_say.py` appends one agent message to
-its transcript, as agy does. The files must be outside `/tmp`, which the finder never offers:
-make them in `$EVIDENCE/seed`.
+Preconditions: the baseline in `README.md`. The finder reads the agent text of a session's
+transcript, and the fake codex writes rollout records but no agent text, so use the fake agy:
+`scripts/agy_say.py` appends one agent message to its transcript, as agy does. The files must be
+outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
 
 - **Seed.** `mkdir -p "$EVIDENCE/seed/out" "$EVIDENCE/seed/doc"`, then `echo x >` each of
   `out/old.md`, `out/new.md`, `out/later.md` and `doc/plan.html`.
@@ -49,8 +49,9 @@ make them in `$EVIDENCE/seed`.
 - **Mark.** `"$VH" hage artifacts dismiss <id of old.md>`.
 - **Hide.** Say `Next I wrote $EVIDENCE/seed/out/new.md and $EVIDENCE/seed/doc/plan.html.` with
   `agy_say.py` and wait about 70 s (the feed polls). `--status hidden` lists `new.md` and `--status
-  all` shows `plan.html` as `found`. `hage artifacts "$S"` prints on stderr "1 hidden because of
-  earlier marks". `$VH rpc artifacts.list '{"status":"hidden"}'` gives `how`: `like dismissed
+  all` shows `plan.html` as `found`. `hage artifacts "$S"` prints on stderr "1 hidden by earlier
+  marks or Jev: hage artifacts --status hidden; hage artifacts keep <id> puts one back".
+  `$VH rpc artifacts.list '{"status":"hidden"}'` gives `how`: `like dismissed
   <path of old.md>`.
 - **Page.** `node scripts/artifacts_hidden_shots.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE"`
   (`$PORT` is in `$HV_ROOT/instance.env`) shows the line, presses Show, then Keep on the hidden
@@ -70,13 +71,15 @@ make them in `$EVIDENCE/seed`.
   the execute bit) runs `open -R`, a Finder window, and never the file. Make the file write a
   marker, call `ext.artifacts.open` on it, and check that `opened` starts with `open -R` and
   the marker is absent.
-- **Open on the page.** `node scripts/artifacts_open_shots.mjs "$PORT" "$HV_ROOT/chrome"
+- **Open on the page.** The script needs three rows in the view: `report.md`, `gone.md` (a named
+  file that you then remove) and a URL artifact. Name them with `agy_say.py` first.
+  `node scripts/artifacts_open_shots.mjs "$PORT" "$HV_ROOT/chrome"
   "$EVIDENCE" view` opens the group row, picks `report.md`, presses its Open (the recorder logs
   it) and prints a gone file's buttons and the URL row's Open (a button: it sends the id to the
   daemon, also with an empty URL command). Set both commands to `""`, then `… settings` shows Settings → Artifacts with the
   placeholders, types a URL command and saves it; `settings.get` shows it trimmed.
 
-## The viewer pane
+### The viewer pane
 
 - **Seed.** Make the files with a script kept outside the evidence folder (run it with
   `python3 -I`): `plan.md` (headings, a list, a table, a quote with `<script>`), `run.py`,
@@ -92,7 +95,7 @@ make them in `$EVIDENCE/seed`.
   `scripts` is 0 for `page.html` and `chart.svg`, and that the PNG and SVG have a
   `naturalWidth`. Open the PNGs.
 
-## Markdown images and relative links
+### Markdown images and relative links
 
 - **Seed.** In `$EVIDENCE/seed`: `out/report.md` with `![](img/shot.png)`, `![](../secret.png)`,
   `![](link-out.png)` and links to `spec.md`, `missing.md` and an https page; `out/img/shot.png`
@@ -107,7 +110,7 @@ make them in `$EVIDENCE/seed`.
   links (`#artifact-<spec id>` and the https one), presses the spec link and prints the pane:
   `spec.md`, with the page address unchanged.
 
-## Show/Hide artifacts on the Conversation tab
+### Show/Hide artifacts on the Conversation tab
 
 - **Seed.** As in **Find**: one agy session with two `found` files, in a folder with no dismissed
   file (a dismissed neighbour makes a new file `hidden`).
@@ -125,7 +128,7 @@ make them in `$EVIDENCE/seed`.
 ## Gotchas
 
 - A file under `/tmp` is dropped by the temp-folder place rule, and `$HV_ROOT` is under `/tmp`.
-- The fake codex writes an empty rollout, so no artifact is found in a codex session.
+- The fake codex writes no agent text in its rollout, so no artifact is found in a codex session.
 - `vh` keeps no Jev key: the page header says that files are not filtered. The marks work without it.
 - A mark counts from the next batch: wait for the feed after each `agy_say.py`, or use
   `--look-back` (it reads the whole file again, and a file found again never changes its status).

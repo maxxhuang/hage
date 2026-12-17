@@ -11,8 +11,9 @@ A user creates an agent session that hage drives. They prompt it and watch its t
 - `resume`: a new process continues the same conversation, and the next prompt is answered.
 - `forget`: hage retains metadata outside the fleet; native files stay untouched.
 - `restore`: `hage unforget` restores the original id without starting an agent process.
-- `closed window` (#331): the page's **Closed** window does Restore, Unarchive and Adopt, and the
-  panel does Resume and Archive; **Undo close «name»** in the header undoes a Close for 10 s.
+- `after a close` (#706): in the ⌘K Palette, Archived, Forgotten and On disk hits have
+  Unarchive, Restore and Adopt, and the panel does Resume and Archive; **Closed «name» · Undo**
+  in the header undoes a Close for 10 s.
 - `inventory`: an explicit all-date scan lists on-disk candidates without adopting them;
   adoption is a separate snapshot selection.
 - `daemon log`: the daemon writes `$HAGE_HOME/daemon.log` itself, and a watcher that leaves adds
@@ -24,9 +25,9 @@ A user creates an agent session that hage drives. They prompt it and watch its t
   `hage forgotten`, `hage unforget`, `hage inventory`.
 - Page: **New session**, then the panel's prompt box, **Stop session…** and **Close session…**.
   The page sends `session.new`, `session.prompt`, `session.stop` and `session.forget`.
-- Page, after a close: the header button **Closed** (Archived, Forgotten and On disk), the panel's
-  **Resume** and **Archive** / **Unarchive**, and **Undo close «name»** for 10 s after **Close
-  session…**. They send `session.unforget`, `session.archive` (`undo`), `session.inventory`,
+- Page, after a close: the ⌘K Palette (State Archived, Forgotten and On disk; see `search.md`),
+  the panel's **Resume** and **Archive** / **Unarchive**, and **Closed «name» · Undo** for 10 s
+  after **Close session…**. They send `session.unforget`, `session.archive` (`undo`), `session.inventory`,
   `session.inventoryAdopt` and `session.resume`.
 
 ## Driving it with vh
@@ -48,7 +49,7 @@ Preconditions: the baseline in `README.md`.
   page, in the Unassigned task.
 - **Forget.** `"$VH" hage stop "$S"`, then `"$VH" hage forget "$S"`. It prints `forgotten (the
   agent's own files are untouched)`. Then `"$VH" record lc-forgotten "$VH" rpc session.list
-  '{"span":"all","tempCwd":"show"}'`. The reply has no row with `$S`.
+  '{"tempCwd":"show"}'`. The reply has no row with `$S`.
 - **Retained record.** `"$VH" record lc-retained "$VH" hage forgotten` shows `$S`, `lc-demo`
   and its folder. `session.forgotten` returns retained metadata, reserved names and saved
   references. Inspect it through `"$VH" rpc session.forgotten '{}'`.
@@ -75,11 +76,12 @@ Preconditions: the baseline in `README.md`.
 - **Saved references.** Restore a session after its parent was forgotten or its task deleted.
   Inspect `missingParent` / `missingTask` in `session.list`; do not recreate relatives or tasks.
   The ghosts that the views draw for them are in `fleet-page.md` (**Missing nodes**).
-- **Closed window and Undo.** The recipe is in `fleet-page.md` (**Closed window**). For Undo:
-  open a session's panel, press **Close session…** and the dialog's **Close session**; the
-  header has core's `closed <id>: stopped and forgotten` and the button **Undo close «name»**.
-  A press within 10 s unforgets and opens the panel; the fake codex log gets no new line. After
-  10 s the button is gone, and Closed → Forgotten → **Restore** still works. A plain remove (a
+- **Palette and Undo.** The Palette recipes are in `search.md` (`palette-filters`,
+  `palette-restore`, `palette-undo`). For Undo: open a session's panel, press **Close session…**
+  and the dialog's **Close session**; the header has core's `closed <short id>: stopped and
+  forgotten` (the 8 characters after `s_`) and the status **Closed «name» · Undo**. A press
+  within 10 s unforgets and does not open the panel; the fake codex log gets no new line. After
+  10 s the status is gone, and the Palette's Forgotten hit **Restore** still works. A plain remove (a
   merged duplicate, a failed spawn) sends `session.forgotten` with `restorable: false`, and no
   Undo shows.
 
@@ -87,7 +89,8 @@ Preconditions: the baseline in `README.md`.
   `$HV_ROOT/daemon.out` is empty. `"$VH" hage doctor` ends with `daemon log: $HV_ROOT/h/daemon.log`.
   Prompt a session about 25 times with 20 kB of `echo:` text, then open raw `session.watch`
   connections to `$HV_ROOT/h/daemon.sock` with `replay: true` and abort each after the first
-  bytes. `grep -c "ERROR\|Traceback" "$HV_ROOT/h/daemon.log"` stays 0. Rotation (at 10 MB)
+  bytes. This is the one exception to the SKILL.md rule against direct socket calls: it needs
+  a watcher that leaves in the middle of a replay. `grep -c "ERROR\|Traceback" "$HV_ROOT/h/daemon.log"` stays 0. Rotation (at 10 MB)
   counts only what this daemon wrote, plus the size at its start: to see it, fill `daemon.log`
   past 10 MB before a daemon starts.
 
@@ -106,8 +109,8 @@ Preconditions: the baseline in `README.md`.
   turn on A runs until cancelled: `"$VH" rpc session.prompt '{"sessionId":"A","text":"slow",
   "wait":false}'`. The page's `/api/rpc` is always the human, so drive as an agent through the
   CLI: write `CODEX_THREAD_ID=AA` into `$HV_ROOT/extra.env`, then `timeout 10 "$VH" hage prompt B
-  slow` (the CLI waits for the turn; the timeout ends only the client). The fake codex writes no
-  transcript, so read the turn marker in `$HV_ROOT/h/journals/B.ndjson`: the second
+  slow` (the CLI waits for the turn; the timeout ends only the client). The fake codex rollout
+  has no messages, so read the turn marker in `$HV_ROOT/h/journals/B.ndjson`: the second
   `turn_started` has `from` `session`, `sender` `A`, `hop` 1 and `senderLabel` `session "drv-a"`.
   Now write `CODEX_THREAD_ID=BB` and run `"$VH" hage prompt A echo:x`: it exits 1 with `hage: too
   many agent hops since the user last prompted; ask the user`, and A's journal has no new
@@ -120,6 +123,7 @@ Preconditions: the baseline in `README.md`.
 - Restore of a session whose agent reported its model failed with `type 'dict' is not supported`
   before the fix in #331: prove Restore on a session that ran a turn, not only on a new one.
 - `forget` refuses a live session (`is live in this daemon; stop it first`).
-- `hage read` on a fake codex session says that it has no transcript on disk. Use `watch`.
+- The fake codex writes a rollout on the first turn, so `hage read` on it exits 0, but the body
+  has no messages. Use `watch` to see the turns.
 - `stop` and `resume` act on the fake agent's process. Proof that a real agent remembers the
   conversation needs `--agents real`, with the same steps.

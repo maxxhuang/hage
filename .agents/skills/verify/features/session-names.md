@@ -6,7 +6,8 @@ A user gives a session a short name. Any command can then address the session by
 
 - `name-at-create`: `hage new --name` names the session.
 - `name-rename`: `hage name <session> <new>` renames it. The old name still resolves to it.
-- `name-clear`: `--clear` removes the name.
+- `name-clear`: `--clear` removes the name. The cleared name stays a former name: it still
+  addresses the session until a release.
 - `name-unique`: a name that another session holds is refused, and the holder is named.
 - `name-reservation`: Forgotten retains current and former names until a human releases them.
 - `name-restore`: Restore returns the original id and unreleased names; it does not steal
@@ -46,8 +47,11 @@ Preconditions: the baseline in `README.md`.
   unreleased former names, without starting a process. The released name remains with its
   new holder. Legacy collision coverage needs a legacy fixture: Restore leaves the existing
   holder unchanged, retains the old spelling as display information and warns.
-  The page's Closed → Forgotten → **Restore** sends the same `session.unforget`; its recipe is in
-  `fleet-page.md` (**Closed window**).
+  The ⌘K Palette's **Restore** on a forgotten hit sends the same `session.unforget`; its recipe
+  is in `search.md` (`palette-restore`).
+- **Clear.** `"$VH" record nm-clear "$VH" hage name "$S" --clear` prints `$S has no name`, with
+  no stderr warning. `hage ls --temp` shows `-` for `$S`. The old name still addresses it:
+  `"$VH" hage name nm-two` prints `no name; advised: …`.
 
 - **Advice.** `S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work" --description "Please fix the login bug in the API" | tail -1)`,
   then `"$VH" record na-advice "$VH" hage name "$S"` prints
@@ -78,6 +82,8 @@ Preconditions: the baseline in `README.md`.
 
 ## Gotchas
 
-- Names are lowercased, 1 to 64 characters of `a-z 0-9 - _`. `assistant` is reserved.
+- Names are lowercased, 1 to 64 characters of `a-z 0-9 - _`, and start with a letter or a digit.
+  `assistant` is reserved.
 - The guard compares names too: you cannot use a name that a foreign row holds.
-- The `--clear` step was not driven when this map was written. Record what it prints.
+- After `--clear`, the former name stays reserved for the session. Release it with `--release`
+  before another session can take it.

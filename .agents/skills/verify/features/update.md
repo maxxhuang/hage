@@ -13,7 +13,8 @@ An operator runs `hage update` after a change to the code. It holds new prompts,
 - `check`: `hage update --check` makes a fresh check and prints the target, a skipped pull and why, the companions off their pin, the busy sessions, the restart method and a version mismatch. It changes nothing and starts no daemon. Exit 0: nothing to do; 1: something to do; 2: the check could not run.
 - `check-json`: `hage update --check --json` prints the same plan as fields (`result`, `target`, `pullSkipped`, `mismatch`, `daemon`).
 - `up-to-date`: `hage update` with nothing to do prints `hage is up to date` and exits 0, with no drain, install or restart.
-- `stale-dependencies`: `hage update --check` names `dependencies out of date: <name> missing` for a dependency the checkout declares and the tool venv lacks, and exits 1. A `hage update` with nothing to pull reinstalls it.
+- `web-launchagent`: a `hage web` under its LaunchAgent (`hage web install`) is restarted with `launchctl kickstart` after the daemon restart (#908), and does not run itself again. When the kickstart fails, the update prints `hage web did not restart: … Run \`hage web uninstall\`, then \`hage web install\`.`
+- `stale-dependencies`: `hage update --check` names `dependencies out of date: <name> missing` for a dependency the checkout declares and the tool venv lacks, and exits 1. A `hage update` with nothing to pull reinstalls it. When no daemon runs, the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910).
 - `mismatch-restart`: a daemon whose code on disk changed after it loaded (a local edit, or an earlier `--no-restart`) is restarted by `hage update`, even when nothing new is installed.
 
 ## How to get to it (user POV)
@@ -25,19 +26,21 @@ An operator runs `hage update` after a change to the code. It holds new prompts,
 
 ## Driving it with vh
 
-Preconditions: the baseline in `README.md`. Use fake codex (`slow` runs until it is cancelled; `echo:<text>` replies with the text).
+Preconditions: the baseline in `README.md`. The vh instance is not uv-installed, so `"$VH" hage update` exits 1 there (step 8). Steps 1 to 7 run on the scratch source install of [Upgrade install](./upgrade.md) ("Source"), with its env and `HAGE_CODEX="$HV_ROOT/bin/codex"` (the vh fake codex: `slow` runs until it is cancelled; `echo:<text>` replies with the text). Put that env and the scratch `hage` in a small script, because `"$VH" record` cannot run a shell function: `$HV_ROOT/h.sh` runs `exec env -i … "<scratch bin dir>/hage" "$@"`. Set `H="$HV_ROOT/h.sh"`.
 
-1. Create and start a busy session:
-   `"$VH" record up-new "$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name up-demo` (keep the id as `S`), then
-   `"$VH" hage prompt "$S" slow > "$HV_ROOT/slow.out" 2>&1 &`.
-2. Start a soft update in the background and keep its output:
-   `"$VH" hage update > "$HV_ROOT/update.out" 2>&1 &`. The output says `Waiting for 1 session to finish: up-demo (turn running)`. Save its PID to stop it later.
-3. Hold a prompt: `"$VH" record up-held "$VH" hage prompt "$S" "echo:held one"`. The output says `held: hage is updating`, and `"$VH" hage watch "$S" --no-follow` shows no `held one` yet.
-4. End the busy turn: `"$VH" hage cancel "$S"`. The update prints `hage restarted with the new code`, and its exit code is 0 (`wait` on its PID).
-5. Check the restart: `"$VH" record up-after "$VH" hage ls --temp`. The row for `$S` is `live` again. Then `"$VH" record up-watch "$VH" hage watch "$S" --no-follow`: it shows `held one` and the echo reply after the restart.
-6. Check the web: `grep -c "hage web" "$HV_ROOT/web.out"` shows two URL lines (the web ran itself again). `"$VH" shot up-page / 6000`, then read the PNG.
-7. Hard restart: start `"$VH" hage prompt "$S" slow` again, then `"$VH" record up-now "$VH" hage update --now --yes`. The output says `Stopping now: 1 turn will be cut and not sent again`, the restart completes, and `"$VH" hage ls --temp` shows `$S` live with no second `slow` turn in `hage watch`.
-8. Check on the vh instance: `"$VH" record update-check-unmanaged "$VH" hage update --check`. The instance is unmanaged, so the output says `not installed by uv` on stderr and the exit code is 2.
+A clean, up-to-date install prints `hage is up to date` and stops before the drain. Before steps 2 and 7, `touch app/src/hage/version_check.py` in the scratch checkout, so the update has a restart to do.
+
+1. Start the scratch daemon with `"$H" ls`, and a web with `"$H" web --port <free port> > "$HV_ROOT/web.out" 2>&1 &`. Create and start a busy session:
+   `"$VH" record up-new "$H" new --agent codex --cwd "$HV_ROOT/work" --name up-demo` (keep the id as `S`), then
+   `"$H" prompt "$S" slow > "$HV_ROOT/slow.out" 2>&1 &`.
+2. Touch the `.py` file, then start a soft update in the background and keep its output:
+   `"$H" update > "$HV_ROOT/update.out" 2>&1 &`. The output says `Waiting for 1 session to finish: up-demo (turn running)`. Save its PID to stop it later.
+3. Hold a prompt: `"$VH" record up-held "$H" prompt "$S" "echo:held one"`. The output says `held: hage is updating`, and `"$H" watch "$S" --no-follow` shows no `held one` yet.
+4. End the busy turn: `"$H" cancel "$S"`. The update prints `hage restarted with the new code`, and its exit code is 0 (`wait` on its PID).
+5. Check the restart: `"$VH" record up-after "$H" ls --temp`. The row for `$S` is `live` again. Then `"$VH" record up-watch "$H" watch "$S" --no-follow`: it shows `held one` and the echo reply after the restart.
+6. Check the web: `grep -c '^http://127.0.0.1:' "$HV_ROOT/web.out"` shows two URL lines (the web ran itself again). `"$VH" shot` takes only the vh instance's port, so its shots do not show the scratch web's page.
+7. Hard restart: start `"$H" prompt "$S" slow` again, touch the `.py` file, then `"$VH" record up-now "$H" update --now --yes`. The output says `hage update: stopping now: 1 turn will be cut and not sent again.`, the restart completes, and `"$H" ls --temp` shows `$S` live with no second `slow` turn in `hage watch`.
+8. Check on the vh instance: `"$VH" record update-check-unmanaged "$VH" hage update --check`. The instance is unmanaged, so the output says `hage update: could not check: this hage was not installed by uv …` on stderr and the exit code is 2. `"$VH" hage update` exits 1 with `not installed by uv`.
 9. Check and up-to-date in the scratch source install (the source steps of [Upgrade install](./upgrade.md), with its env): the scratch checkout is a clean `main` at its origin's commit. `hage update --check` exits 0 and prints `nothing to do`. Make a tracked change in the scratch checkout (`echo x >> app/README.md`), then `hage update --check`: it exits 0 and prints `pull: skipped, the checkout has tracked changes` although the checkout is not behind. `hage update --check --json` has `"pullSkipped": "the checkout has tracked changes"`. Undo the change with `git -C <checkout> checkout -- app/README.md`.
 10. Mismatch restart in the same scratch install: after the daemon starts, `touch app/src/hage/version_check.py` in the scratch checkout. `hage ls` prints `hage is running <version>, but its code changed on disk since it started.` on stderr. `hage update --check` exits 1 and prints `version: the daemon runs <version>, but its code changed on disk since it started: restarting to load the installed code`. Then `hage update` prints `hage restarted with the new code`, its daemon PID changes, and `hage ls` prints no mismatch line.
 11. Up to date after the restart: `hage update` exits 0 and prints `hage is up to date: <version> (source, main@<sha>)`. Its daemon PID does not change.
@@ -47,5 +50,5 @@ Preconditions: the baseline in `README.md`. Use fake codex (`slow` runs until it
 - An update changes the daemon PID. After step 4, `"$VH" doctor` reports the old daemon as FAIL, and `"$VH" down` names the new daemon PID. Stop that PID exactly (`kill <pid>`, once you have read `ps -o command= -p <pid>` and it is this instance's daemon), then run `"$VH" down` again. Do not use `pkill`.
 - A driven session's `hage update` (a session runs the command in its own shell) runs in a separate process that logs to `$HAGE_HOME/update.log`. The fake agents cannot run hage commands, so this path is proven by `app/tests/test_update.py` only. Say so in the evidence.
 - The supervisor restart (launchd or systemd) is not proven by this recipe: `vh` starts the daemon by hand. Say so in the evidence.
-- `hage update` refuses an unmanaged copy (#688). A `vh` instance runs one (the worktree's `uv sync` venv), so steps 2 to 7 do not run on `vh up` alone. Run them on a source install in a scratch folder, as [Upgrade install](./upgrade.md) sets up; the drain and restart behaviour is the same.
+- `hage update` refuses an unmanaged copy (#688). A `vh` instance runs one (the worktree's `uv sync` venv), so steps 1 to 7 run on the scratch source install. Its daemon PID and web PID are not vh's: stop them by their exact PIDs (`lsof -t <HAGE_HOME>/daemon.lock`).
 - `--check` for a release asks PyPI, and no release is published yet, so a release `target` is not provable offline; the source steps 9 to 11 are. `--check` ignores `HAGE_NO_UPDATE_CHECK` and prints `auto check: off` when that is set.

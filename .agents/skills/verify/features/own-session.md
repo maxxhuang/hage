@@ -19,6 +19,8 @@ change only their own row. A command means the same in a human's shell and in an
   fail with exit 1 and write nothing.
 - `describe-other`: `hage describe --session <session>` prints that session's description;
   `hage describe <session> "<text>"` sets it; `hage describe --clear <session>` takes it away.
+  Only a human shell can change another session: an agent gets `hage describe changes only your
+  own session`.
 - `own-home`: the agent's process has `HAGE_HOME` set to the daemon's own home, beside
   `HAGE_SESSION_ID`.
 
@@ -26,12 +28,13 @@ change only their own row. A command means the same in a human's shell and in an
 
 - An agent runs the command through its shell tool. The fake codex's `run:<command>` turn runs
   a command as its child, as codex's shell tool does.
-- The page's panel **edit description** writes the same field (`session.describe`).
+- The page's panel button (the filing extension) writes the same field (`session.describe`). It
+  reads **describe it…** when the session has no description, else **edit description**.
 
 ## Driving it with vh
 
 Preconditions: the baseline in `README.md`. In the commands below,
-`HAGE="$REPO/app/.venv/bin/python -m hage"` (`REPO` and `HV_ROOT` from `$HV_ROOT/instance.env`):
+`HAGE="$PY -m hage"` (`HV_ROOT` from `eval "$("$VH" up)"`, then `PY` from `$HV_ROOT/instance.env`):
 the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the agent's
 `HAGE_HOME` must take the command to this instance's daemon.
 
@@ -40,7 +43,7 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
 - **Each describes itself.** `"$VH" record own-a "$VH" hage prompt "$A" "run:$HAGE describe 'left one'"`
   and the same for `$B` with `'right one'`. `prompt` prints only `stopReason`: the reply is in
   `"$VH" record own-watch-a "$VH" hage watch "$A" --no-follow`, `s_… left one` with `$A`'s own
-  id. `"$VH" record own-rows "$VH" rpc session.list '{"span":"all","tempCwd":"show"}'` shows each
+  id. `"$VH" record own-rows "$VH" rpc session.list '{"tempCwd":"show"}'` shows each
   `description` on its own row (`hage ls` has no description column).
 - **Parent walk.** `"$VH" record own-walk "$VH" hage prompt "$A" "run:env -u HAGE_SESSION_ID $HAGE describe walked"`:
   only `$A` changes.
@@ -50,6 +53,9 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
   `hage ls --temp` shows `right-one` on `$B` only.
 - **Other session.** `"$VH" record other-read "$VH" hage describe --session "$A"` prints `$A`'s
   description; `"$VH" hage describe --clear "$A"` takes it away.
+- **Other session from an agent.** `"$VH" record own-deny "$VH" hage prompt "$B" "run:$HAGE describe $A hijack"`.
+  `hage watch "$B" --no-follow` shows `hage describe changes only your own session`, and the row of `$A`
+  does not change.
 - **No session.** `"$VH" record own-none "$VH" hage describe "x"` exits 1 with
   `no hage session runs this command`, and changes no row.
 - **Proof that the variables are in the agent process.** The fake codex's log
@@ -60,6 +66,6 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
 
 - `$VH hage` runs with a clean environment: it is a shell of no session, so it cannot prove
   the own-session path by itself. Drive that path through the agent (`run:`).
-- A Herdr pane gets the variables too (claude, omp, pi, agy; not codex), but `vh` never uses
+- A Herdr pane gets the variables too (claude, cursor, omp, pi, agy; not codex), but `vh` never uses
   Herdr: the pane path is proven only by the unit tests (`test_terminal.py`, `test_web.py`).
 - iTerm, Terminal.app and no terminal host get no variable: the parent walk finds the session.

@@ -50,7 +50,7 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Skill uses](./skills.md): the skills a session loaded, by the person, the model or a schedule, in `hage skills` and `session.skills`.
 - [Model choice](./model-choice.md): the model catalog, a model and effort at spawn and on a live session, and the reported model on the CLI and the page.
 - [Plan progress](./plan.md): the agent's plan as done of total and the current item, in `hage plan`, `session.plan` and `plan` on each `session.list` row.
-- [cursor (read path)](./cursor.md): hage reads cursor-agent chats from its folders; the full chat from `store.db`, the transcript when the store fails its guard.
+- [cursor](./cursor.md): hage reads cursor-agent chats from its folders (the full chat from `store.db`, the transcript when the store fails its guard), and creates, prompts, gates and stops its own cursor sessions.
 - [Install channel](./install-channel.md): `hage --version` says release, source (branch, commit, dirty) or unmanaged, and the doctor install row shows the same label.
 - [Install script](./install-sh.md): `install.sh` installs the release with uv, checks uv's version, repairs a release install and refuses a source install.
 - [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.
@@ -63,6 +63,6 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Page socket](./page-socket.md): the page's calls, events and journal follows on one WebSocket; an open does not wait behind slow polls.
 - [Update restart](./update.md): `hage update` holds new prompts, waits for busy sessions, restarts hage and resumes the sessions it interrupted; `hage update --check` shows the plan without changing anything, and `hage update` says "up to date" when there is nothing to do.
 - [Upgrade install](./upgrade.md): `hage update` installs the new code per install channel, upgrades the Toad and pi-acp pins, and rolls back a new hage that does not start.
-- [Search CLI](./search.md): `hage search` prints hits by section with a key; `index` takes an On disk session into the index set, and `resume` adopts it and resumes it with a model and effort.
-- [Scheduler CLI](./scheduler.md): `hage schedule` adds, lists, runs now, cancels, deletes and switches the schedules; a run in progress blocks a second run now.
+- [Search](./search.md): `hage search` prints hits by section with a key; `index` takes an On disk session into the index set, and `resume` adopts it and resumes it with a model and effort; the ⌘K Palette searches from hage web.
+- [Scheduler](./scheduler.md): `hage schedule` adds, lists, runs now, cancels, deletes and switches the schedules; a run in progress blocks a second run now; the Schedules view in hage web shows and edits them.
 - [Doctor problems](./doctor.md): `hage doctor --problems` lists only the failing and warning rows, and the rows an update leaves: a PARTIAL claude hook, an old Watch view, the Toad and pi-acp pins, and the install row.

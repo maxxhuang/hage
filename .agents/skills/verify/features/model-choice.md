@@ -10,7 +10,8 @@ reports when it is known, with a mark when the stated value is applying, held or
   asks the agent again, `--json` prints the raw reply.
 - `models-spawn`: `hage new --model <id> --set effort=<e>` starts a session with that config.
 - `models-live`: `hage config <session> --model … --set effort=… --unset …` (`session.setConfig`)
-  applies a change at once, or holds it for the end of the running turn.
+  applies a change at once, or holds it for the end of the running turn. On a stopped session it
+  stores the change for the next resume: `(applies when the session resumes)`.
 - `models-reported`: `hage ls` (`MODEL` column), `hage ls --json` and `hage config <session>`
   show the reported model and the stated one, with `*` (stated, not taken) or `>` (applying or
   held).
@@ -21,7 +22,8 @@ reports when it is known, with a mark when the stated value is applying, held or
 - `models-spawn-picker`: hage web's spawn form offers the catalog in a sheet, a popover and the
   composer, a typed id, and a refresh.
 - `models-live-popover`: the model popover on a session panel's header applies a change, holds it
-  during a turn, and is read only where hage cannot change it.
+  during a turn, and is read only where hage cannot change it. A stopped session's conversation
+  slot has a **Model & effort** button that saves a change for the next resume.
 - `models-shown-web`: the panel header's agent icon label, the node icon's tooltip and a fork's
   **Agent default** show the shown value.
 
@@ -29,7 +31,8 @@ reports when it is known, with a mark when the stated value is applying, held or
 
 - CLI: `hage models`, `hage new --model`, `hage config`, `hage ls`.
 - Page: **Model** in the spawn form; the agent icon on a session panel's header opens the live
-  popover. The page sends `agent.models`, `session.new`, `session.setConfig` and `session.config`.
+  popover. The page sends `agent.models`, `session.new` and `session.setConfig`, and reads each
+  session's config from the `session.list` rows.
 
 ## Driving it with vh
 
@@ -45,10 +48,12 @@ model runs `gpt-fake/medium`.
 - **Live change.** `"$VH" record mc-config "$VH" hage config "$S" --model gpt-6.1-sol --set effort=low`
   prints `(applied)`. During `"$VH" hage prompt "$S" slow` (background), a change prints
   `(held: applies when the running turn ends)`, and `hage config "$S"` shows the held line.
-  `--unset effort` is **Agent default**.
+  `--unset effort` drops effort from the `stated:` line; the page calls this **Agent default**.
+  After `"$VH" hage stop "$S"`, a `hage config "$S" --set effort=medium` prints
+  `(applies when the session resumes)`.
 - **Resume with a model.** Stop `"$S"` (`"$VH" hage stop "$S"`), then
   `"$VH" record mc-resume-ok "$VH" hage resume "$S" --model gpt-6-luna --effort medium` resumes
-  it, and `"$VH" hage config "$S"` shows `gpt-6-luna/medium` as stated. The fake `gpt-6-luna`
+  it, and `"$VH" hage config "$S"` shows `stated: effort=medium model=gpt-6-luna`. The fake `gpt-6-luna`
   offers only `medium` and `xhigh`, so `--effort low` prints `warning: ... offers no effort 'low'
   in its catalog ... sent as typed` and the resume goes on; codex takes `low` at its next prompt,
   so `hage config "$S"` shows it held until then.
@@ -57,14 +62,14 @@ model runs `gpt-fake/medium`.
   `"$VH" hage prompt "$S" "fail:serverOverloaded:Selected model is at capacity. Please try a different model."`:
   the fake ends the turn `failed` with that text and `codexErrorInfo` `serverOverloaded`. The text
   names the model, so the old rule reverted it; the prompt fails with that text and
-  `"$VH" hage config "$S"` still shows `gpt-6-luna/high` as stated. A
+  `"$VH" hage config "$S"` still shows `stated: effort=high model=gpt-6-luna`. A
   `"$VH" hage prompt "$S" echo:ok` after it runs with that value.
   `"$VH" hage resume "$S" --model nope` (stopped) prints `warning: codex has no model 'nope' in its
   catalog; sent as typed` and the resume goes on.
   `"$VH" hage resume --interrupted --model gpt-6-luna` fails with `--model and --effort name one
   session`; `"$VH" hage resume "$S" --model gpt-plain` on a live session fails with `is live`.
   A plain `"$VH" hage resume "$S"` after a stop states the stored `gpt-6-luna`.
-- **Reported.** `"$VH" record mc-show "$VH" hage config "$S"` prints `stated:` and `reported:`.
+- **Reported.** `"$VH" record mc-show "$VH" hage config "$S"` prints `stated:` (as `effort=… model=…`) and `reported:`.
   `"$VH" hage ls --json --temp` carries the raw `config`, `configAt` and `reported` on each row of `sessions`.
 - **Spawn picker.** `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/spawn_picker_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" "$HV_ROOT/work"`.
 - **Live popover.** Make an idle codex session, a busy one (`slow`) and an agy session, then

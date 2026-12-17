@@ -18,19 +18,29 @@
 
 ## Driving it with vh
 
-Preconditions: the baseline in `README.md` is not needed. No GitHub release is published yet, so the run uses a stamped copy of the script and a local wheel. Every uv call runs with a scratch `HOME`, `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_CACHE_DIR` and `PATH` (the vh pattern of [Upgrade install](./upgrade.md)); the live uv tools are not touched.
+Preconditions: a vh instance (`"$VH" up`) for `"$VH" record`; the baseline in `README.md` is not needed. No GitHub release is published yet, so the run uses a stamped copy of the script and a local wheel. Every uv call runs with `env -i`, a scratch `HOME`, `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_CACHE_DIR` and `PATH` (the vh pattern of [Upgrade install](./upgrade.md)); the live uv tools are not touched.
 
 - Build the wheel as in [Install channel](./install-channel.md) into `$HV_ROOT/dist` (version 0.1.0).
 - Stamp a copy of the worktree's script in its own new folder: `mkdir -p "$HV_ROOT/install-copy" && sed 's/^STAMPED_VERSION=""/STAMPED_VERSION="0.1.0"/' install.sh > "$HV_ROOT/install-copy/install.sh"`.
-- `install-sh-fresh`: `record install-sh-fresh env -i HOME="$HV_ROOT/home" PATH="$HV_ROOT/bin:$(dirname "$(command -v uv)"):/usr/bin:/bin" UV_TOOL_DIR="$HV_ROOT/tools" UV_TOOL_BIN_DIR="$HV_ROOT/bin" UV_CACHE_DIR="$HV_ROOT/cache" UV_FIND_LINKS="$HV_ROOT/dist" sh "$HV_ROOT/install-copy/install.sh"`. Expect the `uv tool install` line for `hage==0.1.0`, then the doctor output. Then `"$HV_ROOT/bin/hage" --version` says `0.1.0 (release)`.
-- `install-sh-rerun`: run the same command again. Expect `uv tool install --force` in the output and the same version.
-- `install-sh-uv-old`: put a fake `uv` first on `PATH` (a script in its own folder, `$HV_ROOT/fake-uv/uv`, that prints `uv 0.9.12` for `--version`). Expect exit 1 and `uv 0.9.12 is older than 0.9.13; run: brew upgrade uv, or uv self update`.
-- `install-sh-rerun`, source case: `uv tool install --editable` of a scratch checkout into the same `UV_TOOL_DIR`, then run the script again. Expect exit 1 and `hage is a source install (a checkout); run: hage update`.
-- `install-sh-path`: run the fresh install with `PATH` that lacks `$HV_ROOT/bin`. Expect `hage is not on PATH. Run: uv tool update-shell, then open a new shell.`
+- Put the `env -i` call in a small script file, because `"$VH" record` cannot run a shell function. Its first argument goes first on `PATH`; its second names the scratch tool dir:
+
+  ```sh
+  UVDIR="$(dirname "$(command -v uv)")"
+  cat > "$HV_ROOT/e.sh" <<EOF
+  exec env -i HOME="$HV_ROOT/home" PATH="\$1:$UVDIR:/usr/bin:/bin" UV_TOOL_DIR="$HV_ROOT/\$2" UV_TOOL_BIN_DIR="$HV_ROOT/\$2-bin" UV_CACHE_DIR="$HV_ROOT/cache" UV_FIND_LINKS="$HV_ROOT/dist" sh "$HV_ROOT/install-copy/install.sh"
+  EOF
+  ```
+
+- `install-sh-fresh`: `"$VH" record install-sh-fresh sh "$HV_ROOT/e.sh" "$HV_ROOT/t1-bin" t1`. Expect exit 0, uv's `+ hage==0.1.0` line, then the doctor output. Then `"$HV_ROOT/t1-bin/hage" --version` says `hage 0.1.0 (release)`.
+- `install-sh-rerun`: run the same install again: `"$VH" record install-sh-rerun sh "$HV_ROOT/e.sh" "$HV_ROOT/t1-bin" t1`. The script does not print the `uv tool install --force` command. Prove the repair by uv's ` ~ hage==0.1.0` line (a reinstall), a `$HV_ROOT/t1/hage/uv-receipt.toml` with no `editable`, and the same `--version`.
+- `install-sh-uv-old`: put a fake `uv` first on `PATH` (a script in its own folder, `$HV_ROOT/fake-uv/uv`, that prints `uv 0.9.12` for `--version`): `"$VH" record install-sh-uv-old sh "$HV_ROOT/e.sh" "$HV_ROOT/fake-uv" t3`. Expect exit 1, `install.sh: uv 0.9.12 is older than 0.9.13; run: brew upgrade uv, or uv self update` on stderr, and no `$HV_ROOT/t3`.
+- `install-sh-path`: run a fresh install into its own tool dir, with a `PATH` that lacks its bin dir: `"$VH" record install-sh-path sh "$HV_ROOT/e.sh" /nonexistent t2`. Expect `hage is not on PATH. Run: uv tool update-shell, then open a new shell.` Run it before the source case, or in a tool dir that the source case does not use.
+- `install-sh-rerun`, source case: `uv tool install --force --editable <worktree>/app` with the same `env -i` variables and `UV_TOOL_DIR="$HV_ROOT/t1"`, `UV_TOOL_BIN_DIR="$HV_ROOT/t1-bin"`. Then `"$VH" record install-sh-source sh "$HV_ROOT/e.sh" "$HV_ROOT/t1-bin" t1`. Expect exit 1 and `hage is a source install (a checkout); run: hage update`.
 
 ## Gotchas
 
-- The release-style proof is a local wheel and a stamped copy, not the GitHub release asset. The one-liner itself is proven only after the first release is published (#520 makes the repository public).
+- The release-style proof is a local wheel and a stamped copy, not the GitHub release asset. The one-liner itself is proven only after the first release is published.
 - `install-sh-uv-missing` downloads from `astral.sh`, so it needs network. Without it, the script stops with `could not download`. The SHA-256 mismatch branch is proven by `app/tests/test_install_sh.py` with a fake installer.
+- The fresh, rerun and source runs need network to PyPI: `UV_FIND_LINKS` holds only the hage wheel, and uv resolves its dependencies from PyPI.
 - `uv tool install` with `--python 3.14` downloads Python when the machine does not have it; the run is slower then.
 - The receipt keeps the find-links folder of the first install, as in [Upgrade install](./upgrade.md): a rerun that needs a newer wheel must change `UV_FIND_LINKS`.

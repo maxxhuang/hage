@@ -1,11 +1,12 @@
 # Fleet page
 
-`hage web` serves the fleet: sessions grouped by task, in the **Constellation**, the **Lanes** (`/?view=lanes.lanes`) or the **Ledger** (`/?view=ledger.ledger`) view, with filters for span and state. A click opens a session panel. The page polls `session.list` every 2 s, and it drives sessions with the same socket methods as the CLI.
+`hage web` serves the fleet: sessions grouped by task, in the **Constellation**, the **Lanes** (`/?view=lanes.lanes`) or the **Ledger** (`/?view=ledger.ledger`) view, with filters for span and state. A click opens a session panel. The page reads the asks every 2 s. A windowed Constellation reads every row every 10 min and gets the changed rows between those reads by `sessions.changed` hints; the other views read every row every 2 s. The page drives sessions with the same socket methods as the CLI.
 
 ## Sub-features
 
 - `fleet-render`: the page loads with the header counts and a node for each session.
-- `fleet-api`: `/api/rpc` accepts only the run's token and only forwarded methods.
+- `fleet-api`: `/api/rpc` accepts only the run's token and only forwarded methods (and `ext.*`
+  methods, which hage web wraps in `extensions.fromWeb` itself; a direct `extensions.fromWeb` call gets 403).
 - `fleet-drive`: a `session.new` and `session.prompt` sent through the page's API show up in
   the CLI.
 - `fleet-ext`: an extension's page half loads from `/ext/<id>/…`.
@@ -18,9 +19,10 @@
   line labels it as not the whole conversation, or says there is none or that the read failed); Toad replaces it when it takes input, and a
   late read never shows on another session.
 - `fleet-card`: each session node is card G (#569): the title, the **Now** and **Needs** label
-  chips, and the footer repo · name with the state on the right, in the Constellation and in
-  each Ledger row; the Settings tab **Session node** shows **+ Last time you wrote**,
-  **Children**, **Lean**, **+ PR / CI** and **+ Files touched**.
+  chips, and the footer model · repo · ticket · branch · name with the state on the right, in the
+  Constellation and in each Ledger row; the Settings tab **Session node** shows **Title order**,
+  **Trail**, **Full ≈ text**, **+ Plan progress**, **+ Last time you wrote**, **Children**,
+  **Lean**, **+ PR / CI** and **+ Files touched**.
   The title (#617) is the line: the Description, else the ≈ Subject, else the agent's
   title, else the first message, else the folder. A different ≈ Session ask (`ask` with
   `from: "sessionAsk"` on the `session.list` row) is the second line, at the title's size in the Request ink;
@@ -32,8 +34,8 @@
 - `fleet-missing`: a child whose parent was forgotten hangs under a dashed ghost (`g.ghost` in
   the Constellation, `.lghost` in the Lanes, `tr.ghost` "forgotten parent" in the Ledger); a
   session whose task was deleted has the dashed flag "was in <task> · task deleted" in the Ledger.
-- `fleet-card-recall` (#575): the footer has the session's branch (`billing-api · feat/retry ·
-  retry`) and a chip "you wrote 2m ago"; with **+ Last time you wrote** off, no chip.
+- `fleet-card-recall` (#575): the footer has the session's branch (`gpt-fake · billing-api ·
+  feat/retry · retry`) and a chip "you wrote 2m ago"; with **+ Last time you wrote** off, no chip.
 - `fleet-card-plus`: with **+ Files touched** on, a card shows `N files · <last>` from the writes
   in its transcript; with **+ PR / CI** on, `PR <n> · CI ✓|✗|…` from `gh pr view` of the branch
   in its folder (#577). Off, no chip and no gh call.
@@ -90,7 +92,7 @@
 Preconditions: the baseline in `README.md`.
 
 - **Render.** `"$VH" shot fleet-empty / 6000`. Open the PNG. It shows the `hage` header,
-  **New session**, and the **Constellation** and **Ledger** views.
+  **New session**, and the **View** toggle (Constellation, Lanes, Ledger).
 - **Token.** Run `source "$HV_ROOT/instance.env"`. Then `curl -s -o /dev/null -w '%{http_code}'
   -H 'Content-Type: application/json' -d '{"method":"session.list"}'
   "http://127.0.0.1:$PORT/api/rpc"` gives `403` without the token. `"$VH" rpc session.list '{}'`
@@ -113,8 +115,12 @@ Preconditions: the baseline in `README.md`.
   `broken` row names each field that came only by that read, and `logs/daemon.log` has a `missed hint: <id> <field>` line for each.
   To run the page's full read sooner, a `page_steps.mjs` step `read:full:poll().then(() => 1)` calls
   it; only a read after an earlier full read on the same stream checks.
+- **Steady seed.** Make two codex sessions and a schedule for the steady checks below:
+  `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name demo-a`, the same with `--name demo-b`,
+  prompt each `echo:hi`, and add the schedule `nightly` as in `scheduler.md` (`sc-add`, with
+  `--prompt demo-a`). `page_steady.mjs` finds its targets by the text `codex` and the row `nightly`.
 - **Press steady (#832).** With the codex sessions `demo-a` and `demo-b` and the schedule `nightly`
-  (the Driving steps above), from the skill folder run `node scripts/page_steady.mjs "$PORT"
+  (**Steady seed**), from the skill folder run `node scripts/page_steady.mjs "$PORT"
   "$HV_ROOT/chrome-steady-<region>" <region>` for each of `header panel ledger lanes constellation
   schedules`, with `HOVER_MS=0`. Each target reads `"presses":"20/20"`. Without the press hold, the
   header and the panel lose presses (`19/20`, `15/20`).
@@ -123,7 +129,7 @@ Preconditions: the baseline in `README.md`.
   Each tab reads `"replaced":0,"changed":0,"ancestorsMoved":0` and `"presses":"20/20"`. Before #828 each tab
   read `"replaced":10`. An ask's **Allow once** button still answers the ask: make an ask (`session.new` with
   `"mode":"default"`, prompt `ask`), pick it, press the first answer button, and the ask leaves the list.
-- **Header steady (#827).** With the codex sessions `demo-a` and `demo-b` (the Driving steps above),
+- **Header steady (#827).** With the codex sessions `demo-a` and `demo-b` (**Steady seed**),
   run `node scripts/page_steady.mjs "$PORT" "$HV_ROOT/chrome-steady-header" header` with the default
   `HOVER_MS` (20000). Each target reads `"replaced":0,"changed":0,"ancestorsMoved":0` and
   `"presses":"20/20"`. Before #827, `Settings` and `last day` read `replaced` 9 or 10: the Constellation
@@ -142,17 +148,17 @@ Preconditions: the baseline in `README.md`.
   reads `"replaced":0,"changed":0,"ancestorsMoved":0`, and the presses `20/20`. With the default `panel` hover the
   panel opens over the plate and its own redraw replaces the node under the pointer (the panel's check, not this
   one). Set the setting with `PUT /api/settings` (`{"hover":"card"}`), and back to `panel` after.
-- **Lanes still (#831).** With the Lanes sessions of the Lanes entry above, `node scripts/page_steady.mjs "$PORT"
+- **Lanes still (#831).** With the Lanes sessions of the Lanes entry below, `node scripts/page_steady.mjs "$PORT"
   "$HV_ROOT/chrome-steady-lanes" lanes` (default `HOVER_MS=20000`): the card under the pointer reads
   `"replaced":0,"changed":0,"ancestorsMoved":0`, and the presses `20/20`. A "you wrote Nm ago" chip on the
   card can count one `replaced` when its minute ticks: the chip's text really changed. Turn the chip off with
   `"$VH" rpc settings.set '{"extensions":{"session-node":{"youWrote":false}}}'` for a clean read.
-- **Ledger still (#830).** With `demo-a` and `demo-b` (the Driving steps above), run `node
+- **Ledger still (#830).** With `demo-a` and `demo-b` (**Steady seed**), run `node
   scripts/page_steady.mjs "$PORT" "$HV_ROOT/chrome-steady-ledger" ledger` with the default hover
   (20 s). The row under the pointer reads `"replaced":0,"ancestorsMoved":0` and `"presses":"20/20"`.
   On the code before #830 the same run reads `"replaced":10` (the row was built again on each
   2 s poll). A change of text (a rename) still reaches the row: its name moves in the row.
-- **Ledger details and fit (#608, #835).** With `demo-a` and `demo-b` (the Driving steps above; make
+- **Ledger details and fit (#608, #835).** With `demo-a` and `demo-b` (**Steady seed**; make
   `demo-b` wait on you with `ask`), at 1280x860 and the Assistant docked (its Rail open:
   `assistant.railCollapsed` is `false`), shoot the Ledger in every layout (`PUT /api/settings`
   `{"layout":"glass"|"panes"|"focus"}`; glass is the default) and each Card details value (set
@@ -169,9 +175,10 @@ Preconditions: the baseline in `README.md`.
   `--name docs --mode default`). Prompt `retry` with `echo:<text>` and `docs` with `ask` (in the
   background). `shot` `/` and `/?view=ledger.ledger`: each card is about 345 px wide with no stripe;
   `retry` shows its description, a violet **Now** chip with its last words in quotes and the
-  footer `billing-api · retry`; `docs` shows a crimson **Needs** chip with the ask. Open
-  Settings → **Session node**: the rows **+ Last time you wrote**, **Children**, **Lean**,
-  **+ PR / CI** and **+ Files touched**. Set Lean with
+  footer `gpt-fake · billing-api · retry` (the fake codex reports the model `gpt-fake`); `docs` shows a crimson **Needs** chip with the ask. Open
+  Settings → **Session node**: the rows **Title order**, **Trail**, **Full ≈ text**,
+  **+ Plan progress**, **+ Last time you wrote**, **Children**, **Lean**, **+ PR / CI** and
+  **+ Files touched**. Set Lean with
   `"$VH" rpc settings.set '{"extensions":{"session-node":{"lean":true}}}'` and `shot` again: no
   **Now** label, no `running` state, no codex icon only when codex is the default agent.
 - **Branch and last time you wrote (#575).** Before `hage new`, make the folder look like a
@@ -179,8 +186,9 @@ Preconditions: the baseline in `README.md`.
   "$W/.git/HEAD"` (the fake codex then writes `session_meta.git.branch`). Prompt
   `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (about 20 s;
   the rollout binds then), `session.list` gives `branch: "feat/retry"` and `youWroteAt` the
-  prompt's time. `shot /`: footer `billing-api · feat/retry · retry`, chip `you wrote 2m ago`;
-  `settings.set` `{"youWrote": false}` and `shot` again: no chip, a shorter card.
+  prompt's time. `shot /`: footer `gpt-fake · billing-api · feat/retry · retry`, chip `you wrote 2m ago`;
+  `"$VH" rpc settings.set '{"extensions":{"session-node":{"youWrote":false}}}'` and `shot` again: no
+  chip, a shorter card. A bare `{"youWrote": false}` is refused with "nothing to set".
 - **+ chips.** Never call the real gh: start with `"$VH" up --env HAGE_GH=<fake>`, where the
   fake is a script that prints `{"number":431,"state":"OPEN","isDraft":false,"url":"u",
   "statusCheckRollup":[{"__typename":"StatusContext","state":"SUCCESS"}]}` for `pr view feat/x`
@@ -189,7 +197,7 @@ Preconditions: the baseline in `README.md`.
   '{"extensions":{"session-node":{"pr":true,"files":true}}}'`, wait 35 s (the PR tick is 30 s):
   `session.list` has `ext["session-node"].pr` (`number` 431, `ci` `pass`) and `shot /` shows a
   green `PR 431 · CI ✓` chip above the footer. **+ Files touched** cannot be driven with the
-  fakes: a fake codex row has no transcript, and `vh` refuses a look-back of an adopted session;
+  fakes: a fake codex rollout has no file writes, and `vh` refuses a look-back of an adopted session;
   `test_session_node_chips.py` drives it through a running daemon.
 - **Lanes.** Make a task (`hage task new "Billing retries" --name billing`) and codex sessions:
   `retry` (task billing, prompt `slow`: Running), `lead` (task billing, prompt `echo:<text>`,
@@ -249,21 +257,21 @@ Preconditions: the baseline in `README.md`.
   each cell, `*|<task>` kept), drags the Unassigned row onto its top half, presses **Task** (the
   columns are the tasks, the rows Running and Done) and reloads (Matrix and Task kept).
   `layout.json` has each step and the drop marks; the shots are `layout-*.png`.
-- **Closed window (#331, superseded by the Palette in #706).** Seed with the CLI: a live session; one `hage archive`d; two stopped
+- **Closed seed.** Seed with the CLI: a live session; one `hage archive`d; two stopped
   and `hage forget`ed; a parent `papa` with two children (`hage new --parent papa --start blank`),
   then `hage stop papa` and `hage forget papa`; a session under a task, then `hage task rm` of the
   task. For On disk, write more than 50 codex rollouts under `$HV_ROOT/home/.codex/sessions/<y>/<m>/<d>/`
   (`session_meta` with `id` and `cwd`, a user `response_item`, an `event_msg` `task_complete`) and
   set an old mtime, so the sweep does not adopt them. `"$VH" rpc session.inventory '{}'` answers
-  `no inventory: request an explicit scan first` until the button is pressed. Drive the page from
-  the skill folder with `node scripts/page_steps.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE" <prefix>
+  `no inventory: request an explicit scan first` until a scan is asked for. The closed sessions are in
+  the Palette: drive Archived, Forgotten and On disk, **Restore**, **Resume…** and
+  **Closed «name» · Undo** as `search.md` says (Driving it with vh, **Palette**). Drive the page from the
+  skill folder with `node scripts/page_steps.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE" <prefix>
   <step>…` (steps `nav:`, `click:<css>|<text>`, `type:<css>:<text>`, `read:<name>:<js>`, `shot:`,
-  `wait:`, `key:`, `size:`). The window is `.ext-closed .cl-window`; its tabs `.cl-tab`, rows
-  `.cl-row`, the search `.cl-search`; the panel row is `.cl-actions-row`; the Close dialog's
-  button is `[role=alertdialog] button.stop`; the header buttons are `button.xstatus`. Check each
-  action with `session.list` / `session.forgotten` and the count of lines in
-  `$HV_ROOT/fake-codex.jsonl` (no new line: nothing resumed). Read `document.activeElement` 5 s
-  and 10 s after typing: it stays `.cl-search` over the 2 s polls.
+  `wait:`, `key:`, `chord:`, `size:`). The Close dialog's button is `[role=alertdialog] button.stop`;
+  the header buttons are `button.xstatus`. Check each action with `session.list` /
+  `session.forgotten` and the count of lines in `$HV_ROOT/fake-codex.jsonl` (no new line: nothing
+  resumed).
 - **Missing nodes.** With the Closed seed, read `g.ghost` and `path.lin.ghost` at `/`, `.lghost` at
   `/?view=lanes.lanes`, and `tr.ghost` and `.flag.ghost` at `/?view=ledger.ledger`. The Ledger
   flag sits in a column right of the 1440 px window: read it, a shot may not show it.
@@ -280,8 +288,8 @@ Preconditions: the baseline in `README.md`.
   orbiting child covers a `g.ghost rect.plate` box, its own root's or another root's (read both
   with `getBoundingClientRect`; a shot may not show it). A child with a saved spot over a ghost
   takes a new spot on that load.
-- **Extension page half.** `curl -s "http://127.0.0.1:$PORT/ext/ledger/page.js" | head -3`
-  gives HTTP 200.
+- **Extension page half.** `curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/ext/ledger/page.js"`
+  prints `200`.
 - **Idle codex daemon.** Record `unattributed.codex` from `"$VH" rpc session.list '{}'`.
   Start an isolated native process named `codex` with arguments `app-server --managed-daemon`.
   Give it an open scratch `thread-writer-locks/<id>.lock` and no rollout. After a process sweep,
