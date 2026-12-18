@@ -716,6 +716,11 @@ do). Some concerns have their own checklist or map; the action then points to it
   limit. (#757) Rule: record the calling session as sender, at its hop plus one.
 - The hop limit did not apply to Drive prompts. Their turns also read as from an extension. (#806)
   Rule: refuse a prompt from an agent at `maxHops`. Read such a turn as from that session.
+- claude-agent-acp held an idle session's prompt open for hours while a background subagent ran,
+  so agent messages stayed held "in a turn". (#923) Rule: a prompt that got its run's end
+  (`unprompted_turn_end`) with no new run since is idle for an `ifIdle` prompt that can steer.
+  A subagent's output (`parentCall` in `_meta.hage`) is not a new run.
+  The steer's sender and hop are the session's turn for the hop limit until the prompt ends.
 - A seeded child's handoff was not journaled, so a replay lacked the first prompt. (#731) Rule:
   journal the text the agent got, seed included.
 - A forked claude child rebuilt and ran the parent's `/loop` cron on resume. (#197, #200) Rule: a
