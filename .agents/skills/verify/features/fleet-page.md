@@ -229,6 +229,31 @@ Preconditions: the baseline in `README.md`.
   set to One block and Children expanded. The parent's rail reaches the second child past the
   first child's subtree. The grandchild connects to the first child on its own rail. Narrow the
   window and check that the group still contains all cards as the lane scrolls sideways.
+  Measure the lines: codex `papa`, its children `kid1`, `kid2` (also `--mode default`), `kid3`
+  (`--parent papa --start blank`, in that order), `grand` (`--parent kid1 --start blank`) and
+  `grand2` (`--parent kid2 --start blank`); for a ghost run `gone` with three children `orph1` to
+  `orph3`, then `hage stop gone` and `hage forget gone`, and `orphkid` (`--parent orph3 --start
+  blank --mode default`); then `hage prompt kid2 ask` and `hage prompt orphkid ask`, so a later
+  child and a ghost's grandchild have an open ask. From the skill folder `node
+  scripts/lanes_family_lines.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" lines >
+  "$EVIDENCE/lines.json"`. In Columns, Swimlanes and Matrix, each at Full and at Plain, it checks
+  each pair against the child's and the parent's `rect.plate`: the elbow leaves the rail at the
+  parent plate's left + 13 × 12.5/11 px, has a square corner, and ends at the child plate's left
+  edge, at its middle; the first child's elbow starts at the parent plate's bottom edge and a later
+  child's at the bottom of the sibling block above it, so a 2 px elbow never paints over the rail;
+  the rail starts at the parent plate's bottom edge with no gap down to the last child's elbow. A
+  ghost's dashed elbow leaves the rail at the ghost's left + 13 × 12.5/11 px, has a square corner,
+  and ends at its root's plate, at its middle, with no gap and no overlap of dashed pieces from the
+  ghost's bottom. It allows 1 px, prints one JSON and exits 1 on any miss. Each combination is a
+  miss unless it measured a family elbow, a later child's 2 px elbow and a ghost run. It measures
+  plates, not card boxes: the plate sits inside the card's padding and strip room, so a line can
+  meet the box and still miss the plate, which is how these lines broke before. It writes
+  `lines-<layout>-<details>-junction.png`, `-later.png` and `-ghost.png` at 4×: the first junction
+  of a family, the later child with a 2 px elbow, and the first junction of a ghost run. Run it
+  once as built (the `under` of each rail row reads 11: no strip room), then give every node strip
+  room and run it again: a page-only extension in `$HV_ROOT/h/extensions/roomy/` (`"api": 25`)
+  whose `hage.session.edge("room", {measure: (s, ctx) => 24 * ctx.sc, draw: () => null})`, then
+  `"$VH" hage extensions reload` (`under` reads 38.3 in Full, 11 in Plain).
 - **Lanes groups (collapse and drag).** With two tasks and an unassigned session running (codex,
   prompt `slow`), the Running lane has three groups. From the skill folder `node
   scripts/lanes_groups_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" groups run unassigned

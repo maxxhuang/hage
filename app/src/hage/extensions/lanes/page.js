@@ -579,26 +579,32 @@ export default function register(hage) {
       clip, h("span", {class: "n", text: String(b.data.kept)}), b.data.new ? h("span", {class: "nw", text: `+${b.data.new}`}) : null);
     };
 
+    const plateOf = (face) => {
+      const ph = Number(face?.dataset?.plateH);
+      return ph > 0 ? {h: ph, room: Number(face.getAttribute("height")) - ph} : null;
+    };
+
     function card(x, depth, urgent, blockKey) {
       const pulled = c.pulled(x.id), picked = c.picked === x.id;
       const face = c.node(x.id, {under: depth > 0, view: "lanes", plain: choices.details === "plain"}) || [h("div", {class: "nm", text: x.line}), h("div", {class: "qt", text: x.said})];
+      const plate = plateOf(face);
       const box = part(`${blockKey}|${x.id}|${depth}`, {class: ["lcard", depth ? "kid" : "", urgent ? "urg" : "", needClass(x), picked ? "picked" : "",
         pulled ? "dimmed" : ""].filter(Boolean).join(" "), title: pulled, dataset: {session: x.id},
-      onclick: (e) => st.c.pick(x.id, e)}, [face]);
+      onclick: (e) => st.c.pick(x.id, e)}, [face], {vars: plate ? {"--plate-h": `${plate.h}px`} : {}});
       now.cards.push(box);
-      return box;
+      return {box, plate};
     }
 
     function block(b, l, g) {
       const lk = l.key, gk = g.key, rootId = b.root.id, marked = b.urgent !== b.root;
       const key = `fam|${lk}|${gk}|${rootId}`;
       let next = 0;
-      function branch() {
+      function branch(up) {
         const {x, depth} = b.members[next++];
-        const face = card(x, depth, marked && x === b.urgent, key);
+        const {box, plate} = card(x, depth, marked && x === b.urgent, key);
         const children = [];
-        while (b.members[next]?.depth > depth) children.push(branch());
-        return part(`${key}|branch|${x.id}`, {class: "lbranch"}, [face, children]);
+        while (b.members[next]?.depth > depth) children.push(branch(plate));
+        return part(`${key}|branch|${x.id}`, {class: "lbranch"}, [box, children], {vars: up ? {"--up-room": `${up.room}px`} : {}});
       }
       let self = null;
       const kids = [marked ? h("div", {class: "famwhy", style: `color:${b.colour}`, text: `in this lane for its child ↓ ${cut(b.urgent.line, WHY_CAP)}`}) : null,

@@ -755,20 +755,19 @@ async def test_A_withdrawn(rig, record, name):
 
 
 @acp_test("S24")
-async def test_A_second_prompt(rig, record, name, request):
-    if name == "omp":
-        request.applymarker(
-            pytest.mark.xfail(
-                strict=True, reason="#472: the ask ends cancelled by hage, not ended-elsewhere"
-            )
-        )
+async def test_A_second_prompt(rig, record, name):
     async with acp_a(rig, name) as a:
         ask = await a.ask(bash_task("touch a24.txt"))
         start = time.monotonic()
         a.prompt("Reply with the word PING only. Do not use any tool.")
         if name == "omp":
+            # omp cannot take a prompt mid-turn, so hage itself interrupts the turn.
             closed, _ = await rig.until_closed(ask["askId"])
-            expect(record, closed, time.monotonic() - start, "ended-elsewhere", "nobody", "not-run")
+            expect(record, closed, time.monotonic() - start, "cancelled", "hage")
+            assert closed["note"] == "the turn was interrupted to send a new prompt", closed
+            record["notes"].append(f"refused: {await refused(rig, ask['askId'])}")
+            await asyncio.sleep(2)
+            assert not (rig.workdir / "a24.txt").exists()
         else:
             await asyncio.sleep(T)
             assert (await rig.show(ask["askId"]))["state"] == "pending", "claude queues the prompt"
