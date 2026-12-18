@@ -22,7 +22,9 @@ out identically, so the file half is the same reader under a different root.
 
 from __future__ import annotations
 
+import asyncio
 import glob
+import hashlib
 import json
 import logging
 import os
@@ -61,6 +63,7 @@ from hage.agent_api import (
     ModelsSeen,
     OperationUnavailable,
     Origin,
+    Paths,
     PermissionGate,
     ProcessHandle,
     ProcessSignature,
@@ -108,6 +111,18 @@ NPM_LIMIT = 900.0
 PI_MIN_VERSION = (0, 81, 0)
 
 GATE_EXTENSION = Path(__file__).with_name("pi_gate.ts")
+
+
+def _write_atomic(path: Path, data: bytes, mode: int) -> None:
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(temp, mode)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
 
 
 def _npm_version(package: str) -> Callable[[str], str | None]:
@@ -373,7 +388,6 @@ class PiAdapter(AgentAdapter):
         self._command = command or os.environ.get("HAGE_PI_ACP") or "pi-acp"
         self._models = SessionModels(self.agent_type, seen, self.effort_key)
         self._pi = pi or os.environ.get("HAGE_PI") or "pi"
-        self._gated: str | None = None
         self._version_checked = False
 
     @property
@@ -650,18 +664,21 @@ class PiAdapter(AgentAdapter):
         self._version_checked = True
 
     def _pi_command(self, gate_on: bool) -> str:
-        """pi-acp runs this with `--mode rpc ...` and no shell, so the gate needs a script."""
+        """pi-acp runs this with `--mode rpc ...` and no shell, so the gate needs a script.
+        Its folder is named by the pi path and the gate, so a pi-acp that runs keeps its
+        script when either changes."""
         if not gate_on:
             return self._pi
-        if self._gated is None or not os.path.exists(self._gated):
-            folder = tempfile.mkdtemp(prefix="hage-pi-")
-            gate = shutil.copy(GATE_EXTENSION, folder)
-            script = os.path.join(folder, "pi")
-            with open(script, "w") as f:
-                f.write(f'#!/bin/sh\nexec {shlex.quote(self._pi)} -e {shlex.quote(gate)} "$@"\n')
-            os.chmod(script, 0o700)
-            self._gated = script
-        return self._gated
+        body = GATE_EXTENSION.read_bytes()
+        key = hashlib.sha256(self._pi.encode() + b"\0" + body).hexdigest()[:16]
+        folder = (self.hage_home or Paths.resolve().home) / "pi" / key
+        gate, script = folder / GATE_EXTENSION.name, folder / "pi"
+        if not (gate.exists() and script.exists()):
+            folder.mkdir(parents=True, exist_ok=True)
+            _write_atomic(gate, body, 0o600)
+            line = f'#!/bin/sh\nexec {shlex.quote(self._pi)} -e {shlex.quote(str(gate))} "$@"\n'
+            _write_atomic(script, line.encode(), 0o700)
+        return str(script)
 
     async def create_session(
         self,
@@ -769,7 +786,7 @@ class PiAdapter(AgentAdapter):
         updates = PiUpdates(self._models.watch(on_update))
         client = AcpClient(updates, on_permission, annotate=lambda _sid, p: name_the_call(p))
         env = {
-            "PI_ACP_PI_COMMAND": self._pi_command(gate_on),
+            "PI_ACP_PI_COMMAND": await asyncio.to_thread(self._pi_command, gate_on),
             **created_env(standing),
             **self.session_id_env(hage_session_id),
         }
