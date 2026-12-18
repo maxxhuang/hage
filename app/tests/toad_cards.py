@@ -130,19 +130,29 @@ def closed(card) -> dict:
     }
 
 
-async def until(pilot, ready, what):
+async def until(pilot, ready, what, step=0.02):
     deadline = time.monotonic() + WAIT
     while not ready():
         if time.monotonic() > deadline:
             raise TimeoutError(what)
-        await pilot.pause(0.02)
+        await pilot.pause(step)
 
 
 async def opened(pilot, card) -> list:
     card.expanded = True
     LOADING_SEEN.append(loading(card))
-    await until(pilot, lambda: not loading(card), f"{card.id} stays loading")
+    # Each tick, so that the next close comes in the first tick the details show.
+    await until(pilot, lambda: not loading(card), f"{card.id} stays loading", step=0)
     return signature(card)
+
+
+async def close(pilot, card) -> None:
+    card.expanded = False
+    await until(
+        pilot,
+        lambda: not card.expanded and "-expanded" not in card.classes,
+        f"{card.id} stays open",
+    )
 
 
 def loading(card) -> bool:
@@ -214,11 +224,9 @@ async def cards(fixture: Path, work: Path) -> None:
         for tool_id in ids:
             shown = report["cards"][tool_id]
             if card(tool_id).expanded:
-                card(tool_id).expanded = False
-                await pilot.pause(0.05)
+                await close(pilot, card(tool_id))
             shown["open"] = await opened(pilot, card(tool_id))
-            card(tool_id).expanded = False
-            await pilot.pause(0.05)
+            await close(pilot, card(tool_id))
             shown["reopen"] = await opened(pilot, card(tool_id))
 
         report["loadingSeen"] = list(LOADING_SEEN)
