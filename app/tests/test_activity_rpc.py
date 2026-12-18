@@ -146,26 +146,33 @@ async def test_a_bad_limit_is_refused(paths: Paths, tmp_path):
             )
 
 
-@pytest.mark.parametrize("method", ["session.activity", "session.read"])
-async def test_a_session_whose_transcript_is_gone_is_refused(paths: Paths, tmp_path, method):
+@pytest.mark.parametrize(
+    ("method", "params"),
+    [("session.activity", {}), ("session.read", {}), ("session.range", {"start": 0})],
+)
+async def test_a_session_whose_transcript_is_gone_is_refused(
+    paths: Paths, tmp_path, method, params
+):
     adapter, path = ended_session(tmp_path, turns=1)
     loop_thread = threading.get_ident()
     checked: list[int] = []
     async with running_daemon(paths, adapter) as d:
-        readable_path = d._readable_path
+        refuse_missing = d._refuse_missing
 
-        def recording(row):
+        def recording(row, file):
             checked.append(threading.get_ident())
-            return readable_path(row)
+            return refuse_missing(row, file)
 
-        d._readable_path = recording
+        d._refuse_missing = recording
         await call(paths, "session.discover")
         sid = d.store.list()[0].session_id
         path.unlink()
         with pytest.raises(RemoteError) as refused:
-            await call(paths, method, {"sessionId": sid})
+            await call(paths, method, {"sessionId": sid, **params})
     assert refused.value.code == jsonrpc.UNAVAILABLE
-    assert f"session {sid}: its transcript is gone ({path})" in str(refused.value)
+    assert f"session {sid}: its transcript is gone or not written yet ({path})" in str(
+        refused.value
+    )
     assert checked and loop_thread not in checked
 
 

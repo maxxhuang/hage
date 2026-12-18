@@ -7139,31 +7139,39 @@ class Daemon:
         return (row, *self._transcript_of_row(row))
 
     def _transcript_of_row(self, row: Any) -> tuple[AgentAdapter, str]:
-        path = self._readable_path(row)
+        path = self._read_path(row)
         if not path or row.agent_type not in self.adapters:
             raise OperationUnavailable(
                 f"session {row.session_id} has no transcript on disk to read"
             )
         return self.adapters[row.agent_type], path
 
+    def _transcript_to_read(self, row: Any) -> tuple[AgentAdapter, str]:
+        """`_transcript_of_row` off the loop, which can look at the file; an extension's
+        lookup runs on the loop (#844, concern 30)."""
+        adapter, path = self._transcript_of_row(row)
+        self._refuse_missing(row, path)
+        return adapter, path
+
     def _read_source(self, row: Any) -> tuple[bool, str | None]:
         """Whether the journal is the record of the session, and else the file to read. Runs
         off the loop: it looks for the agent's file (#780 concern 30)."""
-        journal_only = self._journal_only(row)
-        return journal_only, None if journal_only else self._readable_path(row)
-
-    def _readable_path(self, row: Any) -> str | None:
+        if self._journal_only(row):
+            return True, None
         path = self._read_path(row)
+        self._refuse_missing(row, path)
+        return False, path
+
+    def _refuse_missing(self, row: Any, path: str | None) -> None:
         if (
             path
             and not os.path.exists(path)
             and not _store_of(self.adapters.get(row.agent_type), row)
         ):
             raise OperationUnavailable(
-                f"session {row.session_id}: its transcript is gone ({path}), so there is"
-                " nothing to read"
+                f"session {row.session_id}: its transcript is gone or not written yet ({path}),"
+                " so there is nothing to read"
             )
-        return path
 
     def _journal_only(self, row: Any) -> bool:
         """A session whose agent store has nothing (a refused first turn writes none), so
@@ -7266,7 +7274,7 @@ class Daemon:
         Runs off the loop, so it takes the row the loop already read."""
         if self._journal_only(row):
             return None, None
-        return self._transcript_of_row(row)
+        return self._transcript_to_read(row)
 
     async def _rpc_session_activity(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """The newest entries, oldest first; text is inferred for these only, so a first
@@ -7368,14 +7376,14 @@ class Daemon:
                 "start and end are byte offsets, start <= end; no end reads to the end; a "
                 "journal turn's offsets are minus its journal seqs",
             )
-        journal_only, path = await asyncio.to_thread(self._read_source, row)
+        journal_only = await asyncio.to_thread(self._journal_only, row)
         if journal_only or journal_turn:
             lo, hi = (-start, None if end is None else -end) if journal_turn else (start, end)
             updates, truncated = await asyncio.to_thread(
                 self._journal_range, row.session_id, lo, hi
             )
         else:
-            adapter, path = await asyncio.to_thread(self._transcript_of_row, row)
+            adapter, path = await asyncio.to_thread(self._transcript_to_read, row)
             stored = self.store.turns(row.session_id)
             inode = stored[0]["inode"] if stored else None
             try:

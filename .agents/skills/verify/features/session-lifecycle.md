@@ -125,10 +125,9 @@ Preconditions: the baseline in `README.md`.
 - **Transcript gone (#844).** Make a codex session `gone`, prompt it `echo:hello` and stop it.
   Delete its rollout: `rm "$(find "$HV_ROOT/home/.codex/sessions" -name 'rollout-*.jsonl')"`.
   `"$VH" record lc-gone-activity "$VH" hage activity gone` and `"$VH" record lc-gone-read "$VH"
-  hage read gone` each exit 1 with `hage: session s_…: its transcript is gone (<path>), so there
-  is nothing to read`. No output has `FileNotFoundError`, and `grep -c "rpc session\.\(activity\|read\)
-  failed" "$HV_ROOT/h/daemon.log"` prints `0`. A Cursor chat whose transcript is gone still
-  reads from its store (`test_a_chat_whose_transcript_is_gone_still_reads_its_store`).
+  hage read gone` each show `[exit 1]` with `hage: session s_…: its transcript is gone or not
+  written yet (<path>), so there is nothing to read`. No output has `FileNotFoundError`, and
+  `grep -c "rpc session\.\(activity\|read\) failed" "$HV_ROOT/h/daemon.log"` prints `0`.
 
 ## Gotchas
 
