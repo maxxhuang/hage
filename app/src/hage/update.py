@@ -20,7 +20,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import dependencies, install, launch_agent, update_check, upgrade, version_check
 from .agents import registry
@@ -65,11 +65,22 @@ class CheckFailed(RuntimeError):
 
 @dataclass(frozen=True)
 class Supervisor:
-    """The job that keeps the daemon running: a launchd `label`, or a systemd `unit`."""
+    """The job that keeps the daemon running: `name` is its launchd label or systemd unit."""
 
-    kind: str
-    label: str | None = None
-    unit: str | None = None
+    kind: Literal["launchd", "systemd"]
+    name: str
+
+    @classmethod
+    def from_json(cls, found: dict[str, str] | None) -> Supervisor | None:
+        """Parse the wire dict of `update.status` and of the stopped marker."""
+        if found is None:
+            return None
+        if found["kind"] == "launchd":
+            return cls("launchd", found["label"])
+        return cls("systemd", found["unit"])
+
+    def to_json(self) -> dict[str, str]:
+        return {"kind": self.kind, "label" if self.kind == "launchd" else "unit": self.name}
 
 
 @dataclass(frozen=True)
@@ -198,13 +209,9 @@ async def _daemon(paths: Paths) -> Daemon | None:
     return Daemon(
         version=answer.get("version"),
         busy=status["busy"],
-        supervisor=_supervisor_of(status["supervisor"]),
+        supervisor=Supervisor.from_json(status["supervisor"]),
         loaded_at=answer.get("codeLoadedAt"),
     )
-
-
-def _supervisor_of(found: dict[str, str] | None) -> Supervisor | None:
-    return None if found is None else Supervisor(**found)
 
 
 async def check(paths: Paths, args: Any) -> int:
@@ -293,8 +300,8 @@ def _restart_text(supervisor: Supervisor | None) -> str:
     if supervisor is None:
         return "hage stops the daemon and starts it again"
     if supervisor.kind == "launchd":
-        return f"launchd {supervisor.label} (launchctl kickstart)"
-    return f"systemd {supervisor.unit}"
+        return f"launchd {supervisor.name} (launchctl kickstart)"
+    return f"systemd {supervisor.name}"
 
 
 def _plan_fields(found: Plan, paths: Paths) -> dict[str, Any]:
@@ -366,30 +373,30 @@ def clear_marker(paths: Paths) -> None:
 
 def supervisor(
     env: dict[str, str] | None = None, cgroup: Path = Path("/proc/self/cgroup")
-) -> dict[str, str] | None:
+) -> Supervisor | None:
     """The job that keeps this daemon running, if one does: launchd sets `XPC_SERVICE_NAME`
     to its label ("0" when no launchd job runs the process), systemd sets `INVOCATION_ID`."""
     env = os.environ if env is None else env
     label = env.get("XPC_SERVICE_NAME", "")
     if label not in ("", "0"):
-        return {"kind": "launchd", "label": label}
+        return Supervisor("launchd", label)
     if env.get("INVOCATION_ID"):
         with contextlib.suppress(OSError):
             units = SYSTEMD_UNIT.findall(cgroup.read_text())
             if units:
-                return {"kind": "systemd", "unit": units[-1]}
+                return Supervisor("systemd", units[-1])
     return None
 
 
 def supervised_by_web_job(env: dict[str, str] | None = None) -> bool:
     """True when the web LaunchAgent runs this process: its job restarts `hage web` on update."""
-    return supervisor(env) == {"kind": "launchd", "label": launch_agent.WEB_LABEL}
+    return supervisor(env) == Supervisor("launchd", launch_agent.WEB_LABEL)
 
 
-def restart_command(supervisor: dict[str, str], uid: int) -> list[str]:
-    if supervisor["kind"] == "launchd":
-        return launchctl_kickstart(supervisor["label"], uid, replace=True)
-    return ["systemctl", "--user", "restart", supervisor["unit"]]
+def restart_command(supervisor: Supervisor, uid: int) -> list[str]:
+    if supervisor.kind == "launchd":
+        return launchctl_kickstart(supervisor.name, uid, replace=True)
+    return ["systemctl", "--user", "restart", supervisor.name]
 
 
 def restart_web() -> bool:
@@ -459,7 +466,7 @@ def print_companions(paths: Paths) -> int:
 
 
 async def restart_daemon(
-    paths: Paths, *, pid: int | None, supervisor: dict[str, str] | None, expected: str
+    paths: Paths, *, pid: int | None, supervisor: Supervisor | None, expected: str
 ) -> None:
     """Stop the daemon `pid` and start it again, then wait for a daemon that runs `expected`.
     Under a supervisor, the supervisor restarts it; otherwise hage sends SIGTERM and the next
@@ -663,7 +670,10 @@ async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -
     write_marker(paths, resume=not args.no_resume)
     try:
         await restart_daemon(
-            paths, pid=status["pid"], supervisor=status["supervisor"], expected=new_version
+            paths,
+            pid=status["pid"],
+            supervisor=Supervisor.from_json(status["supervisor"]),
+            expected=new_version,
         )
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         return await _roll_back(client, paths, args, installed, status, exc, backups_before)
@@ -701,7 +711,12 @@ async def _roll_back(
         if backup is not None:
             await asyncio.to_thread(upgrade.restore_backup, paths, backup)
         write_marker(paths, resume=not args.no_resume)
-        await restart_daemon(paths, pid=None, supervisor=status["supervisor"], expected=old)
+        await restart_daemon(
+            paths,
+            pid=None,
+            supervisor=Supervisor.from_json(status["supervisor"]),
+            expected=old,
+        )
     except (RuntimeError, OSError, subprocess.SubprocessError, InstallError) as failed:
         clear_marker(paths)
         _say(

@@ -293,8 +293,10 @@ async def test_a_run_unloads_the_web_launch_agent_before_hage_web_stops(
     (paths.home / "web-8765.pid").write_text("777")
     web = [discovery.Process(777, 1, 0, ("/x/bin/hage", "web", "--port", "8765"))]
     monkeypatch.setattr(discovery, "table", lambda: web)
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
     )
     seen_at_stop = []
 
@@ -317,8 +319,10 @@ async def test_a_run_unloads_the_web_launch_agent_before_hage_web_stops(
 async def test_a_dry_run_lists_the_web_launch_agent_it_would_unload_and_remove(
     paths, adapter, fake_launch_agent, capsys
 ):
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
     )
     async with running(paths, adapter):
         code = await _main(["--home", str(paths.home), "uninstall", "--dry-run"])
@@ -335,8 +339,10 @@ async def test_a_failed_web_unload_keeps_the_web_plist_and_the_daemon(
 ):
     stopped = []
     monkeypatch.setattr(uninstall, "stop_process", lambda pid, kind: stopped.append(pid) or True)
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
     )
     fake_launch_agent.exit(5)
     async with running(paths, adapter):

@@ -791,6 +791,13 @@ def _started_by(row: Any) -> dict[str, str] | None:
     return {"extension": row.started_by_ext, "label": row.started_by}
 
 
+def _launchd_program(params: dict[str, Any]) -> tuple[str, str]:
+    python, path_env = params.get("python"), params.get("path")
+    if not isinstance(path_env, str) or not isinstance(python, str) or not python:
+        raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "path and python are strings")
+    return python, path_env
+
+
 def _required_text(params: dict[str, Any], name: str) -> str:
     value = params.get(name)
     if not isinstance(value, str) or not value:
@@ -3662,18 +3669,32 @@ class Daemon:
         return {**result, "skill": skill, "state": self._hook_state(part)}
 
     async def _rpc_launchd_install(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
-        return await self._write_launchd_plist(params, web=False)
+        python, path_env = _launchd_program(params)
+        job_of = partial(
+            launch_agent.daemon_job,
+            python=python,
+            path_env=path_env,
+            stderr=self.paths.daemon_stderr,
+        )
+        return await self._write_launchd_plist(params, job_of)
 
     async def _rpc_launchd_webInstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
-        return await self._write_launchd_plist(params, web=True)
-
-    async def _write_launchd_plist(self, params: dict[str, Any], *, web: bool) -> dict[str, Any]:
-        path_env, python = params.get("path"), params.get("python")
-        if not isinstance(path_env, str) or not isinstance(python, str) or not python:
-            raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "path and python are strings")
+        python, path_env = _launchd_program(params)
         port = params.get("port")
-        if web and (not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536):
+        if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "port is a number from 1 to 65535")
+        job_of = partial(
+            launch_agent.web_job,
+            python=python,
+            path_env=path_env,
+            port=port,
+            log=self.paths.web_stderr,
+        )
+        return await self._write_launchd_plist(params, job_of)
+
+    async def _write_launchd_plist(
+        self, params: dict[str, Any], job_of: Callable[..., launch_agent.Job]
+    ) -> dict[str, Any]:
         if not launch_agent.supported():
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "a LaunchAgent is macOS only")
         if not launch_agent.serves(self.paths.home):
@@ -3685,34 +3706,17 @@ class Daemon:
             isinstance(v, str) for v in agent_env.values()
         ):
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "agentEnv is a map of strings")
-        env = launch_agent.agent_env(agent_env)
-        force = bool(params.get("force"))
+        job = job_of(env=launch_agent.agent_env(agent_env))
         try:
-            if web:
-                written = await asyncio.to_thread(
-                    launch_agent.write_web_plist,
-                    python=python,
-                    path_env=path_env,
-                    port=port,
-                    log=self.paths.web_stderr,
-                    env=env,
-                    force=force,
-                )
-            else:
-                written = await asyncio.to_thread(
-                    launch_agent.write_plist,
-                    python=python,
-                    path_env=path_env,
-                    stderr=self.paths.daemon_stderr,
-                    env=env,
-                    force=force,
-                )
+            written = await asyncio.to_thread(
+                launch_agent.write, job, force=bool(params.get("force"))
+            )
         except launch_agent.PlistConflict as exc:
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, str(exc)) from None
         backup = written["backup"]
         return {
             "plist": str(written["plist"]),
-            "label": launch_agent.WEB_LABEL if web else launch_agent.LABEL,
+            "label": job.label,
             "backup": str(backup) if backup else None,
             "changed": written["changed"],
         }
@@ -4287,7 +4291,7 @@ class Daemon:
             "pid": os.getpid(),
             "instance": self.instance,
             "restartedByUpdate": self._update_marker is not None,
-            "supervisor": hage_update.supervisor(),
+            "supervisor": found.to_json() if (found := hage_update.supervisor()) else None,
         }
 
     def _busy_sessions(self, caller: str | None) -> list[dict[str, Any]]:
