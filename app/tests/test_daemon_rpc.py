@@ -131,6 +131,23 @@ async def test_the_mode_is_always_stated_even_when_the_caller_omits_it(
     await client.close()
 
 
+@pytest.mark.parametrize("runs_in", ["hage", "pane"])
+async def test_a_mode_the_agent_does_not_have_is_refused_before_any_row(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, runs_in: str
+):
+    client = await connect(paths)
+    with pytest.raises(RemoteError) as exc:
+        await client.call(
+            "session.new",
+            {"agent": "fake", "cwd": "/tmp", "mode": "yolo", "runsIn": runs_in, "name": "helper"},
+        )
+    assert str(exc.value) == (
+        "fake has no mode 'yolo'; it offers: bypassPermissions, default, plan"
+    )
+    assert (daemon.store.list(), daemon.live, adapter.created) == ([], {}, [])
+    await client.close()
+
+
 async def test_an_agent_with_no_adapter_is_an_unsupported_operation(daemon: Daemon, paths: Paths):
     client = await connect(paths)
     with pytest.raises(RemoteError) as exc:
