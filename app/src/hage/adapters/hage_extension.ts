@@ -37,8 +37,15 @@ const QUESTION_PARAMETERS = {
         properties: {
           question: { type: "string", description: "The question, one sentence." },
           header: { type: "string", description: "A short label for the question (optional)." },
-          options: { type: "array", items: { type: "string" },
-            description: "The choices to offer, two or more (optional)." },
+          options: {
+            type: "array",
+            // An object option must stay an object: omp JSON-encodes one that the schema types as a string (#433).
+            items: { anyOf: [
+              { type: "string" },
+              { type: "object", properties: { label: { type: "string" }, description: { type: "string" } }, required: ["label"] },
+            ] },
+            description: "The choices to offer, two or more (optional): a label, or {label, description}.",
+          },
           multiSelect: { type: "boolean", description: "The user may pick several options." },
         },
         required: ["question"],

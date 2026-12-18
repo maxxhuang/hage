@@ -121,6 +121,12 @@ TURN_END_EVENT = "agent_end"
 DECLINE = "decline"
 
 
+def _choices(options: Any) -> list[str]:
+    """A string option, or the `label` of an object option, which omp's model sends (#433)."""
+    texts = (o.get("label") if isinstance(o, dict) else o for o in options or [])
+    return [str(t) for t in texts if t is not None]
+
+
 def question_call(payload: dict[str, Any]) -> HookCall:
     """`hage.ts`'s question tool asks: a Question ask held open until a human answers it,
     with no Deadline. The agent waits on the tool's result, so the ask is `hook_only`."""
@@ -136,7 +142,7 @@ def question_call(payload: dict[str, Any]) -> HookCall:
             {
                 "question": str(q.get("question")),
                 "header": str(q.get("header") or ""),
-                "choices": [str(o) for o in q.get("options") or [] if o is not None],
+                "choices": _choices(q.get("options")),
                 "multiSelect": bool(q.get("multiSelect")),
             }
             for q in asked
