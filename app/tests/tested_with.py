@@ -27,7 +27,6 @@ NOT_TESTED = "not tested yet"
 README_HEADER = "| Agent | Tested with | Date |"
 MATRIX_ROW = "| Tested with (`just test-real`) |"
 
-# Each real-agent test's outcome by node id, and the real-agent tests a filter left out.
 OUTCOMES: dict[str, str] = {}
 DESELECTED: set[str] = set()
 
@@ -141,7 +140,7 @@ def version_of(adapter: Any, check_id: str) -> str | None:
 
 def not_written(config: Any) -> str | None:
     """Why the run cannot tell that it ran each agent's whole real-agent set."""
-    if getattr(config.option, "numprocesses", None):
+    if config.option.numprocesses:
         return "the run used xdist workers, which keep their filters; run it without -n"
     if config.args_source is not pytest.Config.ArgsSource.TESTPATHS:
         return "the run named test paths, which can leave tests out; filter with -k or -m"
@@ -149,8 +148,6 @@ def not_written(config: Any) -> str | None:
 
 
 def finish(config: Any, registered: Callable[[], Mapping[str, Any]]) -> list[str]:
-    """Stamp, write the files and the docs, and give the lines to print. Nothing when no
-    real-agent test ran, or in an xdist worker."""
     if not OUTCOMES or hasattr(config, "workerinput"):
         return []
     if why := not_written(config):

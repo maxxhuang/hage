@@ -658,15 +658,16 @@ def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
     """Each agent has a `tested.json` that names one of its binary checks, and the README and the
     support matrix show the values in it."""
     step = follow("step 9, 'Test it against the real binary'")
+    tested = {key: adapter.tested_with for key, adapter in adapters.items()}
     problems = []
     for key, adapter in adapters.items():
-        tested = adapter.tested_with
         binaries = {check.id for check in adapter.checks()[0] if check.kind == "binary"}
-        if tested is None:
+        if tested[key] is None:
             problems.append(f"{key}: no tested.json beside its adapter; {step}")
-        elif tested.check not in binaries:
-            problems.append(f"{key}: tested.json names {tested.check!r}, no binary check; {step}")
-    tested = {key: adapter.tested_with for key, adapter in adapters.items()}
+        elif tested[key].check not in binaries:
+            problems.append(
+                f"{key}: tested.json names {tested[key].check!r}, no binary check; {step}"
+            )
     docs = doc_problems(tested, README.read_text(), MATRIX.read_text())
     return problems + [f"{problem}; {step}" for problem in docs]
 

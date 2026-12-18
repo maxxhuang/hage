@@ -180,9 +180,6 @@ class ReadResult:
     truncated: bool = False
 
 
-TESTED_FILE = "tested.json"
-
-
 @dataclass(frozen=True)
 class TestedWith:
     """The agent version on which the last `just test-real` passed every real-agent test of the
@@ -197,8 +194,7 @@ class TestedWith:
 
 
 def tested_file(adapter: object) -> Path:
-    """The adapter extension's `tested.json`: beside the adapter's module."""
-    return Path(inspect.getfile(type(adapter))).with_name(TESTED_FILE)
+    return Path(inspect.getfile(type(adapter))).with_name("tested.json")
 
 
 class UnsupportedOperation(Exception):
@@ -796,7 +792,7 @@ class AgentAdapter:
 
     @property
     def tested_with(self) -> TestedWith | None:
-        """From the extension's `tested.json`, which `just test-real` writes; `None` without one."""
+        """Read from the extension's `tested.json`, which `just test-real` writes."""
         path = tested_file(self)
         return TestedWith(**json.loads(path.read_text())) if path.is_file() else None
 
