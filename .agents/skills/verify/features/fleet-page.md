@@ -241,7 +241,11 @@ Preconditions: the baseline in `README.md`.
   pieces from the ghost's bottom. It allows 1 px, prints one JSON and exits 1 on any miss. It
   measures plates, not card boxes: the plate sits inside the card's padding and strip room, so a
   line can meet the box and still miss the plate, which is how these lines broke before. It
-  writes `lines-<layout>-<details>-junction.png`, the first junction at 4×.
+  writes `lines-<layout>-<details>-junction.png` and `-ghost.png`, the first junction of a family
+  and of a ghost run at 4×. Give every node strip room to check the gap under a plate: a page-only
+  extension in `$HV_ROOT/h/extensions/roomy/` (`"api": 25`) whose `hage.session.edge("room",
+  {measure: (s, ctx) => 24 * ctx.sc, draw: () => null})`, then `"$VH" hage extensions reload`
+  (each rail row's `under` reads 38.3 in Full, 11 in Plain).
 - **Lanes groups (collapse and drag).** With two tasks and an unassigned session running (codex,
   prompt `slow`), the Running lane has three groups. From the skill folder `node
   scripts/lanes_groups_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" groups run unassigned
