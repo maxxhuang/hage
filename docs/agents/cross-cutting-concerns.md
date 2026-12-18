@@ -623,7 +623,9 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Trigger**: the change reads a session's conversation, or stores or counts a position in its
   file. A store-only chat (a Cursor chat hage created) has no transcript path, only a store.
 - **Action**: a conversation is read through the read path (`Daemon._read_path`: the transcript,
-  else the agent's store), never `row.transcript_path`. A position is bytes only where the adapter
+  else the agent's store), never `row.transcript_path`. An RPC read whose adapter raises
+  `FileNotFoundError` for that path is refused as unavailable (`_transcript_must_exist`, #844);
+  the adapter decides whether it needs the file. A position is bytes only where the adapter
   has no `journal_position`; check it before you count bytes, and a size that is no position is an
   older byte count (`journal_legacy`, #868). A store's cursor is a snapshot (`snapshot`), not an
   offset. Byte code (a channel record, a journal's size) keeps `row.transcript_path` on purpose.
