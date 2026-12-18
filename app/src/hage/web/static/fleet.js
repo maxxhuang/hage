@@ -1815,11 +1815,19 @@ function askBlock(x, a) {
     a.agentPolicy && !a.handedBackAt ? h("div", {class: "askwarn", text: policyLine(x, a.agentPolicy)}) : null,
     !d ? h("div", {class: "nowords", text: "Reading the ask…"})
       : d.error ? h("div", {class: "askwarn", text: d.error})
-      : [payload(d), a.handedBackAt ? [h("div", {class: "askwarn",
-        text: a.agentPolicy ? `Left to ${x.agent}'s policy — if ${x.agent} asks, answer at its own dialog in its terminal.`
-          : `Handed back — answer at ${x.agent}'s own dialog in its terminal. hage cannot answer it.`}), askReach(x)]
-        : [answerRow(x, a, d, st), handBackRow(x, a, st)]],
+      : askBody(x, a, d, st),
     st ? h("div", {class: `asksaid ack-${st.state}`, role: "status", text: st.said}) : null);
+}
+
+// A stepped Question puts its form before the verbatim input, which repeats the questions.
+function askBody(x, a, d, st) {
+  const [title, ...input] = payload(d);
+  if (a.handedBackAt) return [title, input, h("div", {class: "askwarn",
+    text: a.agentPolicy ? `Left to ${x.agent}'s policy — if ${x.agent} asks, answer at its own dialog in its terminal.`
+      : `Handed back — answer at ${x.agent}'s own dialog in its terminal. hage cannot answer it.`}), askReach(x)];
+  const answers = [answerRow(x, a, d, st), handBackRow(x, a, st)];
+  const questions = d.options.find((o) => o.kind === "answer")?.questions || [];
+  return AskSteps.stepped(questions) ? [title, answers, input] : [title, input, answers];
 }
 
 function policyLine(x, p) {

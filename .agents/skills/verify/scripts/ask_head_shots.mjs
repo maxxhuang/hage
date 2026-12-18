@@ -1,13 +1,10 @@
-// An ask in the Conversation head is in sight (#805): node ask_head_shots.mjs <port> <chrome profile dir>
-//   <out dir> <WxH> <plate text> <kind>. kind "steps": a Question ask with 2+ questions; open shows
-// the current question and its buttons with no scroll, and on Review no row is under the buttons,
-// at the top or after a scroll to the end. kind "permission": the ask's buttons are in sight.
-// Opens the panel with a real click on the plate whose text has <plate text>, then the Conversation tab;
-// Next is a DOM click, as a narrow window can put the panel's right edge under the Assistant.
+// An ask in the Conversation head is in sight: node ask_head_shots.mjs <port> <chrome profile dir>
+//   <out dir> <WxH> <plate text> <kind: steps|permission>.
 // Writes <kind>-<WxH>-<step>.png and <kind>-<WxH>.json; exits 1 when a check fails.
 import {launchChrome} from "./chrome.mjs";
 import {writeFileSync} from "node:fs";
 const [port, chromeDir, outDir, size, plate, kind] = process.argv.slice(2);
+if (!["steps", "permission"].includes(kind)) { console.error("kind must be steps or permission"); process.exit(2); }
 const [W, H] = size.split("x").map(Number);
 const chrome = launchChrome(["--disable-gpu", "--no-first-run", `--user-data-dir=${chromeDir}`,
   "--remote-debugging-port=0", `--window-size=${W},${H}`, "about:blank"]);
@@ -35,6 +32,11 @@ async function tap(sel, text) {
   if (!p) throw new Error(`nothing to click: ${sel} ${text}`);
   await mouse("mouseMoved", p.x, p.y); await sleep(80);
   await mouse("mousePressed", p.x, p.y); await sleep(80); await mouse("mouseReleased", p.x, p.y);
+  await sleep(1200);
+}
+// The wide panel can run under the Assistant rail (#895), where a mouse press lands on the rail.
+async function clickUnderRail(sel) {
+  await js(`document.querySelector(${JSON.stringify(sel)}).click()`);
   await sleep(1200);
 }
 const MEASURE = `(() => {
@@ -81,8 +83,7 @@ try {
     for (let i = 0; i < 20 && !(await js(`!!document.querySelector(".ctx .conv-head .qreview")`)); i++) {
       await js(`document.querySelector(".ctx .conv-head .qform fieldset input")?.click()`);
       await sleep(300);
-      await js(`document.querySelector(".ctx .conv-head .qform .filing.answers button.fill").click()`);
-      await sleep(1200);
+      await clickUnderRail(".ctx .conv-head .qform .filing.answers button.fill");
     }
     const r = await shoot("review");
     check(r.rows > 0, "review: no Review rows");
