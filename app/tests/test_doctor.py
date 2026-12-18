@@ -574,7 +574,7 @@ async def test_doctor_problems_says_all_checks_pass_when_no_row_is_a_problem(
 ):
     features = [preflight.Diagnosed(f, "available") for f in preflight.CORE]
     diagnosis = preflight.Diagnosis(found={}, features=features)
-    monkeypatch.setattr(preflight, "diagnose", lambda paths, adapters=None: diagnosis)
+    monkeypatch.setattr(preflight, "diagnose", lambda paths, adapters=None, running=(): diagnosis)
     assert await _main(["--home", str(home), "doctor", "--problems"]) == 0
     assert capsys.readouterr().out.strip() == "all checks pass"
 

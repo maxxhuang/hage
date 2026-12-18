@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -1893,15 +1893,26 @@ class ExtensionHost:
                         return reg.agents[name].adapter
         return None
 
-    def doctor_declared(self) -> tuple[list[Check], list[Feature]]:
+    def as_running(self, running: Collection[str]) -> LoadedSet:
+        """The set for `hage doctor` as a running daemon has it: an extension that is off,
+        but whose agents the daemon took at its start, stays on until its next start."""
+        off = self.current.off
+        return LoadedSet(
+            self.current.rows,
+            {**self.current.loaded, **{id_: off[id_] for id_ in running if id_ in off}},
+            {id_: x for id_, x in off.items() if id_ not in running},
+        )
+
+    def doctor_declared(self, loaded: LoadedSet | None = None) -> tuple[list[Check], list[Feature]]:
         """The checks and features extensions registered: a third source for `hage doctor`.
         An extension that is off keeps its features, as `off`."""
+        loaded = loaded or self.current
         checks: list[Check] = []
         features: list[Feature] = []
-        for x in self.current.loaded.values():
+        for x in loaded.loaded.values():
             checks += x.checks
             features += x.features
-        for id_, x in self.current.off.items():
+        for id_, x in loaded.off.items():
             checks += x.checks
             why = f"the extension {id_} is off"
             features += [replace(f, off=lambda paths, why=why: why) for f in x.features]

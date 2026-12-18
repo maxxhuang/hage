@@ -2034,7 +2034,8 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
     """Local, so it still answers when the daemon cannot start."""
     from . import preflight
 
-    diagnosis = preflight.diagnose(paths)
+    running, runs_agents = await _running_daemon(paths) or (None, set())
+    diagnosis = preflight.diagnose(paths, running=runs_agents)
     width = max(len(d.feature.words) for d in diagnosis.features) + 2
     out: list[str] = []
     for group, features in preflight.groups(diagnosis.features).items():
@@ -2044,7 +2045,9 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
             for d in rows:
                 out += _feature_lines(d, width)
     out += _doctor_models(paths, diagnosis.agents, problems)
-    extension_lines, extensions_failed = await _doctor_extensions(paths, diagnosis, problems)
+    extension_lines, extensions_failed = _doctor_extensions(
+        diagnosis, running, runs_agents, problems
+    )
     out += extension_lines
     if problems and not out:
         print("all checks pass")
@@ -2124,22 +2127,33 @@ def _doctor_models(paths: Paths, agents: dict[str, Any], problems: bool = False)
     return ["models", *lines] if lines else []
 
 
-async def _doctor_extensions(
-    paths: Paths, diagnosis: Any, problems: bool = False
+async def _running_daemon(paths: Paths) -> tuple[dict[str, dict[str, Any]], set[str]] | None:
+    """A running daemon's extension rows by id, and the extensions whose agents it runs."""
+    with contextlib.suppress(OSError, DaemonUnreachable, RemoteError):
+        client = await Client.connect(paths)
+        try:
+            listed = await client.call("extensions.list")
+            agents = await client.call("agent.list")
+        finally:
+            await client.close()
+        forms = [a["form"] for a in agents["agents"]]
+        return {r["id"]: r for r in listed["extensions"]}, {
+            f["extension"] for f in forms if f["extension"]
+        }
+    return None
+
+
+def _doctor_extensions(
+    diagnosis: Any,
+    running: dict[str, dict[str, Any]] | None,
+    runs_agents: set[str],
+    problems: bool = False,
 ) -> tuple[list[str], int]:
     """The `extensions` group: a line for each extension that is not simply ok. Handler
     counts come from a running daemon. Returns the lines and how many are FAIL."""
     rows = [r for r in diagnosis.extensions if r["status"] != "shadowed"]
     if not rows:
         return [], 0
-    running: dict[str, dict[str, Any]] | None = None
-    with contextlib.suppress(OSError, DaemonUnreachable, RemoteError):
-        client = await Client.connect(paths)
-        try:
-            listed = await client.call("extensions.list")
-            running = {r["id"]: r for r in listed["extensions"]}
-        finally:
-            await client.close()
     lines, failed = [], 0
     for r in rows:
         said = list(_extension_trouble(running.get(r["id"], {}))) if running else []
@@ -2152,6 +2166,10 @@ async def _doctor_extensions(
             said.insert(0, r["reason"])
         elif r["status"] == "off":
             flag = "off"
+            if r["id"] in runs_agents:
+                said.insert(
+                    0, "off at the next daemon start; until then the daemon runs its agents"
+                )
         elif r["shadows"] or said:
             flag = "warn"
             if r["shadows"]:

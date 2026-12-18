@@ -18,7 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1200,15 +1200,20 @@ def declared(
     return by_id, features
 
 
-def diagnose(paths: Paths, adapters: dict[str, Any] | None = None) -> Diagnosis:
+def diagnose(
+    paths: Paths, adapters: dict[str, Any] | None = None, running: Collection[str] = ()
+) -> Diagnosis:
+    """`running`: the extensions whose agents a running daemon runs; one that is off on disk
+    stays on until the daemon's next start."""
     from .agents import ordered
     from .extension_host import ExtensionHost
 
     host = ExtensionHost(paths)
     host.load(register_off=True)
+    view = host.as_running(running)
     if adapters is None:
-        adapters = ordered({}, host.agents())
-    checks, features = declared(adapters, host.doctor_declared())
+        adapters = ordered({}, host.agents(view))
+    checks, features = declared(adapters, host.doctor_declared(view))
     # An extension may name a check that no source declares.
     for f in features:
         for r in f.requirements:
