@@ -399,6 +399,7 @@ uv run hage name <id> docs-refresh     # name it now, or give it a new name; --c
 uv run hage describe <id> "..."        # its description; --clear <id>; --session <id> prints it
 hage describe "fix the flaky test"     # from inside a session: its own description (see "Your own session")
 uv run hage new --mode default <...>   # claude, omp: a mode that actually gates
+                                       # a mode the agent does not offer is refused, and no row stays
 uv run hage new --model <m> --set effort=high <...>   # re-stated on every resume; in a
                                        # Herdr pane, the agent's own flags
 uv run hage models codex               # the agent's model catalog: models, efforts, default; --refresh, --json

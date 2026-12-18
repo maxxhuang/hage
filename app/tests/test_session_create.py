@@ -267,7 +267,7 @@ async def test_a_mode_the_agent_does_not_have_or_a_bad_new_field_is_refused(path
         no_label = await create(paths, startedBy=" ")
         listed = (await call(paths, "session.list", {}))["sessions"]
     assert no_mode["refused"] == (
-        "create: fake has no mode 'yolo'; its modes are bypassPermissions, default, plan"
+        "fake has no mode 'yolo'; it offers: bypassPermissions, default, plan"
     )
     assert no_effort["refused"] == "create: effort is a non-empty string or None, not ''"
     assert no_prompt["refused"] == "create: prompt is a non-empty string or None, not ' '"
