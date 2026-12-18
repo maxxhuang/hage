@@ -24,9 +24,11 @@ Options:
   --env-log=PATH  write its `HAGE_SESSION_ID` and `HAGE_HOME`, as JSON, to PATH at start
   --steering      offer `_session/steering`. The prompt `hold` sends its run's end (the
                   `usage_update` with a cost) and is never answered, as claude-agent-acp 0.89.1
-                  holds a prompt while a background subagent runs (#923). A steer into it runs
-                  a cycle: `steered <text>`, then a `usage_update` with a cost. `hold subagent`
-                  then sends a subagent's `tool_call` (`_meta.claudeCode.parentToolUseId`),
+                  holds a prompt while a background subagent runs (#923). A steer into it is
+                  answered first; then come the cost of the cycle the steer cut off and the
+                  steered cycle: `steered <text>`, then a `usage_update` with a cost.
+                  `hold quiet` sends no steered cycle, `hold subagent` sends a subagent's
+                  `tool_call` after the run's end (`_meta.claudeCode.parentToolUseId`),
                   `hold tool` a main-stream one
 """
 
@@ -46,7 +48,7 @@ if options.get("env-log"):
     with open(options["env-log"], "w") as fh:
         json.dump({k: os.environ.get(k) for k in ("HAGE_SESSION_ID", "HAGE_HOME")}, fh)
 replies: dict[int, asyncio.Future] = {}
-holding: set[str] = set()
+holding: dict[str, str] = {}
 # Model id -> (name, efforts); the first is current at `session/new`.
 MODELS = {
     "default": ("Default (Opus)", ("low", "medium", "high")),
@@ -194,6 +196,13 @@ async def late_answer(session_id: str) -> None:
     usage(session_id, 0.0, origin="human")
 
 
+def steered_cycle(session_id: str, said: str) -> None:
+    usage(session_id, 0.01)
+    if holding[session_id] != "hold quiet":
+        text(session_id, f"steered {said}")
+        usage(session_id, 0.01)
+
+
 async def handle(request: dict) -> dict | None:
     global first_context
     method, params = request.get("method"), request.get("params") or {}
@@ -203,11 +212,11 @@ async def handle(request: dict) -> dict | None:
             reply["_meta"] = {"steering": {"supported": True}}
         return reply
     if method == "_session/steering":
-        if not holding:
-            return {"outcome": "idle"}
         session_id = params["sessionId"]
-        text(session_id, "steered " + "".join(b.get("text", "") for b in params["prompt"]))
-        usage(session_id, 0.01)
+        if session_id not in holding:
+            return {"outcome": "idle"}
+        said = "".join(b.get("text", "") for b in params["prompt"])
+        asyncio.get_running_loop().call_soon(steered_cycle, session_id, said)
         return {"outcome": "injected"}
     if method == "session/new":
         return with_options({"sessionId": "fake-new"})
@@ -234,12 +243,12 @@ async def handle(request: dict) -> dict | None:
                 {"sessionUpdate": "config_option_update", "configOptions": config_options()},
             )
             return {"stopReason": "end_turn"}
-        if words in ("hold", "hold subagent", "hold tool"):
+        if words in ("hold", "hold quiet", "hold subagent", "hold tool"):
             text(session_id, "working")
             usage(session_id, 0.01)
-            if words != "hold":
+            if words in ("hold subagent", "hold tool"):
                 tool_call(session_id, "t-agent" if words == "hold subagent" else None)
-            holding.add(session_id)
+            holding[session_id] = words
             await asyncio.get_running_loop().create_future()
         if words != "/context":
             text(session_id, f"echo {words}")

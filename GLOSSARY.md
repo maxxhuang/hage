@@ -69,11 +69,12 @@ The message starts a turn. Until then it is **held**: while a turn runs, while t
 draft in the pane, while the session is live outside hage with no channel, or after it exited. A
 held message never steers or interrupts a turn, and the human's own prompt goes first. One state
 is idle although hage still waits on the prompt: the agent sent the end of its run, but its bridge
-holds the prompt open (claude-agent-acp while a background subagent runs, #923). hage then steers
-the message into that open prompt, where it starts the next run. Only if
-the human turns it on, a channel with its own queue takes a message during a turn, to run after
-that turn. A channel that **only queues** (claude) can check neither idle nor a draft, so hage
-uses it only when the human turns the queue on, also for an idle session.
+holds the prompt open (claude-agent-acp while a background subagent runs, #923). If the session
+can steer, hage steers the message into that open prompt, where it starts the next run; a bridge
+without `_session/steering` keeps the message held. Only if the human turns it on, a channel with
+its own queue takes a message during a turn, to run after that turn. A channel that **only
+queues** (claude) can check neither idle nor a draft, so hage uses it only when the human turns
+the queue on, also for an idle session.
 
 A **receipt** is what the agent says later about a message it took into its queue: that it holds
 it for the human to allow, or that it ran it after all. When the agent **lets go** of a message

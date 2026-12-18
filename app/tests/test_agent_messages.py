@@ -1430,6 +1430,26 @@ def is_run_end(update: dict) -> bool:
     return update["sessionUpdate"] == "usage_update" and "cost" in update
 
 
+def steered_cycle_ended(updates: list[dict]) -> bool:
+    start = next(
+        (
+            i
+            for i, u in enumerate(updates)
+            if u["sessionUpdate"] == "agent_message_chunk"
+            and u["content"]["text"].startswith("steered ")
+        ),
+        None,
+    )
+    return start is not None and any(map(is_run_end, updates[start:]))
+
+
+async def hold_a_claude_prompt(paths, daemon, tmp_path, how: str) -> dict:
+    b = await call(paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"})
+    await call(paths, "session.prompt", {"sessionId": b["sessionId"], "text": how, "wait": False})
+    await journal_until(daemon, b["sessionId"], lambda us: any(map(is_run_end, us)))
+    return b
+
+
 async def test_a_driven_session_whose_bridge_holds_its_prompt_after_the_run_gets_the_message(
     paths, adapter, capsys, monkeypatch, tmp_path
 ):
@@ -1438,25 +1458,45 @@ async def test_a_driven_session_whose_bridge_holds_its_prompt_after_the_run_gets
         paths, adapter, adapters={"fake": adapter, "claude": claude}
     ) as daemon:
         a = await new(paths, "build-api")
-        b = await call(
-            paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"}
-        )
-        await call(
-            paths, "session.prompt", {"sessionId": b["sessionId"], "text": "hold", "wait": False}
-        )
-        await journal_until(daemon, b["sessionId"], lambda us: any(map(is_run_end, us)))
+        b = await hold_a_claude_prompt(paths, daemon, tmp_path, "hold")
         _, out, _ = await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
         (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
         assert (m["id"], m["delivery"], m["why"]) == (out.strip(), "delivered", None)
-        updates = await journal_until(
-            daemon, b["sessionId"], lambda us: any(u.get("provenance") for u in us)
-        )
-        turn = daemon.extension_turn(b["sessionId"])
+        updates = await journal_until(daemon, b["sessionId"], steered_cycle_ended)
+        after_steered_cycle = daemon.extension_turn(b["sessionId"])
     steer = next(u for u in updates if u.get("provenance") == "steering")
     assert f"message {m['id']} from" in steer["content"]["text"]
     assert (steer["sender"], steer["hop"]) == (m["sender"]["id"], m["hop"])
     assert [u["sessionUpdate"] for u in updates].count("turn_started") == 1
-    assert (turn["sender"], turn["hop"]) == (m["sender"]["id"], m["hop"])
+    assert (after_steered_cycle["sender"], after_steered_cycle["hop"]) == (None, 0)
+
+
+async def test_the_end_of_the_cycle_a_steer_cut_off_does_not_make_the_held_prompt_idle(
+    paths, adapter, capsys, monkeypatch, tmp_path
+):
+    claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP), "--steering"))
+    async with running_daemon(
+        paths, adapter, adapters={"fake": adapter, "claude": claude}
+    ) as daemon:
+        a = await new(paths, "build-api")
+        b = await hold_a_claude_prompt(paths, daemon, tmp_path, "hold quiet")
+        send = run_as(paths, capsys, monkeypatch, a)
+        _, first, _ = await send("send", "lead", "status?")
+        await settle(paths, daemon, lambda ms: ms[0]["delivery"] == "delivered")
+        await journal_until(
+            daemon, b["sessionId"], lambda us: len(list(filter(is_run_end, us))) == 2
+        )
+        _, second, _ = await send("send", "lead", "and now?")
+        ms = await settle(
+            paths,
+            daemon,
+            lambda ms: len(ms) == 2 and all(m["why"] or m["delivery"] != "held" for m in ms),
+        )
+        turn = daemon.extension_turn(b["sessionId"])
+    by_id = {m["id"]: m for m in ms}
+    steered, held = by_id[first.strip()], by_id[second.strip()]
+    assert (held["delivery"], held["why"]) == ("held", "in a turn")
+    assert (turn["sender"], turn["hop"]) == (steered["sender"]["id"], steered["hop"])
 
 
 @pytest.mark.parametrize(

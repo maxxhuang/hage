@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import (
     agent_schedules,
@@ -973,8 +973,9 @@ class LiveSession:
         # A turn hage did not prompt (#300), as (requestId, from): nothing waits on its end.
         self.unprompted_turn: tuple[str, str] | None = None
         # claude-agent-acp holds a prompt open after its run's end while a background
-        # subagent runs (0.89.1, #923).
-        self.prompt_held = False
+        # subagent runs (0.89.1, #923). The cycle a steer cuts off still sends its own cost
+        # update.
+        self.cycle: Literal["running", "held", "steered"] = "running"
         self.steered_by: dict[str, Any] | None = None
         # Where a scheduled prompt's record is looked for.
         self.transcript_tail: Tail | None = None
@@ -2253,9 +2254,9 @@ class Daemon:
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
         if live.turns and kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body):
-            live.prompt_held = False
-        elif live.turns and adapter.unprompted_turn_end(body):
-            live.prompt_held = True
+            live.cycle = "running"
+        elif live.turns and live.cycle == "running" and adapter.unprompted_turn_end(body):
+            live.cycle, live.steered_by = "held", None
         if not live.in_turn and kind in _STARTS_AN_UNPROMPTED_TURN:
             self._open_unprompted_turn(live, self._new_scheduled_prompt(live, adapter))
         elif live.unprompted_turn is not None and kind == "usage_update":
@@ -2392,7 +2393,7 @@ class Daemon:
         request_id = live.request_ids.pop(turn, None)
         starter = live.starters.pop(turn, None)
         start = live.starts.pop(turn, None)
-        live.prompt_held, live.steered_by = False, None
+        live.cycle, live.steered_by = "running", None
         if starter and request_id:
             self._end_origin(live.session_id, request_id, start)
         agent = self._agent_of(live)
@@ -5388,16 +5389,23 @@ class Daemon:
         """Never a plain prompt into a running turn where the agent could fold it in: a
         true steer, else the agent's own fact, `queue` or `interrupt`."""
         adapter = self.adapters[row.agent_type]
-        held = live.prompt_held
+        # Set before the await: the steered cycle's updates can come before the steer's reply.
+        before = live.cycle
+        if live.turns:
+            live.cycle = "steered"
+        if before == "held":
+            live.steered_by = _starter_of(origin)
         steered: bool | None = None
         if getattr(live.agent, "can_steer", False):
             steered = await live.agent.steer(text)
         elif adapter.steers_through_extension:
             steered = await self._steer_through_extension(row.session_id, text)
+        if not steered:
+            if live.cycle == "steered":
+                live.cycle = before
+            if before == "held":
+                live.steered_by = None
         if steered:
-            live.prompt_held = False
-            if held:
-                live.steered_by = _starter_of(origin)
             # Neither agent streams the steer back, so hage shows what it sent.
             live.publish(
                 {
@@ -5814,7 +5822,7 @@ class Daemon:
             return "ask"
         if len(live.turns) > 1 or live.held_prompts or row.unsent_prompt:
             return "queued"
-        if held_prompt_is_idle and live.prompt_held and getattr(live.agent, "can_steer", False):
+        if held_prompt_is_idle and live.cycle == "held" and getattr(live.agent, "can_steer", False):
             return None
         return "busy" if live.in_turn else None
 
