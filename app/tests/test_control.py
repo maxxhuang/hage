@@ -494,8 +494,15 @@ async def test_daemon_stop_says_how_many_driven_sessions_it_interrupted(
     assert "`hage resume --interrupted` resumes it" in out
 
 
-async def test_daemon_stop_ends_when_the_daemon_takes_connections_but_does_not_answer(
-    paths, monkeypatch, capsys
+@pytest.mark.parametrize(
+    ("answers_after_stop", "says"),
+    [
+        (False, "takes connections after its stop, but does not answer"),
+        (True, "still answers after its stop"),
+    ],
+)
+async def test_daemon_stop_ends_and_says_so_when_the_daemon_stays(
+    paths, monkeypatch, capsys, answers_after_stop, says
 ):
     stopped = asyncio.Event()
     answers = {
@@ -506,7 +513,7 @@ async def test_daemon_stop_ends_when_the_daemon_takes_connections_but_does_not_a
 
     async def daemon(reader, writer):
         while (message := await jsonrpc.read_message(reader)) is not None:
-            if stopped.is_set():
+            if stopped.is_set() and not answers_after_stop:
                 continue
             writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
             await writer.drain()
@@ -524,7 +531,7 @@ async def test_daemon_stop_ends_when_the_daemon_takes_connections_but_does_not_a
     finally:
         server.close()
     assert code == 1
-    assert "takes connections after its stop, but does not answer" in capsys.readouterr().err
+    assert says in capsys.readouterr().err
 
 
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):

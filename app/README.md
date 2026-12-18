@@ -564,7 +564,7 @@ leaves the plist as it is.
   the same facts.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
   again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
-  daemon. It waits up to 15 s for the daemon to end; if the daemon still answers, or takes
+  daemon. It waits about 15 s for the daemon to end; if the daemon still answers, or takes
   connections but does not answer them, it says so and exits 1. The sessions that the daemon drove
   end as at any daemon stop; the command says how many, and that `hage resume --interrupted`
   resumes them.
