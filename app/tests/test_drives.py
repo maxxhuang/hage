@@ -10,9 +10,11 @@ import time
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
+from hage import update
 from hage.adapters.base import Discovered, ProcessHandle
 from hage.cli import RemoteError
 from hage.paths import Paths
+from hage.store import Store
 
 
 def _found(session_id="a-1", cwd="/work", pid=None):
@@ -163,6 +165,92 @@ async def test_a_terminal_that_resumed_an_interrupted_session_clears_its_mark(
         row = await _row(paths, made["sessionId"])
         assert row["liveness"] == "alive"
         assert (row["interrupted"] is None) is resumed_after_stop
+
+
+def _conversations(adapter: FakeAdapter, folder, *, store_only: bool = False) -> None:
+    """Each agent session's conversation is a file in `folder`: a transcript, or with
+    `store_only` the agent's store and no transcript (a Cursor chat hage created)."""
+
+    def conversation(agent_session_id: str) -> str:
+        return str(folder / f"{agent_session_id}.jsonl")
+
+    if store_only:
+        adapter.read_path_for = conversation
+    else:
+        adapter.transcript_for = conversation
+
+
+def _written(paths: Paths, made: dict, folder, since_stop: float) -> None:
+    """The session's conversation was last written `since_stop` seconds after its stop mark."""
+    store = Store.open(paths.db, migrate=False)
+    at = store.get(made["sessionId"]).interrupted["at"] + since_stop
+    store.close()
+    path = folder / f"{made['agentSessionId']}.jsonl"
+    path.write_text("{}\n")
+    os.utime(path, (at, at))
+
+
+# Written this long after the stop, a conversation was continued; this soon, it is the
+# stopped agent's exit writes.
+CONTINUED, EXIT_WRITES = 30.0, 2.0
+
+
+@pytest.mark.parametrize(
+    ("store_only", "since_stop", "cleared"),
+    [
+        (False, CONTINUED, True),
+        (False, EXIT_WRITES, False),
+        (False, -10, False),
+        (True, CONTINUED, True),
+    ],
+    ids=["continued", "exit-writes", "unchanged", "store-only-continued"],
+)
+async def test_a_conversation_continued_outside_hage_after_a_stop_clears_its_mark_at_start(
+    paths: Paths, tmp_path, store_only: bool, since_stop: float, cleared: bool
+):
+    """A terminal run that began and ended while the daemon was down left no process to see."""
+    adapter = FakeAdapter()
+    _conversations(adapter, tmp_path, store_only=store_only)
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    _written(paths, made, tmp_path, since_stop)
+    async with running_daemon(paths, adapter):
+        row = await _row(paths, made["sessionId"])
+        assert (row["interrupted"] is None) is cleared
+
+
+async def test_a_sweep_clears_the_mark_of_a_conversation_continued_since_the_start(
+    paths: Paths, tmp_path
+):
+    adapter = FakeAdapter()
+    _conversations(adapter, tmp_path)
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    _written(paths, made, tmp_path, -10)
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, made["sessionId"]))["interrupted"] is not None
+        _written(paths, made, tmp_path, CONTINUED)
+        await call(paths, "session.discover")
+        assert (await _row(paths, made["sessionId"]))["interrupted"] is None
+
+
+async def test_an_update_does_not_resume_a_session_continued_outside_hage(paths: Paths, tmp_path):
+    adapter = FakeAdapter()
+    _conversations(adapter, tmp_path)
+    async with running_daemon(paths, adapter):
+        continued = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+        kept = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    _written(paths, continued, tmp_path, CONTINUED)
+    _written(paths, kept, tmp_path, -10)
+    update.write_marker(paths, resume=True)
+    async with running_daemon(paths, adapter):
+        for _ in range(300):
+            if not paths.update_marker.exists():
+                break
+            await asyncio.sleep(0.01)
+        assert [s.agent_session_id for s in adapter.resumed] == [kept["agentSessionId"]]
+        assert (await _row(paths, continued["sessionId"]))["interrupted"] is None
+        assert (await _row(paths, kept["sessionId"]))["interrupted"] is None
 
 
 async def test_a_pane_that_ended_while_hage_was_away_is_ended_at_the_next_sweep(paths: Paths):
