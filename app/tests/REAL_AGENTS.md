@@ -19,6 +19,14 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
   (default `agy`), `HAGE_CODEX` (default `codex`; a codex test also skips with no
   `$CODEX_HOME/auth.json` to copy), `HAGE_CURSOR` (default `cursor-agent`; its tests pass `--model` `HAGE_CURSOR_TEST_MODEL`,
   default `composer-2.5`).
+- At its end a run writes the tested-with version (#925, `tests/tested_with.py`): each agent whose
+  real-agent tests were all selected and all passed gets the version of its binary and the date,
+  in its `tested.json`, the "Tested with" table of `app/README.md` and the support matrix. A
+  `tested-with:` line for each agent says what changed, or why nothing did (failed, skipped,
+  deselected, not run). A filtered run (`-k`, `-m`, `--deselect`) stamps only the agents whose
+  tests it all ran. A run that names test paths, or runs on xdist workers (`-n`), writes nothing:
+  it cannot tell which real-agent tests it left out. A test counts for each agent it names in its
+  parameter id or as a word of its name (`omps` counts for omp).
 - Each step has a deadline (`START_LIMIT`, `TURN_LIMIT`, `ASK_LIMIT`, `EXIT_LIMIT`). A
   binary that does not answer fails the test with its name. It does not hang.
 - The tests use model usage. claude runs with `model=haiku`. omp and pi run with
@@ -47,7 +55,7 @@ What they do, for `claude` (through `claude-agent-acp`), `omp`, `pi` (through `p
 | `test_claude_steers_a_running_turn` | During a `sleep 15` tool call, a second prompt steers claude's turn (`sent: steered`): one turn, the answer follows the steer, and the steer shows once. claude's Bash tool does not refuse `sleep 15; echo slept` (#871's `sleep N` rule), and runs it in the foreground; the steer arrives during the call, and claude moves the call to the background to take it (`backgroundedToDeliverMessage`). Run live on claude 2.1.311, 2026-12-04: passes 2 of 2 (#872). |
 | `test_omp_steers_a_running_turn_through_hages_extension` | omp loads only a hage extension for the test daemon (`--no-extensions -e`, so the installed one and the live daemon stay out). Its hello during `session/new` joins the created row, and a prompt during the turn steers it. |
 | `test_a_codex_escalation_asked_over_the_app_server_and_allowed_runs_it` | codex in `default` sends an escalated `touch` to hage over the app-server gate (reviewer `user`). The test allows it, and the file exists. |
-| `test_a_real_sweep_takes_hages_own_app_server_for_no_second_writer` | hage's own `codex app-server` holds the thread's lock and rollout; a real sweep shows one codex row, driven, with no second writer. |
+| `test_a_real_sweep_takes_hages_own_codex_app_server_for_no_second_writer` | hage's own `codex app-server` holds the thread's lock and rollout; a real sweep shows one codex row, driven, with no second writer. |
 | `test_codex_steers_a_running_turn` | During a `sleep 15`, a second prompt steers codex's turn (`turn/steer`), and the answer follows the steer. |
 | `test_a_codex_fork_remembers_what_its_parent_was_told` | `thread/fork` of an idle parent in a new app-server; the child says the parent's word. |
 | `test_omp_with_no_extension_interrupts_the_turn_then_sends` | With no extension, a prompt during an omp turn interrupts it, then runs (`sent: interrupted`). |

@@ -9,6 +9,8 @@ branch in the daemon).
 from __future__ import annotations
 
 import fnmatch
+import inspect
+import json
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
@@ -176,6 +178,27 @@ class ReadResult:
     # A byte cap stopped the read short of the end. The fleet measured ~113 MB; a read
     # that quietly swallowed a 22 MB session would be the thing this app exists not to do.
     truncated: bool = False
+
+
+TESTED_FILE = "tested.json"
+
+
+@dataclass(frozen=True)
+class TestedWith:
+    """The agent version on which the last `just test-real` passed every real-agent test of the
+    agent, and the date of that run. `check`: the doctor check whose version it is. `None`
+    version and date: not tested yet."""
+
+    __test__ = False
+
+    check: str
+    version: str | None = None
+    date: str | None = None
+
+
+def tested_file(adapter: object) -> Path:
+    """The adapter extension's `tested.json`: beside the adapter's module."""
+    return Path(inspect.getfile(type(adapter))).with_name(TESTED_FILE)
 
 
 class UnsupportedOperation(Exception):
@@ -770,6 +793,12 @@ class AgentAdapter:
     pane_asks: str | None = None
     hook_note: tuple[str, str] | None = None
     interrupt_title: str | None = None
+
+    @property
+    def tested_with(self) -> TestedWith | None:
+        """From the extension's `tested.json`, which `just test-real` writes; `None` without one."""
+        path = tested_file(self)
+        return TestedWith(**json.loads(path.read_text())) if path.is_file() else None
 
     def herdr_names_sessions(self) -> bool:
         """Whether Herdr names this agent's session in a pane, so a first prompt that waits for

@@ -201,6 +201,21 @@ file: steer, asks, liveness and standing text still work with the old one. The a
 agy with `--dangerously-skip-permissions`, so the hook is their only gate. Without it they ask
 nobody, and agy's own policy decides.
 
+### Tested with
+
+Each agent's version on which all of hage's real-agent tests last passed, and the date of that
+run. The tests run before each release (`just test-real`), and that run writes this table. hage
+may work on other versions too. The version is the one `hage doctor` reads from the named binary.
+
+| Agent | Tested with | Date |
+|---|---|---|
+| claude | not tested yet | |
+| omp | not tested yet | |
+| pi | not tested yet | |
+| agy | not tested yet | |
+| codex | not tested yet | |
+| cursor | not tested yet | |
+
 ### Upgrade
 
 `hage update` installs the new code, restarts hage, and resumes the sessions that the restart
