@@ -1514,9 +1514,12 @@ async def main():
     app = ToadApp(agent_data=agent, project_dir=sys.argv[2])
     async with app.run_test(size=(60, 30)) as pilot:
         def options():
-            return [o for o in app.screen.query(Option) if o.region]
-
-        await until(pilot, lambda: len(options()), 3, "the dialog's choices")
+            asked = app.screen.query(Question)
+            laid_out = [o for o in app.screen.query(Option) if o.region]
+            labels = [str(o.query_one("#label").content) for o in laid_out]
+            if len(asked) != 1 or labels != [a.text for a in asked.first().options]:
+                return []
+            return laid_out
 
         def asked():
             questions = app.screen.query(Question)
@@ -1529,6 +1532,7 @@ async def main():
             print(asked())
 
         for n in (0, 0, 2):
+            await until(pilot, lambda: len(options()), 3, "the dialog's choices")
             await pilot.click(options()[n])
             await shown(f"click choice {n}")
         await pilot.press("up", "space")
