@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 from test_extension_load import host_for, statuses, write_ext
+from test_web import browser
 
 from hage import preflight
 from hage.cli import RemoteError
@@ -206,6 +207,63 @@ async def test_an_agent_switched_off_stays_until_the_restart(paths: Paths, built
         listed = await call(paths, "agent.list")
         assert [a["agent"] for a in listed["agents"]] == ["fake"]
         assert row(await call(paths, "extensions.list"), "tortoise")["restartNeeded"] is False
+
+
+async def test_the_icon_of_an_agent_switched_off_is_served_until_the_restart(
+    paths: Paths, builtins: Path
+):
+    async with daemon_with(paths, builtins), browser(paths) as b:
+        await call(paths, "extensions.setOn", {"id": "tortoise", "on": False})
+        served = await b.get("/ext/tortoise/shell.svg")
+    async with daemon_with(paths, builtins), browser(paths) as b:
+        gone = await b.get("/ext/tortoise/shell.svg")
+    assert (served.status_code, served.text, gone.status_code) == (200, "<svg/>", 404)
+
+
+@pytest.mark.parametrize("lists_extensions", [True, False])
+async def test_doctor_follows_the_running_daemon_until_the_restart(
+    paths: Paths, builtins: Path, capsys, monkeypatch, lists_extensions: bool
+):
+    from hage import extension_host
+    from hage.cli import _main
+    from hage.client import Client
+
+    if not lists_extensions:
+        # An agent caller: the daemon refuses it `extensions.list`, but not `agent.list`.
+        given = Client.call
+
+        async def refusing(self, method, params=None, on_notification=None):
+            if method == "extensions.list":
+                raise RemoteError(-32001, "refused")
+            return await given(self, method, params, on_notification)
+
+        monkeypatch.setattr(Client, "call", refusing)
+
+    daemon_py = builtins / "tortoise" / "daemon.py"
+    daemon_py.write_text(
+        daemon_py.read_text().replace(
+            "    hook = None\n",
+            (
+                "    class hook:\n"
+                "        @staticmethod\n"
+                "        def state(home): return {'installed': True, 'settings': '/x/s.json'}\n"
+            ),
+        )
+    )
+    monkeypatch.setattr(extension_host, "BUILTINS", builtins)
+    doctor = ["--home", str(paths.home), "doctor"]
+    async with daemon_with(paths, builtins):
+        await call(paths, "extensions.setOn", {"id": "tortoise", "on": False})
+        await _main(doctor)
+        window = capsys.readouterr().out
+    await _main(doctor)
+    after = capsys.readouterr().out
+    assert (
+        "  off   tortoise\n        off at the next daemon start; until then the daemon runs"
+        " its agents\n"
+    ) in window
+    assert "hook installed, agent off" not in window
+    assert "hook installed, agent off" in after and "off at the next daemon start" not in after
 
 
 async def test_hage_extensions_says_an_adapter_extension_needs_a_restart(
