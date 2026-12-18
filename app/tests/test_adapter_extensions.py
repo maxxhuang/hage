@@ -220,11 +220,24 @@ async def test_the_icon_of_an_agent_switched_off_is_served_until_the_restart(
     assert (served.status_code, served.text, gone.status_code) == (200, "<svg/>", 404)
 
 
+@pytest.mark.parametrize("lists_extensions", [True, False])
 async def test_doctor_follows_the_running_daemon_until_the_restart(
-    paths: Paths, builtins: Path, capsys, monkeypatch
+    paths: Paths, builtins: Path, capsys, monkeypatch, lists_extensions: bool
 ):
     from hage import extension_host
     from hage.cli import _main
+    from hage.client import Client
+
+    if not lists_extensions:
+        # An agent caller: the daemon refuses it `extensions.list`, but not `agent.list`.
+        given = Client.call
+
+        async def refusing(self, method, params=None, on_notification=None):
+            if method == "extensions.list":
+                raise RemoteError(-32001, "refused")
+            return await given(self, method, params, on_notification)
+
+        monkeypatch.setattr(Client, "call", refusing)
 
     daemon_py = builtins / "tortoise" / "daemon.py"
     daemon_py.write_text(

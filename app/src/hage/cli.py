@@ -2034,7 +2034,7 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
     """Local, so it still answers when the daemon cannot start."""
     from . import preflight
 
-    running, runs_agents = await _running_daemon(paths) or (None, set())
+    running, runs_agents = await _running_daemon(paths)
     diagnosis = preflight.diagnose(paths, running=runs_agents)
     width = max(len(d.feature.words) for d in diagnosis.features) + 2
     out: list[str] = []
@@ -2127,20 +2127,23 @@ def _doctor_models(paths: Paths, agents: dict[str, Any], problems: bool = False)
     return ["models", *lines] if lines else []
 
 
-async def _running_daemon(paths: Paths) -> tuple[dict[str, dict[str, Any]], set[str]] | None:
-    """A running daemon's extension rows by id, and the extensions whose agents it runs."""
-    with contextlib.suppress(OSError, DaemonUnreachable, RemoteError):
+async def _running_daemon(paths: Paths) -> tuple[dict[str, dict[str, Any]] | None, set[str]]:
+    """A running daemon's extension rows by id, and the extensions whose agents it runs.
+    Each call can fail alone: an agent caller may read `agent.list` but not `extensions.list`."""
+    rows: dict[str, dict[str, Any]] | None = None
+    runs_agents: set[str] = set()
+    with contextlib.suppress(OSError, DaemonUnreachable):
         client = await Client.connect(paths)
         try:
-            listed = await client.call("extensions.list")
-            agents = await client.call("agent.list")
+            with contextlib.suppress(RemoteError):
+                listed = await client.call("extensions.list")
+                rows = {r["id"]: r for r in listed["extensions"]}
+            with contextlib.suppress(RemoteError):
+                forms = [a["form"] for a in (await client.call("agent.list"))["agents"]]
+                runs_agents = {f["extension"] for f in forms if f["extension"]}
         finally:
             await client.close()
-        forms = [a["form"] for a in agents["agents"]]
-        return {r["id"]: r for r in listed["extensions"]}, {
-            f["extension"] for f in forms if f["extension"]
-        }
-    return None
+    return rows, runs_agents
 
 
 def _doctor_extensions(
