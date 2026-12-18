@@ -74,7 +74,7 @@ records the measured delay.
 | S21 | Long-idle ask (no answer for minutes) | H, A | stays `pending` while the agent is really waiting. No clock may close it |
 | S22 | No-gate agent runs a tool that would need approval elsewhere | N | no ask, no **waiting on you**, ever |
 | S23 | The agent withdraws its own request (ACP `$/cancel_request`; claude-agent-acp when its inner claude dies) | A | within T: `ended-elsewhere` / `nobody` / `unknown`; a late answer is refused |
-| S24 | A new prompt is sent while an ask is open | A | omp (cancels the turn): `ended-elsewhere` / `nobody` / `not-run` within T. claude (queues): the ask stays open and answerable |
+| S24 | A new prompt is sent while an ask is open | A | omp (hage interrupts the turn to send the prompt): within T `cancelled` / `hage`, note "the turn was interrupted to send a new prompt"; the agent does not run the tool; a late answer is refused. claude (queues): the ask stays open and answerable |
 | S25 | The agent process is killed while an ask is open | A | within T: `ended-elsewhere` / `nobody` / `not-run`; session `exited-crashed`; a late answer is refused |
 | S26 | Observe-only agent stops at its own dialog, then the human approves / denies / presses Esc, or the agent is killed | O | **waiting on you** within T (an ask with no options); `hage allow` refused, naming the agent's terminal; then `ended-elsewhere` / `dialog` / `ran` or `not-run`; killed: `nobody` / `not-run` |
 | S27 | The banner "Nothing is waiting on you" is shown | all | true at that moment: no live agent of any surface is stopped at a question |

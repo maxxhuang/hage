@@ -1731,6 +1731,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 128 adds `ownTerminal` to a session's facts (`hage.sessions.get`, `resolve`): true when
   hage does not drive the session and it was started outside hage or runs in a pane, so its own
   terminal runs it. It is false while hage drives a session it took over.
+  Level 129 adds `data-plate-h` to the `<svg>` of the view `ctx.node`: the height of the node's
+  plate, which sits at the svg's top left; the rest of the svg's height is the room for the
+  node's strip. The built-in `lanes` joins its family lines to the plate with it.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2700,9 +2703,11 @@ daemon halves changed, the page does not reload.
   lanes scroll to the side when they do not fit. In a lane the most urgent block comes first (the
   Assistant's tier, then the most recent). A group's header has a dot (the task's colour, grey for
   Unassigned; the kind's colour for a kind), its name, the repo (the folder most of the task's
-  sessions run in) and its count of sessions. In a family, a rail runs from each parent to its
-  indented children, past any nested branches. Each elbow is crimson when the child has an open
-  ask, or uses the kind's colour when the child needs you for a loose end.
+  sessions run in) and its count of sessions. In a family, a rail runs from the bottom of each
+  parent's plate (the node inside the card) down its indented children, past any nested branches,
+  and an elbow enters each child's plate at its middle, as in the Constellation's Stack. Each elbow
+  is crimson when the child has an open ask, or uses the kind's colour when the child needs you for
+  a loose end.
   When the most urgent member is a child, a line over the block says "in this lane for its child
   ↓ <its name>" and the child has a thin outline in the group colour. With **Children** collapsed (card G's setting), a
   family is its parent alone, in the parent's lane, and a child with an ask or a red loose end is a
