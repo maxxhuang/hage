@@ -11,6 +11,7 @@ import pytest
 from conftest import call, running_daemon
 from test_turn_index import FileAdapter, calls, ends, said, write
 
+from hage import jsonrpc
 from hage.adapters.base import Discovered
 from hage.client import RemoteError
 from hage.inference import REQUEST_SYSTEM, TURN_LINE_SYSTEM, Inference
@@ -142,6 +143,26 @@ async def test_a_bad_limit_is_refused(paths: Paths, tmp_path):
             await call(
                 paths, "session.activity", {"sessionId": d.store.list()[0].session_id, "limit": 0}
             )
+
+
+@pytest.mark.parametrize(
+    ("method", "params"),
+    [("session.activity", {}), ("session.read", {}), ("session.range", {"start": 0})],
+)
+async def test_a_session_whose_transcript_is_gone_is_refused(
+    paths: Paths, tmp_path, method, params
+):
+    adapter, path = ended_session(tmp_path, turns=1)
+    async with running_daemon(paths, adapter) as d:
+        await call(paths, "session.discover")
+        sid = d.store.list()[0].session_id
+        path.unlink()
+        with pytest.raises(RemoteError) as refused:
+            await call(paths, method, {"sessionId": sid, **params})
+    assert refused.value.code == jsonrpc.UNAVAILABLE
+    assert f"session {sid}: its transcript is gone or not written yet ({path})" in str(
+        refused.value
+    )
 
 
 async def test_the_sweep_infers_a_live_turn_s_request_at_open_and_its_line_at_close(

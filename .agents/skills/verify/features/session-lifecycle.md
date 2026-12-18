@@ -18,6 +18,8 @@ A user creates an agent session that hage drives. They prompt it and watch its t
   in the header undoes a Close for 10 s.
 - `inventory`: an explicit all-date scan lists on-disk candidates without adopting them;
   adoption is a separate snapshot selection.
+- `transcript gone` (#844): `hage activity` and `hage read` refuse a session whose transcript
+  file was deleted, with a message, and the daemon logs no traceback.
 - `daemon log`: the daemon writes `$HAGE_HOME/daemon.log` itself, and a watcher that leaves adds
   no ERROR line (#548).
 
@@ -120,6 +122,12 @@ Preconditions: the baseline in `README.md`.
   Now write `CODEX_THREAD_ID=BB` and run `"$VH" hage prompt A echo:x`: it exits 1 with `hage: too
   many agent hops since the user last prompted; ask the user`, and A's journal has no new
   `turn_started`. Empty `extra.env` and cancel both turns with `session.cancel`.
+- **Transcript gone (#844).** Make a codex session `gone`, prompt it `echo:hello` and stop it.
+  Delete its rollout: `rm "$(find "$HV_ROOT/home/.codex/sessions" -name 'rollout-*.jsonl')"`.
+  `"$VH" record lc-gone-activity "$VH" hage activity gone` and `"$VH" record lc-gone-read "$VH"
+  hage read gone` each show `[exit 1]` with `hage: session s_…: its transcript is gone or not
+  written yet (<path>), so there is nothing to read`. No output has `FileNotFoundError`, and
+  `grep -c "rpc session\.\(activity\|read\) failed" "$HV_ROOT/h/daemon.log"` prints `0`.
 
 ## Gotchas
 
