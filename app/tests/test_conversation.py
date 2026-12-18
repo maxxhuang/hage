@@ -1560,7 +1560,7 @@ def test_the_patch_lets_a_click_or_space_check_and_clear_a_check_box_choice(tmp_
         },
     }
     # Toad 0.6.20: a click only moves the cursor to a choice, Space does nothing, and each new
-    # dialog puts the cursor on its first line. Decline is no check box: it sends nothing.
+    # dialog puts the cursor on its first line.
     expected = [
         "['☑ A', '☐ B', 'Decline'] 0",
         "['☐ A', '☐ B', 'Decline'] 0",

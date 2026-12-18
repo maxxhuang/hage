@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 WAIT = 30.0
+EVERY_TICK = 0
 LOADING_SEEN = []
 
 
@@ -141,8 +142,7 @@ async def until(pilot, ready, what, step=0.02):
 async def opened(pilot, card) -> list:
     card.expanded = True
     LOADING_SEEN.append(loading(card))
-    # Each tick, so that the next close comes in the first tick the details show.
-    await until(pilot, lambda: not loading(card), f"{card.id} stays loading", step=0)
+    await until(pilot, lambda: not loading(card), f"{card.id} stays loading", step=EVERY_TICK)
     return signature(card)
 
 
