@@ -16,7 +16,7 @@ import pytest
 from conftest import call, running_daemon
 
 from hage import control as control_module
-from hage import discovery, launch_agent, uninstall, update, version_check, web_agent
+from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
 from hage.cli import _main
 from hage.client import ping
 
@@ -492,6 +492,39 @@ async def test_daemon_stop_says_how_many_driven_sessions_it_interrupted(
     assert code == 0
     assert "interrupted 1 session" in out
     assert "`hage resume --interrupted` resumes it" in out
+
+
+async def test_daemon_stop_ends_when_the_daemon_takes_connections_but_does_not_answer(
+    paths, monkeypatch, capsys
+):
+    stopped = asyncio.Event()
+    answers = {
+        "daemon.ping": {"pid": 4242},
+        "agent.sessionEnv": {"names": []},
+        "update.status": {"supervisor": None},
+    }
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if stopped.is_set():
+                continue
+            writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+            await writer.drain()
+
+    def stop(pid: int, kind: str) -> bool:
+        stopped.set()
+        return True
+
+    monkeypatch.setattr(discovery, "stop_process", stop)
+    monkeypatch.setattr(control_module, "STOP_WAIT", 0.5)
+    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        server.close()
+    assert code == 1
+    assert "takes connections after its stop, but does not answer" in capsys.readouterr().err
 
 
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):

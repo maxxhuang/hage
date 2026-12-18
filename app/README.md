@@ -563,9 +563,11 @@ leaves the plist as it is.
   It says when the code is not the installed hage: run `hage daemon restart` then. `--json` gives
   the same facts.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
-  again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the daemon. It waits for the daemon to end. The sessions that
-  the daemon drove end as at any daemon stop; the command says how many, and that
-  `hage resume --interrupted` resumes them.
+  again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
+  daemon. It waits up to 15 s for the daemon to end; if the daemon still answers, or takes
+  connections but does not answer them, it says so and exits 1. The sessions that the daemon drove
+  end as at any daemon stop; the command says how many, and that `hage resume --interrupted`
+  resumes them.
 - `hage daemon stop` also writes `daemon.stopped` in the home. While that file exists, no command
   starts the daemon, and a command says: "the daemon was stopped with `hage daemon stop`; run
   `hage daemon start`". A hook does not start it either. `hage web` serves the page and says so.
