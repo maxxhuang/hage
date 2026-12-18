@@ -67,10 +67,14 @@ and has a **channel**: a way into the agent's own process that starts a turn the
 the message in the agent's own queue, where it starts its own turn after the turn that runs.
 The message starts a turn. Until then it is **held**: while a turn runs, while the human has a
 draft in the pane, while the session is live outside hage with no channel, or after it exited. A
-held message never steers or interrupts a turn, and the human's own prompt goes first. Only if
-the human turns it on, a channel with its own queue takes a message during a turn, to run after
-that turn. A channel that **only queues** (claude) can check neither idle nor a draft, so hage
-uses it only when the human turns the queue on, also for an idle session.
+held message never steers or interrupts a turn, and the human's own prompt goes first. One state
+is idle although hage still waits on the prompt: the agent sent the end of its run, but its bridge
+holds the prompt open (claude-agent-acp while a background subagent runs, #923). If the session
+can steer, hage steers the message into that open prompt, where it starts the next run; a bridge
+without `_session/steering` keeps the message held. Only if the human turns it on, a channel with
+its own queue takes a message during a turn, to run after that turn. A channel that **only
+queues** (claude) can check neither idle nor a draft, so hage uses it only when the human turns
+the queue on, also for an idle session.
 
 A **receipt** is what the agent says later about a message it took into its queue: that it holds
 it for the human to allow, or that it ran it after all. When the agent **lets go** of a message
@@ -87,7 +91,8 @@ address `assistant` names the Assistant; hage can have more than one Assistant l
 
 Any session can send to any session hage knows; only the Assistant and triggers may wake. Each
 message carries a **hop**: one more than the hop of the turn that sent it. A turn the human or a
-scheduled prompt starts has hop 0, and a turn an agent message starts has that message's hop, so a
+scheduled prompt starts has hop 0, and a turn an agent message starts (or a run it starts in a held
+prompt) has that message's hop, so a
 chain of agents answering each other stops at the **hop limit** (`maxHops`, a core setting: 10 by
 default, in Settings → Agent access) until the human prompts. A Drive prompt from an agent session
 names that session as the turn's sender, carries its hop plus one, and is refused at the same limit.
