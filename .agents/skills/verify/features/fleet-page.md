@@ -229,6 +229,19 @@ Preconditions: the baseline in `README.md`.
   set to One block and Children expanded. The parent's rail reaches the second child past the
   first child's subtree. The grandchild connects to the first child on its own rail. Narrow the
   window and check that the group still contains all cards as the lane scrolls sideways.
+  Measure the lines: codex `papa`, its children `kid1`, `kid2`, `kid3` (`--parent papa --start
+  blank`, in that order), `grand` (`--parent kid1 --start blank`), and for a ghost run `gone` with
+  three children, then `hage stop gone` and `hage forget gone`. From the skill folder `node
+  scripts/lanes_family_lines.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" lines >
+  "$EVIDENCE/lines.json"`. In Columns (Full and Plain), Swimlanes and Matrix it checks each pair
+  against the child's and the parent's `rect.plate`: the elbow leaves the rail at the parent
+  plate's left + 13 × 12.5/11 px, ends at the child plate's left edge, at its middle; the rail
+  starts at the parent plate's bottom edge with no gap down to the last child's elbow; a ghost's
+  dashed elbow ends at its root's plate, at its middle, with no gap and no overlap of dashed
+  pieces from the ghost's bottom. It allows 1 px, prints one JSON and exits 1 on any miss. It
+  measures plates, not card boxes: the plate sits inside the card's padding and strip room, so a
+  line can meet the box and still miss the plate, which is how these lines broke before. It
+  writes `lines-<layout>-<details>-junction.png`, the first junction at 4×.
 - **Lanes groups (collapse and drag).** With two tasks and an unassigned session running (codex,
   prompt `slow`), the Running lane has three groups. From the skill folder `node
   scripts/lanes_groups_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" groups run unassigned
