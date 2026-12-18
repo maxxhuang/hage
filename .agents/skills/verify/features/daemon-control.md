@@ -6,6 +6,7 @@
 
 - `daemon-stop-marks`: `hage daemon stop` ends the daemon and leaves `daemon.stopped`; a later `hage ls` refuses with "the daemon was stopped with `hage daemon stop`". `hage daemon status` says "not running; stopped on purpose", and hage web's `/api/rpc` answers `{"error":"daemon-stopped"}`.
 - `daemon-start-clears`: `hage daemon start` removes the mark and starts the daemon again; `hage ls` answers.
+- `daemon-stop-continued-elsewhere`: a session that the stop marked interrupted and that a person continues outside hage while the daemon is down loses its mark at the next `hage daemon start` (#912).
 - `daemon-status`: `hage daemon status` shows the pid, the code path, "matches the installed hage" and the owner (none, in a verify instance).
 - `web-control`: `hage web start` runs a detached `hage web` on a port, `hage web status` lists it, and `hage web stop` ends every `hage web` of the home.
 
@@ -18,6 +19,7 @@
 
 Preconditions: the baseline in `README.md`. Use the verify instance only. No real `launchctl` or `systemctl` is run: the instance's home is not the default home, so no LaunchAgent serves it (`launch_agent.serves`), and the status shows owner "none".
 
+- `daemon-stop-continued-elsewhere`: `"$VH" record daemon-stop-continued-elsewhere .agents/skills/verify/scripts/interrupted_continued_elsewhere.sh` from the repo root, with `VH` and `HV_ROOT` exported (`export VH HV_ROOT` after `up`). The script starts a fake codex session, stops the daemon, runs one turn on the same thread with the fake `codex app-server` by hand (the rollout grows from 1 to 2 lines), starts the daemon and waits one sweep (70 s). It prints `interrupted mark after the terminal run: None` and exits 0. Before the fix it printed the mark (`{'at': ..., 'turnCut': False}`) and exited 1. It stops and starts the daemon: the doctor's daemon lines fail until `down` and `up`.
 - `daemon-status`: `"$VH" record daemon-status "$VH" hage daemon status`. Exit 0; the output says `daemon: running` and a pid.
 - `daemon-stop-marks`: `"$VH" record daemon-stop-marks "$VH" hage daemon stop`. Exit 0 and prints "It interrupted no session." (a verify instance drives no session unless the run started one; then it says "It interrupted N sessions" and names `hage resume --interrupted`). Then `ls "$HV_ROOT/h/daemon.stopped"` (the instance's `HAGE_HOME`) exists. `"$VH" record daemon-stop-marks-refused "$VH" hage ls` exits 1 and prints "stopped with `hage daemon stop`". `"$VH" record daemon-stop-marks-status "$VH" hage daemon status` says "daemon: not running; stopped on purpose". `"$VH" rpc session.list '{}'` returns `{"error":"daemon-stopped"}`.
 - `daemon-start-clears`: `"$VH" record daemon-start-clears "$VH" hage daemon start`. Exit 0, the mark is gone, and `"$VH" hage ls` answers. From now on `"$VH" doctor` fails on its daemon lines: it checks the daemon pid that `up` recorded, and that daemon is gone. Run `"$VH" down` and `eval "$("$VH" up)"` before a step that needs the doctor.
