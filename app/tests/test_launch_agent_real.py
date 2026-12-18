@@ -205,7 +205,7 @@ async def test_launchd_runs_the_daemon_and_brings_it_back_after_a_kill(monkeypat
     folder.mkdir()
     paths = Paths(home=home, ledger=root / "ledger").ensure()
     plist = folder / f"{label}.plist"
-    body = launch_agent.plist_body(
+    spec = launch_agent.daemon_job(
         python=sys.executable,
         path_env=os.environ["PATH"],
         stderr=paths.daemon_stderr,
@@ -214,7 +214,7 @@ async def test_launchd_runs_the_daemon_and_brings_it_back_after_a_kill(monkeypat
     target = f"gui/{os.getuid()}/{label}"
     pids: list[int] = []
     try:
-        plist.write_bytes(plistlib.dumps(body))
+        plist.write_bytes(plistlib.dumps(spec.body))
         done = launchctl("bootstrap", f"gui/{os.getuid()}", str(plist))
         assert done.returncode == 0, done.stderr
         first = await answering(paths)
@@ -242,13 +242,15 @@ async def test_web_job_serves_and_uninstall_removes_it(launch_job, monkeypatch):
     job = launch_job(WEB_PREFIX)
     monkeypatch.setattr(launch_agent, "WEB_LABEL", job.label)
     port = free_port()
-    written = launch_agent.write_web_plist(
-        python=sys.executable,
-        path_env=os.environ["PATH"],
-        port=port,
-        log=job.paths.web_stderr,
-        # The web job starts no daemon, so it leaves no process behind but its own.
-        env={**job_env(job), "HAGE_AUTOSTART": "0"},
+    written = launch_agent.write(
+        launch_agent.web_job(
+            python=sys.executable,
+            path_env=os.environ["PATH"],
+            port=port,
+            log=job.paths.web_stderr,
+            # The web job starts no daemon, so it leaves no process behind but its own.
+            env={**job_env(job), "HAGE_AUTOSTART": "0"},
+        )
     )
     assert written["plist"] == job.plist
     loaded, text = launch_agent.load(job.label)
@@ -274,13 +276,13 @@ async def test_stop_then_start_moves_the_daemon_job_through_disabled(launch_job,
     # `serves` allows only the default home, for the one label per machine. The test label is ours.
     monkeypatch.setattr(launch_agent, "serves", lambda home: True)
     paths = job.paths
-    body = launch_agent.plist_body(
+    spec = launch_agent.daemon_job(
         python=sys.executable,
         path_env=os.environ["PATH"],
         stderr=paths.daemon_stderr,
         env=job_env(job),
     )
-    launch_agent.write_body(body, label=job.label)
+    launch_agent.write(spec)
     loaded, text = launch_agent.load(job.label)
     assert loaded, text
     first = await answering(paths)

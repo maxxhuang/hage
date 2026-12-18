@@ -204,6 +204,15 @@ async def test_a_spawn_forks_by_default_where_the_parents_agent_can(
     assert (row["origin"], row["forked"]) == ("created", True)
 
 
+async def test_a_fork_keeps_a_parents_mode_that_no_create_may_state(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter
+):
+    parent = await on_disk(paths, adapter, "terminal-1")
+    daemon.store.set_mode(parent["sessionId"], "yolo")
+    child = await call(paths, "session.new", {"parent": parent["sessionId"]})
+    assert (child["forked"], child["mode"]) == (True, "yolo")
+
+
 async def test_a_spawn_without_fork_starts_blank(
     daemon: Daemon, paths: Paths, adapter: FakeAdapter
 ):

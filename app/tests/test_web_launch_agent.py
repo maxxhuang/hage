@@ -251,8 +251,10 @@ async def test_a_web_job_still_listed_after_the_wait_keeps_the_web_plist(
     paths, fake_launch_agent, monkeypatch, capsys
 ):
     monkeypatch.setattr(launch_agent, "UNLOAD_WAIT", 0.0)
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
     )
     fake_launch_agent.linger(10**6)
     code = await _main(["--home", str(paths.home), "web", "uninstall"])
@@ -271,8 +273,10 @@ async def test_uninstall_with_no_web_plist_is_not_an_error(
 
 
 async def test_a_failed_web_unload_keeps_the_web_plist(paths, adapter, fake_launch_agent, capsys):
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
     )
     fake_launch_agent.exit(5)
     code = await _main(["--home", str(paths.home), "web", "uninstall"])
@@ -285,8 +289,10 @@ async def test_web_uninstall_starts_no_daemon_when_none_is_up(
     paths, fake_launch_agent, monkeypatch
 ):
     monkeypatch.setenv(AUTOSTART_ENV, "1")
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
     )
     code = await _main(["--home", str(paths.home), "web", "uninstall"])
     assert code == 0
