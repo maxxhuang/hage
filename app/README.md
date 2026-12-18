@@ -5667,7 +5667,9 @@ more questions shows one question at a time: **‹ Back** and **Next ›** move 
 bar above has a segment for each question and one for **Review** (click a segment to go there).
 Your answers stay when you move. **Review** lists each question with its answer, or "no
 answer", and a **Change** link to it; **Send answers** is on Review only, and only when every
-question has an answer. **Decline** is on every step (#801).
+question has an answer. **Decline** is on every step (#801). In the Conversation tab, the step
+shows above the ask's verbatim input, and the conversation under the ask gets smaller first
+(down to its minimum height), so the current question and its buttons are in sight (#805).
 
 - **claude** (`AskUserQuestion`): hage advertises ACP `elicitation.form`, so claude-agent-acp
   turns the tool on and sends each call as one form: a field per question (one choice,

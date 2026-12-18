@@ -10,6 +10,9 @@
 .ctx .cbody.conv-head{flex:0 1 auto;padding-top:6px}
 /* a long ask scrolls in the head, and its answers stay in sight at the head's foot on a short screen */
 .conv-head .ask pre.verbatim{max-height:min(16vh,7.5em);overflow:auto}
+/* a stepped Question puts its form above the verbatim input, which repeats the questions */
+.conv-head .ask:has(.qform.stepped){display:flex;flex-direction:column}
+.conv-head .ask:has(.qform.stepped) > :is(.plabel,pre.verbatim){order:1}
 .conv-head .ask .answers{position:sticky;bottom:-10px;z-index:1;padding:6px 0 10px;
   background:linear-gradient(var(--signal-wash),var(--signal-wash)),var(--panel)}
 
@@ -22,7 +25,8 @@
 body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100vw - min(var(--conv-w,980px),calc(100vw - 120px)) - 56px)}
 .ctx-inline.panel-wide{position:relative}
 
-.conv-slot{flex:1 1 auto;height:var(--conv-h,640px);min-height:200px;margin:0 14px 8px;
+/* the slot takes what the head leaves, down to its min-height, so an ask in the head gives way last */
+.conv-slot{flex:1 1 0;height:var(--conv-h,640px);min-height:200px;margin:0 14px 8px;
   border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule);background:var(--toad-bg)}
 .ctx-docked .conv-slot{height:auto}
 .conv-slot.conv-said{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;
