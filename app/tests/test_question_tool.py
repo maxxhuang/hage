@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
+from hage import acp_proxy
 from hage.adapters import extension_hook
 from hage.adapters.base import HookCall, UnsupportedOperation
 from hage.adapters.extension_hook import ExtensionHook, ExtensionHookPart
@@ -66,6 +67,34 @@ def test_a_question_event_is_an_ask_held_only_by_the_hook(read) -> None:
         {"question": "Which sizes?", "header": "", "choices": ["S", "M"], "multiSelect": True},
     ]
     assert hook.options[1]["takesFeedback"] is True
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["Blue", "Red"],
+        [{"label": "Blue"}, {"label": "Red", "description": "Warm"}],
+        ["Blue", {"label": "Red"}, {"description": "no label"}],
+    ],
+    ids=["strings", "objects", "mixed"],
+)
+def test_a_choice_is_its_label_whether_the_agent_sends_a_string_or_an_object(options) -> None:
+    hook = omp_hook.read(
+        "question", payload(questions=[{"question": "Which colour?", "options": options}])
+    )
+    assert hook.options[0]["questions"][0]["choices"] == ["Blue", "Red"]
+    assert hook.tool_call["rawInput"]["questions"][0]["options"] == options
+
+
+def test_an_object_options_description_shows_in_the_question_dialog() -> None:
+    options = [{"label": "Blue"}, {"label": "Red", "description": "Warm"}]
+    hook = omp_hook.read(
+        "question", payload(questions=[{"question": "Which colour?", "options": options}])
+    )
+    [question] = hook.options[0]["questions"]
+    descriptions = acp_proxy._descriptions(hook.tool_call, question)
+    card = acp_proxy._question_card("a1", question, 0, 1, question["choices"], descriptions, [])
+    assert "- **Blue**\n- **Red**: Warm" in card["content"][0]["content"]["text"]
 
 
 def test_a_question_with_nothing_to_ask_passes() -> None:

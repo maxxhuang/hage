@@ -738,7 +738,8 @@ class _Sessions:
         """Start a turn (API level 11): `{sent, refused, woke, requestId}`; `requestId` (API
         level 18) is the started turn's key, else None. With `ifIdle`, core checks in
         one step that the session has no turn, no open ask and no queued prompt, and else
-        refuses (`busy`, `ask`, `queued`): it never steers and never queues. A session hage
+        refuses (`busy`, `ask`, `queued`): it never queues, and it steers only into a prompt
+        the agent's bridge holds open after the run's end (`sent`: `steered`, #923). A session hage
         does not drive is `not-driven`; with `wake`, an exited one is resumed headless first,
         unless another process runs it. Without `ifIdle`, a turn that runs gets it as a Send
         would (`sent`: `steered`, `queued` or `interrupted`). From a plain handler.

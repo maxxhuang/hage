@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import (
     agent_schedules,
@@ -508,6 +508,10 @@ _STARTS_AN_UNPROMPTED_TURN = frozenset(
 )
 
 
+def _is_subagent_update(body: dict[str, Any]) -> bool:
+    return bool(((body.get("_meta") or {}).get("hage") or {}).get("parentCall"))
+
+
 def _latest_updates(updates: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     """The last `limit` updates or a few more, from a point where a view can start."""
     if len(updates) <= limit:
@@ -760,6 +764,12 @@ def _session_starter(sender: str, hop: int) -> dict[str, Any]:
     return _starter(None, sender, hop)
 
 
+def _starter_of(origin: dict[str, Any]) -> dict[str, Any] | None:
+    if origin.get("from") not in ("extension", "session"):
+        return None
+    return {k: origin[k] for k in live_channel.STARTER}
+
+
 def _turn_source(starter: dict[str, Any] | None) -> str:
     return history.source_of(starter["extension"]) if starter else "hage"
 
@@ -962,6 +972,11 @@ class LiveSession:
         self.follower: asyncio.Task[None] | None = None
         # A turn hage did not prompt (#300), as (requestId, from): nothing waits on its end.
         self.unprompted_turn: tuple[str, str] | None = None
+        # claude-agent-acp holds a prompt open after its run's end while a background
+        # subagent runs (0.89.1, #923). The cycle a steer cuts off still sends its own cost
+        # update.
+        self.cycle: Literal["running", "held", "steered"] = "running"
+        self.steered_by: dict[str, Any] | None = None
         # Where a scheduled prompt's record is looked for.
         self.transcript_tail: Tail | None = None
         # The `turnId` of each turn in flight, by request id, its final message so far, and
@@ -2238,6 +2253,10 @@ class Daemon:
         one, else a turn the agent started (as #231 writes one)."""
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
+        if live.turns and kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body):
+            live.cycle = "running"
+        elif live.turns and live.cycle == "running" and adapter.unprompted_turn_end(body):
+            live.cycle, live.steered_by = "held", None
         if not live.in_turn and kind in _STARTS_AN_UNPROMPTED_TURN:
             self._open_unprompted_turn(live, self._new_scheduled_prompt(live, adapter))
         elif live.unprompted_turn is not None and kind == "usage_update":
@@ -2374,6 +2393,7 @@ class Daemon:
         request_id = live.request_ids.pop(turn, None)
         starter = live.starters.pop(turn, None)
         start = live.starts.pop(turn, None)
+        live.cycle, live.steered_by = "running", None
         if starter and request_id:
             self._end_origin(live.session_id, request_id, start)
         agent = self._agent_of(live)
@@ -5369,11 +5389,22 @@ class Daemon:
         """Never a plain prompt into a running turn where the agent could fold it in: a
         true steer, else the agent's own fact, `queue` or `interrupt`."""
         adapter = self.adapters[row.agent_type]
+        # Set before the await: the steered cycle's updates can come before the steer's reply.
+        before = live.cycle
+        if live.turns:
+            live.cycle = "steered"
+        if before == "held":
+            live.steered_by = _starter_of(origin)
         steered: bool | None = None
         if getattr(live.agent, "can_steer", False):
             steered = await live.agent.steer(text)
         elif adapter.steers_through_extension:
             steered = await self._steer_through_extension(row.session_id, text)
+        if not steered:
+            if live.cycle == "steered":
+                live.cycle = before
+            if before == "held":
+                live.steered_by = None
         if steered:
             # Neither agent streams the steer back, so hage shows what it sent.
             live.publish(
@@ -5470,11 +5501,7 @@ class Daemon:
     ) -> asyncio.Future[str]:
         idle = not live.in_turn
         request_id, at = new_request_id(), time.time()
-        starter = (
-            {k: origin[k] for k in live_channel.STARTER}
-            if origin.get("from") in ("extension", "session")
-            else None
-        )
+        starter = _starter_of(origin)
         # Steps the agent holds back from before this turn must not land in it (agy, #545).
         if catch_up := getattr(live.agent, "catch_up", None):
             catch_up()
@@ -5703,7 +5730,7 @@ class Daemon:
             start["woken"] = wake_note or f"woken by the extension {extension}"
             row = self.store.get(session_id)
         await self._fresh_size(session_id)
-        if if_idle and (reason := self._not_idle(live, row)):
+        if if_idle and (reason := self._not_idle(live, row, held_prompt_is_idle=True)):
             return _refused(reason, woke)
         request_id = None
         if live.in_turn:
@@ -5788,11 +5815,15 @@ class Daemon:
             self._extension_replies.pop(call_id, None)
         return answer.get("outcome") if isinstance(answer, dict) else None
 
-    def _not_idle(self, live: LiveSession, row: Any) -> str | None:
+    def _not_idle(
+        self, live: LiveSession, row: Any, *, held_prompt_is_idle: bool = False
+    ) -> str | None:
         if self.store.pending_asks(row.session_id):
             return "ask"
         if len(live.turns) > 1 or live.held_prompts or row.unsent_prompt:
             return "queued"
+        if held_prompt_is_idle and live.cycle == "held" and getattr(live.agent, "can_steer", False):
+            return None
         return "busy" if live.in_turn else None
 
     async def extension_stop(
@@ -5885,7 +5916,7 @@ class Daemon:
         none = {"extension": None, "sender": None, "hop": 0, "origin": None, "rule": None}
         if live.turns:
             turn = min(live.turns, key=live.turns.__getitem__)
-            starter = live.starters.get(turn)
+            starter = live.steered_by or live.starters.get(turn)
             return {
                 "source": _turn_source(starter),
                 **(starter or none),

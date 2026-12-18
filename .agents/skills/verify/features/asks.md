@@ -74,7 +74,7 @@ Preconditions: the baseline in `README.md`.
   the line that `adapters/hage_extension.ts` writes to `$HV_ROOT/h/daemon.sock`
   (`hook.permission`, `agent: "omp"`, `event: "question"`, the payload with `sessionId` set to
   the row's `agentSessionId`, the omp pid from `pgrep -P <daemon pid>`, `toolCallId` and
-  `questions`, each with plain-string `options`),
+  `questions`, each with `options` as labels or `{label, description}` objects (#433)),
   and keep the connection open for the reply. Start `"$VH" hage watch "$S"` and the headless
   Toad (as in **Question in Toad**) first, then raise the ask. Toad shows the dialog. Enter
   picks the first choice, and the reply line has `"stdout": {"answers": …}`. `watch` shows
