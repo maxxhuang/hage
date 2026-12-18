@@ -455,17 +455,28 @@ def create_app(
             await client.close()
 
     # An extension's files (its page half, icons, assets), only while the daemon lists it as
-    # loaded, and only from the folder it found: a local copy that shadows a built-in wins.
+    # loaded or still runs an agent it registered (an adapter extension switched off stays
+    # until the restart), and only from the folder it found: a local copy that shadows a
+    # built-in wins.
     @app.get("/ext/{ext_id}/{path:path}")
     async def extension_file(ext_id: str, path: str) -> Response:
         try:
             listed = await call_daemon("extensions.list", None)
+            row = next(
+                (
+                    e
+                    for e in listed["extensions"]
+                    if e["id"] == ext_id and e["status"] != "shadowed"
+                ),
+                None,
+            )
+            if row and row["status"] != "loaded":
+                forms = (await call_daemon("agent.list", None))["agents"]
+                if all(a["form"]["extension"] != ext_id for a in forms):
+                    row = None
         except Refused as r:
             return r.response
-        row = next(
-            (e for e in listed["extensions"] if e["id"] == ext_id and e["status"] == "loaded"), None
-        )
-        if row is None:
+        if row is None or row["folder"] is None:
             return PlainTextResponse(f"no loaded extension {ext_id!r}", status_code=404)
         folder = Path(row["folder"]).resolve()
         file = (folder / path).resolve()

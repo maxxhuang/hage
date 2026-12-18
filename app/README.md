@@ -563,9 +563,11 @@ leaves the plist as it is.
   It says when the code is not the installed hage: run `hage daemon restart` then. `--json` gives
   the same facts.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
-  again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the daemon. It waits for the daemon to end. The sessions that
-  the daemon drove end as at any daemon stop; the command says how many, and that
-  `hage resume --interrupted` resumes them.
+  again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
+  daemon. It waits about 15 s for the daemon to end; if the daemon still answers, or takes
+  connections but does not answer them, it says so and exits 1. The sessions that the daemon drove
+  end as at any daemon stop; the command says how many, and that `hage resume --interrupted`
+  resumes them.
 - `hage daemon stop` also writes `daemon.stopped` in the home. While that file exists, no command
   starts the daemon, and a command says: "the daemon was stopped with `hage daemon stop`; run
   `hage daemon start`". A hook does not start it either. `hage web` serves the page and says so.
@@ -2201,7 +2203,9 @@ lowest is the default agent until Settings names one. Every agent is one: the bu
 - **Restart needed.** The daemon takes the agents at its start. A reload, an edit or the on/off
   switch of an adapter extension changes nothing in the running daemon: `hage extensions` and
   Settings → Extensions say **restart needed** until the next daemon start. Other extensions
-  still reload at once.
+  still reload at once. An adapter extension switched off stays in use until then: hage web
+  still serves its icon, and `hage doctor` checks its agent as on and says "off at the next
+  daemon start".
 - **An agent that is off** (`hage extensions off pi`, then a daemon start): hage does not find,
   list, start or show its sessions, and `agent.list` has no entry for it. Its rows stay in
   `hage.db` and come back when it is on again. Its hook stays installed and lets every call

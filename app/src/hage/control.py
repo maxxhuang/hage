@@ -32,6 +32,11 @@ from .paths import Paths
 ACTIONS = ("start", "stop", "restart", "status")
 WEB_LABEL = launch_agent.WEB_LABEL
 STOP_WAIT = 15.0
+CHECK_WAIT = 1.0
+STILL_THERE = {
+    "answers": "the daemon still answers after its stop.",
+    "silent": "the daemon still takes connections after its stop, but does not answer them.",
+}
 
 
 def mark_stopped(paths: Paths, supervisor: dict[str, str] | None) -> None:
@@ -298,8 +303,8 @@ async def _stop(paths: Paths) -> int:
         clear_stopped(paths)
         print(f"hage daemon stop: the daemon (pid {answer['pid']}) did not stop.", file=sys.stderr)
         return 1
-    if not await _gone(paths):
-        print("hage daemon stop: the daemon still answers after its stop.", file=sys.stderr)
+    if (seen := await _seen_after_stop(paths)) is not None:
+        print(f"hage daemon stop: {STILL_THERE[seen]}", file=sys.stderr)
         return 1
     interrupted = _interrupted_text(answer.get("drivenSessions", 0))
     print(
@@ -309,11 +314,22 @@ async def _stop(paths: Paths) -> int:
     return 0
 
 
-async def _gone(paths: Paths) -> bool:
-    async def absent() -> bool:
-        return await ping(paths) is None
+async def _seen_after_stop(paths: Paths) -> str | None:
+    """None once no daemon takes a connection; else what the last check saw, after STOP_WAIT s."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + STOP_WAIT
+    while (seen := await _stop_check(paths)) is not None and loop.time() < deadline:
+        await asyncio.sleep(0.1)
+    return seen
 
-    return bool(await poll_until(absent, STOP_WAIT, 0.1))
+
+async def _stop_check(paths: Paths) -> str | None:
+    # asyncio can leave a connection open with no answer when it accepts it as the server closes.
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            return None if await ping(paths) is None else "answers"
+    except TimeoutError:
+        return "silent"
 
 
 async def _job_stopped(paths: Paths, job: dict[str, str]) -> bool:
