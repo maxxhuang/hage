@@ -26,6 +26,8 @@ const MEASURE = String.raw`(() => {
   const SC = 12.5 / 11, TOL = 1;
   const R = (el) => el.getBoundingClientRect();
   const px = (v) => parseFloat(v) || 0;
+  const near = (a, b) => Math.abs(a - b) <= TOL;
+  const r1 = (v) => Math.round(v * 10) / 10;
   const name = (card) => card.querySelector(".line-text, .nm")?.textContent?.trim() || card.dataset.session;
   const plateOf = (card) => {
     const p = card.querySelector(":scope > svg.view-node rect.plate");
@@ -47,22 +49,22 @@ const MEASURE = String.raw`(() => {
         const height = s.height.endsWith("px") ? px(s.height) : padB - px(s.bottom) - top;
         const width = s.width.endsWith("px") ? px(s.width) : 0;
         const dashed = s.borderLeftStyle === "dashed" || s.borderBottomStyle === "dashed";
+        const radius = px(s.borderBottomLeftRadius);
         const bl = s.borderLeftStyle === "none" ? 0 : px(s.borderLeftWidth), bb = s.borderBottomStyle === "none" ? 0 : px(s.borderBottomWidth);
         if (bl) out.push({v: true, x: left + bl / 2, y1: top, y2: top + height, dashed, el, pseudo});
-        if (bb) out.push({v: false, y: top + height - bb / 2, x1: left, x2: left + width, dashed, el, pseudo});
+        if (bb) out.push({v: false, y: top + height - bb / 2, x1: left, x2: left + width, w: bb, radius, dashed, el, pseudo});
       }
     }
     return out;
   }
-  const near = (a, b) => Math.abs(a - b) <= TOL;
-  const r1 = (v) => Math.round(v * 10) / 10;
   function railRun(lines, x, from, to) {
     const segs = lines.filter((l) => l.v && near(l.x, x)).map((l) => [l.y1, l.y2]).sort((a, b) => a[0] - b[0]);
     const gaps = [];
     let at = from;
     for (const [a, b] of segs) { if (b < from) continue; if (a > at + TOL) gaps.push([r1(at - from), r1(a - from)]); at = Math.max(at, b); if (at >= to) break; }
     if (at < to - TOL) gaps.push([r1(at - from), r1(to - from)]);
-    return {top: segs.length ? r1(Math.min(...segs.map((s) => s[0])) - from) : null, gaps};
+    const overlaps = segs.slice(1).map((s, i) => r1(segs[i][1] - s[0])).filter((o) => o > TOL);
+    return {top: segs.length ? r1(Math.min(...segs.map((s) => s[0])) - from) : null, gaps, overlaps};
   }
   function elbowInto(lines, card, plate) {
     const c = R(card);
@@ -71,34 +73,43 @@ const MEASURE = String.raw`(() => {
     return hs[0] || null;
   }
   const pairs = [], ghosts = [], misses = [];
+  const counts = {elbows: 0, laterColoured: 0, ghostRoots: 0};
   const miss = (what, where) => misses.push({what, ...where});
   for (const fam of document.querySelectorAll(".ext-lanes .fam")) {
-    const lines = linesIn(fam).filter((l) => !l.dashed);
+    const famLines = linesIn(fam).filter((l) => !l.dashed);
     for (const pb of fam.querySelectorAll(".lbranch")) {
       const pc = pb.querySelector(":scope > .lcard");
-      const kids = [...pb.children].filter((c) => c.matches(".lbranch")).map((b) => b.querySelector(":scope > .lcard"));
-      if (!pc || !kids.length) continue;
+      const kbs = [...pb.children].filter((c) => c.matches(".lbranch"));
+      if (!pc || !kbs.length) continue;
+      const lines = famLines.filter((l) => l.el.closest(".lbranch")?.parentElement === pb);
       const up = plateOf(pc), railX = up.left + 13 * SC;
       const at = {parent: name(pc)};
       const elbows = [];
-      for (const kc of kids) {
+      kbs.forEach((kb, i) => {
+        const kc = kb.querySelector(":scope > .lcard");
         const p = plateOf(kc), e = elbowInto(lines, kc, p), where = {...at, kid: name(kc)};
-        const row = {...where, plate: p.plate};
-        if (!e) { miss("no elbow into the child's card", where); pairs.push(row); continue; }
+        const row = {...where, plate: p.plate, first: i === 0};
+        pairs.push(row);
+        if (!e) { miss("no elbow into the child's card", where); return; }
         const v = lines.find((l) => l.v && l.el === e.el && l.pseudo === e.pseudo);
-        Object.assign(row, {railX: [r1(v ? v.x : e.x1), r1(railX)], elbowEnd: [r1(e.x2), r1(p.left)], elbowY: [r1(e.y), r1(p.mid)]});
+        const startWant = i === 0 ? up.bottom : R(kbs[i - 1]).bottom;
+        Object.assign(row, {width: e.w, radius: e.radius, railX: [r1(v ? v.x : e.x1), r1(railX)], elbowEnd: [r1(e.x2), r1(p.left)],
+          elbowY: [r1(e.y), r1(p.mid)], start: [v ? r1(v.y1) : null, r1(startWant)]});
+        counts.elbows++;
+        if (i > 0 && e.w >= 2) counts.laterColoured++;
         if (!near(row.railX[0], railX)) miss("the elbow leaves the rail away from parent plate left + 13*sc", {...where, got: row.railX[0], want: row.railX[1]});
         if (!near(e.x2, p.left)) miss("the elbow ends off the child plate's left edge", {...where, got: row.elbowEnd[0], want: row.elbowEnd[1]});
         if (!near(e.y, p.mid)) miss("the elbow is off the child plate's middle", {...where, got: row.elbowY[0], want: row.elbowY[1]});
-        elbows.push({y: e.y, x: row.railX[0]});
-        pairs.push(row);
-      }
+        if (e.radius !== 0) miss("the elbow's corner is rounded", {...where, got: e.radius, want: 0});
+        if (!v || !near(v.y1, startWant)) miss(i === 0 ? "the first child's elbow does not start at the parent plate's bottom edge"
+          : "a later child's elbow does not start at the bottom of the sibling block above it", {...where, got: row.start[0], want: row.start[1]});
+        elbows.push(e.y);
+      });
       if (!elbows.length) continue;
-      const seenRailX = elbows[0].x, last = Math.max(...elbows.map((e) => e.y)), run = railRun(lines, seenRailX, up.bottom, last);
-      const rail = {...at, x: seenRailX, under: r1(R(pc).bottom - up.bottom), to: r1(last - up.bottom), top: run.top, gaps: run.gaps};
+      const last = Math.max(...elbows), run = railRun(lines, railX, up.bottom, last);
+      pairs.push({rail: {...at, x: r1(railX), under: r1(R(pc).bottom - up.bottom), to: r1(last - up.bottom), top: run.top, gaps: run.gaps}});
       if (run.top === null || !near(run.top, 0)) miss("the rail does not start at the parent plate's bottom edge", {...at, got: run.top, want: 0});
       if (run.gaps.length) miss("the rail has a gap before the last child's elbow", {...at, gaps: run.gaps});
-      pairs.push({rail});
     }
   }
   for (const runEl of document.querySelectorAll(".ext-lanes .lghostrun")) {
@@ -109,39 +120,51 @@ const MEASURE = String.raw`(() => {
     for (const fam of runEl.querySelectorAll(":scope > .fam")) {
       const rc = fam.querySelector(":scope > .lbranch > .lcard"), p = plateOf(rc), e = elbowInto(lines, rc, p), where = {...at, root: name(rc)};
       if (!e) { miss("no dashed elbow into the root's card", where); continue; }
-      const row = {...where, elbowEnd: [r1(e.x2), r1(p.left)], elbowY: [r1(e.y), r1(p.mid)], startX: [r1(e.x1), r1(railX)]};
+      const row = {...where, radius: e.radius, elbowEnd: [r1(e.x2), r1(p.left)], elbowY: [r1(e.y), r1(p.mid)], startX: [r1(e.x1 + e.w / 2), r1(railX)]};
+      counts.ghostRoots++;
       if (!near(e.x2, p.left)) miss("the ghost's elbow ends off the root plate's left edge", {...where, got: row.elbowEnd[0], want: row.elbowEnd[1]});
       if (!near(e.y, p.mid)) miss("the ghost's elbow is off the root plate's middle", {...where, got: row.elbowY[0], want: row.elbowY[1]});
-      elbows.push(e);
+      if (!near(row.startX[0], railX)) miss("the ghost's elbow leaves the rail away from ghost left + 13*sc", {...where, got: row.startX[0], want: row.startX[1]});
+      if (e.radius !== 0) miss("the ghost's elbow corner is rounded", {...where, got: e.radius, want: 0});
+      elbows.push(e.y);
       ghosts.push(row);
     }
     if (!elbows.length) continue;
-    const x = lines.filter((l) => l.v).sort((a, b) => Math.abs(a.x - elbows[0].x1) - Math.abs(b.x - elbows[0].x1))[0]?.x ?? railX;
-    const last = Math.max(...elbows.map((e) => e.y)), run = railRun(lines, x, g.bottom, last);
-    const vs = lines.filter((l) => l.v && near(l.x, x)).map((l) => [l.y1, l.y2]).sort((a, b) => a[0] - b[0]);
-    const overlaps = vs.slice(1).map((s, i) => r1(vs[i][1] - s[0])).filter((o) => o > TOL);
-    ghosts.push({rail: {...at, x: r1(x), to: r1(last - g.bottom), top: run.top, gaps: run.gaps, overlaps}});
+    const last = Math.max(...elbows), run = railRun(lines, railX, g.bottom, last);
+    ghosts.push({rail: {...at, x: r1(railX), to: r1(last - g.bottom), top: run.top, gaps: run.gaps, overlaps: run.overlaps}});
     if (run.top === null || !near(run.top, 0)) miss("the ghost's rail does not start at the ghost's bottom edge", {...at, got: run.top, want: 0});
     if (run.gaps.length) miss("the ghost's rail has a gap before the last root's elbow", {...at, gaps: run.gaps});
-    if (overlaps.length) miss("dashed rail pieces overlap (their dashes merge)", {...at, overlaps});
+    if (run.overlaps.length) miss("dashed rail pieces overlap (their dashes merge)", {...at, overlaps: run.overlaps});
   }
-  return {pairs, ghosts, misses};
+  if (!counts.elbows) miss("no family elbow measured", {});
+  if (!counts.laterColoured) miss("no 2 px elbow of a later child measured", {});
+  if (!counts.ghostRoots) miss("no ghost run measured", {});
+  return {counts, pairs, ghosts, misses};
 })()`;
 
-// A clip of the page (not the window) around the first junction of a family, or of a ghost run.
-const JUNCTION = (ghost) => String.raw`(() => {
-  const kid = ${ghost ? `document.querySelector(".ext-lanes .lghostrun > .fam > .lbranch > .lcard")`
-    : `[...document.querySelectorAll(".ext-lanes .lbranch > .lbranch > .lcard")].find((c) => !c.closest(".lghostrun"))`};
-  if (!kid) return null;
-  kid.scrollIntoView({block: "center", inline: "center"});
+const shotClip = (shot) => String.raw`(() => {
   const R = (el) => el.getBoundingClientRect();
   const plate = (card) => R(card.querySelector(":scope > svg.view-node rect.plate") || card);
-  const up = ${ghost ? `R(kid.closest(".lghostrun").querySelector(":scope > .lghost"))` : `plate(kid.parentElement.parentElement.querySelector(":scope > .lcard"))`};
+  const kids = [...document.querySelectorAll(".ext-lanes .lbranch > .lbranch > .lcard")].filter((c) => !c.closest(".lghostrun"));
+  const parentPlate = (kid) => plate(kid.parentElement.parentElement.querySelector(":scope > .lcard"));
+  let kid = null, up = null, top = null;
+  if (${JSON.stringify(shot)} === "ghost") {
+    kid = document.querySelector(".ext-lanes .lghostrun > .fam > .lbranch > .lcard");
+    if (kid) { up = R(kid.closest(".lghostrun").querySelector(":scope > .lghost")); top = up.bottom; }
+  } else if (${JSON.stringify(shot)} === "later") {
+    kid = kids.find((c) => c.parentElement.previousElementSibling?.matches(".lbranch") && getComputedStyle(c, "::before").borderBottomWidth === "2px");
+    if (kid) { up = parentPlate(kid); top = R(kid.parentElement.previousElementSibling).bottom; }
+  } else {
+    kid = kids[0];
+    if (kid) { up = parentPlate(kid); top = up.bottom; }
+  }
+  if (!kid) return null;
+  kid.scrollIntoView({block: "center", inline: "center"});
   const p = plate(kid);
-  return {x: up.left - 30 + scrollX, y: up.bottom - 30 + scrollY, width: p.left - up.left + 90, height: p.top + p.height / 2 - up.bottom + 60};
+  return {x: up.left - 30 + scrollX, y: top - 30 + scrollY, width: p.left - up.left + 90, height: p.top + p.height / 2 - top + 60};
 })()`;
 
-const combos = [["columns", "full"], ["columns", "plain"], ["swimlanes", "full"], ["matrix", "full"]];
+const combos = ["columns", "swimlanes", "matrix"].flatMap((layout) => [[layout, "full"], [layout, "plain"]]);
 const report = {combos: {}, misses: 0, measured: 0};
 try {
   await send("Page.enable"); await send("Runtime.enable");
@@ -155,21 +178,21 @@ try {
     await sleep(7000);
     const got = await evalJs(MEASURE);
     const key = `${layout}-${details}`;
-    for (const [ghost, shot] of [[false, "junction"], [true, "ghost"]]) {
-      if (!(await evalJs(JUNCTION(ghost)))) continue;
+    for (const shot of ["junction", "later", "ghost"]) {
+      if (!(await evalJs(shotClip(shot)))) continue;
       await sleep(400);
-      const clip = await evalJs(JUNCTION(ghost));
+      const clip = await evalJs(shotClip(shot));
       const s = await send("Page.captureScreenshot", {format: "png", clip: {...clip, scale: 4}});
       if (s.result?.data) writeFileSync(`${outDir}/${prefix}-${key}-${shot}.png`, Buffer.from(s.result.data, "base64"));
     }
-    report.combos[key] = {pairs: got.pairs, ghosts: got.ghosts, misses: got.misses};
+    report.combos[key] = got;
     report.misses += got.misses.length;
-    report.measured += got.pairs.filter((p) => p.kid).length + got.ghosts.filter((g) => g.root).length;
+    report.measured += got.counts.elbows + got.counts.ghostRoots;
   }
 } finally {
   ws.close();
   chrome.kill();
 }
-report.ok = report.misses === 0 && report.measured > 0;
+report.ok = report.misses === 0;
 console.log(JSON.stringify(report, null, 1));
 process.exit(report.ok ? 0 : 1);
