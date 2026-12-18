@@ -1516,7 +1516,7 @@ async def main():
         def options():
             questions = app.screen.query(Question)
             laid_out = [o for o in app.screen.query(Option) if o.region]
-            labels = [str(o.query_one("#label").content) for o in laid_out]
+            labels = [str(label.content) for o in laid_out for label in o.query("#label")]
             if len(questions) != 1 or labels != [a.text for a in questions.first().options]:
                 return []
             return laid_out
