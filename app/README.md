@@ -4784,7 +4784,7 @@ The page also acts:
   edge; in the Ledger: the bottom edge; in the sheet: the left and right
   edges, and the sheet's own drag is the height; opening the Conversation lifts the sheet to
   full height). A drag makes the panel at most the window's height less 32 px, folded top bar or
-  not. A drag on the left or top edge moves
+  not, and, except the sheet, no wider than the room left of the Assistant's Rail. A drag on the left or top edge moves
   that edge and keeps the opposite one; an anchored panel then stays where you left it until you
   pick another session. This browser keeps the size across reloads and daemon or bridge restarts.
   **Settings → Session panel → Conversation
