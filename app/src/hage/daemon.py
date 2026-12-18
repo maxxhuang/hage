@@ -508,6 +508,10 @@ _STARTS_AN_UNPROMPTED_TURN = frozenset(
 )
 
 
+def _is_subagent_update(body: dict[str, Any]) -> bool:
+    return bool(((body.get("_meta") or {}).get("hage") or {}).get("parentCall"))
+
+
 def _latest_updates(updates: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     """The last `limit` updates or a few more, from a point where a view can start."""
     if len(updates) <= limit:
@@ -2248,7 +2252,7 @@ class Daemon:
         one, else a turn the agent started (as #231 writes one)."""
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
-        if live.turns and kind in _STARTS_AN_UNPROMPTED_TURN:
+        if live.turns and kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body):
             live.prompt_held = False
         elif live.turns and adapter.unprompted_turn_end(body):
             live.prompt_held = True

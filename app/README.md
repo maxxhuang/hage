@@ -1938,7 +1938,7 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   refuses with `refused` = `busy`, `ask` or `queued`, and never steers or queues. One
   exception (#923): when the agent's bridge holds the prompt open after the agent sent its
   run's end (claude-agent-acp while a background subagent runs), and no new run has started
-  since, the session counts as idle if it can steer. The prompt is then steered into the open
+  since (a subagent's own output is not a new run), the session counts as idle if it can steer. The prompt is then steered into the open
   prompt (`sent: steered`, `requestId` `None`), where it starts the next run, and
   `hage.sessions.turn` gives its `sender` and `hop` until the open prompt ends. A session
   hage does not drive (exited, in a terminal or a Herdr pane, foreign) is `not-driven`. With

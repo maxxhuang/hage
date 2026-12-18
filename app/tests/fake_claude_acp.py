@@ -25,7 +25,9 @@ Options:
   --steering      offer `_session/steering`. The prompt `hold` sends its run's end (the
                   `usage_update` with a cost) and is never answered, as claude-agent-acp 0.89.1
                   holds a prompt while a background subagent runs (#923). A steer into it runs
-                  a cycle: `steered <text>`, then a `usage_update` with a cost
+                  a cycle: `steered <text>`, then a `usage_update` with a cost. `hold subagent`
+                  then sends a subagent's `tool_call` (`_meta.claudeCode.parentToolUseId`),
+                  `hold tool` a main-stream one
 """
 
 from __future__ import annotations
@@ -81,6 +83,20 @@ def usage(session_id: str, cost: float | None, origin: str | None = None) -> Non
         body["cost"] = {"amount": cost, "currency": "USD"}
     if origin:
         body["_meta"] = {"_claude/origin": {"kind": origin}}
+    update(session_id, body)
+
+
+def tool_call(session_id: str, parent: str | None) -> None:
+    claude: dict = {"toolName": "Read"}
+    if parent:
+        claude["parentToolUseId"] = parent
+    body = {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "t-after",
+        "title": "Read a file",
+        "status": "pending",
+        "_meta": {"claudeCode": claude},
+    }
     update(session_id, body)
 
 
@@ -218,9 +234,11 @@ async def handle(request: dict) -> dict | None:
                 {"sessionUpdate": "config_option_update", "configOptions": config_options()},
             )
             return {"stopReason": "end_turn"}
-        if words == "hold":
+        if words in ("hold", "hold subagent", "hold tool"):
             text(session_id, "working")
             usage(session_id, 0.01)
+            if words != "hold":
+                tool_call(session_id, "t-agent" if words == "hold subagent" else None)
             holding.add(session_id)
             await asyncio.get_running_loop().create_future()
         if words != "/context":

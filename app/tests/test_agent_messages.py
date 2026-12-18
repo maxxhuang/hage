@@ -1457,3 +1457,31 @@ async def test_a_driven_session_whose_bridge_holds_its_prompt_after_the_run_gets
     assert (steer["sender"], steer["hop"]) == (m["sender"]["id"], m["hop"])
     assert [u["sessionUpdate"] for u in updates].count("turn_started") == 1
     assert (turn["sender"], turn["hop"]) == (m["sender"]["id"], m["hop"])
+
+
+@pytest.mark.parametrize(
+    ("after_run", "delivery", "why"),
+    [("subagent", "delivered", None), ("tool", "held", "in a turn")],
+)
+async def test_after_a_held_prompts_run_only_a_main_stream_call_starts_a_new_run(
+    paths, adapter, capsys, monkeypatch, tmp_path, after_run, delivery, why
+):
+    claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP), "--steering"))
+    async with running_daemon(
+        paths, adapter, adapters={"fake": adapter, "claude": claude}
+    ) as daemon:
+        a = await new(paths, "build-api")
+        b = await call(
+            paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"}
+        )
+        await call(
+            paths,
+            "session.prompt",
+            {"sessionId": b["sessionId"], "text": f"hold {after_run}", "wait": False},
+        )
+        await journal_until(
+            daemon, b["sessionId"], lambda us: any(u["sessionUpdate"] == "tool_call" for u in us)
+        )
+        await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
+        (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
+    assert (m["delivery"], m["why"]) == (delivery, why)
