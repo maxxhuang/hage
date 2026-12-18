@@ -875,6 +875,9 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 128 adds `ownTerminal` to a session's facts (`hage.sessions.get`, `resolve`): true for a
   foreign session or one in a pane while hage does not drive it. The Assistant keeps a mark of
   each session it saw `live` with `ownTerminal`, and drops its items when it closes.
+  Level 129 adds `data-plate-h` to the `<svg>` of the view `ctx.node`: the plate's height; the
+  plate sits at the svg's top left, over the room for the node's strip. The built-in `lanes`
+  joins its family lines to the plate with it, as the Constellation's Stack does.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.
