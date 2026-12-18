@@ -1252,6 +1252,29 @@ test("a view's ctx.node gives core the view's options; level 67: glow false asks
     ["s_4", {under: false, folded: undefined, view: null, glow: true, plain: true, width: 240}]]);
 });
 
+const viewNodeWith = (deps) => new Function(...Object.keys(deps), `${require("node:fs").readFileSync(
+  require("node:path").join(__dirname, "../../src/hage/web/static/fleet.js"), "utf8")
+  .match(/\nfunction viewNode\([\s\S]*?\n}\n/)[0]}; return viewNode;`)(...Object.values(deps));
+
+test("level 129: the svg of a view node carries data-plate-h, its height less the room measured under the plate", async () => {
+  const nodeOn = async (modules) => {
+    const {host} = page({rows: Object.keys(modules).map((url) => row(url.split("/")[2])), modules});
+    await host.boot();
+    return viewNodeWith({extRow: () => item, extForm: (x) => x, NODE_W: 304, Ext: host, glowOf: () => null, parentOf: () => null,
+      startBadge: () => null, wireNodeParts: () => {}, s: (tag, props, ...kids) => el(tag, props, kids)});
+  };
+  const bare = await nodeOn({});
+  const roomy = await nodeOn({"/ext/a/page.js": mod((hage) => {
+    hage.session.edge("room", {measure: (x, ctx) => 24 * ctx.sc, draw: () => null});
+  })});
+  const face = bare("s_1", {plain: false}), svg = roomy("s_1", {plain: false});
+  assert.equal(Number(face.dataset.plateH), face.attrs.height);
+  assert.ok(svg.attrs.height > face.attrs.height + 24);
+  assert.ok(Math.abs(Number(svg.dataset.plateH) - face.attrs.height) < 1e-9, "the plate keeps the bare node's height");
+  const plain = roomy("s_1", {plain: true});
+  assert.equal(Number(plain.dataset.plateH), plain.attrs.height);
+});
+
 test("a view's ctx.node takes a width only when it is a finite number above 0; else the default", async () => {
   let ctx = null;
   const asked = [];
