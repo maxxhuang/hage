@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -147,9 +148,17 @@ async def test_a_bad_limit_is_refused(paths: Paths, tmp_path):
 
 @pytest.mark.parametrize("method", ["session.activity", "session.read"])
 async def test_a_session_whose_transcript_is_gone_is_refused(paths: Paths, tmp_path, method):
-    """#844: unavailable, naming the session and the file; not an internal FileNotFoundError."""
     adapter, path = ended_session(tmp_path, turns=1)
+    loop_thread = threading.get_ident()
+    checked: list[int] = []
     async with running_daemon(paths, adapter) as d:
+        readable_path = d._readable_path
+
+        def recording(row):
+            checked.append(threading.get_ident())
+            return readable_path(row)
+
+        d._readable_path = recording
         await call(paths, "session.discover")
         sid = d.store.list()[0].session_id
         path.unlink()
@@ -157,6 +166,7 @@ async def test_a_session_whose_transcript_is_gone_is_refused(paths: Paths, tmp_p
             await call(paths, method, {"sessionId": sid})
     assert refused.value.code == jsonrpc.UNAVAILABLE
     assert f"session {sid}: its transcript is gone ({path})" in str(refused.value)
+    assert checked and loop_thread not in checked
 
 
 async def test_the_sweep_infers_a_live_turn_s_request_at_open_and_its_line_at_close(

@@ -571,6 +571,28 @@ async def test_a_created_chat_has_activity_and_a_list_row_as_a_foreign_chat_has(
     assert row["transcript"] == str(config / "acp-sessions" / CHAT / "store.db")
 
 
+async def test_a_chat_whose_transcript_is_gone_still_reads_its_store(roots, paths):
+    chats, projects = roots
+    one_turn_store(chats)
+    path = transcript(projects, CHAT)
+    adapter = CursorAdapter(chats=str(chats), projects=str(projects))
+    async with running_daemon(paths, None, adapters={"cursor": adapter}) as d:
+        d.store.adopt(
+            session_id="s_c",
+            agent_type="cursor",
+            agent_session_id=CHAT,
+            cwd=WORKSPACE,
+            transcript_path=str(path),
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        path.unlink()
+        read = await call(paths, "session.read", {"sessionId": "s_c"})
+        activity = await call(paths, "session.activity", {"sessionId": "s_c"})
+    assert any(u.get("rawOutput") == "hello\n" for u in read["updates"])
+    assert len(activity["entries"]) == 2
+
+
 async def test_a_created_chat_shows_its_branch_in_the_list(tmp_path, roots, paths):
     chats, projects = roots
     config = tmp_path / "config"

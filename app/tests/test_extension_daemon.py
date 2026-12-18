@@ -295,14 +295,16 @@ async def test_a_daemon_half_reads_jobs_as_session_background_jobs_gives_them(pa
     assert [j["state"] for j in gone["backgroundJobs"]] == ["ended", "done"]
 
 
-async def test_a_daemon_half_reads_sessions_and_transcripts(paths, adapter):
+async def test_a_daemon_half_reads_sessions_and_transcripts(paths, adapter, tmp_path):
     probe(paths)
+    transcript = tmp_path / "x-1.jsonl"
+    transcript.touch()
     adapter.on_disk.append(
         Discovered(
-            agent_session_id="x-1", path="/t/x-1.jsonl", cwd="/w", last_activity_at=time.time()
+            agent_session_id="x-1", path=str(transcript), cwd="/w", last_activity_at=time.time()
         )
     )
-    adapter.records["/t/x-1.jsonl"] = [
+    adapter.records[str(transcript)] = [
         {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "hello"}}
     ]
     async with running_daemon(paths, adapter) as daemon:
@@ -311,7 +313,7 @@ async def test_a_daemon_half_reads_sessions_and_transcripts(paths, adapter):
         form = await call(paths, "ext.probe.session", {"id": sid})
         tail = await call(paths, "ext.probe.tail", {"id": sid})
         assert await call(paths, "ext.probe.session", {"id": "s_none"}) is None
-    assert form["id"] == sid and form["cwd"] == "/w" and form["transcript"] == "/t/x-1.jsonl"
+    assert form["id"] == sid and form["cwd"] == "/w" and form["transcript"] == str(transcript)
     assert form["state"] == "ended" and form["attention"] is None
     assert tail["updates"][0]["content"]["text"] == "hello"
     assert set(tail["cursor"]) == {

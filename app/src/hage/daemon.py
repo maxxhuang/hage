@@ -7139,7 +7139,7 @@ class Daemon:
         return (row, *self._transcript_of_row(row))
 
     def _transcript_of_row(self, row: Any) -> tuple[AgentAdapter, str]:
-        path = self._read_path(row)
+        path = self._readable_path(row)
         if not path or row.agent_type not in self.adapters:
             raise OperationUnavailable(
                 f"session {row.session_id} has no transcript on disk to read"
@@ -7150,7 +7150,20 @@ class Daemon:
         """Whether the journal is the record of the session, and else the file to read. Runs
         off the loop: it looks for the agent's file (#780 concern 30)."""
         journal_only = self._journal_only(row)
-        return journal_only, None if journal_only else self._read_path(row)
+        return journal_only, None if journal_only else self._readable_path(row)
+
+    def _readable_path(self, row: Any) -> str | None:
+        path = self._read_path(row)
+        if (
+            path
+            and not os.path.exists(path)
+            and not _store_of(self.adapters.get(row.agent_type), row)
+        ):
+            raise OperationUnavailable(
+                f"session {row.session_id}: its transcript is gone ({path}), so there is"
+                " nothing to read"
+            )
+        return path
 
     def _journal_only(self, row: Any) -> bool:
         """A session whose agent store has nothing (a refused first turn writes none), so

@@ -806,7 +806,11 @@ refused, while hage waits for Cursor's store (up to 10 s after the turn ends, al
 turn runs). If the store lands in that time, the turn ends as an error with its own records, and
 the newer turn stays open; otherwise it is refused. A transcript turn is refused at once. A journal
 turn's offsets are minus its journal seq, so they never equal a store offset; `session.range` takes
-a negative start for one. **A turn omp starts by itself** (after
+a negative start for one. When a session's transcript file was deleted and its agent keeps no
+store for it, `hage read`, `hage activity` and `session.range` refuse it as unavailable: the
+message names the session and the missing file, and the exit code is 1. This is the same for a
+session hage drives, one in a pane and a foreign one. A Cursor chat whose transcript is gone is
+read from its store. **A turn omp starts by itself** (after
 a background subagent ends while omp is idle)
 is not sent over ACP: hage reads it from omp's transcript (every 0.25 s) and writes it as any other
 turn, with `from: "agent"`, the prompt "Background job <name> has completed.", what omp says and its
