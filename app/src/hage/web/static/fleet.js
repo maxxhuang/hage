@@ -2601,7 +2601,8 @@ function lineagePlate(x, px, py, w, ht, sc, L) {
 // the subagents in its own columns and rows; with `plain: false` the node is whole: badges, edges,
 // side room and the start badge, and it routes its own part presses (`wireNodeParts`).
 // `under`: the view draws it under its parent; `folded`: its children are folded there; `width`: the
-// card's width in px (default 345), with its text wrapped to it.
+// card's width in px (default 345), with its text wrapped to it. The plate is at the svg's top left,
+// `data-plate-h` tall; the room under it holds the node's strip.
 function viewNode(id, {under = false, folded, view = null, glow = true, plain = true, width: cardWidth = null} = {}) {
   const x = extRow(id);
   if (!x) return null;
@@ -2609,7 +2610,8 @@ function viewNode(id, {under = false, folded, view = null, glow = true, plain = 
   const L = Ext.measureNode(form, {width, sc, plain, under, folded, view});
   const g = Ext.drawNode(form, {x: 0, y: 0, w: L.w, h: L.h}, {width, sc, measured: L, plain, glow: glow ? glowOf(x) : null, under, folded, view});
   if (!plain && parentOf(x)) g.append(startBadge(x, 2 * sc, 2 * sc, sc));
-  const svg = s("svg", {class: "view-node", width: L.w, height: L.h, viewBox: `0 0 ${L.w} ${L.h}`, "aria-hidden": "true"}, g);
+  const svg = s("svg", {class: "view-node", width: L.w, height: L.h, viewBox: `0 0 ${L.w} ${L.h}`, "aria-hidden": "true",
+    dataset: {plateH: L.h - L.room}}, g);
   if (!plain) wireNodeParts(svg);
   return svg;
 }

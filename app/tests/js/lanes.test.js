@@ -264,6 +264,7 @@ function el(tag, props = {}, kids = []) {
       up.kids = up.kids.filter((k) => k !== node);
       node.parentNode = null;
     },
+    getAttribute: (k) => (k in node.attrs ? String(node.attrs[k]) : null),
     classNames: () => [...classes].sort(),
     isEqualNode: (other) => Boolean(other) && other.tag === node.tag && other.text === node.text
       && JSON.stringify([node.attrs, node.dataset, node.classNames()]) === JSON.stringify([other.attrs, other.dataset, other.classNames()])
@@ -296,7 +297,7 @@ const artifactsBadge = (s) => (hage) => hage.task.badge("found", (t) => {
 }, {press: (t) => s.did.push(["artifacts", t.id])});
 
 async function lanes(state = {}) {
-  const s = {sessions: [], tasks: [], picked: null, nodes: true, panelHere: false, pulled: {}, did: [], ledger: false, ...state};
+  const s = {sessions: [], tasks: [], picked: null, nodes: true, panelHere: false, pulled: {}, room: {}, did: [], ledger: false, ...state};
   const built = (id) => ({id, name: id, status: "loaded", source: "built-in", version: 1, oldestVersion: 1,
     page: {file: "page.js", style: "page.css"}, needs: {}, settings: [], public: {}});
   const host = ExtHost.create({
@@ -322,7 +323,8 @@ async function lanes(state = {}) {
       pulled: (sid) => s.pulled[sid] || null, halo: () => null, glow: () => null,
       hold: (on) => s.did.push(["hold", on]),
       editTask: (t) => s.did.push(["edit", t]), newSession: (t) => s.did.push(["new", t]),
-      node: (sid, opts) => (s.nodes ? h("svg", {class: "view-node", dataset: {sid, under: opts?.under ? "yes" : "no", view: opts?.view, plain: String(opts?.plain)}}) : null),
+      node: (sid, opts) => (s.nodes ? h("svg", {class: "view-node", height: 100 + (s.room[sid] || 0),
+        dataset: {sid, under: opts?.under ? "yes" : "no", view: opts?.view, plain: String(opts?.plain), plateH: "100"}}) : null),
       children: () => s.children || "expanded",
       panelHere: (at) => { if (!s.panelHere) return false; at.append(h("div", {class: "ctx ctx-inline"})); return true; },
       agentIcon: (agent) => ({href: `/static/agents/${agent}.svg`, color: "#888", glyph: "●"}),
@@ -407,6 +409,24 @@ test("a sibling after a grandchild has a branch under the parent", async () => {
   assert.deepEqual(children("a"), ["g"]);
   assert.deepEqual(children("b"), []);
   assert.deepEqual(children("g"), []);
+});
+
+test("the family lines get each plate's height and the parent's strip room under its plate", async () => {
+  const sessions = [form("p"), form("a", {parentId: "p", createdAt: 1}), form("b", {parentId: "p", createdAt: 2}), form("g", {parentId: "a"})];
+  const {draw} = await lanes({sessions, room: {p: 24}});
+  const cards = new Map(cardsOf(draw()).map((card) => [card.dataset.session, card]));
+  const upRoom = (id) => cards.get(id).parentNode.style.props["--up-room"];
+  assert.deepEqual(["p", "a", "b", "g"].map((id) => cards.get(id).style.props["--plate-h"]), ["100px", "100px", "100px", "100px"]);
+  assert.deepEqual(["p", "a", "b", "g"].map(upRoom), [undefined, "24px", "24px", "0px"]);
+  const css = require("node:fs").readFileSync(path.join(__dirname, "../../src/hage/extensions/lanes/page.css"), "utf8");
+  for (const v of ["--plate-h", "--up-room"]) assert.match(css, new RegExp(`var\\(${v}\\)`), `page.css draws the lines from ${v}`);
+});
+
+test("a text card, with no node to draw, is its own plate: no plate height, no strip room", async () => {
+  const {draw} = await lanes({sessions: [form("p"), form("k", {parentId: "p"})], nodes: false});
+  const [p, k] = cardsOf(draw());
+  assert.deepEqual([p, k].map((c) => c.style.props["--plate-h"]), [undefined, undefined]);
+  assert.equal(k.parentNode.style.props["--up-room"], undefined);
 });
 
 test("a family whose root is its most urgent member has no such line", async () => {
