@@ -178,7 +178,7 @@ async def cards(fixture: Path, work: Path) -> None:
     from textual.keys import _character_to_key
     from toad.acp.encode_tool_call_id import encode_tool_call_id
     from toad.app import ToadApp
-    from toad.widgets.conversation import Conversation
+    from toad.widgets.conversation import Conversation, Window
     from toad.widgets.tool_call import ToolCall
 
     if os.environ.get("HAGE_CARDS_FAIL_ONCE"):
@@ -231,8 +231,20 @@ async def cards(fixture: Path, work: Path) -> None:
 
         report["loadingSeen"] = list(LOADING_SEEN)
         plain = card("t-plain")
+        window = plain.query_ancestor(Window)
+        scrolled = asyncio.Event()
         plain.scroll_visible(animate=False, top=True)
-        await pilot.pause(0.2)
+        # scroll_visible scrolls after the next refresh; this runs after that scroll.
+        plain.call_after_refresh(scrolled.set)
+        await until(pilot, scrolled.is_set, "t-plain did not scroll")
+        # The frame with the scroll comes later. Toad without the patch scrolls back to the end.
+        await until(
+            pilot,
+            lambda: (
+                plain.region.y == window.content_region.y or window.scroll_y == window.max_scroll_y
+            ),
+            "the scroll to t-plain is not drawn",
+        )
         strips = "\n".join(s.text for s in app.screen._compositor.render_strips())
         report["plainOnScreen"] = "PLAIN_OUTPUT_END" in strips
 

@@ -1631,6 +1631,7 @@ def focused(app):
 
 async def until(pilot, read, expected, what):
     deadline = time.monotonic() + 30
+    await pilot.pause(0.05)
     while read() != expected:
         if time.monotonic() > deadline:
             raise TimeoutError(f"{what}: expected {expected!r}, shown {read()!r}")
