@@ -24,8 +24,13 @@ When an agent in a gating mode wants to run a tool, it waits for the human. The 
   1-question Question keeps the plain form. To raise one, send `hook.permission` (`agent:
   "omp"`, `event: "question"`, `sessionId` = the row's `agentSessionId`, the omp pid and
   `questions`) on a
-  real omp session and keep the connection open; the reply carries the answers. Drive the
+  real omp session and keep the connection open; the reply carries the answers. Or prompt a fake
+  codex session `questions:3`: it raises one Question ask with 3 questions. Drive the
   clicks in headless Chrome over CDP. The unit path is `just test-js ask-steps`.
+- `ask-head-sight` (#805): in the Conversation tab at the default panel size, a stepped Question
+  shows its current question and its buttons with no scroll; on Review no row is under the
+  buttons, also after a scroll to the end. A permission ask with a long command keeps its buttons
+  in sight on a short screen. See "Ask in the Conversation head" below.
 - `ask-hook-view`: a hook ask (omp's or pi's `ask_user`, a claude hook ask) on a session hage
   drives reaches the views that are already open, as a gate ask does: `hage watch` prints
   `[blocked on you]` and `[answered]`, and Toad opens its dialog (#537).
@@ -95,3 +100,26 @@ Preconditions: the baseline in `README.md`.
 - `vh` runs the CLI as the human, so `allow` is accepted. On the live daemon, an agent session
   is refused. That refusal is a separate feature, and `vh` cannot show it.
 - `ask.answer` takes `kind`, one of the ask's `kinds`.
+
+## Ask in the Conversation head
+
+`scripts/ask_head_shots.mjs` opens the panel with a real click on a plate, then the Conversation
+tab, and measures the ask in the head. Give each session its own folder, so the plate text names
+one session:
+
+```sh
+mkdir -p "$HV_ROOT/steps" "$HV_ROOT/perm"
+S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/steps" --name steps | tail -1)
+"$VH" hage prompt "$S" "questions:3" > "$HV_ROOT/steps.txt" 2>&1 &
+P=$("$VH" hage new --agent codex --mode default --cwd "$HV_ROOT/perm" --name perm | tail -1)
+"$VH" hage prompt "$P" "ask:$(printf 'echo line %s && ' $(seq 40))true" > "$HV_ROOT/perm.txt" 2>&1 &
+PORT=<the port that up printed>
+node .agents/skills/verify/scripts/ask_head_shots.mjs "$PORT" "$HV_ROOT/chrome-a" "$EVIDENCE" 1440x900 /steps steps
+node .agents/skills/verify/scripts/ask_head_shots.mjs "$PORT" "$HV_ROOT/chrome-b" "$EVIDENCE" 1440x480 /perm permission
+```
+
+A 7th argument `ledger` opens the panel from a Ledger row (the inline panel) instead of a plate.
+Each run prints `PASS`, or `FAIL` and the checks that failed, and exits 1 on a fail. Use a new
+Chrome profile folder for each run. It writes `<kind>-<view>-<WxH>-<step>.png` and
+`<kind>-<view>-<WxH>.json` (the head, the slot, the question, the buttons and the Review rows, in
+page pixels).
