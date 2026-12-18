@@ -90,7 +90,8 @@ Make the agent's work folder `mkdir -p "$HV_ROOT/work"`. The fake agents act on 
 a turn:
 
 - **codex:** `echo:<text>` replies `<text>`. `slow` runs until it is interrupted. `ask` and
-  `patch` wait for an approval, in every `--mode`. `question` asks a codex question.
+  `patch` wait for an approval, in every `--mode` (`ask:<command>` names the command). `question`
+  asks a codex question (`questions:<n>` asks n in one Question ask).
   `fail` fails the turn. `crash` ends the process. See the docstring of `tests/fake_codex.py`.
 - **agy:** `echo:<text>`, `slow`, `tool`, `crash` (an exit with no result) and `spent` (an error
   result, then an exit, as a spent quota). See `tests/fake_agy.py`.
