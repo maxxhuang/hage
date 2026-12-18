@@ -246,7 +246,7 @@ async def test_daemon_stop_under_systemd_stops_the_unit_and_says_so(
     paths, adapter, fake_systemctl, monkeypatch
 ):
     monkeypatch.setattr(
-        update, "supervisor", lambda *a, **k: {"kind": "systemd", "unit": "hage.service"}
+        update, "supervisor", lambda *a, **k: update.Supervisor("systemd", "hage.service")
     )
     async with running_daemon(paths, adapter) as d:
         sigterm_daemon(monkeypatch, d)
@@ -262,7 +262,7 @@ async def test_daemon_stop_under_systemd_stops_the_unit_and_says_so(
 async def test_daemon_start_after_a_systemd_stop_starts_the_recorded_unit(
     paths, fake_systemctl, monkeypatch, capsys
 ):
-    control_module.mark_stopped(paths, {"kind": "systemd", "unit": "hage.service"})
+    control_module.mark_stopped(paths, update.Supervisor("systemd", "hage.service"))
 
     async def ping_once_started(paths):
         if not fake_systemctl.calls():
@@ -595,10 +595,10 @@ async def test_web_start_under_its_job_enables_the_job_before_bootstrap(
 
 def web_job_on_port(fake_launch_agent, port: int) -> None:
     fake_launch_agent.folder.mkdir(parents=True, exist_ok=True)
-    body = launch_agent.web_plist_body(
+    job = launch_agent.web_job(
         python=sys.executable, path_env="/usr/bin", port=port, log=Path("/tmp/web.log")
     )
-    (fake_launch_agent.folder / f"{WEB_LABEL}.plist").write_bytes(plistlib.dumps(body))
+    (fake_launch_agent.folder / f"{WEB_LABEL}.plist").write_bytes(plistlib.dumps(job.body))
 
 
 async def test_web_start_waits_on_the_port_its_job_runs(paths, fake_launch_agent, monkeypatch):
