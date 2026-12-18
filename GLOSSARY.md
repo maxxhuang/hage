@@ -166,7 +166,8 @@ how they exited, and claiming otherwise would be a fabrication.
 
 A session whose process a daemon stop ended, while hage drove it. The mark records when, and
 whether a turn was cut; it lasts until the session is resumed (by hage, or in a terminal
-after the stop) or a person dismisses it. Not a
+after the stop) or a person dismisses it. It also clears when the conversation was written
+after the stop, outside hage. Not a
 liveness: the row's liveness is `unknown`, and the mark says why.
 
 ## Attention

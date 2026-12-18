@@ -742,7 +742,8 @@ hage name <session> docs-refresh       # set the name of that session (as before
 A daemon stop (a restart, an upgrade, a crash) ends the process of every session hage drives.
 The conversation stays. hage marks each such session **interrupted** (`session.list`:
 `interrupted: {at, turnCut}`): a clean stop marks them as it stops, and the next start marks
-what a crash left. `turnCut` says a turn was running: it did not finish, and its prompt is never
+what a crash left. Only sessions that hage drives get the mark: a pane session or a foreign
+session gets none. `turnCut` says a turn was running: it did not finish, and its prompt is never
 sent again, because the agent could run the same tool calls twice. Check it before you go on.
 
 The mark stays until the session is resumed or you dismiss it (`session.dismissInterrupted`,
@@ -751,7 +752,9 @@ the session's process started after the stop. A conversation continued outside h
 stop ends it too, also when that run ended before the daemon saw it: the next daemon start, or
 the next sweep, clears the mark when the conversation was written after the stop, later than the
 stopped agent still writes (its resume linger and 3 s). A start clears it before it resumes
-anything, so `hage update` does not resume such a session. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
+anything, so `hage update` does not resume such a session. After a crash, the mark gets the
+time of the next start, so a conversation continued while the daemon was down does not clear
+it. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
 --interrupted` resumes them. hage web shows them as one problem in **Needs you** (see "The browser
 view"), with **Resume all** and a **×** that is the store's dismiss (the mark goes, for
 `hage ls` too), and keeps them in view in every span; each row says **stopped with the daemon**

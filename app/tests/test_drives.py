@@ -7,6 +7,7 @@ import asyncio
 import os
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
@@ -172,39 +173,83 @@ def _conversations(adapter: FakeAdapter, folder, found_by: str = "transcript_for
     setattr(adapter, found_by, lambda agent_session_id: str(folder / f"{agent_session_id}.jsonl"))
 
 
-def _conversation_written(paths: Paths, made: dict, folder, seconds_after_stop: float) -> None:
+def _mark(paths: Paths, session_id: str) -> dict | None:
     store = Store.open(paths.db, migrate=False)
-    at = store.get(made["sessionId"]).interrupted["at"] + seconds_after_stop
+    mark = store.get(session_id).interrupted
     store.close()
-    path = folder / f"{made['agentSessionId']}.jsonl"
+    return mark
+
+
+def _conversation_written(
+    paths: Paths, made: dict, folder, seconds_after_stop: float, suffix: str = ""
+) -> None:
+    at = _mark(paths, made["sessionId"])["at"] + seconds_after_stop
+    path = folder / f"{made['agentSessionId']}.jsonl{suffix}"
     path.write_text("{}\n")
     os.utime(path, (at, at))
 
 
+async def _until(check, limit: float = 3.0) -> None:
+    for _ in range(int(limit / 0.01)):
+        if check():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("condition not reached")
+
+
 CONTINUED_SECONDS_AFTER_STOP, EXIT_WRITE_SECONDS_AFTER_STOP = 30.0, 2.0
+BEFORE_STOP_SECONDS = -10.0
 
 
 @pytest.mark.parametrize(
-    ("found_by", "seconds_after_stop", "cleared"),
+    ("found_by", "linger", "seconds_after_stop", "cleared"),
     [
-        ("transcript_for", CONTINUED_SECONDS_AFTER_STOP, True),
-        ("transcript_for", EXIT_WRITE_SECONDS_AFTER_STOP, False),
-        ("transcript_for", -10, False),
-        ("read_path_for", CONTINUED_SECONDS_AFTER_STOP, True),
+        ("transcript_for", 5.0, CONTINUED_SECONDS_AFTER_STOP, True),
+        ("transcript_for", 0.0, EXIT_WRITE_SECONDS_AFTER_STOP, False),
+        ("transcript_for", 5.0, 6.0, False),
+        ("transcript_for", 0.0, BEFORE_STOP_SECONDS, False),
+        ("transcript_for", 0.0, None, False),
+        ("read_path_for", 0.0, CONTINUED_SECONDS_AFTER_STOP, True),
     ],
-    ids=["continued", "exit-writes", "unchanged", "store-only-continued"],
+    ids=[
+        "continued",
+        "exit-writes",
+        "linger-writes",
+        "unchanged",
+        "no-file",
+        "store-only-continued",
+    ],
 )
 async def test_a_conversation_continued_outside_hage_after_a_stop_clears_its_mark_at_start(
-    paths: Paths, tmp_path, found_by: str, seconds_after_stop: float, cleared: bool
+    paths: Paths,
+    tmp_path,
+    monkeypatch,
+    found_by: str,
+    linger: float,
+    seconds_after_stop: float | None,
+    cleared: bool,
 ):
     adapter = FakeAdapter()
     _conversations(adapter, tmp_path, found_by)
     async with running_daemon(paths, adapter):
         made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
-    _conversation_written(paths, made, tmp_path, seconds_after_stop)
+    monkeypatch.setattr(FakeAdapter, "resume_linger", linger)
+    if seconds_after_stop is not None:
+        _conversation_written(paths, made, tmp_path, seconds_after_stop)
     async with running_daemon(paths, adapter):
         row = await _row(paths, made["sessionId"])
         assert (row["interrupted"] is None) is cleared
+
+
+async def test_a_store_written_only_in_its_wal_after_a_stop_clears_its_mark(paths: Paths, tmp_path):
+    adapter = FakeAdapter()
+    _conversations(adapter, tmp_path, "read_path_for")
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    _conversation_written(paths, made, tmp_path, BEFORE_STOP_SECONDS)
+    _conversation_written(paths, made, tmp_path, CONTINUED_SECONDS_AFTER_STOP, "-wal")
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, made["sessionId"]))["interrupted"] is None
 
 
 async def test_a_sweep_clears_the_mark_of_a_conversation_continued_since_the_start(
@@ -214,12 +259,59 @@ async def test_a_sweep_clears_the_mark_of_a_conversation_continued_since_the_sta
     _conversations(adapter, tmp_path)
     async with running_daemon(paths, adapter):
         made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
-    _conversation_written(paths, made, tmp_path, -10)
+    _conversation_written(paths, made, tmp_path, BEFORE_STOP_SECONDS)
     async with running_daemon(paths, adapter):
         assert (await _row(paths, made["sessionId"]))["interrupted"] is not None
         _conversation_written(paths, made, tmp_path, CONTINUED_SECONDS_AFTER_STOP)
         await call(paths, "session.discover")
         assert (await _row(paths, made["sessionId"]))["interrupted"] is None
+
+
+class _WritesThenFails(FakeAdapter):
+    async def resume_session(self, *, agent_session_id: str, **_):
+        Path(self.transcript_for(agent_session_id)).write_text("{}\n")
+        raise RuntimeError("the agent wrote the conversation, then failed")
+
+
+async def test_a_resume_that_writes_the_conversation_and_fails_keeps_the_mark(
+    paths: Paths, tmp_path
+):
+    adapter = _WritesThenFails()
+    _conversations(adapter, tmp_path)
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    store = Store.open(paths.db, migrate=False)
+    stopped = store.get(made["sessionId"]).interrupted
+    store.set_interrupted(made["sessionId"], {**stopped, "at": time.time() - 60})
+    store.close()
+    async with running_daemon(paths, adapter):
+        with pytest.raises(RemoteError):
+            await call(paths, "session.resume", {"sessionId": made["sessionId"]})
+        await call(paths, "session.discover")
+        mark = (await _row(paths, made["sessionId"]))["interrupted"]
+        assert mark is not None and "failed" in mark["notResumed"]
+
+
+async def test_an_adapter_that_fails_to_find_one_conversation_does_not_stop_a_start(
+    paths: Paths, tmp_path
+):
+    adapter = FakeAdapter()
+    _conversations(adapter, tmp_path)
+    async with running_daemon(paths, adapter):
+        broken = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+        continued = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+    _conversation_written(paths, continued, tmp_path, CONTINUED_SECONDS_AFTER_STOP)
+    found = adapter.transcript_for
+
+    def fails_for_one(agent_session_id: str) -> str:
+        if agent_session_id == broken["agentSessionId"]:
+            raise RuntimeError("the adapter broke")
+        return found(agent_session_id)
+
+    adapter.transcript_for = fails_for_one
+    async with running_daemon(paths, adapter):
+        assert _mark(paths, broken["sessionId"]) is not None
+        assert _mark(paths, continued["sessionId"]) is None
 
 
 async def test_the_continued_check_looks_for_the_conversation_off_the_loop(paths: Paths, tmp_path):
@@ -230,7 +322,7 @@ async def test_the_continued_check_looks_for_the_conversation_off_the_loop(paths
     adapter.read_path_for = lambda chat: (looked.append(threading.get_ident()), store_of(chat))[1]
     async with running_daemon(paths, adapter):
         made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
-    _conversation_written(paths, made, tmp_path, -10)
+    _conversation_written(paths, made, tmp_path, BEFORE_STOP_SECONDS)
     looked.clear()
     async with running_daemon(paths, adapter):
         await call(paths, "session.discover")
@@ -245,13 +337,10 @@ async def test_an_update_does_not_resume_a_session_continued_outside_hage(paths:
         continued = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
         kept = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
     _conversation_written(paths, continued, tmp_path, CONTINUED_SECONDS_AFTER_STOP)
-    _conversation_written(paths, kept, tmp_path, -10)
+    _conversation_written(paths, kept, tmp_path, BEFORE_STOP_SECONDS)
     update.write_marker(paths, resume=True)
     async with running_daemon(paths, adapter):
-        for _ in range(300):
-            if not paths.update_marker.exists():
-                break
-            await asyncio.sleep(0.01)
+        await _until(lambda: not paths.update_marker.exists())
         assert [s.agent_session_id for s in adapter.resumed] == [kept["agentSessionId"]]
         assert (await _row(paths, continued["sessionId"]))["interrupted"] is None
         assert (await _row(paths, kept["sessionId"]))["interrupted"] is None

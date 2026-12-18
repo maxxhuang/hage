@@ -1829,14 +1829,21 @@ class Daemon:
         written = []
         for row in rows:
             adapter = self.adapters.get(row.agent_type)
-            path = self._read_path(row) if adapter is not None else None
-            if not path:
-                continue
             try:
+                path = self._read_path(row) if adapter is not None else None
+                if not path:
+                    continue
                 mtime = os.stat(path).st_mtime
+                linger = adapter.resume_linger
             except OSError:
                 continue
-            if mtime > row.interrupted["at"] + adapter.resume_linger + STOP_WRITE_GRACE:
+            except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
+                log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
+                continue
+            wal = wal_stat(path)
+            if wal is not None:
+                mtime = max(mtime, wal.st_mtime)
+            if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
                 written.append(row.session_id)
         return written
 
@@ -6405,7 +6412,8 @@ class Daemon:
             except Exception as exc:
                 if row.interrupted:
                     self.store.set_interrupted(
-                        session_id, {**row.interrupted, "notResumed": str(exc)}
+                        session_id,
+                        {**row.interrupted, "at": time.time(), "notResumed": str(exc)},
                     )
                 raise
 
