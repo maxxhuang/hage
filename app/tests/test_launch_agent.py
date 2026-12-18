@@ -266,8 +266,10 @@ async def test_uninstall_keeps_the_plist_when_launchd_still_lists_the_job_after_
     paths, fake_launch_agent, monkeypatch, capsys
 ):
     monkeypatch.setattr(launch_agent, "UNLOAD_WAIT", 0.0)
-    launch_agent.write_plist(
-        python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+    launch_agent.write(
+        launch_agent.daemon_job(
+            python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+        )
     )
     fake_launch_agent.linger(10**6)
     code = await _main(["--home", str(paths.home), "daemon", "uninstall"])
@@ -289,8 +291,10 @@ async def test_daemon_uninstall_starts_no_daemon_when_none_is_up(
     paths, fake_launch_agent, monkeypatch, capsys
 ):
     monkeypatch.setenv(AUTOSTART_ENV, "1")
-    launch_agent.write_plist(
-        python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+    launch_agent.write(
+        launch_agent.daemon_job(
+            python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+        )
     )
     code = await _main(["--home", str(paths.home), "daemon", "uninstall"])
     assert code == 0
@@ -305,8 +309,10 @@ async def test_daemon_uninstall_starts_no_daemon_when_none_is_up(
 async def test_a_failed_unload_keeps_the_plist_so_the_next_uninstall_can_retry(
     paths, fake_launch_agent, capsys
 ):
-    launch_agent.write_plist(
-        python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+    launch_agent.write(
+        launch_agent.daemon_job(
+            python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+        )
     )
     fake_launch_agent.exit(5)
     code = await _main(["--home", str(paths.home), "daemon", "uninstall"])

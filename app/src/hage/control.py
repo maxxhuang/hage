@@ -34,9 +34,10 @@ WEB_LABEL = launch_agent.WEB_LABEL
 STOP_WAIT = 15.0
 
 
-def mark_stopped(paths: Paths, supervisor: dict[str, str] | None) -> None:
+def mark_stopped(paths: Paths, supervisor: update.Supervisor | None) -> None:
     """Left by `hage daemon stop`: no command starts the daemon until `hage daemon start`."""
-    paths.stopped_marker.write_text(json.dumps({"supervisor": supervisor}))
+    found = supervisor.to_json() if supervisor else None
+    paths.stopped_marker.write_text(json.dumps({"supervisor": found}))
 
 
 def clear_stopped(paths: Paths) -> None:
@@ -126,7 +127,7 @@ async def _restart(paths: Paths, caller_facts: CallerFacts, args: Options) -> in
         await update.restart_daemon(
             paths,
             pid=status["pid"],
-            supervisor=status["supervisor"],
+            supervisor=update.Supervisor.from_json(status["supervisor"]),
             expected=version_check.installed(),
         )
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
@@ -145,16 +146,16 @@ async def _start(paths: Paths) -> int:
     if await ping(paths):
         print(_daemon_text(await _daemon_facts(paths)))
         return 0
-    job = mark.get("supervisor")
-    if job is not None and job["kind"] == "systemd":
-        code, text = await asyncio.to_thread(_systemctl, "start", job["unit"])
+    job = update.Supervisor.from_json(mark.get("supervisor"))
+    if job is not None and job.kind == "systemd":
+        code, text = await asyncio.to_thread(_systemctl, "start", job.name)
         if code != 0:
             print(
-                f"hage daemon start: systemctl --user start {job['unit']} exited {code} ({text})",
+                f"hage daemon start: systemctl --user start {job.name} exited {code} ({text})",
                 file=sys.stderr,
             )
             return 1
-        return await _job_up(paths, "systemd unit " + job["unit"])
+        return await _job_up(paths, "systemd unit " + job.name)
     if launch_agent.supported() and launch_agent.serves(paths.home):
         if launch_agent.plist_path(launch_agent.LABEL).exists():
             return await _start_job(paths)
@@ -227,20 +228,21 @@ async def _daemon_facts(paths: Paths) -> dict[str, Any]:
     return facts
 
 
-async def _supervisor(paths: Paths) -> dict[str, str] | None:
+async def _supervisor(paths: Paths) -> update.Supervisor | None:
     client = await Client.connect(paths)
     try:
-        return (await client.call("update.status", {})).get("supervisor")
+        reply = await client.call("update.status", {})
+        return update.Supervisor.from_json(reply.get("supervisor"))
     finally:
         await client.close()
 
 
-def _owner(supervisor: dict[str, str] | None) -> str:
+def _owner(supervisor: update.Supervisor | None) -> str:
     if supervisor is None:
         return "none: a command started it, and the next command that finds none starts it"
-    if supervisor["kind"] == "launchd":
-        return f"launchd job {supervisor['label']}"
-    return f"systemd unit {supervisor['unit']}"
+    if supervisor.kind == "launchd":
+        return f"launchd job {supervisor.name}"
+    return f"systemd unit {supervisor.name}"
 
 
 def _started_text(stamp: float | None) -> str:
@@ -316,18 +318,18 @@ async def _gone(paths: Paths) -> bool:
     return bool(await poll_until(absent, STOP_WAIT, 0.1))
 
 
-async def _job_stopped(paths: Paths, job: dict[str, str]) -> bool:
+async def _job_stopped(paths: Paths, job: update.Supervisor) -> bool:
     """Unload the launchd job or stop the systemd unit, so the job does not start the daemon again."""
-    if job["kind"] == "launchd":
+    if job.kind == "launchd":
         ok, text = await asyncio.to_thread(launch_agent.stop, launch_agent.LABEL)
         if ok:
             return True
         message = f"launchctl did not unload the job ({text})"
     else:
-        code, text = await asyncio.to_thread(_systemctl, "stop", job["unit"])
+        code, text = await asyncio.to_thread(_systemctl, "stop", job.name)
         if code == 0:
             return True
-        message = f"systemctl --user stop {job['unit']} exited {code} ({text})"
+        message = f"systemctl --user stop {job.name} exited {code} ({text})"
     clear_stopped(paths)
     print(f"hage daemon stop: {message}", file=sys.stderr)
     return False
@@ -347,13 +349,13 @@ def _systemctl(verb: str, unit: str) -> tuple[int, str]:
     return done.returncode, (done.stderr or done.stdout).strip()
 
 
-def _job_of(paths: Paths, supervisor: dict[str, str] | None) -> dict[str, str] | None:
+def _job_of(paths: Paths, supervisor: update.Supervisor | None) -> update.Supervisor | None:
     """The job that keeps the daemon up: the one that runs it, else the installed LaunchAgent."""
     if supervisor is not None:
         return supervisor
     if launch_agent.supported() and launch_agent.serves(paths.home):
         if launch_agent.plist_path(launch_agent.LABEL).exists():
-            return {"kind": "launchd", "label": launch_agent.LABEL}
+            return update.Supervisor("launchd", launch_agent.LABEL)
     return None
 
 

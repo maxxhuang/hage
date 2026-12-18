@@ -155,30 +155,54 @@ def test_the_supervisor_comes_from_launchd_or_systemd_only(tmp_path):
     cgroup.write_text("0::/user.slice/user@1000.service/app.slice/hage.service\n")
 
     assert update.supervisor({"XPC_SERVICE_NAME": "0"}, cgroup) is None
-    assert update.supervisor({"XPC_SERVICE_NAME": "com.hage.daemon"}, cgroup) == {
-        "kind": "launchd",
-        "label": "com.hage.daemon",
-    }
-    assert update.supervisor({"INVOCATION_ID": "abc"}, cgroup) == {
-        "kind": "systemd",
-        "unit": "hage.service",
-    }
+    assert update.supervisor({"XPC_SERVICE_NAME": "com.hage.daemon"}, cgroup) == update.Supervisor(
+        "launchd", "com.hage.daemon"
+    )
+    assert update.supervisor({"INVOCATION_ID": "abc"}, cgroup) == update.Supervisor(
+        "systemd", "hage.service"
+    )
     assert update.supervisor({"INVOCATION_ID": "abc"}, tmp_path / "missing") is None
 
 
 def test_the_restart_command_follows_the_supervisor():
-    assert update.restart_command({"kind": "launchd", "label": "com.hage.daemon"}, 501) == [
+    assert update.restart_command(update.Supervisor("launchd", "com.hage.daemon"), 501) == [
         "launchctl",
         "kickstart",
         "-k",
         "gui/501/com.hage.daemon",
     ]
-    assert update.restart_command({"kind": "systemd", "unit": "hage.service"}, 1000) == [
+    assert update.restart_command(update.Supervisor("systemd", "hage.service"), 1000) == [
         "systemctl",
         "--user",
         "restart",
         "hage.service",
     ]
+
+
+def test_a_supervisor_round_trips_through_its_wire_dict():
+    launchd = update.Supervisor("launchd", "x")
+    systemd = update.Supervisor("systemd", "y")
+
+    assert launchd.to_json() == {"kind": "launchd", "label": "x"}
+    assert systemd.to_json() == {"kind": "systemd", "unit": "y"}
+    assert update.Supervisor.from_json(launchd.to_json()) == launchd
+    assert update.Supervisor.from_json(systemd.to_json()) == systemd
+    assert update.Supervisor.from_json(None) is None
+
+
+async def test_the_update_status_carries_the_supervisor_as_its_wire_dict(
+    paths: Paths, adapter, monkeypatch
+):
+    async with running_daemon(paths, adapter):
+        monkeypatch.setattr(
+            update, "supervisor", lambda: update.Supervisor("systemd", "hage.service")
+        )
+        assert (await call(paths, "update.status", {}))["supervisor"] == {
+            "kind": "systemd",
+            "unit": "hage.service",
+        }
+        monkeypatch.setattr(update, "supervisor", lambda: None)
+        assert (await call(paths, "update.status", {}))["supervisor"] is None
 
 
 def test_a_daemon_the_cli_starts_inherits_no_supervisor_identity():
@@ -834,8 +858,10 @@ async def test_check_json_names_a_skipped_pull_when_the_checkout_is_not_behind(
 
 
 def test_restart_web_kicks_the_web_job_when_its_plist_is_installed(fake_launch_agent, tmp_path):
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+        )
     )
     assert update.restart_web() is True
     assert fake_launch_agent.calls() == [f"kickstart -k gui/{os.getuid()}/com.hage.web"]
@@ -847,8 +873,10 @@ def test_restart_web_does_nothing_without_a_web_plist(fake_launch_agent):
 
 
 def test_restart_web_does_nothing_when_launchd_has_no_web_job_loaded(fake_launch_agent, tmp_path):
-    launch_agent.write_web_plist(
-        python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+        )
     )
     fake_launch_agent.exit(launch_agent.NOT_LOADED)
     assert update.restart_web() is False

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -60,45 +61,63 @@ def agent_env(source: Mapping[str, str]) -> dict[str, str]:
     return {name: source[name] for name in AGENT_ENVS if source.get(name)}
 
 
-def plist_body(
+@dataclass(frozen=True)
+class Job:
+    """A LaunchAgent job: the plist `body`, and the `hage <command>` that installs it."""
+
+    command: str
+    body: dict[str, Any]
+
+    @property
+    def label(self) -> str:
+        return self.body["Label"]
+
+
+def daemon_job(
     *, python: str, path_env: str, stderr: Path, env: Mapping[str, str] | None = None
-) -> dict[str, Any]:
-    return {
-        "Label": LABEL,
-        "ProgramArguments": [python, "-m", "hage", "daemon"],
-        "EnvironmentVariables": {"PATH": path_env, **(env or {})},
-        "KeepAlive": True,
-        "RunAtLoad": True,
-        "StandardOutPath": str(stderr),
-        "StandardErrorPath": str(stderr),
-    }
+) -> Job:
+    return Job(
+        "daemon",
+        {
+            "Label": LABEL,
+            "ProgramArguments": [python, "-m", "hage", "daemon"],
+            "EnvironmentVariables": {"PATH": path_env, **(env or {})},
+            "KeepAlive": True,
+            "RunAtLoad": True,
+            "StandardOutPath": str(stderr),
+            "StandardErrorPath": str(stderr),
+        },
+    )
 
 
-def web_plist_body(
+def web_job(
     *, python: str, path_env: str, port: int, log: Path, env: Mapping[str, str] | None = None
-) -> dict[str, Any]:
-    return {
-        "Label": WEB_LABEL,
-        "ProgramArguments": [python, "-m", "hage", "web", "--port", str(port)],
-        "EnvironmentVariables": {"PATH": path_env, **(env or {})},
-        "KeepAlive": True,
-        "RunAtLoad": True,
-        "ProcessType": "Interactive",
-        "StandardOutPath": str(log),
-        "StandardErrorPath": str(log),
-    }
+) -> Job:
+    return Job(
+        "web",
+        {
+            "Label": WEB_LABEL,
+            "ProgramArguments": [python, "-m", "hage", "web", "--port", str(port)],
+            "EnvironmentVariables": {"PATH": path_env, **(env or {})},
+            "KeepAlive": True,
+            "RunAtLoad": True,
+            "ProcessType": "Interactive",
+            "StandardOutPath": str(log),
+            "StandardErrorPath": str(log),
+        },
+    )
 
 
 class PlistConflict(Exception):
     """The plist on disk differs from the body this install writes, and `force` is off."""
 
-    def __init__(self, path: Path, changed: list[str], job: str = "daemon") -> None:
+    def __init__(self, path: Path, changed: list[str], command: str) -> None:
         self.path = path
         self.changed = changed
         super().__init__(
             f"{path} differs from what this install writes ({', '.join(changed)}). Nothing was"
-            f" changed. Run `hage {job} install --force` to replace it (the old file is kept as"
-            f" {path.name}.bak), or `hage {job} uninstall` first, then install again."
+            f" changed. Run `hage {command} install --force` to replace it (the old file is kept as"
+            f" {path.name}.bak), or `hage {command} uninstall` first, then install again."
         )
 
 
@@ -127,50 +146,22 @@ def differences(path: Path, body: dict[str, Any]) -> list[str]:
     return names
 
 
-def write_body(
-    body: dict[str, Any], *, label: str = LABEL, job: str = "daemon", force: bool = False
-) -> dict[str, Any]:
-    """Write the plist of `label`. One that differs from `body` stays unless `force`; with `force`
-    it moves to `<name>.bak` first. An identical one is written again with no backup."""
-    path = plist_path(label)
+def write(job: Job, *, force: bool = False) -> dict[str, Any]:
+    """Write the plist of `job`. One that differs stays unless `force`; with `force` it moves to
+    `<name>.bak` first. An identical one is written again with no backup."""
+    path = plist_path(job.label)
     changed: list[str] = []
     backup = None
     if path.exists():
-        changed = differences(path, body)
+        changed = differences(path, job.body)
         if changed and not force:
-            raise PlistConflict(path, changed, job)
+            raise PlistConflict(path, changed, job.command)
         if changed:
             backup = path.with_name(f"{path.name}.bak")
             os.replace(path, backup)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(plistlib.dumps(body))
+    path.write_bytes(plistlib.dumps(job.body))
     return {"plist": path, "backup": backup, "changed": changed}
-
-
-def write_plist(
-    *,
-    python: str,
-    path_env: str,
-    stderr: Path,
-    env: Mapping[str, str] | None = None,
-    force: bool = False,
-) -> dict[str, Any]:
-    return write_body(
-        plist_body(python=python, path_env=path_env, stderr=stderr, env=env), force=force
-    )
-
-
-def write_web_plist(
-    *,
-    python: str,
-    path_env: str,
-    port: int,
-    log: Path,
-    env: Mapping[str, str] | None = None,
-    force: bool = False,
-) -> dict[str, Any]:
-    body = web_plist_body(python=python, path_env=path_env, port=port, log=log, env=env)
-    return write_body(body, label=WEB_LABEL, job="web", force=force)
 
 
 def remove_plist(label: str = LABEL) -> bool:
