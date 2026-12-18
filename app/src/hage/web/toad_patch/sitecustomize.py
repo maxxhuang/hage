@@ -1276,8 +1276,11 @@ def _lazy_details(module):
         self.call_after_refresh(build, self, self._hage_generation)
 
     async def build(self, generation):
+        def superseded():
+            return self._hage_generation != generation or not self.is_attached
+
         def current():
-            return self._hage_generation == generation and self.expanded and self.is_attached
+            return self.expanded and not superseded()
 
         if not current() or self._hage_built:
             return
@@ -1288,7 +1291,7 @@ def _lazy_details(module):
         # Mount first, so the card is never empty between "Loading details…" and its content.
         placeholder = list(box.children)
         await box.mount_all(shown)
-        if self._hage_generation != generation or not self.is_attached:
+        if superseded():
             return
         self._hage_built = not _failed(shown)
         await box.remove_children(placeholder)

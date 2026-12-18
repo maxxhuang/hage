@@ -1514,10 +1514,10 @@ async def main():
     app = ToadApp(agent_data=agent, project_dir=sys.argv[2])
     async with app.run_test(size=(60, 30)) as pilot:
         def options():
-            asked = app.screen.query(Question)
+            questions = app.screen.query(Question)
             laid_out = [o for o in app.screen.query(Option) if o.region]
             labels = [str(o.query_one("#label").content) for o in laid_out]
-            if len(asked) != 1 or labels != [a.text for a in asked.first().options]:
+            if len(questions) != 1 or labels != [a.text for a in questions.first().options]:
                 return []
             return laid_out
 
@@ -1564,7 +1564,7 @@ def test_the_patch_lets_a_click_or_space_check_and_clear_a_check_box_choice(tmp_
         },
     }
     # Toad 0.6.20: a click only moves the cursor to a choice, Space does nothing, and each new
-    # dialog puts the cursor on its first line.
+    # dialog puts the cursor on its first line. Decline is no check box: it sends nothing.
     expected = [
         "['☑ A', '☐ B', 'Decline'] 0",
         "['☐ A', '☐ B', 'Decline'] 0",
@@ -1669,21 +1669,23 @@ def test_the_patch_gives_a_long_dialog_the_free_rows_and_page_keys_scroll_it(tmp
             for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
         },
     }
+    # Toad 0.6.20 caps the dialog text at half the screen and only the mouse wheel scrolls it.
+    states = [[40, [1, 24], [1, 24]], [24, [1], [24]]]
     out = subprocess.run(
         [
             toads_python(),
             str(tmp_path / "ask.py"),
             str(tmp_path / "agent.py"),
             str(tmp_path / "project"),
-            json.dumps([[40, [1, 24], [1, 24]], [24, [1], [24]]]),
+            json.dumps(states),
         ],
         env=env,
         capture_output=True,
         text=True,
         timeout=120,
     )
-    # Toad 0.6.20 caps the dialog text at half the screen and only the mouse wheel scrolls it.
-    assert out.stdout.splitlines() == ["40 [1, 24] [1, 24]", "24 [1] [24]"], out.stderr[-2000:]
+    expected = [f"{height} {before} {after}" for height, before, after in states]
+    assert out.stdout.splitlines() == expected, out.stderr[-2000:]
 
 
 FAKE_WATCHER = """

@@ -146,7 +146,7 @@ async def opened(pilot, card) -> list:
     return signature(card)
 
 
-async def close(pilot, card) -> None:
+async def collapse(pilot, card) -> None:
     card.expanded = False
     await until(
         pilot,
@@ -224,26 +224,24 @@ async def cards(fixture: Path, work: Path) -> None:
         for tool_id in ids:
             shown = report["cards"][tool_id]
             if card(tool_id).expanded:
-                await close(pilot, card(tool_id))
+                await collapse(pilot, card(tool_id))
             shown["open"] = await opened(pilot, card(tool_id))
-            await close(pilot, card(tool_id))
+            await collapse(pilot, card(tool_id))
             shown["reopen"] = await opened(pilot, card(tool_id))
 
         report["loadingSeen"] = list(LOADING_SEEN)
         plain = card("t-plain")
         window = plain.query_ancestor(Window)
-        scrolled = asyncio.Event()
-        plain.scroll_visible(animate=False, top=True)
-        # scroll_visible scrolls after the next refresh; this runs after that scroll.
-        plain.call_after_refresh(scrolled.set)
-        await until(pilot, scrolled.is_set, "t-plain did not scroll")
-        # The frame with the scroll comes later. Toad without the patch scrolls back to the end.
+        plain.scroll_visible(animate=False, top=True, immediate=True)
+
+        def drawn_at_top():
+            return plain.region.y == window.content_region.y
+
+        def anchored_at_end():
+            return window.scroll_y == window.max_scroll_y
+
         await until(
-            pilot,
-            lambda: (
-                plain.region.y == window.content_region.y or window.scroll_y == window.max_scroll_y
-            ),
-            "the scroll to t-plain is not drawn",
+            pilot, lambda: drawn_at_top() or anchored_at_end(), "the scroll to t-plain is not drawn"
         )
         strips = "\n".join(s.text for s in app.screen._compositor.render_strips())
         report["plainOnScreen"] = "PLAIN_OUTPUT_END" in strips
