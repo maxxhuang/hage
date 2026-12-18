@@ -2694,8 +2694,9 @@ daemon halves changed, the page does not reload.
   Unassigned; the kind's colour for a kind), its name, the repo (the folder most of the task's
   sessions run in) and its count of sessions. In a family, a rail runs from the bottom of each
   parent's plate (the node inside the card) down its indented children, past any nested branches,
-  and an elbow enters each child's plate at its middle, as in the Constellation's Stack. Each elbow is crimson when the child has an open
-  ask, or uses the kind's colour when the child needs you for a loose end.
+  and an elbow enters each child's plate at its middle, as in the Constellation's Stack. Each elbow
+  is crimson when the child has an open ask, or uses the kind's colour when the child needs you for
+  a loose end.
   When the most urgent member is a child, a line over the block says "in this lane for its child
   ↓ <its name>" and the child has a thin outline in the group colour. With **Children** collapsed (card G's setting), a
   family is its parent alone, in the parent's lane, and a child with an ask or a red loose end is a

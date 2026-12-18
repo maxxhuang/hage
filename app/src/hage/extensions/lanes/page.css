@@ -74,7 +74,8 @@
   --family-gap:14px;--node-sc:calc(12.5 / 11);--ind:calc(26px * var(--node-sc));--step:calc(13px * var(--node-sc));--pad-x:13px;--pad-y:11px;--lw:1.5px}
 .ext-lanes .lbranch > .lbranch{position:relative;margin:var(--family-gap) 0 0 var(--ind);
   --up-x:0px;--up-gap:0px;--rail:calc(var(--up-x) + var(--step) - var(--ind))}
-.ext-lanes .lbranch:has(> .lcard > svg.view-node) > .lbranch{--up-x:var(--pad-x);--up-gap:calc(var(--pad-y) + var(--up-room))}
+.ext-lanes .lbranch:has(> .lcard > svg.view-node) > .lbranch{--up-x:var(--pad-x)}
+.ext-lanes .lbranch:has(> .lcard > svg.view-node) > .lcard + .lbranch{--up-gap:calc(var(--pad-y) + var(--up-room))}
 /* Carry the parent's rail past a child's subtree when another sibling follows. */
 .ext-lanes .lbranch > .lbranch:not(:last-child)::before{content:"";position:absolute;left:calc(var(--rail) - var(--lw) / 2);
   top:calc(-1 * (var(--family-gap) + var(--up-gap)));bottom:0;border-left:var(--lw) solid var(--hue,var(--ink-soft));pointer-events:none}

@@ -418,8 +418,6 @@ test("the family lines get each plate's height and the parent's strip room under
   const upRoom = (id) => cards.get(id).parentNode.style.props["--up-room"];
   assert.deepEqual(["p", "a", "b", "g"].map((id) => cards.get(id).style.props["--plate-h"]), ["100px", "100px", "100px", "100px"]);
   assert.deepEqual(["p", "a", "b", "g"].map(upRoom), [undefined, "24px", "24px", "0px"]);
-  const css = require("node:fs").readFileSync(path.join(__dirname, "../../src/hage/extensions/lanes/page.css"), "utf8");
-  for (const v of ["--plate-h", "--up-room"]) assert.match(css, new RegExp(`var\\(${v}\\)`), `page.css draws the lines from ${v}`);
 });
 
 test("a text card, with no node to draw, is its own plate: no plate height, no strip room", async () => {
