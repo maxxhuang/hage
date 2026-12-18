@@ -159,6 +159,9 @@ RECENTLY_RESOLVED = 30 * 60
 # sessions and 182 MB, while everything on disk is ~5,000.
 DEFAULT_SINCE = 7 * 24 * 3600
 SWEEP_INTERVAL = 60.0
+# Seconds after a daemon stop's mark in which the stopped agent may still write its
+# conversation. Measured: at most 0.19 s, three sessions mid-turn (#912).
+STOP_WRITE_GRACE = 3.0
 # A session.list asks each agent's probe once per row; this long, one answer serves them all.
 PROBE_TTL = 5.0
 # How many of the last missed hints `hints.missed` names.
@@ -1647,6 +1650,7 @@ class Daemon:
         # The agents died with the last daemon, mid-turn or not.
         for sid in {e["sessionId"] for e in self.journal.end_open_turns()} & orphans:
             self.store.set_interrupted(sid, {**self.store.get(sid).interrupted, "turnCut": True})
+        await self._continued_elsewhere()
         # Safe now: holding the lock means no live daemon owns this socket.
         with contextlib.suppress(FileNotFoundError):
             self.paths.socket.unlink()
@@ -1722,12 +1726,11 @@ class Daemon:
         for adapter in self.adapters.values():
             await adapter.close()
         await self.history.close()
-        stopped_at = time.time()
         for live in list(self.live.values()):
             if live.agent is not None:
                 with contextlib.suppress(Exception):
                     self.store.set_interrupted(
-                        live.session_id, {"at": stopped_at, "turnCut": bool(live.turns)}
+                        live.session_id, {"at": time.time(), "turnCut": bool(live.turns)}
                     )
                 with contextlib.suppress(Exception):
                     await live.agent.stop()
@@ -1808,6 +1811,34 @@ class Daemon:
             # `started` comes from `ps` etime: whole seconds, so up to 1 s early.
             if mark and started is not None and started > mark["at"] - 1:
                 self.store.set_interrupted(session_id, None)
+
+    async def _continued_elsewhere(self) -> None:
+        rows = [
+            row
+            for row in self.store.interrupted()
+            if row.session_id not in self.live and row.session_id not in self.live_pids
+        ]
+        if not rows:
+            return
+        for session_id in await asyncio.to_thread(self._written_after_stop, rows):
+            with contextlib.suppress(UnknownSession):
+                if self.store.get(session_id).interrupted and session_id not in self.live:
+                    self.store.set_interrupted(session_id, None)
+
+    def _written_after_stop(self, rows: list[Any]) -> list[str]:
+        written = []
+        for row in rows:
+            adapter = self.adapters.get(row.agent_type)
+            path = self._read_path(row) if adapter is not None else None
+            if not path:
+                continue
+            try:
+                mtime = os.stat(path).st_mtime
+            except OSError:
+                continue
+            if mtime > row.interrupted["at"] + adapter.resume_linger + STOP_WRITE_GRACE:
+                written.append(row.session_id)
+        return written
 
     def _pid_exited(self, pid: int) -> None:
         for session_id, known in list(self.live_pids.items()):
@@ -1912,6 +1943,7 @@ class Daemon:
             self.live_pids = {}
             for session_id, pid in live.items():
                 self._live(session_id, pid)
+            await self._continued_elsewhere()
             # A process below the daemon is tracked, or a helper of one that is (#418).
             known = set(self.held_pids.values()) | scanned["own"]
             self.unattributed = {}
