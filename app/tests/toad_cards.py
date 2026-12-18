@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 WAIT = 30.0
+EVERY_TICK = 0
 LOADING_SEEN = []
 
 
@@ -130,19 +131,28 @@ def closed(card) -> dict:
     }
 
 
-async def until(pilot, ready, what):
+async def until(pilot, ready, what, step=0.02):
     deadline = time.monotonic() + WAIT
     while not ready():
         if time.monotonic() > deadline:
             raise TimeoutError(what)
-        await pilot.pause(0.02)
+        await pilot.pause(step)
 
 
 async def opened(pilot, card) -> list:
     card.expanded = True
     LOADING_SEEN.append(loading(card))
-    await until(pilot, lambda: not loading(card), f"{card.id} stays loading")
+    await until(pilot, lambda: not loading(card), f"{card.id} stays loading", step=EVERY_TICK)
     return signature(card)
+
+
+async def collapse(pilot, card) -> None:
+    card.expanded = False
+    await until(
+        pilot,
+        lambda: not card.expanded and "-expanded" not in card.classes,
+        f"{card.id} stays open",
+    )
 
 
 def loading(card) -> bool:
@@ -168,7 +178,7 @@ async def cards(fixture: Path, work: Path) -> None:
     from textual.keys import _character_to_key
     from toad.acp.encode_tool_call_id import encode_tool_call_id
     from toad.app import ToadApp
-    from toad.widgets.conversation import Conversation
+    from toad.widgets.conversation import Conversation, Window
     from toad.widgets.tool_call import ToolCall
 
     if os.environ.get("HAGE_CARDS_FAIL_ONCE"):
@@ -214,17 +224,25 @@ async def cards(fixture: Path, work: Path) -> None:
         for tool_id in ids:
             shown = report["cards"][tool_id]
             if card(tool_id).expanded:
-                card(tool_id).expanded = False
-                await pilot.pause(0.05)
+                await collapse(pilot, card(tool_id))
             shown["open"] = await opened(pilot, card(tool_id))
-            card(tool_id).expanded = False
-            await pilot.pause(0.05)
+            await collapse(pilot, card(tool_id))
             shown["reopen"] = await opened(pilot, card(tool_id))
 
         report["loadingSeen"] = list(LOADING_SEEN)
         plain = card("t-plain")
-        plain.scroll_visible(animate=False, top=True)
-        await pilot.pause(0.2)
+        window = plain.query_ancestor(Window)
+        plain.scroll_visible(animate=False, top=True, immediate=True)
+
+        def drawn_at_top():
+            return plain.region.y == window.content_region.y
+
+        def anchored_at_end():
+            return window.scroll_y == window.max_scroll_y
+
+        await until(
+            pilot, lambda: drawn_at_top() or anchored_at_end(), "the scroll to t-plain is not drawn"
+        )
         strips = "\n".join(s.text for s in app.screen._compositor.render_strips())
         report["plainOnScreen"] = "PLAIN_OUTPUT_END" in strips
 

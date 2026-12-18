@@ -1493,7 +1493,7 @@ for line in sys.stdin:
 """
 
 CHECK = """
-import asyncio, sys
+import asyncio, json, sys, time
 from toad.app import ToadApp
 from toad.widgets.question import Option, Question
 
@@ -1502,25 +1502,45 @@ agent = {"identity": "fake.custom.batrachian.ai", "name": "fake", "short_name": 
          "publisher_name": "", "publisher_url": "", "description": "", "tags": [], "help": "",
          "actions": {}, "run_command": {"*": f"{sys.executable} {sys.argv[1]}"}}
 
+async def until(pilot, read, expected, what):
+    deadline = time.monotonic() + 30
+    while read() != expected:
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{what}: expected {expected!r}, shown {read()!r}")
+        await pilot.pause(0.05)
+
 async def main():
+    states = iter(json.loads(sys.argv[3]))
     app = ToadApp(agent_data=agent, project_dir=sys.argv[2])
     async with app.run_test(size=(60, 30)) as pilot:
-        await pilot.pause(1)
+        def options():
+            questions = app.screen.query(Question)
+            laid_out = [o for o in app.screen.query(Option) if o.region]
+            labels = [str(label.content) for o in laid_out for label in o.query("#label")]
+            if len(questions) != 1 or labels != [a.text for a in questions.first().options]:
+                return []
+            return laid_out
 
-        async def shown():
-            await pilot.pause(1)
-            asked = app.screen.query_one(Question)
-            print([o.text for o in asked.options], asked.selection)
+        def asked():
+            questions = app.screen.query(Question)
+            if len(questions) != 1:
+                return None
+            return f"{[o.text for o in questions.first().options]} {questions.first().selection}"
+
+        async def shown(step):
+            await until(pilot, asked, next(states), step)
+            print(asked())
 
         for n in (0, 0, 2):
-            await pilot.click(app.screen.query(Option)[n])
-            await shown()
+            await until(pilot, lambda: len(options()), 3, "the dialog's choices")
+            await pilot.click(options()[n])
+            await shown(f"click choice {n}")
         await pilot.press("up", "space")
-        await shown()
+        await shown("up, space")
         await pilot.press("space")
-        await shown()
+        await shown("space")
         await pilot.press("down", "space")
-        await shown()
+        await shown("down, space")
 asyncio.run(main())
 """
 
@@ -1543,28 +1563,30 @@ def test_the_patch_lets_a_click_or_space_check_and_clear_a_check_box_choice(tmp_
             for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
         },
     }
-    out = subprocess.run(
-        [
-            toads_python(),
-            str(tmp_path / "check.py"),
-            str(tmp_path / "agent.py"),
-            str(tmp_path / "project"),
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
     # Toad 0.6.20: a click only moves the cursor to a choice, Space does nothing, and each new
     # dialog puts the cursor on its first line. Decline is no check box: it sends nothing.
-    assert out.stdout.splitlines() == [
+    expected = [
         "['☑ A', '☐ B', 'Decline'] 0",
         "['☐ A', '☐ B', 'Decline'] 0",
         "['☐ A', '☐ B', 'Decline'] 2",
         "['☐ A', '☑ B', 'Decline'] 1",
         "['☐ A', '☐ B', 'Decline'] 1",
         "['☐ A', '☐ B', 'Decline'] 2",
-    ], out.stderr[-2000:]
+    ]
+    out = subprocess.run(
+        [
+            toads_python(),
+            str(tmp_path / "check.py"),
+            str(tmp_path / "agent.py"),
+            str(tmp_path / "project"),
+            json.dumps(expected),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert out.stdout.splitlines() == expected, out.stderr[-2000:]
 
 
 LONG_ASK_AGENT = """
@@ -1590,8 +1612,9 @@ for line in sys.stdin:
 """
 
 LONG_ASK = """
-import asyncio, sys
+import asyncio, json, sys, time
 from toad.app import ToadApp
+from toad.widgets.question import Question
 
 agent = {"identity": "fake.custom.batrachian.ai", "name": "fake", "short_name": "agent", "url": "",
          "protocol": "acp", "type": "coding", "author_name": "", "author_url": "",
@@ -1602,14 +1625,27 @@ def shown(app):
     screen = " ".join(strip.text for strip in app.screen._compositor.render_strips())
     return [n for n in (1, 24) if f"line {n} " in screen + " "]
 
+def focused(app):
+    return app.focused is not None and any(
+        isinstance(w, Question) for w in app.focused.ancestors_with_self)
+
+async def until(pilot, read, expected, what):
+    deadline = time.monotonic() + 30
+    await pilot.pause(0.05)
+    while read() != expected:
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{what}: expected {expected!r}, shown {read()!r}")
+        await pilot.pause(0.05)
+
 async def main():
-    for height in (40, 24):
+    for height, before, after in json.loads(sys.argv[3]):
         app = ToadApp(agent_data=agent, project_dir=sys.argv[2])
         async with app.run_test(size=(100, height)) as pilot:
-            await pilot.pause(2)
+            await until(pilot, lambda: shown(app), before, f"{height} rows, the dialog")
+            await until(pilot, lambda: focused(app), True, f"{height} rows, the dialog's focus")
             print(height, shown(app), end=" ")
             await pilot.press("pagedown")
-            await pilot.pause(0.5)
+            await until(pilot, lambda: shown(app), after, f"{height} rows, after PageDown")
             print(shown(app))
 asyncio.run(main())
 """
@@ -1633,20 +1669,23 @@ def test_the_patch_gives_a_long_dialog_the_free_rows_and_page_keys_scroll_it(tmp
             for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
         },
     }
+    # Toad 0.6.20 caps the dialog text at half the screen and only the mouse wheel scrolls it.
+    states = [[40, [1, 24], [1, 24]], [24, [1], [24]]]
     out = subprocess.run(
         [
             toads_python(),
             str(tmp_path / "ask.py"),
             str(tmp_path / "agent.py"),
             str(tmp_path / "project"),
+            json.dumps(states),
         ],
         env=env,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=120,
     )
-    # Toad 0.6.20 caps the dialog text at half the screen and only the mouse wheel scrolls it.
-    assert out.stdout.splitlines() == ["40 [1, 24] [1, 24]", "24 [1] [24]"], out.stderr[-2000:]
+    expected = [f"{height} {before} {after}" for height, before, after in states]
+    assert out.stdout.splitlines() == expected, out.stderr[-2000:]
 
 
 FAKE_WATCHER = """
