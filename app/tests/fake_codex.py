@@ -6,8 +6,9 @@ A turn's text picks what it does: `echo:<text>` (or `say:<text>`, which Toad nev
 shell command) replies `<text>` in two deltas; `clamp:<effort>` sends `thread/settings/updated`
 with the effort codex runs instead of the one hage stated; `slow` runs
 until it is interrupted (`slow:<n>` first sends n thoughts and messages); `ask` runs a command
-that waits on an approval request; `patch` does the same for a file change; `question` asks a
-codex question; `output:<n>` runs a command, with no approval, whose output is n lines and
+that waits on an approval request (`ask:<command>` names the command); `patch` does the same for
+a file change; `question` asks a codex question (`questions:<n>` asks n in one request);
+`output:<n>` runs a command, with no approval, whose output is n lines and
 `OUTPUT_END` (`callid:<id>` runs a 3-line one whose item id is `<id>`); `steps:<n>` writes n agent messages, each followed by such a command (60 lines); `run:<shell command>` runs it as a child, as codex's shell tool does, and replies
 its output; `fail` ends the turn `failed`; `crash` ends the process; `skill:human:<name>`
 and `skill:model:<path>` write a skill use into the rollout (the `$name` and `<skill>` records,
@@ -357,9 +358,10 @@ async def run_turn(thread_id: str, turn_id: str, text: str) -> None:
                     turn_id,
                     {**body, "status": "completed", "aggregatedOutput": output, "exitCode": 0},
                 )
-        elif text in ("ask", "patch"):
+        elif text in ("ask", "patch") or text.startswith("ask:"):
             status = await gated(thread_id, turn_id, text, stop)
-        elif text == "question":
+        elif text == "question" or text.startswith("questions:"):
+            count = int(text.partition(":")[2] or 1)
             asked = asyncio.ensure_future(
                 server_request(
                     thread_id,
@@ -370,9 +372,9 @@ async def run_turn(thread_id: str, turn_id: str, text: str) -> None:
                         "itemId": "q1",
                         "questions": [
                             {
-                                "id": "colour",
+                                "id": "colour" if n == 0 else f"colour{n + 1}",
                                 "header": "Colour",
-                                "question": "Which colour?",
+                                "question": "Which colour?" if n == 0 else f"Which colour {n + 1}?",
                                 "isOther": True,
                                 "isSecret": False,
                                 "options": [
@@ -380,6 +382,7 @@ async def run_turn(thread_id: str, turn_id: str, text: str) -> None:
                                     {"label": "red", "description": "a rose"},
                                 ],
                             }
+                            for n in range(count)
                         ],
                     },
                 )
@@ -435,11 +438,12 @@ async def run_turn(thread_id: str, turn_id: str, text: str) -> None:
 
 
 async def gated(thread_id: str, turn_id: str, kind: str, stop: asyncio.Event) -> str:
-    if kind == "ask":
+    if kind.startswith("ask"):
+        command = kind.partition(":")[2] or "touch x"
         body = {
             "type": "commandExecution",
             "id": "exec-1",
-            "command": "touch x",
+            "command": command,
             "cwd": "/w",
             "status": "inProgress",
             "commandActions": [],
@@ -452,7 +456,7 @@ async def gated(thread_id: str, turn_id: str, kind: str, stop: asyncio.Event) ->
                 "threadId": thread_id,
                 "turnId": turn_id,
                 "itemId": "exec-1",
-                "command": "touch x",
+                "command": command,
                 "cwd": "/w",
                 "reason": "May I touch x?",
                 "availableDecisions": ["accept", "cancel"],
