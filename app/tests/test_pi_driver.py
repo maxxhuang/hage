@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
 
 import pytest
 
@@ -132,16 +133,55 @@ def test_a_failed_turn_is_read_from_the_transcript(tmp_path):
     assert turn_error(str(tmp_path / "missing.jsonl")) is None
 
 
-def test_the_gated_pi_is_a_script_that_loads_the_gate(tmp_path):
-    fake = tmp_path / "pi"
-    fake.write_text('#!/bin/sh\necho "$@"\n')
-    fake.chmod(0o700)
-    script = PiAdapter(pi=str(fake))._pi_command(gate_on=True)
+def _fake_pi(path):
+    path.write_text('#!/bin/sh\necho "$@"\n')
+    path.chmod(0o700)
+    return str(path)
+
+
+def test_the_gated_pi_is_a_script_that_loads_the_gate(tmp_path, monkeypatch):
+    monkeypatch.setenv("HAGE_HOME", str(tmp_path / "home"))
+    fake = _fake_pi(tmp_path / "pi")
+    script = PiAdapter(pi=fake)._pi_command(gate_on=True)
     said = subprocess.run([script, "--mode", "rpc"], capture_output=True, text=True).stdout
     gate, rest = said.split(" ", 2)[1], said.split(" ", 2)[2]
     assert said.startswith("-e ") and gate.endswith("pi_gate.ts") and os.path.exists(gate)
     assert rest.strip() == "--mode rpc"
-    assert PiAdapter(pi=str(fake))._pi_command(gate_on=False) == str(fake)
+    assert PiAdapter(pi=fake)._pi_command(gate_on=False) == fake
+
+
+def test_every_adapter_in_a_home_shares_one_gate_script_and_leaves_no_temp_folder(
+    tmp_path, monkeypatch
+):
+    temp, home = tmp_path / "tmp", tmp_path / "home"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    monkeypatch.setenv("HAGE_HOME", str(home))
+    fake = _fake_pi(tmp_path / "pi")
+    scripts = {PiAdapter(pi=fake)._pi_command(gate_on=True) for _ in range(3)}
+    assert list(temp.iterdir()) == []
+    (folder,) = (home / "pi").iterdir()
+    assert scripts == {str(folder / "pi")}
+    assert sorted(p.name for p in folder.iterdir()) == ["pi", "pi_gate.ts"]
+
+
+def test_the_gate_script_is_per_home_per_pi_and_made_again_when_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("HAGE_HOME", str(tmp_path / "env-home"))
+    fake, other = _fake_pi(tmp_path / "pi"), _fake_pi(tmp_path / "other-pi")
+    a, b = PiAdapter(pi=fake), PiAdapter(pi=fake)
+    a.hage_home, b.hage_home = tmp_path / "a", tmp_path / "b"
+    in_a, in_b = a._pi_command(gate_on=True), b._pi_command(gate_on=True)
+    assert in_a.startswith(str(tmp_path / "a")) and in_b.startswith(str(tmp_path / "b"))
+    assert not (tmp_path / "env-home").exists()
+
+    c = PiAdapter(pi=other)
+    c.hage_home = tmp_path / "a"
+    assert c._pi_command(gate_on=True) != in_a and os.path.exists(in_a)
+
+    os.unlink(in_a)
+    assert a._pi_command(gate_on=True) == in_a
+    said = subprocess.run([in_a], capture_output=True, text=True).stdout
+    assert said.startswith("-e ") and os.path.exists(said.split()[1])
 
 
 def test_a_missing_pi_acp_is_environmental_and_names_the_package():
