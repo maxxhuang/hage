@@ -18,6 +18,9 @@ count bead. A press on the bead opens a card with the pair's messages.
 - `am-card-resize`: the card resizes from its corner; the size and the scroll stay across the poll's redraws.
 - `am-terminal-standing` (#531): a session hage did not start gets the agent-messages standing
   text through hage's hook (claude and agy `SessionStart`, omp and pi `hage.ts`).
+- `am-held-prompt` (#923): claude-agent-acp holds a driven claude's prompt open while a background
+  subagent of the turn runs. After the turn's cost `usage_update`, a message goes into that prompt
+  at once (`delivered`), not `held (in a turn)` until the subagent ends.
 
 ## How to get to it (user POV)
 
@@ -55,6 +58,22 @@ Preconditions: the baseline in `README.md`.
   also runs on macOS's own `python3` (3.9). `"$VH" hage doctor` shows "Standing text in <agent>
   sessions hage did not start" as ok. A real agent in the scratch `HOME` is not logged in
   (claude 2.1.311: "Not logged in"), so the model side is not proven there.
+
+- `am-held-prompt` (real claude, fake codex sender; about 4 min and a few cents of haiku): plain
+  `"$VH" up`, then link the keychain as for real agy (`SKILL.md` Gotchas) so the driven claude
+  signs in; `unlink` it before `down`. `"$VH" hage new --agent claude --cwd "$HV_ROOT/work" --name
+  am-to --mode bypassPermissions --model haiku`, and `am-from` on codex as above. Prompt `am-to`:
+  `Use the Agent tool with run_in_background set to true. The subagent must run this one Bash
+  command in the foreground, with the Bash timeout parameter 240000: python3 -c "import time;
+  time.sleep(170)" and then reply done. Do not wait for the subagent. End your turn right after you
+  start it, with one short line.` `hage prompt` waits for the held prompt, so put `timeout 25`
+  before it; the turn goes on. The held state: `$HV_ROOT/h/journals/<id>.ndjson` has a
+  `usage_update` with `cost` and no `turn_ended`, and the `session.list` row has `turn: running`.
+  Then send as `am-from` and read `"$VH" hage message show <id> --json`: `delivery: delivered`,
+  `deliveredAt` within 1 s of `sentAt`, and the journal has the message as a `user_message_chunk`
+  and a reply with its own cost update before the subagent's end. `turn_ended` comes 3 to 5 s
+  after the subagent ends. On b3bc6f7 (before the fix) the same walk reads `held (in a turn)` and
+  is delivered only after that `turn_ended` (2026-12-18, claude-agent-acp 0.89.1, claude 2.1.311).
 
 ## Gotchas
 
