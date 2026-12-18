@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -154,16 +153,7 @@ async def test_a_session_whose_transcript_is_gone_is_refused(
     paths: Paths, tmp_path, method, params
 ):
     adapter, path = ended_session(tmp_path, turns=1)
-    loop_thread = threading.get_ident()
-    checked: list[int] = []
     async with running_daemon(paths, adapter) as d:
-        refuse_missing = d._refuse_missing
-
-        def recording(row, file):
-            checked.append(threading.get_ident())
-            return refuse_missing(row, file)
-
-        d._refuse_missing = recording
         await call(paths, "session.discover")
         sid = d.store.list()[0].session_id
         path.unlink()
@@ -173,7 +163,6 @@ async def test_a_session_whose_transcript_is_gone_is_refused(
     assert f"session {sid}: its transcript is gone or not written yet ({path})" in str(
         refused.value
     )
-    assert checked and loop_thread not in checked
 
 
 async def test_the_sweep_infers_a_live_turn_s_request_at_open_and_its_line_at_close(

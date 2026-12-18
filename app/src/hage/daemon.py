@@ -23,7 +23,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
@@ -1325,6 +1325,21 @@ def _store_of(adapter: Any, row: Any) -> str | None:
     if adapter is None or not row.agent_session_id or adapter.read_path_for is None:
         return None
     return adapter.read_path_for(row.agent_session_id)
+
+
+@contextlib.contextmanager
+def _transcript_must_exist(row: Any, path: str) -> Iterator[None]:
+    """A read that finds the session's own file missing is a refusal, not an internal error
+    (#844). The adapter decides what it needs: a Cursor chat reads its store in its place."""
+    try:
+        yield
+    except FileNotFoundError as exc:
+        if exc.filename != path:
+            raise
+        raise OperationUnavailable(
+            f"session {row.session_id}: its transcript is gone or not written yet ({path}),"
+            " so there is nothing to read"
+        ) from exc
 
 
 def _position_or_bytes(adapter: Any, path: str | None, transcript: str | None) -> int | None:
@@ -6769,8 +6784,11 @@ class Daemon:
                 None, self._journal_read, row.session_id, cursor, awaited
             )
         else:
-            result = await loop.run_in_executor(None, adapter.read_session, path, cursor, budget)
-            result = await self._with_refused_read(row, adapter, path, result, cursor, seen)
+            with _transcript_must_exist(row, path):
+                result = await loop.run_in_executor(
+                    None, adapter.read_session, path, cursor, budget
+                )
+                result = await self._with_refused_read(row, adapter, path, result, cursor, seen)
         if not params.get("peek"):
             if reader is None:
                 self.store.set_cursor(row.session_id, result.cursor.__dict__)
@@ -7146,32 +7164,11 @@ class Daemon:
             )
         return self.adapters[row.agent_type], path
 
-    def _transcript_to_read(self, row: Any) -> tuple[AgentAdapter, str]:
-        """`_transcript_of_row` off the loop, which can look at the file; an extension's
-        lookup runs on the loop (#844, concern 30)."""
-        adapter, path = self._transcript_of_row(row)
-        self._refuse_missing(row, path)
-        return adapter, path
-
     def _read_source(self, row: Any) -> tuple[bool, str | None]:
         """Whether the journal is the record of the session, and else the file to read. Runs
         off the loop: it looks for the agent's file (#780 concern 30)."""
-        if self._journal_only(row):
-            return True, None
-        path = self._read_path(row)
-        self._refuse_missing(row, path)
-        return False, path
-
-    def _refuse_missing(self, row: Any, path: str | None) -> None:
-        if (
-            path
-            and not os.path.exists(path)
-            and not _store_of(self.adapters.get(row.agent_type), row)
-        ):
-            raise OperationUnavailable(
-                f"session {row.session_id}: its transcript is gone or not written yet ({path}),"
-                " so there is nothing to read"
-            )
+        journal_only = self._journal_only(row)
+        return journal_only, None if journal_only else self._read_path(row)
 
     def _journal_only(self, row: Any) -> bool:
         """A session whose agent store has nothing (a refused first turn writes none), so
@@ -7274,7 +7271,7 @@ class Daemon:
         Runs off the loop, so it takes the row the loop already read."""
         if self._journal_only(row):
             return None, None
-        return self._transcript_to_read(row)
+        return self._transcript_of_row(row)
 
     async def _rpc_session_activity(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """The newest entries, oldest first; text is inferred for these only, so a first
@@ -7298,7 +7295,8 @@ class Daemon:
                 await asyncio.to_thread(self._journal_turns, row.session_id) if journaled else []
             )
             # No await between the store's turns and the refused ones: both see the same index.
-            turns = await self.turns.turns(row.session_id, adapter, path, live=live)
+            with _transcript_must_exist(row, path):
+                turns = await self.turns.turns(row.session_id, adapter, path, live=live)
             turns = history.with_origins(turns, self.store.turn_origins(row.session_id))
             if journaled:
                 refused, opened = _split_unstored(
@@ -7342,7 +7340,8 @@ class Daemon:
             return {"sessionId": row.session_id, **self._whole_session(row.session_id, [])}
         adapter, path = await asyncio.to_thread(self._transcript_of_row, row)
         live = row.session_id in self.live or self._pid_of(row.session_id) is not None
-        turns = await self.turns.turns(row.session_id, adapter, path, live=live)
+        with _transcript_must_exist(row, path):
+            turns = await self.turns.turns(row.session_id, adapter, path, live=live)
         self.history.read_whole(
             row.session_id,
             adapter,
@@ -7376,28 +7375,29 @@ class Daemon:
                 "start and end are byte offsets, start <= end; no end reads to the end; a "
                 "journal turn's offsets are minus its journal seqs",
             )
-        journal_only = await asyncio.to_thread(self._journal_only, row)
+        journal_only, path = await asyncio.to_thread(self._read_source, row)
         if journal_only or journal_turn:
             lo, hi = (-start, None if end is None else -end) if journal_turn else (start, end)
             updates, truncated = await asyncio.to_thread(
                 self._journal_range, row.session_id, lo, hi
             )
         else:
-            adapter, path = await asyncio.to_thread(self._transcript_to_read, row)
+            adapter, path = await asyncio.to_thread(self._transcript_of_row, row)
             stored = self.store.turns(row.session_id)
             inode = stored[0]["inode"] if stored else None
             try:
-                updates, truncated = await asyncio.get_running_loop().run_in_executor(
-                    None,
-                    read_range,
-                    adapter,
-                    path,
-                    inode,
-                    start,
-                    end,
-                    RANGE_BYTES,
-                    snapshot_of(self.store.turn_scan(row.session_id)),
-                )
+                with _transcript_must_exist(row, path):
+                    updates, truncated = await asyncio.get_running_loop().run_in_executor(
+                        None,
+                        read_range,
+                        adapter,
+                        path,
+                        inode,
+                        start,
+                        end,
+                        RANGE_BYTES,
+                        snapshot_of(self.store.turn_scan(row.session_id)),
+                    )
             except RangeGone as exc:
                 raise OperationUnavailable(f"{exc}; open the history again") from exc
         return {

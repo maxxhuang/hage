@@ -800,7 +800,7 @@ daemon stops during a turn, the turn ends with `outcome: "unknown"`, at the exit
 daemon start. Where an agent has no transcript or store for a session, or its store is 0 bytes (a
 refused first turn writes none), `hage read`, `hage activity` and `session.range` read the journal
 instead, for every agent. When the transcript file is missing (deleted, or not written yet) and the
-agent keeps no store for the session, they refuse it as unavailable: the message names the session
+agent cannot read the session without it, they refuse it as unavailable: the message names the session
 and the file, and the exit code is 1. This is the same for a session hage drives, one in a pane
 and a foreign one. A Cursor chat whose transcript is gone is read from its store. A refused
 turn in a session that has stored turns (an agent that writes nothing for it) is merged into `hage read` and `hage activity` in its place, and the web Activity
