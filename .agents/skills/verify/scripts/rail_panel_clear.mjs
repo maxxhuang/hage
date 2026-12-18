@@ -68,10 +68,17 @@ const PLACES = [{layout: "glass", placement: "anchored"}, {layout: "glass", plac
 const label = (s) => s.placement ? `${s.layout}-${s.placement}` : s.layout;
 const report = {cases: []};
 let covered = 0;
-const check = async (name, place, rail) => {
+const drag = async (p, dx) => {
+  await mouse("mouseMoved", p); await mouse("mousePressed", p);
+  for (let k = 1; k <= 10; k++) await mouse("mouseMoved", {x: p.x + dx * k / 10, y: p.y}, true);
+  await mouse("mouseReleased", {x: p.x + dx, y: p.y});
+  await sleep(1500);
+};
+const check = async (name, place, rail, westGrip = 0) => {
   await settings(place);
   await load();
   await pick();
+  if (westGrip) await drag(await centre("#ctx > .conv-grip-w"), westGrip);
   const out = {name, place, panel: await evalJs(PANEL), covered: await evalJs(COVERED)};
   if (out.panel.xside !== rail) throw new Error(`${name}: the rail is ${out.panel.xside || "gone"}, not ${rail}`);
   covered += out.covered.length;
@@ -86,6 +93,12 @@ try {
     for (const place of PLACES) await check(`${w}-${label(place)}`, place, "490px");
   }
   await size(1440, 900);
+  for (const place of PLACES.slice(0, 2)) {
+    for (const dx of [30, 100, -100]) {
+      await check(`west${dx}-${label(place)}`, place, "490px", dx);
+      await evalJs(`localStorage.removeItem("hage.convSize")`);
+    }
+  }
   await settings(PLACES[0]);
   await load();
   let grip = null;
