@@ -22,6 +22,10 @@ Options:
                   sends a `config_option_update`
   --effort-id=ID  the effort option's id (default `effort`; omp `thinking`, pi `thought_level`)
   --env-log=PATH  write its `HAGE_SESSION_ID` and `HAGE_HOME`, as JSON, to PATH at start
+  --steering      offer `_session/steering`. The prompt `hold` sends its run's end (the
+                  `usage_update` with a cost) and is never answered, as claude-agent-acp 0.89.1
+                  holds a prompt while a background subagent runs (#923). A steer into it runs
+                  a cycle: `steered <text>`, then a `usage_update` with a cost
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ if options.get("env-log"):
     with open(options["env-log"], "w") as fh:
         json.dump({k: os.environ.get(k) for k in ("HAGE_SESSION_ID", "HAGE_HOME")}, fh)
 replies: dict[int, asyncio.Future] = {}
+holding: set[str] = set()
 # Model id -> (name, efforts); the first is current at `session/new`.
 MODELS = {
     "default": ("Default (Opus)", ("low", "medium", "high")),
@@ -177,7 +182,17 @@ async def handle(request: dict) -> dict | None:
     global first_context
     method, params = request.get("method"), request.get("params") or {}
     if method == "initialize":
-        return {"protocolVersion": 1, "agentCapabilities": {"loadSession": True}}
+        reply: dict = {"protocolVersion": 1, "agentCapabilities": {"loadSession": True}}
+        if "steering" in options:
+            reply["_meta"] = {"steering": {"supported": True}}
+        return reply
+    if method == "_session/steering":
+        if not holding:
+            return {"outcome": "idle"}
+        session_id = params["sessionId"]
+        text(session_id, "steered " + "".join(b.get("text", "") for b in params["prompt"]))
+        usage(session_id, 0.01)
+        return {"outcome": "injected"}
     if method == "session/new":
         return with_options({"sessionId": "fake-new"})
     if method == "session/fork":
@@ -203,6 +218,11 @@ async def handle(request: dict) -> dict | None:
                 {"sessionUpdate": "config_option_update", "configOptions": config_options()},
             )
             return {"stopReason": "end_turn"}
+        if words == "hold":
+            text(session_id, "working")
+            usage(session_id, 0.01)
+            holding.add(session_id)
+            await asyncio.get_running_loop().create_future()
         if words != "/context":
             text(session_id, f"echo {words}")
             usage(session_id, 0.0, origin="human")
@@ -253,6 +273,8 @@ async def main() -> None:
             reply = replies.pop(message.get("id"), None)
             if reply is not None:
                 reply.set_result(message.get("result"))
+        elif message["method"] == "_session/steering":
+            loop.create_task(answer(message))
         elif "id" in message:
             await queue.put(message)
     worker.cancel()

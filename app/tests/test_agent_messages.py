@@ -7,6 +7,8 @@ import json
 import re
 import shutil
 import sqlite3
+import sys
+from pathlib import Path
 
 import pytest
 from conftest import call, running_daemon
@@ -15,9 +17,11 @@ from test_extension_load import write_ext
 from hage import extension_host
 from hage.cli import RemoteError, _main
 from hage.extension_host import BUILTINS
+from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.pi.adapter import PiAdapter
 
 ID = "agent-messages"
+FAKE_ACP = Path(__file__).with_name("fake_claude_acp.py")
 
 
 @pytest.fixture(autouse=True)
@@ -1411,3 +1415,45 @@ async def test_other_extensions_read_whether_a_session_accepts_agent_messages(pa
         await call(paths, f"ext.{ID}.accept", {"sessionId": b["sessionId"], "accept": False})
         after = await call(paths, f"ext.{ID}.accepts", {"sessionId": b["sessionId"]})
     assert (before, after) == ({"accept": True}, {"accept": False})
+
+
+async def journal_until(daemon, session_id: str, found, limit: float = 5.0) -> list[dict]:
+    async with asyncio.timeout(limit):
+        while True:
+            updates = [e["update"] for e in daemon.journal.read(session_id).entries]
+            if found(updates):
+                return updates
+            await asyncio.sleep(0.02)
+
+
+def is_run_end(update: dict) -> bool:
+    return update["sessionUpdate"] == "usage_update" and "cost" in update
+
+
+async def test_a_driven_session_whose_bridge_holds_its_prompt_after_the_run_gets_the_message(
+    paths, adapter, capsys, monkeypatch, tmp_path
+):
+    claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP), "--steering"))
+    async with running_daemon(
+        paths, adapter, adapters={"fake": adapter, "claude": claude}
+    ) as daemon:
+        a = await new(paths, "build-api")
+        b = await call(
+            paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"}
+        )
+        await call(
+            paths, "session.prompt", {"sessionId": b["sessionId"], "text": "hold", "wait": False}
+        )
+        await journal_until(daemon, b["sessionId"], lambda us: any(map(is_run_end, us)))
+        _, out, _ = await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
+        (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
+        assert (m["id"], m["delivery"], m["why"]) == (out.strip(), "delivered", None)
+        updates = await journal_until(
+            daemon, b["sessionId"], lambda us: any(u.get("provenance") for u in us)
+        )
+        turn = daemon.extension_turn(b["sessionId"])
+    steer = next(u for u in updates if u.get("provenance") == "steering")
+    assert f"message {m['id']} from" in steer["content"]["text"]
+    assert (steer["sender"], steer["hop"]) == (m["sender"]["id"], m["hop"])
+    assert [u["sessionUpdate"] for u in updates].count("turn_started") == 1
+    assert (turn["sender"], turn["hop"]) == (m["sender"]["id"], m["hop"])

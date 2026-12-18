@@ -1935,7 +1935,12 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   given; `turn.started`, `turn.ended` and the journal say them, and a view (Toad) shows the
   turn as a card with the prompt, not as text a person typed. With `ifIdle`, core checks in
   one step that the session has no turn, no open ask and no queued prompt; if not, it
-  refuses with `refused` = `busy`, `ask` or `queued`, and never steers or queues. A session
+  refuses with `refused` = `busy`, `ask` or `queued`, and never steers or queues. One
+  exception (#923): when the agent's bridge holds the prompt open after the agent sent its
+  run's end (claude-agent-acp while a background subagent runs), and no new run has started
+  since, the session counts as idle if it can steer. The prompt is then steered into the open
+  prompt (`sent: steered`, `requestId` `None`), where it starts the next run, and
+  `hage.sessions.turn` gives its `sender` and `hop` until the open prompt ends. A session
   hage does not drive (exited, in a terminal or a Herdr pane, foreign) is `not-driven`. With
   `wake`, an exited session hage may resume is resumed headless first (`woke: true`); the
   one-writer rule still refuses it while another process runs it (`not-driven`). The turn of a
@@ -2991,7 +2996,10 @@ daemon halves changed, the page does not reload.
   `wake limit`, or `does not accept agent messages`. Held messages are tried again at each
   `turn.ended` and `ask.closed` of the recipient and every 5 s; all held messages to one
   session go in one turn, in send order, through `hage.sessions.prompt(ifIdle=True)`, so a
-  message never steers or interrupts. With **Queue agent messages behind a running turn**
+  message never steers or interrupts. The one exception is a driven claude session whose
+  bridge holds the prompt open after the run's end, while a background subagent runs (#923):
+  the session is idle, so the messages are **delivered** as a steer into that open prompt,
+  within 5 s, and they start the next run. An open ask still holds them. With **Queue agent messages behind a running turn**
   (`queueInTurn`, off by default), a message to a live omp or pi session that hage does not
   drive goes, while a turn runs, into the agent's own follow-up queue: it is **delivered** at
   once, with the note `queued in the agent`, so withdraw and expiry no longer apply to it, and
