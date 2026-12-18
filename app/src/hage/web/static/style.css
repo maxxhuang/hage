@@ -448,7 +448,7 @@ img.agicon{width:15px;height:15px;flex:none}
 .glyph-disc.agicon{width:15px;height:15px;border-radius:50%;color:var(--on-brand);display:inline-grid;place-items:center;font-size:9px}
 
 /* ---------- the context panel: the selected session, beside it ---------- */
-.ctx{position:fixed;z-index:85;width:400px;max-width:calc(100vw - 16px);max-height:min(72vh,680px);
+.ctx{position:fixed;z-index:85;width:400px;max-width:calc(100vw - var(--xside-w, 0px) - 16px);max-height:min(72vh,680px);
   display:flex;flex-direction:column;padding:0 0 4px;font-size:12.5px;will-change:transform,opacity}
 .ctx-ghost{pointer-events:none}
 .ctx[hidden]{display:none}
@@ -484,7 +484,7 @@ img.agicon{width:15px;height:15px;flex:none}
 .ctx-inline .cbody > dl.facts{grid-column:2;grid-row:2 / span 4;margin-top:6px;border-top:0;padding-top:0}
 
 /* docked: a rail on the right; the page narrows beside it, so it covers nothing */
-.ctx-docked{top:0;right:0;bottom:0;width:420px;max-height:none;max-width:none;border-radius:0;
+.ctx-docked{top:0;right:0;bottom:0;width:420px;max-height:none;border-radius:0;
   box-shadow:inset .5px 0 0 var(--rule),-12px 0 40px var(--shadow-soft);padding-top:6px}
 .ctx-docked .bar{border-radius:0}
 body.docked .top,body.docked .wrap{margin-left:28px;margin-right:0;width:calc(100vw - 420px - 56px);
