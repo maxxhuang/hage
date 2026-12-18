@@ -5687,7 +5687,8 @@ question has an answer. **Decline** is on every step (#801).
 - **omp and pi** (`ask_user`): omp's own `ask` is off under `omp acp`, and pi has none, so
   hage's extension (`hage.ts`) registers its own tool, only in the process of a session hage
   starts (the daemon sets `HAGE_QUESTION_TOOL` there; a terminal omp keeps its `ask`). The
-  tool takes `questions` (`question`, `header`, `options`, `multiSelect`) and opens the ask
+  tool takes `questions` (`question`, `header`, `options`, `multiSelect`; an option is a label
+  or `{label, description}`, and Toad shows the description beside the choice) and opens the ask
   straight with the daemon, on its own connection, through the same `hook.permission`
   request as the extension's other events. Its result tells the model your answers, or that
   you declined (with your feedback, `hage deny -m`), or that the question was cancelled (the
