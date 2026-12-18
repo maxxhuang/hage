@@ -1,8 +1,4 @@
 // Lanes family lines against the session plates: <port> <chrome profile dir> <out dir> [prefix].
-// In each layout and Card details it measures every parent and child pair, and every forgotten
-// parent's run of blocks, against `rect.plate` inside the card, not the card box: the lines must
-// join the plates as the Constellation's Stack does. Prints one JSON; exits 1 on any miss or when
-// it found no pair to measure. Writes a zoomed shot of the first junction of each combination.
 import {launchChrome} from "./chrome.mjs";
 import {writeFileSync} from "node:fs";
 const [port, chromeDir, outDir, prefix = "lines"] = process.argv.slice(2);
@@ -26,7 +22,6 @@ const evalJs = async (expression) => {
   return r.result?.result?.value;
 };
 
-// Runs in the page. A line is a border of a ::before or ::after box; its place is the border's middle.
 const MEASURE = String.raw`(() => {
   const SC = 12.5 / 11, TOL = 1;
   const R = (el) => el.getBoundingClientRect();
@@ -61,8 +56,7 @@ const MEASURE = String.raw`(() => {
   }
   const near = (a, b) => Math.abs(a - b) <= TOL;
   const r1 = (v) => Math.round(v * 10) / 10;
-  // The union of the vertical lines at x covers [from, to], with no gap wider than TOL.
-  function cover(lines, x, from, to) {
+  function railRun(lines, x, from, to) {
     const segs = lines.filter((l) => l.v && near(l.x, x)).map((l) => [l.y1, l.y2]).sort((a, b) => a[0] - b[0]);
     const gaps = [];
     let at = from;
@@ -70,8 +64,6 @@ const MEASURE = String.raw`(() => {
     if (at < to - TOL) gaps.push([r1(at - from), r1(to - from)]);
     return {top: segs.length ? r1(Math.min(...segs.map((s) => s[0])) - from) : null, gaps};
   }
-  // The elbow into a plate: the horizontal line whose right end is nearest to the plate's left edge
-  // among those at the height of the card.
   function elbowInto(lines, card, plate) {
     const c = R(card);
     const hs = lines.filter((l) => !l.v && l.y >= c.top - TOL && l.y <= c.bottom + TOL);
@@ -102,9 +94,8 @@ const MEASURE = String.raw`(() => {
         pairs.push(row);
       }
       if (!elbows.length) continue;
-      // Along the rail the elbows leave, so a rail off its x still reports its own gaps.
-      const last = Math.max(...elbows.map((e) => e.y)), run = cover(lines, elbows[0].x, up.bottom, last);
-      const rail = {...at, x: elbows[0].x, to: r1(last - up.bottom), top: run.top, gaps: run.gaps};
+      const seenRailX = elbows[0].x, last = Math.max(...elbows.map((e) => e.y)), run = railRun(lines, seenRailX, up.bottom, last);
+      const rail = {...at, x: seenRailX, under: r1(R(pc).bottom - up.bottom), to: r1(last - up.bottom), top: run.top, gaps: run.gaps};
       if (run.top === null || !near(run.top, 0)) miss("the rail does not start at the parent plate's bottom edge", {...at, got: run.top, want: 0});
       if (run.gaps.length) miss("the rail has a gap before the last child's elbow", {...at, gaps: run.gaps});
       pairs.push({rail});
@@ -126,7 +117,7 @@ const MEASURE = String.raw`(() => {
     }
     if (!elbows.length) continue;
     const x = lines.filter((l) => l.v).sort((a, b) => Math.abs(a.x - elbows[0].x1) - Math.abs(b.x - elbows[0].x1))[0]?.x ?? railX;
-    const last = Math.max(...elbows.map((e) => e.y)), run = cover(lines, x, g.bottom, last);
+    const last = Math.max(...elbows.map((e) => e.y)), run = railRun(lines, x, g.bottom, last);
     const vs = lines.filter((l) => l.v && near(l.x, x)).map((l) => [l.y1, l.y2]).sort((a, b) => a[0] - b[0]);
     const overlaps = vs.slice(1).map((s, i) => r1(vs[i][1] - s[0])).filter((o) => o > TOL);
     ghosts.push({rail: {...at, x: r1(x), to: r1(last - g.bottom), top: run.top, gaps: run.gaps, overlaps}});
@@ -134,14 +125,20 @@ const MEASURE = String.raw`(() => {
     if (run.gaps.length) miss("the ghost's rail has a gap before the last root's elbow", {...at, gaps: run.gaps});
     if (overlaps.length) miss("dashed rail pieces overlap (their dashes merge)", {...at, overlaps});
   }
-  const first = document.querySelector(".ext-lanes .lbranch > .lbranch > .lcard");
-  let shot = null;
-  if (first) {
-    first.scrollIntoView({block: "center", inline: "center"});
-    const up = plateOf(first.parentElement.parentElement.querySelector(":scope > .lcard")), p = plateOf(first);
-    shot = {x: up.left - 30, y: up.bottom - 30, width: p.left - up.left + 90, height: p.mid - up.bottom + 60};
-  }
-  return {pairs, ghosts, misses, shot};
+  return {pairs, ghosts, misses};
+})()`;
+
+// A clip of the page (not the window) around the first junction of a family, or of a ghost run.
+const JUNCTION = (ghost) => String.raw`(() => {
+  const kid = ${ghost ? `document.querySelector(".ext-lanes .lghostrun > .fam > .lbranch > .lcard")`
+    : `[...document.querySelectorAll(".ext-lanes .lbranch > .lbranch > .lcard")].find((c) => !c.closest(".lghostrun"))`};
+  if (!kid) return null;
+  kid.scrollIntoView({block: "center", inline: "center"});
+  const R = (el) => el.getBoundingClientRect();
+  const plate = (card) => R(card.querySelector(":scope > svg.view-node rect.plate") || card);
+  const up = ${ghost ? `R(kid.closest(".lghostrun").querySelector(":scope > .lghost"))` : `plate(kid.parentElement.parentElement.querySelector(":scope > .lcard"))`};
+  const p = plate(kid);
+  return {x: up.left - 30 + scrollX, y: up.bottom - 30 + scrollY, width: p.left - up.left + 90, height: p.top + p.height / 2 - up.bottom + 60};
 })()`;
 
 const combos = [["columns", "full"], ["columns", "plain"], ["swimlanes", "full"], ["matrix", "full"]];
@@ -157,12 +154,13 @@ try {
     await send("Page.reload");
     await sleep(7000);
     const got = await evalJs(MEASURE);
-    await sleep(400);
-    const at = await evalJs(MEASURE);
     const key = `${layout}-${details}`;
-    if (at.shot) {
-      const s = await send("Page.captureScreenshot", {format: "png", clip: {...at.shot, scale: 4}});
-      if (s.result?.data) writeFileSync(`${outDir}/${prefix}-${key}-junction.png`, Buffer.from(s.result.data, "base64"));
+    for (const [ghost, shot] of [[false, "junction"], [true, "ghost"]]) {
+      if (!(await evalJs(JUNCTION(ghost)))) continue;
+      await sleep(400);
+      const clip = await evalJs(JUNCTION(ghost));
+      const s = await send("Page.captureScreenshot", {format: "png", clip: {...clip, scale: 4}});
+      if (s.result?.data) writeFileSync(`${outDir}/${prefix}-${key}-${shot}.png`, Buffer.from(s.result.data, "base64"));
     }
     report.combos[key] = {pairs: got.pairs, ghosts: got.ghosts, misses: got.misses};
     report.misses += got.misses.length;
