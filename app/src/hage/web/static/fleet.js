@@ -1821,7 +1821,7 @@ function askBlock(x, a) {
 
 // A stepped Question puts its form before the verbatim input, which repeats the questions.
 function askBody(x, a, d, st) {
-  const [title, ...input] = payload(d);
+  const {title, input} = payload(d);
   if (a.handedBackAt) return [title, input, h("div", {class: "askwarn",
     text: a.agentPolicy ? `Left to ${x.agent}'s policy — if ${x.agent} asks, answer at its own dialog in its terminal.`
       : `Handed back — answer at ${x.agent}'s own dialog in its terminal. hage cannot answer it.`}), askReach(x)];
@@ -1849,8 +1849,7 @@ function payload(d) {
   const raw = call.rawInput || {};
   const plan = typeof raw.plan === "string" ? raw.plan : null;
   const other = Object.fromEntries(Object.entries(raw).filter(([k]) => k !== "command" && !(k === "plan" && plan !== null)));
-  return [
-    call.title && call.title !== raw.command ? h("div", {class: "asktitle", text: call.title}) : null,
+  return {title: call.title && call.title !== raw.command ? h("div", {class: "asktitle", text: call.title}) : null, input: [
     raw.command ? [h("div", {class: "plabel", text: "command, verbatim"}),
       h("pre", {class: "verbatim mono", text: raw.command})] : null,
     plan !== null ? [h("div", {class: "plabel", text: "plan, verbatim"}),
@@ -1861,7 +1860,7 @@ function payload(d) {
       h("pre", {class: "verbatim mono new", text: c.newText || ""})]),
     Object.keys(other).length ? [h("div", {class: "plabel", text: raw.command || plan !== null ? "the other input" : "input, verbatim"}),
       h("pre", {class: "verbatim mono", text: JSON.stringify(other, null, 2)})] : null,
-  ];
+  ]};
 }
 
 // A button's pointerdown would blur a box being typed in, and the render that blur lets

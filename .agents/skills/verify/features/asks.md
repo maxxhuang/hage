@@ -118,6 +118,8 @@ node .agents/skills/verify/scripts/ask_head_shots.mjs "$PORT" "$HV_ROOT/chrome-a
 node .agents/skills/verify/scripts/ask_head_shots.mjs "$PORT" "$HV_ROOT/chrome-b" "$EVIDENCE" 1440x480 /perm permission
 ```
 
+A 7th argument `ledger` opens the panel from a Ledger row (the inline panel) instead of a plate.
 Each run prints `PASS`, or `FAIL` and the checks that failed, and exits 1 on a fail. Use a new
-Chrome profile folder for each run. It writes `<kind>-<WxH>-<step>.png` and `<kind>-<WxH>.json`
-(the head, the slot, the question, the buttons and the Review rows, in page pixels).
+Chrome profile folder for each run. It writes `<kind>-<view>-<WxH>-<step>.png` and
+`<kind>-<view>-<WxH>.json` (the head, the slot, the question, the buttons and the Review rows, in
+page pixels).

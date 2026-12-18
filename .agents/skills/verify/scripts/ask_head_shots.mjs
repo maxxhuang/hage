@@ -1,10 +1,11 @@
 // An ask in the Conversation head is in sight: node ask_head_shots.mjs <port> <chrome profile dir>
-//   <out dir> <WxH> <plate text> <kind: steps|permission>.
-// Writes <kind>-<WxH>-<step>.png and <kind>-<WxH>.json; exits 1 when a check fails.
+//   <out dir> <WxH> <plate text> <kind: steps|permission> [view: constellation|ledger].
+// Writes <kind>-<view>-<WxH>-<step>.png and <kind>-<view>-<WxH>.json; exits 1 when a check fails.
 import {launchChrome} from "./chrome.mjs";
 import {writeFileSync} from "node:fs";
-const [port, chromeDir, outDir, size, plate, kind] = process.argv.slice(2);
-if (!["steps", "permission"].includes(kind)) { console.error("kind must be steps or permission"); process.exit(2); }
+const [port, chromeDir, outDir, size, plate, kind, view = "constellation"] = process.argv.slice(2);
+const VIEWS = {constellation: {path: "/", pick: "g.leafg"}, ledger: {path: "/?view=ledger.ledger", pick: "tr"}};
+if (!["steps", "permission"].includes(kind) || !VIEWS[view]) { console.error("kind: steps or permission; view: constellation or ledger"); process.exit(2); }
 const [W, H] = size.split("x").map(Number);
 const chrome = launchChrome(["--disable-gpu", "--no-first-run", `--user-data-dir=${chromeDir}`,
   "--remote-debugging-port=0", `--window-size=${W},${H}`, "about:blank"]);
@@ -56,11 +57,11 @@ const MEASURE = `(() => {
       .map((r) => r.querySelector(".qq")?.textContent),
     lastRowInSight: rows.length ? seen(rows.at(-1)) : null};
 })()`;
-const out = {size, kind}, failures = [];
+const out = {size, kind, view}, failures = [];
 const check = (ok, what) => { if (!ok) failures.push(what); };
 const shoot = async (step) => {
   const r = await send("Page.captureScreenshot", {format: "png"});
-  writeFileSync(`${outDir}/${kind}-${size}-${step}.png`, Buffer.from(r.result.data, "base64"));
+  writeFileSync(`${outDir}/${kind}-${view}-${size}-${step}.png`, Buffer.from(r.result.data, "base64"));
   out[step] = await js(MEASURE);
   console.log(step, JSON.stringify(out[step]));
   return out[step];
@@ -68,9 +69,9 @@ const shoot = async (step) => {
 try {
   await send("Page.enable"); await send("Runtime.enable");
   await send("Emulation.setDeviceMetricsOverride", {width: W, height: H, deviceScaleFactor: 1, mobile: false});
-  await send("Page.navigate", {url: `http://127.0.0.1:${port}/`});
+  await send("Page.navigate", {url: `http://127.0.0.1:${port}${VIEWS[view].path}`});
   await sleep(6000);
-  await tap("g.leafg", plate);
+  await tap(VIEWS[view].pick, plate);
   await tap(".ctx .ctabs button", "Conversation");
   await sleep(1500);
   const m = await shoot("open");
@@ -99,7 +100,7 @@ try {
   failures.push(String(error));
 }
 out.failures = failures;
-writeFileSync(`${outDir}/${kind}-${size}.json`, JSON.stringify(out, null, 2));
+writeFileSync(`${outDir}/${kind}-${view}-${size}.json`, JSON.stringify(out, null, 2));
 console.log(failures.length ? `FAIL ${failures.join("; ")}` : "PASS");
 ws.close(); chrome.kill();
 process.exit(failures.length ? 1 : 0);

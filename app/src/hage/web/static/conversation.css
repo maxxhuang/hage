@@ -7,7 +7,7 @@
 .ctx .ctabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:-3px}
 .ctx .bar:has(.ctabs){padding-bottom:0;border-bottom:.5px solid var(--rule)}
 .ctx .bar .ctabs{padding:0;margin-left:-10px;border-bottom:0}
-.ctx .cbody.conv-head{flex:0 1 auto;padding-top:6px}
+.ctx .cbody.conv-head{flex:0 1 auto;padding-top:6px;overflow:auto}
 /* a long ask scrolls in the head, and its answers stay in sight at the head's foot on a short screen */
 .conv-head .ask pre.verbatim{max-height:min(16vh,7.5em);overflow:auto}
 .conv-head .ask .answers{position:sticky;bottom:-10px;z-index:1;padding:6px 0 10px;
@@ -22,7 +22,7 @@
 body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100vw - min(var(--conv-w,980px),calc(100vw - 120px)) - 56px)}
 .ctx-inline.panel-wide{position:relative}
 
-/* the slot gives way before an ask in the head does, down to its min-height */
+/* the slot gives way before the head (an ask, an open section) does, down to its min-height */
 .conv-slot{flex:1 1000 auto;height:var(--conv-h,640px);min-height:200px;margin:0 14px 8px;
   border-radius:var(--r-s);box-shadow:0 0 0 .5px var(--rule);background:var(--toad-bg)}
 .ctx-docked .conv-slot{height:auto}
