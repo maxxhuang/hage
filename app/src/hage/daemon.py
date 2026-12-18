@@ -4660,11 +4660,6 @@ class Daemon:
             adapter = self._adapter_for(agent)
             if standing and adapter.standing_route is None:
                 raise UnsupportedOperation(f"{agent} takes no standing text")
-            if mode is not None and mode not in adapter.modes:
-                raise ValueError(
-                    f"create: {agent} has no mode {mode!r}; its modes are"
-                    f" {', '.join(adapter.modes) or 'none'}"
-                )
             params: dict[str, Any] = {
                 "agent": agent,
                 "runsIn": "hage",
@@ -4762,6 +4757,11 @@ class Daemon:
         if not adapter.session_capabilities("created").create:
             raise UnsupportedOperation(
                 f"{agent_type} cannot start sessions; its sessions can only be read"
+            )
+        if params.get("mode") and params["mode"] not in adapter.modes:
+            raise OperationUnavailable(
+                f"{agent_type} has no mode {params['mode']!r};"
+                f" it offers: {', '.join(adapter.modes) or 'none'}"
             )
         if runs_in == "pane":
             return await self._new_in_pane(params, adapter, parent, start, fork, task, cwd, mode)

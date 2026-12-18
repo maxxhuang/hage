@@ -5,6 +5,8 @@ A user creates an agent session that hage drives. They prompt it and watch its t
 ## Sub-features
 
 - `create`: `hage new` starts an agent and prints the session id.
+- `unknown mode` (#726): `hage new --mode` with a mode the agent does not offer fails, and
+  leaves no row.
 - `prompt`: `hage prompt` runs a turn, and the reply is in the journal.
 - `watch`: `hage watch --no-follow` replays the journal.
 - `stop`: the session ends `exited-clean` and stays resumable.
@@ -34,6 +36,9 @@ A user creates an agent session that hage drives. They prompt it and watch its t
 
 Preconditions: the baseline in `README.md`.
 
+- **Unknown mode.** `"$VH" record lc-bad-mode "$VH" hage new --agent agy --mode default --cwd
+  "$HV_ROOT/home"` exits 1 with `agy has no mode 'default'; it offers: accept-edits, plan`.
+  On a fresh instance, `"$VH" hage ls --temp --json | jq '.sessions | length'` prints `0`.
 - **Create.** `"$VH" record lc-new "$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name lc-demo`.
   The exit code is 0, and the last line is `s_…`. Keep it as `S`.
 - **Prompt.** `"$VH" record lc-prompt "$VH" hage prompt "$S" "echo:lifecycle one"`. The output
