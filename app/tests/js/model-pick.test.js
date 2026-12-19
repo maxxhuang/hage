@@ -45,7 +45,7 @@ test("a typed id that is shut away again is not sent", () => {
 
 test("Agent default offers the default model's efforts, with its default effort", () => {
   assert.deepEqual(ModelPick.efforts(codex, ModelPick.blank()),
-    {axis: true, list: ["low", "medium", "high"], def: "medium", unsure: false, none: false});
+    {axis: true, list: ["low", "medium", "high"], def: "medium", unsure: false, none: false, unlisted: null});
 });
 
 test("Agent default with no known default offers the agent's union", () => {
@@ -74,6 +74,12 @@ test("a model with no effort setting offers none and sends none", () => {
   const p = pick({model: "gpt-6-flat", effort: "high"});
   assert.equal(ModelPick.efforts(codex, p).none, true);
   assert.deepEqual(ModelPick.config(codex, p), {model: "gpt-6-flat"});
+});
+
+test("an effort the list does not offer is unlisted, and only then (#615)", () => {
+  assert.equal(ModelPick.efforts(codex, pick({model: "gpt-6", effort: "max"})).unlisted, "max");
+  assert.equal(ModelPick.efforts(codex, pick({model: "gpt-6-astra", effort: "max"})).unlisted, null);
+  assert.equal(ModelPick.efforts(codex, pick({model: "gpt-6"})).unlisted, null);
 });
 
 test("agy has no effort control: its ids carry the effort", () => {

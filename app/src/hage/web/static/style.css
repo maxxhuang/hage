@@ -681,6 +681,7 @@ button.act.closer{margin-left:auto}
   background:var(--panel);box-shadow:0 0 0 .5px var(--rule);border-radius:12px;padding:2px 4px 2px 9px}
 .spawn-composer .chipnote{padding-right:9px}
 .spawn-composer .chipsel,.spawn-composer .chipin{border:0;background:none;padding:2px 4px;font-size:12px}
+.spawn-composer .chipsel{max-width:none;field-sizing:content}
 .spawn-composer .chipin.needed{outline:1.5px solid var(--failure);border-radius:8px}
 .spawn-composer textarea.prompt{flex:1;font-size:14px;min-height:56px}
 .spawn-composer .go{align-self:stretch;display:flex;align-items:center;padding:0 16px}
@@ -707,6 +708,7 @@ select.pick.mp-msel{flex:1;min-width:0;max-width:none}
 .mp-seg button{border:0;background:none;font:500 11.5px var(--sf);color:var(--ink-soft);padding:3px 8px;border-radius:5px;cursor:pointer}
 .mp-seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px var(--shadow-soft)}
 .mp-seg button.unsure,.spawn-composer .chipsel.unsure{font-style:italic}
+.mp-seg button.unlisted{outline:1px dashed var(--ink-faint);outline-offset:-1px}
 .mp-typed{display:flex;flex-direction:column;gap:4px;align-items:stretch}
 .mp-typeto{border:0;background:none;color:var(--tint);font-size:15px;font-weight:600;cursor:pointer;padding:2px 4px;border-radius:5px}
 .mp-typeto:hover,.mp-typeto.on{color:var(--tint);background:var(--slate)}
@@ -717,7 +719,8 @@ select.pick.mp-msel{flex:1;min-width:0;max-width:none}
 #livepick[hidden]{display:none}
 .live-pick{position:fixed;z-index:96;width:360px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px}
 .live-pick .bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:.5px solid var(--rule-soft)}
-.live-pick .lp-title{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.live-pick .lp-title{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
+.live-pick .lp-title b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .live-pick .agicon{width:15px;height:15px}
 .live-pick .lp-note{padding-left:52px}
 .lp-said{font-size:11.5px;color:var(--ink-soft)}
