@@ -34,7 +34,8 @@ this recipe proves hage's plumbing and the row, not the model's wording.
     `Handed-off work: …` or `Session ask so far: A`.
   - Reply `{"request", "session_ask", "control"}` by rule: a `t` that names `handoff` gives
     `{"request": t, "session_ask": "no request", "control": false}`; `yes` gives
-    `control: true`; after `Handed-off work: … session X …`, the ask is `t (from X's handoff)`;
+    `control: true` and, as its ask, `A` after `Session ask so far: A`, else `no request` (an ask of
+    `yes` would be the newest ask, and the Fallback row would read `yes`); after `Handed-off work: … session X …`, the ask is `t (from X's handoff)`;
     after `Session ask so far: A`, the ask is `A`; else the ask is `t`.
   - Answer every other call (the Turn line call and the rest) with a JSON result such as
     `{"line": "done"}`. If one call fails, the job fails, and hage stores no ask.
