@@ -74,6 +74,14 @@ model runs `gpt-fake/medium`.
 - **Spawn picker.** `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/spawn_picker_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" "$HV_ROOT/work"`.
 - **Live popover.** Make an idle codex session, a busy one (`slow`) and an agy session, then
   `timeout 180 node .agents/skills/verify/scripts/live_pick_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" light <idle> <busy> <agy>`.
+- **Popover and composer polish (#615).** On an idle codex session `"$S"`,
+  `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/live_pick_polish.mjs "$PORT" "$TOKEN" "$(mktemp -d)" "$EVIDENCE" light "$S"`
+  (and again with `dark`). It states the model `gpt-6.1-sol-extended-context-preview-2026-12` and
+  the effort `max` through `/api/rpc`, opens the popover and prints four checks: the title stays on
+  one line and a cut title has the full text as its hover title; the Effort row has a selected
+  `max` chip (not in the catalog); after `session.setConfig {"model": "gpt-6-luna"}` from outside
+  the page, the title reads `GPT-6 Luna` within 5 s; the composer's model chip is as wide as its
+  label. Exit 0 when all four pass.
 - **Shown model on the page.** Make a plain session, one with a change applying and one with a
   change held, then
   `timeout 180 node .agents/skills/verify/scripts/shown_model_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" light <plain> <applying> <held>`.

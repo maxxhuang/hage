@@ -225,3 +225,67 @@ test("card G's Full ≈ text takes the Description uncut by Text length", () => 
   p.run(`Ext.setting = (ext, key) => ext === "session-node" && key === "fullText";`);
   assert.equal(p.json("extSessions()[0].line"), description);
 });
+
+function recordDrawnElements(p) {
+  p.run(`document.createElement = (tag) => ({tag, attrs: {}, kids: [], textContent: "", dataset: {}, style: {},
+    setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() {}, append(k) { this.kids.push(k); }});
+    document.createTextNode = (text) => ({textContent: text, kids: []});`);
+}
+
+const chips = (p) => p.json(`(() => { const out = [];
+  const walk = (n) => { if (n.tag === "button") out.push({text: n.textContent, on: n.attrs["aria-checked"] === "true",
+    unlisted: (n.attrs.class || "").split(" ").includes("unlisted"), title: n.attrs.title ?? null}); (n.kids || []).forEach(walk); };
+  walk(effortRow(livePick)); return out; })()`);
+
+const hint = (p) => p.json(`(() => { const walk = (n) => (n.attrs?.class || "").includes("mp-ehint") ? n.textContent
+  : (n.kids || []).map(walk).find(Boolean) || null; return walk(effortRow(livePick)); })()`);
+
+test("a stated effort the catalog does not list is an extra chip, selected and marked; with none stated, no such chip (#615)", async () => {
+  const p = page({sessions: [row({config: {model: "gpt-6", effort: "max"}})]});
+  await opened(p);
+  recordDrawnElements(p);
+  assert.deepEqual(chips(p), [
+    {text: "Default (medium)", on: false, unlisted: false, title: null},
+    {text: "low", on: false, unlisted: false, title: null},
+    {text: "medium", on: false, unlisted: false, title: null},
+    {text: "high", on: false, unlisted: false, title: null},
+    {text: "max", on: true, unlisted: true, title: "not in the catalog"}]);
+  assert.equal(hint(p), "max is not in the catalog.");
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{effort: "high"}]);
+  assert.deepEqual(chips(p).map((c) => [c.text, c.on, c.unlisted]),
+    [["Default (medium)", false, false], ["low", false, false], ["medium", false, false], ["high", true, false]]);
+  assert.equal(hint(p), null);
+});
+
+test("an open popover's head follows the session's row at each poll (#615)", async () => {
+  const sessions = [row({config: {model: "gpt-6", effort: "max"}, configAt: 100})];
+  const p = page({sessions});
+  await opened(p);
+  recordDrawnElements(p);
+  assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6 · max");
+  Object.assign(sessions[0], {config: {model: "gpt-6-astra", effort: "max"}, configAt: 200});
+  await p.run("poll()");
+  await p.settle();
+  assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6-astra · max");
+  assert.equal(p.run("liveHead(livePick).kids[0].kids.at(-1).textContent"), "codex · gpt-6-astra · max");
+  assert.equal(p.run("pickOf(livePick).model"), "gpt-6-astra");
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{effort: "high"}]);
+});
+
+test("a poll does not reset a change in flight or an id being typed (#615)", async () => {
+  const sessions = [row({configAt: 100})];
+  const p = page({sessions});
+  await opened(p);
+  p.run(`livePick.said = {kind: "applying", text: "applying…"}`);
+  Object.assign(sessions[0], {config: {model: "gpt-6-astra"}, configAt: 200});
+  await p.run("poll()");
+  assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6 · low");
+  p.run(`livePick.said = null; typeModel(livePick, true); typeModel(livePick, true, "gpt-7-preview")`);
+  await p.run("poll()");
+  assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6-astra");
+  assert.equal(p.run("pickOf(livePick).typed"), "gpt-7-preview");
+});

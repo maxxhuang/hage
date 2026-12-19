@@ -1128,7 +1128,10 @@ s_1a2b
   footer and the Reported row), with
   `applying: …`, `next turn: …` or `stated: …` naming the value hage stated. "Agent default"
   names the catalog's default, else reads `Agent default (applies at next resume)`. A stated
-  model that the catalog does not list shows as `(not in the list)`. agy has no Effort row:
+  model that the catalog does not list shows as `(not in the list)`; a stated effort that it
+  does not list shows as one more Effort chip, selected and marked `not in the catalog`. While
+  the popover is open, its header follows the session's config, also a change made from the CLI
+  or another page. agy has no Effort row:
   its effort is part of the model id. A pane session, and a session of an agent with no live
   change, get a read-only popover: the reported model and its age at the top (`not reported
   yet` before the first report), then the stated config and the reason (`Runs in a pane:

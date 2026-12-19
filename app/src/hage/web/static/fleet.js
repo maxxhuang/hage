@@ -327,6 +327,7 @@ async function poll() {
     rowAbsent.clear();
     noteActivity(list.sessions, since);
     Ext.polled();
+    followLivePick();
     refreshCatalogs(list.agents);
     openPicked(true);
   } catch (error) {
@@ -385,6 +386,7 @@ function applyHinted() {
   ui.polledAt = now();
   noteActivity(fleet.list.sessions, since);
   Ext.polled();
+  followLivePick();
   refreshCatalogs([...(fleet.list.agents || []), ...fleet.list.sessions.map((x) => x.agent)]);
   render();
 }

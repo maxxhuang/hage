@@ -29,8 +29,9 @@ const ModelPick = (() => {
   // `axis: false`: the agent has no effort of its own (agy's ids carry it). `none`: this model
   // has no effort setting. `unsure`: the model's efforts are not known, so the agent's union.
   function efforts(cat, pick) {
-    const out = (list, def = null, unsure = false) => ({axis: true, list, def, unsure, none: !list.length});
-    if (!cat?.efforts.length) return {axis: false, list: [], def: null, unsure: false, none: true};
+    const out = (list, def = null, unsure = false) =>
+      ({axis: true, list, def, unsure, none: !list.length, unlisted: pick.effort && !list.includes(pick.effort) ? pick.effort : null});
+    if (!cat?.efforts.length) return {axis: false, list: [], def: null, unsure: false, none: true, unlisted: null};
     const ch = chosen(cat, pick);
     if (!ch.id) {
       const d = defaultModel(cat);
