@@ -703,7 +703,7 @@ REFUSED: tuple[tuple[str, Callable[[Path], dict[str, Any]], str], ...] = (
     (
         "new-session-unknown-mode",
         lambda f: _sched(action=_new(f, mode="warp")),
-        "codex has no mode warp",
+        "codex has no mode 'warp'; it offers: ",
     ),
     (
         "new-session-fork-of-unknown-session",
