@@ -300,7 +300,7 @@ class Verbs:
             raise Refused(f"no agent {agent!r}: `hage agents` lists them")
         modes = tuple(adapter.modes)
         if mode not in modes:
-            raise Refused(f"{agent} has no mode {mode}: its modes are {', '.join(modes)}")
+            raise Refused(f"{agent} has no mode {mode!r}; it offers: {', '.join(modes) or 'none'}")
 
     def _target(self, caller: str | None, kind: str, handle: str, verb: str) -> tuple[str, str]:
         """The session a prompt or a message goes to, and its label. A prompt needs Drive, is not
