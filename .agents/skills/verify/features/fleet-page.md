@@ -66,6 +66,10 @@
   table headers and the state cell wrap, the task picker clips, and the working directory clips with
   an ellipsis, each with its full text as a hover title. A Full row draws no badges in its state cell
   and no subagent rows under it, since its node draws both.
+- `fleet-ledger-panel-fit` (#630): Anchored, in Inset glass, the panel in a Ledger row is never wider
+  than the visible part of its section, so its × stays in view and can be clicked. At 1100 px with the
+  Rail open the table scrolls sideways, and the panel scrolls with it. At 1400 px and wider it is as
+  wide as the row.
 - `fleet-conversation-switch`: a pick of another session in an open Conversation panel keeps the
   panel on Conversation, at its size, with no second opening; only the picked Toad shows.
 - `fleet-steady` (#832): a press makes a click in every region of hage web (the header, the session
@@ -178,6 +182,13 @@ Preconditions: the baseline in `README.md`.
   `.ext-ledger th` has `white-space: normal`, and in Plain that `.ext-ledger` has no horizontal
   overflow (`scrollWidth <= clientWidth`). Full may scroll sideways. Open each shot: the headers
   wrap and no cell is cut without its hover title.
+- **Ledger panel fit (#630).** With `demo-a` (**Steady seed**: a codex session with one `echo:hi`
+  turn), glass, the Panel Anchored and the Rail open at its default width, run `"$VH" record
+  ledger-fit sh .agents/skills/verify/scripts/ledger_panel_fit.sh` from the worktree root. At 1100,
+  1400 and 1440 px it reads the x range of the panel and of its × against the section, and hit-tests
+  the ×. The last line is `PASS`. On the code before #630 it prints `FAIL w1100` (panel 54 to 745
+  in a section of 24 to 586). Repeat with `hage.ledger.details` `full` at 1280 px, and after a drag
+  of the Rail's `.ai-grip` to a wider Rail: the panel follows the section's new width.
 - **Colours.** Make an ask (`session.new` with `"mode":"default"`, then prompt `ask`). `shot` the
   page: the waiting node, its curve and the **Needs you** badge are the ask crimson (`#B5123A`).
   `curl -s -X PUT -H "X-Hage-Token: $TOKEN" -H 'Content-Type: application/json' -d

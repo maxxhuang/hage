@@ -163,7 +163,7 @@ export default function register(hage) {
         DETAILS_VALUES.map(([value, word]) => h("option", {value, selected: plain ? value === "plain" : value === "full", text: word})))));
     v.gs = gs;
     v.presses = new Map();
-    for (const key of [...v.sects.keys()]) if (!gs.some((g) => g.key === key)) v.sects.delete(key);
+    for (const [key, {sect}] of [...v.sects]) if (!gs.some((g) => g.key === key)) { v.sectionWidths?.unobserve(sect); v.sects.delete(key); }
     if (!gs.length) { hage.keep(el, [bar, h("div", {class: "empty", text: "No session in this window."})]); return; }
     const cols = c.columns();
 
@@ -351,6 +351,7 @@ export default function register(hage) {
         const g = v.gs.find((x) => x.key === key);
         if (g?.rows.some((x) => x.id === v.c.picked) || v.c.pickedTask === key) v.c.redraw();
       });
+      v.sectionWidths?.observe(sect);
       return {sect, summary, table: h("table", {class: "led"}), tbody: h("tbody", {})};
     }
 
@@ -378,8 +379,10 @@ export default function register(hage) {
 
   // Order 10: beside the Constellation, before the other views.
   hage.view({key: "ledger", title: "Ledger", order: 10, mount: (el, ctx) => {
-    const v = {c: ctx, gs: [], sects: new Map(), presses: new Map(), dragging: null};
+    const sectionWidths = typeof ResizeObserver === "function"
+      ? new ResizeObserver((es) => es.forEach((e) => e.target.style.setProperty("--section-w", `${e.contentRect.width}px`))) : null;
+    const v = {c: ctx, gs: [], sects: new Map(), presses: new Map(), dragging: null, sectionWidths};
     draw(el, v);
-    return {update: (c) => { v.c = c; draw(el, v); }};
+    return {update: (c) => { v.c = c; draw(el, v); }, dispose: () => sectionWidths?.disconnect()};
   }});
 }

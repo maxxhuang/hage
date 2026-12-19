@@ -2760,7 +2760,9 @@ daemon halves changed, the page does not reload.
   when the row's task was deleted), a missing-node row over the children of a forgotten parent,
   the task drag, an ink dot before the
   state of a row with an unseen loose end, and, with the Panel
-  Anchored, the panel in a row under the picked session or under the task's header. It draws
+  Anchored, the panel in a row under the picked session or under the task's header. The panel in
+  a session's row is never wider than the part of its section you can see, so its × stays in view;
+  a sideways scroll of a wide table moves it with the table. It draws
   only from the session forms and the view's `ctx`, and files with
   `hage.core.call("session.assign")` (a notice says what it did; the row shows it at the next
   poll). Folds and closed tasks stay per browser (localStorage `hage.folded`, `hage.closed`).
@@ -3306,8 +3308,8 @@ daemon halves changed, the page does not reload.
   count (it pulses when an item comes while collapsed), and one icon per waiting kind with its
   count and an ink dot when one is unseen (a click opens the first unseen item of that kind).
   The width and the collapse are kept in the browser (`assistant.railWidth`,
-  `assistant.railCollapsed`). The Rail stays over the Ledger's inline panel; the session panel
-  (anchored, floating or docked) stays left of it and narrows to fit. Rows are kept across polls: a row is drawn again only when what it shows
+  `assistant.railCollapsed`). The session panel (anchored, floating or docked, and the Ledger's
+  inline panel) stays left of it and narrows to fit. Rows are kept across polls: a row is drawn again only when what it shows
   changes, so a click or a reply in progress is not lost.
   **Send** a prepared reply from its item (`ext.assistant.send {id, text}`, hage web only): it
   sends the text in the box, as you edited it, as your own prompt (origin `prepared reply`:
