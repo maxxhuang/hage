@@ -111,6 +111,7 @@
 :root[data-layout="glass"] .ext-ledger table.led tr:active td{background:var(--sink)}
 :root[data-layout="glass"] .ext-ledger table.led tr.picked td:first-child{box-shadow:inset 3px 0 0 var(--pick-edge)}
 :root[data-layout="glass"] .ext-ledger table.led tr.ctxrow td{box-shadow:none;padding:4px 16px 14px}
+:root[data-layout="glass"] .ext-ledger table.led tr.ctxrow .ctx-inline{max-width:calc(var(--section-w) - 46px)}
 /* a halo is drawn outside its row; inside a card it would be cut, so it rings the row's inside edge */
 :root[data-layout="glass"] .ext-ledger table.led tr.halo::after{inset:0}
 :root[data-layout="panes"] .ext-ledger .sect{margin-top:22px}
