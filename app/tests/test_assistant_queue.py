@@ -447,9 +447,7 @@ def test_a_reader_that_sees_the_refused_item_also_sees_its_record_row():
             done.wait(0.5)
 
     q._index_open = held
-    writer = threading.Thread(
-        target=q.replied, args=("t_1", "Take the first.", {"refused": "ask"})
-    )
+    writer = threading.Thread(target=q.replied, args=("t_1", "Take the first.", {"refused": "ask"}))
     writer.start()
     assert gap.wait(2)
     seen = q.get("t_1")["refused"]["why"]
