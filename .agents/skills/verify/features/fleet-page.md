@@ -143,6 +143,18 @@ Preconditions: the baseline in `README.md`.
   Ledger and Artifacts read `"ok":false` with the panel's top near -1080: the browser's scroll
   anchoring kept the view still and put the panel above the window. Check it again in Three panes and
   Focus + sheet (`PUT /api/settings` with `{"layout":"panes"}`).
+- **Panel beside the rail (#895).** With the codex session `demo-a` (prompted `echo:hi`) and the
+  Assistant rail open, run `node scripts/rail_panel_clear.mjs "$PORT" "$HV_ROOT/chrome-rail-panel"
+  "$EVIDENCE" rail-panel`. At 1440x900 and 1920x1080, in glass Anchored, Floating and Docked, Three
+  panes and Focus + sheet, it presses the session node with real mouse events and lists each panel
+  button in sight whose left or right edge is under the rail or off the window. At 1440 it also drags
+  the Anchored and Floating panel's west resize grip 30 px and 100 px right and 100 px left. It does
+  the same after a drag of the rail edge 200 px to the left (`--xside-w` 690px), then shoots Anchored and Floating
+  with the rail collapsed, the Ledger row panel and Lanes. Every case reads `covered []` and it exits
+  0. Before #895, 1440 Anchored and Floating read ×, Close session… and Stop session… (panel x 8 to
+  988, rail from 950), glass Docked read its left buttons at x -26, and with the wider rail Three panes
+  read its left buttons too. With only the CSS cap, a 30 px west-grip drag of the Anchored panel put ×
+  and Stop session… under the rail: the drag's room came from the window, not the room left of the rail.
 - **Constellation hold (#829).** `node scripts/page_steady.mjs "$PORT" "$HV_ROOT/chrome-steady-constellation"
   constellation` with the default `HOVER_MS=20000` and the hover setting `card`: the plate under the pointer
   reads `"replaced":0,"changed":0,"ancestorsMoved":0`, and the presses `20/20`. With the default `panel` hover the
