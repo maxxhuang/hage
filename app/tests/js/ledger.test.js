@@ -309,8 +309,9 @@ test("a spawned session's task is its root's; a root's picker files it and keeps
 
 const subRowsOf = (root) => find(root, cls("xrow"));
 
-test("subagents: the rows under a session come from the subagents extension; with it off, none", async () => {
-  const at = Date.now() / 1000;
+test("subagents: the rows under a session come from the subagents extension; with it off, none", async (t) => {
+  t.mock.method(Date, "now", () => NOW * 1000);
+  const at = NOW;
   const subs = [{id: "e1", type: "Explore", description: "probe", state: "running", startedAt: at - 10, lastStep: "Bash(ls)", background: true},
     {id: "e2", state: "failed", startedAt: at - 20, endedAt: at - 15, parentId: "e1"}];
   const settings = {subagentsTree: "all", subagentNodes: "beads"};

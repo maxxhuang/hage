@@ -64,9 +64,10 @@ const liveLabel = (lp) => modelLabel({...(fleet.list.sessions.find((s) => s.sess
   config: lp.config, heldConfig: lp.held, configAt: lp.configAt});
 
 function liveHead(lp) {
+  const said = liveLabel(lp);
   return h("div", {class: "bar"},
     h("span", {class: "lp-title"}, agentIcon(lp.agent, "agicon"), " ",
-      h("b", {text: liveLabel(lp)})),
+      h("b", {text: said, title: said})),
     h("button", {class: "act plain", text: "×", "aria-label": "close", title: "close (Esc)", onclick: closeLivePick}));
 }
 
@@ -100,6 +101,25 @@ function drawLivePick(only = livePick) {
   el.replaceChildren(...[liveHead(lp), lp.readOnly ? liveStated(lp) : [pickRows(lp), liveSaid(lp)]].flat(Infinity).filter(Boolean));
   placeLivePick(el, lp);
   if (!lp.readOnly) ensureCatalog(lp);
+}
+
+const newerRow = (lp, row) => (row.configAt ?? 0) >= (lp.configAt ?? 0);
+const replaceIfChanged = (old, node) => { if (old && !old.isEqualNode(node)) old.replaceWith(node); };
+
+function followLivePick() {
+  const lp = livePick;
+  const row = lp && fleet.list.sessions.find((s) => s.sessionId === lp.sessionId);
+  if (!row || lp.said?.kind === "applying" || !newerRow(lp, row)) return;
+  const changedElsewhere = ModelPick.changes(lp.config, row.config);
+  Object.assign(lp, {row, config: {...row.config}, held: {...row.heldConfig}, configAt: row.configAt ?? null});
+  if (changedElsewhere) {
+    const {typed, typing} = pickOf(lp);
+    lp.picks[lp.agent] = {...ModelPick.fromConfig(lp.config), typed, typing};
+    paintPick(lp, "typed");
+  }
+  const el = document.getElementById("livepick");
+  replaceIfChanged(el.querySelector(".bar"), liveHead(lp));
+  if (lp.readOnly) replaceIfChanged(el.querySelector(".mp-b"), liveStated(lp));
 }
 
 function placeLivePick(el, lp) {

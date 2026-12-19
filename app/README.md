@@ -1128,7 +1128,10 @@ s_1a2b
   footer and the Reported row), with
   `applying: …`, `next turn: …` or `stated: …` naming the value hage stated. "Agent default"
   names the catalog's default, else reads `Agent default (applies at next resume)`. A stated
-  model that the catalog does not list shows as `(not in the list)`. agy has no Effort row:
+  model that the catalog does not list shows as `(not in the list)`; a stated effort that it
+  does not list shows as one more Effort chip, selected and marked `not in the catalog`. While
+  the popover is open, its header follows the session's config, also a change made from the CLI
+  or another page. agy has no Effort row:
   its effort is part of the model id. A pane session, and a session of an agent with no live
   change, get a read-only popover: the reported model and its age at the top (`not reported
   yet` before the first report), then the stated config and the reason (`Runs in a pane:
@@ -2517,7 +2520,8 @@ daemon halves changed, the page does not reload.
   `hage extensions off codex` switches codex off at the next daemon start.
 
 - **`omp`** (daemon half only, an adapter extension): the omp (oh-my-pi) coding agent. hage
-  drives omp over `omp acp` (its gate on argv: `omp_gate.yml` in the extension folder), and
+  drives omp over `omp acp` (its gate on argv: `omp_gate.yml` in the extension folder, and
+  `omp_ask_off.yml`, which turns off omp's own `ask`), and
   observes the asks, steers the turns and sees the liveness of an omp it did not start through
   hage's omp extension (`hage hook install --agent omp`). Its `hage doctor` group is `omp`
   (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`). `hage extensions off omp` switches omp
@@ -5731,9 +5735,10 @@ to its minimum height), so the current question and its buttons are in sight (#8
   "Other" field (for one choice with a note, the choice stays the answer and the note rides
   beside it). Decline tells claude you skipped (empty answers). An interrupt, a stop or a
   daemon stop cancel the form and abort the tool call.
-- **omp and pi** (`ask_user`): omp's own `ask` is off under `omp acp`, and pi has none, so
-  hage's extension (`hage.ts`) registers its own tool, only in the process of a session hage
-  starts (the daemon sets `HAGE_QUESTION_TOOL` there; a terminal omp keeps its `ask`). The
+- **omp and pi** (`ask_user`): hage turns off omp's own `ask` in a session it starts
+  (`omp_ask_off.yml`, `ask.enabled: false`), and pi has none, so hage's extension (`hage.ts`)
+  registers its own tool, only in the process of a session hage starts (the daemon sets
+  `HAGE_QUESTION_TOOL` there; a terminal omp keeps its `ask`). The
   tool takes `questions` (`question`, `header`, `options`, `multiSelect`; an option is a label
   or `{label, description}`, and Toad shows the description beside the choice) and opens the ask
   straight with the daemon, on its own connection, through the same `hook.permission`
@@ -5847,8 +5852,15 @@ included, still cannot answer an ask.
 
 **Known gap**: a caller that hage cannot identify counts as the human. An agent with no session
 variable (omp, agy) whose process hage does not know (a pane or foreign session before a sweep
-matches it, or with no `ps` or `lsof`) can still answer an ask; so can a claude, pi or codex session
-that hage has no row for yet, and a client that calls the socket with no `env` or `pid`.
+matches it, or with no `ps` or `lsof`) can still answer an ask; so can a claude, pi, codex or cursor
+session that hage has no row for yet, and a client that calls the socket with no `env` or `pid`. The
+same callers can also do the Assistant's human-only writes: turn on **Acting for you** (the core
+setting `assistantActing`, through `settings.acting` or `settings.set`), change the acting limits,
+and write or turn on acting rules (`ext.assistant.setActingRules` and `addActingRule`, through
+`extensions.fromWeb`). hage accepts this gap. The socket and hage's files belong to one user on one
+machine. Any process of that user can write `daemon-settings.json` and `hage.db` directly, so a
+stricter socket check would not stop it
+([`.out-of-scope/proving-the-human-caller.md`](../.out-of-scope/proving-the-human-caller.md)).
 `hage doctor` lists this gap under **Check the access level of each command from an agent
 session**.
 

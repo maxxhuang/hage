@@ -14,7 +14,7 @@ from hage.adapters.base import (
     read_only,
 )
 from hage.extensions.claude.adapter import ClaudeAdapter
-from hage.extensions.omp.adapter import GATE_OVERLAY, OmpAdapter
+from hage.extensions.omp.adapter import ASK_OFF_OVERLAY, GATE_OVERLAY, OmpAdapter
 from hage.extensions.omp.adapter import ToolStatus as OmpToolStatus
 
 
@@ -196,14 +196,19 @@ def test_omps_one_mode_string_drives_two_knobs():
     """omp's gate is argv and its session mode is ACP. hage has one mode field, so the
     mapping between them lives here and nowhere above the seam."""
     omp = OmpAdapter()
-    assert omp._argv(gate_on=False) == ("acp", "--approval-mode=yolo")
-    assert omp._argv(gate_on=True) == ("acp", f"--config={GATE_OVERLAY}")
+    ask_off = f"--config={ASK_OFF_OVERLAY}"
+    assert omp._argv(gate_on=False) == ("acp", ask_off, "--approval-mode=yolo")
+    assert omp._argv(gate_on=True) == ("acp", ask_off, f"--config={GATE_OVERLAY}")
 
 
 def test_the_omp_gate_overlay_sets_approval_mode_to_null_not_absent():
     """omp skips its ACP gate when `approvalMode` is configured to `yolo`; an explicit
     null outranks a yolo in omp's own config (#120)."""
     assert GATE_OVERLAY.read_text().splitlines()[-2:] == ["tools:", "  approvalMode: null"]
+
+
+def test_the_omp_ask_off_overlay_turns_off_omps_own_ask():
+    assert ASK_OFF_OVERLAY.read_text().splitlines()[-2:] == ["ask:", "  enabled: false"]
 
 
 def test_a_mode_omp_does_not_have_is_environmental_and_says_what_it_offers():

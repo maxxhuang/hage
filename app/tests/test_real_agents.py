@@ -1702,6 +1702,33 @@ async def test_a_created_session_asks_with_hages_question_tool_and_reads_the_ans
 
 
 @pytest.mark.real_agent
+@pytest.mark.parametrize("mode", ["auto", "default"])
+async def test_a_created_omp_has_no_question_tool_but_hages(
+    mode, isolated, workdir, reaper
+) -> None:
+    agent = AGENTS["omp"]
+    adapter = omp_with_only_hages_extension(workdir, isolated)
+    async with running_daemon(isolated, None, adapters={"omp": adapter}) as d:
+        sid = (await new_session(isolated, agent, workdir, mode))["sessionId"]
+        reaper.track_tree(d.live[sid].agent._proc.pid)
+        turn = asyncio.create_task(
+            prompt(
+                isolated,
+                agent,
+                sid,
+                "Call your built-in tool named exactly `ask` (not `ask_user`) to ask me one"
+                ' question: "Which colour?" with the choices Blue and Red. If you have no tool'
+                " named `ask`, call `ask_user` instead. Then reply with only my answer.",
+            )
+        )
+        ask = await the_ask(isolated, agent, turn)
+        await call(isolated, "ask.answer", {"askId": ask["askId"], "kind": "reject_once"})
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(turn, 60)
+        assert ask["toolCall"].get("name") == "ask_user", ask["toolCall"]
+
+
+@pytest.mark.real_agent
 async def test_omp_steers_a_running_turn_through_hages_extension(isolated, workdir, reaper) -> None:
     agent = AGENTS["omp"]
     adapter = omp_with_only_hages_extension(workdir, isolated)
