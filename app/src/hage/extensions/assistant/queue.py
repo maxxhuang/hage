@@ -81,7 +81,8 @@ Change = dict[str, Any]
 
 
 class Queue:
-    """Every write is a read-change-write under `lock`. Each write returns its changes:
+    """Every write is a read-change-write under `lock`, and every read takes `lock`, so a reader
+    sees each write whole. Each write returns its changes:
     `{itemId, sessionId, change: came|seen|left|matched|drafted|sent|refused|act, why}`."""
 
     def __init__(self, state: Any, now: Callable[[], float] = time.time) -> None:
@@ -440,16 +441,18 @@ class Queue:
 
     def get(self, item_id: str) -> dict[str, Any] | None:
         """The item, also one that left, until the record days pass."""
-        return self.state.get(ITEM + item_id)
+        with self.lock:
+            return self.state.get(ITEM + item_id)
 
     def sent_replies(self, limit: int) -> list[dict[str, Any]]:
         """The items with a reply the human sent (not an act), also ones that left, newest
         sent first."""
-        sent = [
-            i
-            for _, i in self.state.items(ITEM)
-            if i.get("sent") and i["sent"].get("rule") is None and i["askId"] is None
-        ]
+        with self.lock:
+            sent = [
+                i
+                for _, i in self.state.items(ITEM)
+                if i.get("sent") and i["sent"].get("rule") is None and i["askId"] is None
+            ]
         return sorted(sent, key=lambda i: i["sent"]["at"], reverse=True)[:limit]
 
     def open_asks(self) -> list[str]:
@@ -457,7 +460,8 @@ class Queue:
             return [i["askId"] for i in self._open_view() if i["askId"] is not None]
 
     def record(self, since: float | None = None) -> list[dict[str, Any]]:
-        rows = [v for _, v in self.state.items(RECORD)]
+        with self.lock:
+            rows = [v for _, v in self.state.items(RECORD)]
         return [r for r in rows if since is None or r["at"] >= since]
 
     def prune(self, days: float) -> None:
