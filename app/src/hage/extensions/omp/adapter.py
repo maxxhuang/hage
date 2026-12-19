@@ -718,7 +718,8 @@ class OmpAdapter(AgentAdapter):
         omp's tier gate, which denies bash, write and eval over ACP. A `--config` overlay
         ranks above both configs (and above `PI_CONFIG_FILES`), and its `null` keeps the
         ACP gate on while the tier gate reads it as `yolo` and stays quiet. omp deep-merges
-        every `--config` overlay."""
+        every `--config` overlay, so the one that turns off omp's own `ask` goes beside
+        either gate (#932)."""
         ask_off = f"--config={ASK_OFF_OVERLAY}"
         if gate_on:
             return ("acp", ask_off, f"--config={GATE_OVERLAY}")

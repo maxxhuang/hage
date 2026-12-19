@@ -1301,7 +1301,7 @@ answered). Rules for what the hook offers and sends back (#64):
   `hook_only=True`, which the daemon routes also in a session it drives (hage's `ask_user` in
   `hage.ts`: `extension_hook.question_call`, answered by `ExtensionHookPart.decision`). An
   agent whose own question tool hage turns off (omp's `ask`: `ask.enabled: false` in
-  `omp_ask_off.yml` on argv, since omp 18.22.2 offers it under `acp`, #932) or that has none
+  `omp_ask_off.yml` on argv, since omp 18.22.2 offers it under `acp`, measured 2026-12-18, #932) or that has none
   (pi) gets hage's tool: set `HAGE_QUESTION_TOOL` in its process.
 - Check whether the agent's own rules can overrule a hook's allow. claude does: under a matching
   `ask` permission rule it ignores a hook `allow` and keeps its dialog, but applies a `deny`
