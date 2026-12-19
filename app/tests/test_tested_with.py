@@ -66,17 +66,19 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(tested_with, "MATRIX", matrix)
     monkeypatch.setattr(tested_with, "tested_file", lambda a: tmp_path / f"{a.check}.json")
     monkeypatch.setattr(tested_with, "version_of", lambda a, check: a.version)
+    monkeypatch.setattr(tested_with, "SELECTED", set())
     monkeypatch.setattr(tested_with, "OUTCOMES", {})
     monkeypatch.setattr(tested_with, "DESELECTED", set())
     monkeypatch.setattr(tested_with, "today", lambda: TODAY)
     return SimpleNamespace(agents=agents, readme=readme, matrix=matrix)
 
 
-def finish(run, numprocesses=None, args_source=pytest.Config.ArgsSource.TESTPATHS) -> list[str]:
-    config = SimpleNamespace(
-        option=SimpleNamespace(numprocesses=numprocesses), args_source=args_source
-    )
-    return tested_with.finish(config, lambda: run.agents)
+def finish(
+    run, exitstatus=0, args_source=pytest.Config.ArgsSource.TESTPATHS, **option
+) -> list[str]:
+    option = {"numprocesses": None, "ignore": None, "ignore_glob": None, "lf": False, **option}
+    config = SimpleNamespace(option=SimpleNamespace(**option), args_source=args_source)
+    return tested_with.finish(config, exitstatus, lambda: run.agents)
 
 
 def test_an_agent_whose_tests_all_passed_gets_the_driven_version_and_today(run):
@@ -97,6 +99,7 @@ def test_a_failed_skipped_unselected_or_unrun_agent_keeps_its_values(run):
     tested_with.note(report("t.py::test_recall[pi]", "setup", "skipped"))
     tested_with.note(report("t.py::test_an_agy_ask", "call", "skipped", wasxfail="#1"))
     tested_with.note(report("t.py::test_recall[cursor]", "call", "passed"))
+    tested_with.SELECTED.update(["t.py::test_a_claude_write", "t.py::test_a_codex_fork"])
     tested_with.note(report("t.py::test_a_codex_fork", "call", "passed"))
     tested_with.DESELECTED.add("t.py::test_a_codex_steer")
     tested_with.note(report("t.py::test_a_real_sweep", "call", "failed"))
@@ -107,7 +110,7 @@ def test_a_failed_skipped_unselected_or_unrun_agent_keeps_its_values(run):
     for name, agent in run.agents.items():
         assert agent.tested_with == TestedWith(agent.check, "1.0", "2026-12-01"), name
     assert said == [
-        "tested-with: claude: unchanged (not run)",
+        "tested-with: claude: unchanged (1 not run)",
         "tested-with: omp: unchanged (1 failed)",
         "tested-with: pi: unchanged (1 skipped)",
         "tested-with: agy: unchanged (1 skipped)",
@@ -118,18 +121,19 @@ def test_a_failed_skipped_unselected_or_unrun_agent_keeps_its_values(run):
     assert (run.readme.read_text(), run.matrix.read_text()) == (before_readme, before_matrix)
 
 
-def test_a_run_with_no_real_agent_test_on_xdist_workers_or_on_named_paths_writes_nothing(run):
+def test_a_run_that_cannot_tell_what_it_left_out_writes_nothing(run):
     before = run.readme.read_text()
     assert finish(run) == []
     tested_with.note(report("t.py::test_recall[claude]", "call", "passed"))
-    assert finish(run, numprocesses=4) == [
-        "tested-with: not written: the run used xdist workers, which keep their filters; "
-        "run it without -n"
+    refusals = [
+        ("the run was interrupted", finish(run, exitstatus=pytest.ExitCode.INTERRUPTED)),
+        ("the run used xdist workers", finish(run, numprocesses=4)),
+        ("the run named test paths", finish(run, args_source=pytest.Config.ArgsSource.ARGS)),
+        ("--ignore or --lf left", finish(run, ignore=["tests/test_real_agents.py"])),
+        ("--ignore or --lf left", finish(run, lf=True)),
     ]
-    assert finish(run, args_source=pytest.Config.ArgsSource.ARGS) == [
-        "tested-with: not written: the run named test paths, which can leave tests out; "
-        "filter with -k or -m"
-    ]
+    for why, [line] in refusals:
+        assert line.startswith(f"tested-with: not written: {why}"), line
     assert run.agents["claude"].tested_with.version == "1.0"
     assert run.readme.read_text() == before
 

@@ -24,8 +24,10 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
   in its `tested.json`, the "Tested with" table of `app/README.md` and the support matrix. A
   `tested-with:` line for each agent says what changed, or why nothing did (failed, skipped,
   deselected, not run). A filtered run (`-k`, `-m`, `--deselect`) stamps only the agents whose
-  tests it all ran. A run that names test paths, or runs on xdist workers (`-n`), writes nothing:
-  it cannot tell which real-agent tests it left out. A test counts for each agent it names in its
+  tests it all selected and ran; a selected test that did not run (`-x`, `--maxfail`) holds its
+  agents back. A run that was interrupted, names test paths, leaves files out (`--ignore`, `--lf`)
+  or runs on xdist workers (`-n`) writes nothing: it cannot tell which real-agent tests it left
+  out. A test counts for each agent it names in its
   parameter id or as a word of its name (`omps` counts for omp).
 - Each step has a deadline (`START_LIMIT`, `TURN_LIMIT`, `ASK_LIMIT`, `EXIT_LIMIT`). A
   binary that does not answer fails the test with its name. It does not hang.

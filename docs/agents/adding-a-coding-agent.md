@@ -1565,11 +1565,12 @@ effect. Run them once and write the date and the result in its column.
 Give the folder a `tested.json` that names the doctor check of the agent's own binary (the CLI
 that writes the files hage reads, not an ACP bridge), with `null` version and date, and add the
 agent's row to the "Tested with" table in `app/README.md` (`not tested yet`). At the end of
-`just test-real`, each agent whose real-agent tests were all selected and all passed gets the
+`just test-real`, each agent whose real-agent tests were all selected, all ran and all passed gets the
 version `hage doctor` reads from that check and the date, in `tested.json`, the README table and
 the "Tested with" row below; a test counts for each agent it names in its parameter id or as a
 word of its name (`tests/tested_with.py`), so name the agent in each real-agent test. A run
-that names test paths, or runs on xdist workers, writes nothing. The guard
+that was interrupted, names test paths, leaves files out (`--ignore`, `--lf`) or runs on xdist
+workers writes nothing. The guard
 `version_claim_problems` fails when the agent has no `tested.json`, when it names no binary check,
 or when the README or the matrix disagrees with it. The tests read the agent's
 pid from the session's `_proc`; an adapter that does not keep its process there needs its own way.

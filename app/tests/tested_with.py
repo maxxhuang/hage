@@ -27,6 +27,7 @@ NOT_TESTED = "not tested yet"
 README_HEADER = "| Agent | Tested with | Date |"
 MATRIX_ROW = "| Tested with (`just test-real`) |"
 
+SELECTED: set[str] = set()
 OUTCOMES: dict[str, str] = {}
 DESELECTED: set[str] = set()
 
@@ -48,7 +49,7 @@ def why_not(outcomes: list[str]) -> str | None:
     """`None` when the agent's tests all ran and passed; else what kept it from a stamp."""
     if not outcomes:
         return "not run"
-    counts = {o: outcomes.count(o) for o in ("failed", "skipped", "deselected")}
+    counts = {o: outcomes.count(o) for o in ("failed", "skipped", "not run", "deselected")}
     held = [f"{n} {o}" for o, n in counts.items() if n]
     return ", ".join(held) or None
 
@@ -138,25 +139,30 @@ def version_of(adapter: Any, check_id: str) -> str | None:
         return next((c.probe(paths).version for c in checks if c.id == check_id), None)
 
 
-def not_written(config: Any) -> str | None:
+def not_written(config: Any, exitstatus: int) -> str | None:
     """Why the run cannot tell that it ran each agent's whole real-agent set."""
-    if config.option.numprocesses:
+    option = config.option
+    if exitstatus == pytest.ExitCode.INTERRUPTED:
+        return "the run was interrupted"
+    if getattr(option, "numprocesses", None):
         return "the run used xdist workers, which keep their filters; run it without -n"
     if config.args_source is not pytest.Config.ArgsSource.TESTPATHS:
         return "the run named test paths, which can leave tests out; filter with -k or -m"
+    if option.ignore or option.ignore_glob or getattr(option, "lf", False):
+        return "--ignore or --lf left test files out; filter with -k or -m"
     return None
 
 
-def finish(config: Any, registered: Callable[[], Mapping[str, Any]]) -> list[str]:
+def finish(config: Any, exitstatus: int, registered: Callable[[], Mapping[str, Any]]) -> list[str]:
     if not OUTCOMES or hasattr(config, "workerinput"):
         return []
-    if why := not_written(config):
+    if why := not_written(config, exitstatus):
         return [f"tested-with: not written: {why}"]
     adapters = registered()
     tested = {agent: adapter.tested_with for agent, adapter in adapters.items()}
     new, said = stamped(
         tested,
-        OUTCOMES,
+        {**dict.fromkeys(SELECTED, "not run"), **OUTCOMES},
         DESELECTED,
         lambda agent: version_of(adapters[agent], tested[agent].check),
         today(),
@@ -167,7 +173,7 @@ def finish(config: Any, registered: Callable[[], Mapping[str, Any]]) -> list[str
     readme, matrix = with_tested(README.read_text(), MATRIX.read_text(), new)
     README.write_text(readme)
     MATRIX.write_text(matrix)
-    unnamed = [n for n in [*OUTCOMES, *DESELECTED] if not agents_of(n, tested)]
+    unnamed = [n for n in sorted({*SELECTED, *OUTCOMES, *DESELECTED}) if not agents_of(n, tested)]
     return [f"tested-with: {agent}: {line}" for agent, line in said.items()] + [
         f"tested-with: {nodeid} names no agent, so it counts for none" for nodeid in unnamed
     ]
