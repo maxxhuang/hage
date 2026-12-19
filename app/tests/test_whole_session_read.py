@@ -362,9 +362,15 @@ async def test_hage_activity_all_joins_a_running_read_without_asking(
     async with running_daemon(paths, adapter, inference=Inference(model)) as d:
         session_id = await sid(paths, d)
         await call(paths, "session.activity.read", {"sessionId": session_id})
-        asyncio.get_running_loop().call_later(0.2, hold.set)
-        assert await hage_all(paths, session_id) == 0
-        out, err = capsys.readouterr()
+        reading = asyncio.create_task(hage_all(paths, session_id))
+        out = err = ""
+        while "joining the read" not in err and not reading.done():
+            await asyncio.sleep(0.01)
+            got = capsys.readouterr()
+            out, err = out + got.out, err + got.err
+        hold.set()
+        assert await reading == 0
+        out += capsys.readouterr().out
         assert "joining the read" in err
         assert out.count("line (inferred): line") == 3
         assert len(model.calls) == 6
