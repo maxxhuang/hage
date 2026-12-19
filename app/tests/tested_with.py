@@ -27,6 +27,7 @@ NOT_TESTED = "not tested yet"
 README_HEADER = "| Agent | Tested with | Date |"
 MATRIX_ROW = "| Tested with (`just test-real`) |"
 
+UNCOLLECTED: set[str] = set()
 SELECTED: set[str] = set()
 OUTCOMES: dict[str, str] = {}
 DESELECTED: set[str] = set()
@@ -144,6 +145,8 @@ def not_written(config: Any, exitstatus: int) -> str | None:
     option = config.option
     if exitstatus == pytest.ExitCode.INTERRUPTED:
         return "the run was interrupted"
+    if UNCOLLECTED:
+        return f"{', '.join(sorted(UNCOLLECTED))} failed to collect"
     if getattr(option, "numprocesses", None):
         return "the run used xdist workers, which keep their filters; run it without -n"
     if config.args_source is not pytest.Config.ArgsSource.TESTPATHS:

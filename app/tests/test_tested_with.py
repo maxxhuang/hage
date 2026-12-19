@@ -4,6 +4,8 @@ binary runs."""
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -66,6 +68,7 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(tested_with, "MATRIX", matrix)
     monkeypatch.setattr(tested_with, "tested_file", lambda a: tmp_path / f"{a.check}.json")
     monkeypatch.setattr(tested_with, "version_of", lambda a, check: a.version)
+    monkeypatch.setattr(tested_with, "UNCOLLECTED", set())
     monkeypatch.setattr(tested_with, "SELECTED", set())
     monkeypatch.setattr(tested_with, "OUTCOMES", {})
     monkeypatch.setattr(tested_with, "DESELECTED", set())
@@ -134,6 +137,9 @@ def test_a_run_that_cannot_tell_what_it_left_out_writes_nothing(run):
     ]
     for why, [line] in refusals:
         assert line.startswith(f"tested-with: not written: {why}"), line
+    tested_with.UNCOLLECTED.add("tests/test_real_x.py")
+    [line] = finish(run)
+    assert line == "tested-with: not written: tests/test_real_x.py failed to collect"
     assert run.agents["claude"].tested_with.version == "1.0"
     assert run.readme.read_text() == before
 
@@ -157,3 +163,16 @@ def test_the_docs_disagree_when_one_of_them_is_edited_alone():
     assert problem.startswith("app/README.md:")
     [problem] = tested_with.doc_problems(tested, readme, matrix.replace("2.1.400", "2.1.401"))
     assert problem.startswith("docs/agents/adding-a-coding-agent.md:")
+
+
+def test_no_module_with_real_agent_tests_skips_at_collection():
+    """A module skipped whole never reports its real-agent tests, so their agents could be
+    stamped without them: skip each test instead."""
+    whole = re.compile(r"^(pytestmark\b.*skip|\S.*importorskip\(|\S.*allow_module_level)", re.M)
+    found = [
+        f"{path.name}: {m.group(0)}"
+        for path in Path(__file__).parent.glob("test_*.py")
+        if "mark.real_agent" in (text := path.read_text())
+        for m in whole.finditer(text)
+    ]
+    assert found == []

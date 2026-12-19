@@ -141,6 +141,11 @@ def pytest_deselected(items):
     tested_with.DESELECTED.update(i.nodeid for i in items if i.get_closest_marker("real_agent"))
 
 
+def pytest_collectreport(report):
+    if report.failed:
+        tested_with.UNCOLLECTED.add(report.nodeid)
+
+
 def pytest_collection_finish(session):
     tested_with.SELECTED.update(
         i.nodeid for i in session.items if i.get_closest_marker("real_agent")
