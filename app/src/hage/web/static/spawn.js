@@ -289,11 +289,14 @@ function catalogLine(sp) {
       : h("button", {type: "button", class: "mp-refresh", text: "↻", title: "read the model list again", onclick: () => refreshCatalog(sp)}));
 }
 
+// Only a live session can state an effort that the list does not offer; a spawn sends none.
+const unlistedOf = (sp, e) => (sp.view.live ? e.unlisted : null);
+
 function effortHint(sp, e) {
   const lines = [e.none ? "This model has no effort setting." : null,
     e.unsure ? `hage does not know this model's efforts: these are all of ${sp.agent}'s. The agent may clamp or refuse one.` : null,
     sp.view.live && !e.def && !e.none ? "Default applies at the next resume: hage knows no default effort to state now." : null,
-    e.unlisted ? `${e.unlisted} is not in the catalog.` : null,
+    unlistedOf(sp, e) ? `${unlistedOf(sp, e)} is not in the catalog.` : null,
     sp.pickNote];
   sp.pickNote = null;
   const text = lines.filter(Boolean).join(" ");
@@ -304,11 +307,12 @@ function effortRow(sp) {
   const e = ModelPick.efforts(catOf(sp), pickOf(sp));
   if (!picking(sp) || !e.axis) return pickHidden("effort");
   const now = pickOf(sp).effort;
-  const unlisted = (x) => Boolean(x) && x === e.unlisted;
+  const extra = unlistedOf(sp, e);
+  const unlisted = (x) => Boolean(x) && x === extra;
   const mark = (x) => (unlisted(x) ? " unlisted" : e.unsure && x ? " unsure" : "");
-  const seg = e.none && !e.unlisted ? h("span", {class: "mp-dim", text: "none"})
+  const seg = e.none && !extra ? h("span", {class: "mp-dim", text: "none"})
     : h("div", {class: "mp-seg", role: "radiogroup", "aria-label": "effort"},
-      [null, ...e.list, ...(e.unlisted ? [e.unlisted] : [])].map((x) => h("button", {type: "button", role: "radio", class: (now === x ? "on" : "") + mark(x),
+      [null, ...e.list, ...(extra ? [extra] : [])].map((x) => h("button", {type: "button", role: "radio", class: (now === x ? "on" : "") + mark(x),
         "aria-checked": String(now === x), text: ModelPick.effortWord(e, x), title: unlisted(x) ? "not in the catalog" : null,
         onclick: () => pickEffort(sp, x)})));
   return h("div", {class: "mp-effort", "data-pick": "effort"},

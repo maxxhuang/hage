@@ -288,4 +288,19 @@ test("a poll does not reset a change in flight or an id being typed (#615)", asy
   await p.run("poll()");
   assert.equal(p.run("liveLabel(livePick)"), "codex · gpt-6-astra");
   assert.equal(p.run("pickOf(livePick).typed"), "gpt-7-preview");
+  Object.assign(sessions[0], {config: {model: "gpt-6-astra", effort: "high"}, configAt: 300});
+  await p.run("poll()");
+  p.run(`livePicked(livePick)`);
+  await p.settle();
+  assert.deepEqual(sent(p).map((x) => x.config), [{model: "gpt-7-preview"}]);
+});
+
+test("a spawn form draws no chip for an effort its list does not offer (#615)", async () => {
+  const p = page();
+  p.run(`openSpawn({kind: "fleet"})`);
+  await p.settle();
+  recordDrawnElements(p);
+  p.run(`pickModel(spawning, "gpt-6"); pickOf(spawning).effort = "max"`);
+  assert.deepEqual(p.json(`(() => { const out = []; const walk = (n) => { if (n.tag === "button") out.push(n.textContent);
+    (n.kids || []).forEach(walk); }; walk(effortRow(spawning)); return out; })()`), ["Default (medium)", "low", "medium", "high"]);
 });

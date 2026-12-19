@@ -112,9 +112,10 @@ function followLivePick() {
   if (!row || lp.said?.kind === "applying" || !newerRow(lp, row)) return;
   const changedElsewhere = ModelPick.changes(lp.config, row.config);
   Object.assign(lp, {row, config: {...row.config}, held: {...row.heldConfig}, configAt: row.configAt ?? null});
-  if (changedElsewhere && !pickOf(lp).typing) {
-    lp.picks[lp.agent] = ModelPick.fromConfig(lp.config);
-    paintPick(lp);
+  if (changedElsewhere) {
+    const {typed, typing} = pickOf(lp);
+    lp.picks[lp.agent] = {...ModelPick.fromConfig(lp.config), typed, typing};
+    paintPick(lp, "typed");
   }
   const el = document.getElementById("livepick");
   replaceIfChanged(el.querySelector(".bar"), liveHead(lp));
