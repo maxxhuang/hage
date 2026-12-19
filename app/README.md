@@ -5847,8 +5847,15 @@ included, still cannot answer an ask.
 
 **Known gap**: a caller that hage cannot identify counts as the human. An agent with no session
 variable (omp, agy) whose process hage does not know (a pane or foreign session before a sweep
-matches it, or with no `ps` or `lsof`) can still answer an ask; so can a claude, pi or codex session
-that hage has no row for yet, and a client that calls the socket with no `env` or `pid`.
+matches it, or with no `ps` or `lsof`) can still answer an ask; so can a claude, pi, codex or cursor
+session that hage has no row for yet, and a client that calls the socket with no `env` or `pid`. The
+same callers can also do the Assistant's human-only writes: turn on **Acting for you** (the core
+setting `assistantActing`, through `settings.acting` or `settings.set`), change the acting limits,
+and write or turn on acting rules (`ext.assistant.setActingRules` and `addActingRule`, also through
+`extensions.fromWeb`). hage accepts this gap: the socket and hage's files belong to one user on one
+machine, and any process of that user can write `daemon-settings.json` and `hage.db` directly, so a
+stricter socket check would not stop it
+([`.out-of-scope/proving-the-human-caller.md`](../.out-of-scope/proving-the-human-caller.md)).
 `hage doctor` lists this gap under **Check the access level of each command from an agent
 session**.
 

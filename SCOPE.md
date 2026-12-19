@@ -29,6 +29,7 @@ public repo refers to the private archive, as in [`docs/research/README.md`](./d
 - [`agent-message-steering.md`](./.out-of-scope/agent-message-steering.md)
 - [`inferred-goals.md`](./.out-of-scope/inferred-goals.md)
 - [`manual-lineage-links.md`](./.out-of-scope/manual-lineage-links.md)
+- [`proving-the-human-caller.md`](./.out-of-scope/proving-the-human-caller.md)
 - [`read-only-shows-do-not-act.md`](./.out-of-scope/read-only-shows-do-not-act.md)
 - [`remote-agents-and-chat-channels.md`](./.out-of-scope/remote-agents-and-chat-channels.md)
 - [`screen-scraping-and-tmux.md`](./.out-of-scope/screen-scraping-and-tmux.md)
