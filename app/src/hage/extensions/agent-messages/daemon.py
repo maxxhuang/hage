@@ -10,7 +10,8 @@ session go together, in send order, in one turn.
 Limits (#276): a send is refused at the hop limit, past the rate or the body size, or to a
 session the human set to refuse. A held message expires, except one to the Assistant. Only the
 Assistant and triggers wake, up to `maxWoken` processes, and a woken process idle too long is
-stopped. The human can discard a held or failed message.
+stopped. The human and the recipient can discard a held or failed message; the sender can
+withdraw a held one.
 """
 
 from __future__ import annotations
@@ -71,26 +72,28 @@ TRUST = (
     " the user did not give."
 )
 NO_CALLER = (
-    "hage cannot tell which session you are: send, reply and withdraw work only from"
+    "hage cannot tell which session you are: send, reply, withdraw and discard work only from"
     " a coding-agent session that hage knows (from your own shell, only send to assistant)"
 )
 USAGE = """usage: hage message send <to> [text] [--reply-wanted] [--wake]
        hage message reply <id> [text] [--reply-wanted]
        hage message withdraw <id>
+       hage message discard <id>
        hage message ls [--json]
        hage message show <id> [--json]
 
 <to> is a session id, a session name (hage ls lists them), a unique id prefix, or assistant.
 The text is the words after <to> or <id>; put -- before text that starts with --.
 With no words, the text is read from stdin.
-Deliver now, Discard and the per-session refuse are in hage web."""
+Deliver now, the human's Discard and the per-session refuse are in hage web."""
 # The flags of each verb. The access level of each verb is `access` in extension.json. Not
-# `deliver`, `discard`, `refuse` or `accept`: core gives a human shell and a session hage
-# has not adopted the same caller None, so the human's actions stay in hage web.
+# `deliver`, `refuse` or `accept`: core gives a human shell and a session hage has not adopted
+# the same caller None, so the human's actions stay in hage web. `discard` is the recipient's.
 FLAGS: dict[str, set[str]] = {
     "send": {"--reply-wanted", "--wake"},
     "reply": {"--reply-wanted"},
     "withdraw": set(),
+    "discard": set(),
     "ls": {"--json"},
     "show": {"--json"},
 }
@@ -115,7 +118,7 @@ LET_GO = {
 
 
 class Refused(Exception):
-    """A send, reply or withdraw that the rules do not allow; the text says why."""
+    """A send, reply, withdraw or discard that the rules do not allow; the text says why."""
 
     exit = 1
 
@@ -466,8 +469,8 @@ class Messages:
             raise ValueError(no.text) from None
 
     def discard(self, message_id: str) -> str:
-        """The human's: a held or failed message is never delivered (#346). A try that runs
-        now still delivers it (`_mark`)."""
+        """The human's and the recipient's: a held or failed message is never delivered (#346).
+        A try that runs now still delivers it (`_mark`)."""
         with self.lock:
             m = self._known(message_id)
             if m["delivery"] not in ("held", "failed"):
@@ -892,7 +895,7 @@ class Messages:
         via: str | None = None,
     ) -> dict[str, Any]:
         m = self._known(message_id)
-        if m["to"] != (ASSISTANT if sender["kind"] == "assistant" else sender["id"]):
+        if not _is_recipient(m, sender):
             raise Refused(f"only the recipient of {message_id} replies to it")
         if m["sender"]["kind"] == "trigger":
             raise Refused(f"{message_id} is from a trigger, which takes no reply")
@@ -923,15 +926,32 @@ class Messages:
             m = self._known(words[0])
             if m["sender"]["id"] != sender["id"]:
                 raise Refused(f"only the sender of {m['id']} withdraws it")
-            if not m["replyWanted"]:
-                raise Refused(f"{m['id']} wants no reply: there is nothing to withdraw")
-            if m["reply"] != "open":
-                raise Refused(f"{m['id']} is {m['reply']}: only an open message is withdrawn")
+            if m["reply"] == "withdrawn":
+                raise Refused(f"{m['id']} is already withdrawn")
+            if m["delivery"] != "held" and not m["replyWanted"]:
+                raise Refused(
+                    f"{m['id']} is {m['delivery']} and wants no reply: there is nothing to withdraw"
+                )
+            if m["delivery"] != "held" and m["reply"] != "open":
+                raise Refused(
+                    f"{m['id']} is {m['delivery']} and {m['reply']}: only a held or open message"
+                    " is withdrawn"
+                )
             m.update(reply="withdrawn", withdrawnWhy="withdrawn by the sender")
             if m["delivery"] == "held":
                 m.update(delivery="failed", why="withdrawn before delivery")
             self._put(m)
         return CommandResult(text=f"{m['id']} withdrawn")
+
+    def _cli_discard(self, p: CommandCall, words: list[str], flags: set[str]) -> CommandResult:
+        if len(words) != 1:
+            raise UsageError("discard needs one <id>\n" + USAGE)
+        recipient = self._session_sender(p.caller)
+        with self.lock:
+            m = self._known(words[0])
+            if not _is_recipient(m, recipient):
+                raise Refused(f"only the recipient of {m['id']} discards it")
+            return CommandResult(text=self.discard(m["id"]))
 
     def _cli_ls(self, p: CommandCall, words: list[str], flags: set[str]) -> CommandResult:
         caller = p.caller
@@ -1057,6 +1077,10 @@ def escaped(body: str) -> str:
         if rest.startswith(FRAME_LINES):
             lines[i] = line[: len(line) - len(rest)] + "\\" + rest
     return "\n".join(lines)
+
+
+def _is_recipient(m: dict[str, Any], who: Sender) -> bool:
+    return m["to"] == (ASSISTANT if who["kind"] == "assistant" else who["id"])
 
 
 def _sender_label(batch: list[dict[str, Any]]) -> str:
