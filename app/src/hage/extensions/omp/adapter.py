@@ -717,8 +717,8 @@ class OmpAdapter(AgentAdapter):
         the gate off (#120). `--approval-mode=always-ask|write` is no fix: it also turns on
         omp's tier gate, which denies bash, write and eval over ACP. A `--config` overlay
         ranks above both configs (and above `PI_CONFIG_FILES`), and its `null` keeps the
-        ACP gate on while the tier gate reads it as `yolo` and stays quiet. omp adds each
-        `--config` overlay; the other one turns off omp's own `ask` (#932)."""
+        ACP gate on while the tier gate reads it as `yolo` and stays quiet. omp deep-merges
+        every `--config` overlay."""
         ask_off = f"--config={ASK_OFF_OVERLAY}"
         if gate_on:
             return ("acp", ask_off, f"--config={GATE_OVERLAY}")

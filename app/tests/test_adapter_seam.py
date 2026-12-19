@@ -208,7 +208,6 @@ def test_the_omp_gate_overlay_sets_approval_mode_to_null_not_absent():
 
 
 def test_the_omp_ask_off_overlay_turns_off_omps_own_ask():
-    """#932: hage's `ask_user` is the one question tool in a created omp."""
     assert ASK_OFF_OVERLAY.read_text().splitlines()[-2:] == ["ask:", "  enabled: false"]
 
 

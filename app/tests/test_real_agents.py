@@ -1706,7 +1706,6 @@ async def test_a_created_session_asks_with_hages_question_tool_and_reads_the_ans
 async def test_a_created_omp_has_no_question_tool_but_hages(
     mode, isolated, workdir, reaper
 ) -> None:
-    """#932: omp 18.22.2 offers its own `ask` under `omp acp`; hage turns it off."""
     agent = AGENTS["omp"]
     adapter = omp_with_only_hages_extension(workdir, isolated)
     async with running_daemon(isolated, None, adapters={"omp": adapter}) as d:
