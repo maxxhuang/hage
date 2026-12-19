@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 
 import pytest
 
@@ -431,3 +432,28 @@ def test_open_hands_out_copies_that_a_caller_can_change_and_put_back(q):
     q._put(item)
     assert q._open() == full_scan(q.state)
     assert ids(q) == ["ask/a_1"]
+
+
+def test_a_reader_that_sees_the_refused_item_also_sees_its_record_row():
+    q = Queue(Memory(), now=lambda: 100.0)
+    q.add(end())
+    gap, done = threading.Event(), threading.Event()
+    index_open = q._index_open
+
+    def held(item):
+        index_open(item)
+        if item.get("refused"):
+            gap.set()
+            done.wait(0.5)
+
+    q._index_open = held
+    writer = threading.Thread(
+        target=q.replied, args=("t_1", "Take the first.", {"refused": "ask"})
+    )
+    writer.start()
+    assert gap.wait(2)
+    seen = q.get("t_1")["refused"]["why"]
+    rows = [r["how"] for r in q.record() if r["event"] == "refused"]
+    done.set()
+    writer.join()
+    assert (seen, rows) == ("ask", ["ask"])
