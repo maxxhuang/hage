@@ -2520,7 +2520,8 @@ daemon halves changed, the page does not reload.
   `hage extensions off codex` switches codex off at the next daemon start.
 
 - **`omp`** (daemon half only, an adapter extension): the omp (oh-my-pi) coding agent. hage
-  drives omp over `omp acp` (its gate on argv: `omp_gate.yml` in the extension folder), and
+  drives omp over `omp acp` (its gate on argv: `omp_gate.yml` in the extension folder, and
+  `omp_ask_off.yml`, which turns off omp's own `ask`), and
   observes the asks, steers the turns and sees the liveness of an omp it did not start through
   hage's omp extension (`hage hook install --agent omp`). Its `hage doctor` group is `omp`
   (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`). `hage extensions off omp` switches omp
@@ -5734,9 +5735,10 @@ to its minimum height), so the current question and its buttons are in sight (#8
   "Other" field (for one choice with a note, the choice stays the answer and the note rides
   beside it). Decline tells claude you skipped (empty answers). An interrupt, a stop or a
   daemon stop cancel the form and abort the tool call.
-- **omp and pi** (`ask_user`): omp's own `ask` is off under `omp acp`, and pi has none, so
-  hage's extension (`hage.ts`) registers its own tool, only in the process of a session hage
-  starts (the daemon sets `HAGE_QUESTION_TOOL` there; a terminal omp keeps its `ask`). The
+- **omp and pi** (`ask_user`): hage turns off omp's own `ask` in a session it starts
+  (`omp_ask_off.yml`, `ask.enabled: false`), and pi has none, so hage's extension (`hage.ts`)
+  registers its own tool, only in the process of a session hage starts (the daemon sets
+  `HAGE_QUESTION_TOOL` there; a terminal omp keeps its `ask`). The
   tool takes `questions` (`question`, `header`, `options`, `multiSelect`; an option is a label
   or `{label, description}`, and Toad shows the description beside the choice) and opens the ask
   straight with the daemon, on its own connection, through the same `hook.permission`

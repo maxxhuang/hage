@@ -172,6 +172,9 @@ The model then asked the same questions in prose, and the turn ended `success`.
   `omp_hook.py:38-61,94-99` makes "omp waits for an answer in its terminal" and records the
   result when the tool ends. hage creates omp with `omp acp` (`omp.py:375-385`), where `ask`
   does not exist.
+- Changed in 18.22.2 (measured 2026-12-18, #932): `omp acp` offers `ask`, and the model picked
+  it over hage's `ask_user` in 3 of 7 runs. hage now turns it off in a session it starts
+  (`omp_ask_off.yml`, `ask.enabled: false`) [M].
 - Standing instruction: `--system-prompt`, `--append-system-prompt=<text|file>`
   (`src/cli/flag-tables.ts:166-169`); `.omp/SYSTEM.md` / `APPEND_SYSTEM.md` (used only with no
   CLI flag, `main.ts:858-881`); `AGENTS.md` (walk up); `CLAUDE.md`; rules with
