@@ -1,0 +1,5 @@
+# hage starts `omp acp --config=<this file>` in every mode (#932).
+# omp 18.x registers its own `ask` under ACP; in a session hage starts, hage's `ask_user` is
+# the one question tool.
+ask:
+  enabled: false

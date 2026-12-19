@@ -161,6 +161,7 @@ CREATE = Feature(
 )
 
 GATE_OVERLAY = Path(__file__).with_name("omp_gate.yml")
+ASK_OFF_OVERLAY = Path(__file__).with_name("omp_ask_off.yml")
 
 GATED_TOOLS = ("bash", "delete", "move")
 UNGATED_NOTE = (
@@ -716,10 +717,12 @@ class OmpAdapter(AgentAdapter):
         the gate off (#120). `--approval-mode=always-ask|write` is no fix: it also turns on
         omp's tier gate, which denies bash, write and eval over ACP. A `--config` overlay
         ranks above both configs (and above `PI_CONFIG_FILES`), and its `null` keeps the
-        ACP gate on while the tier gate reads it as `yolo` and stays quiet."""
+        ACP gate on while the tier gate reads it as `yolo` and stays quiet. omp adds each
+        `--config` overlay; the other one turns off omp's own `ask` (#932)."""
+        ask_off = f"--config={ASK_OFF_OVERLAY}"
         if gate_on:
-            return ("acp", f"--config={GATE_OVERLAY}")
-        return ("acp", "--approval-mode=yolo")
+            return ("acp", ask_off, f"--config={GATE_OVERLAY}")
+        return ("acp", ask_off, "--approval-mode=yolo")
 
     async def create_session(
         self,

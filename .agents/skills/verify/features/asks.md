@@ -11,7 +11,8 @@ When an agent in a gating mode wants to run a tool, it waits for the human. The 
 - `ask-question`: an agent's question tool opens a Question ask (`kinds: answer, reject_once`
   with `questions`); `hage answer <a_…> 1=<choice>` or `ask.answer {kind: "answer", answers}`
   answers it, `hage deny` declines it (#425). The fake codex's `question` turn raises one; a
-  real claude (`AskUserQuestion`), omp or pi (`ask_user`) raises one too. The unit path is
+  real claude (`AskUserQuestion`), omp or pi (`ask_user`) raises one too; a created omp has no
+  `ask` of its own (`omp_ask_off.yml` on its argv, #932). The unit path is
   `uv run pytest -q tests/test_elicitation.py tests/test_question_tool.py`, and the real path
   `uv run pytest -q -m real_agent -k question`.
 - `ask-question-toad`: `hage acp-proxy` shows a Question in Toad as one dialog per question,
