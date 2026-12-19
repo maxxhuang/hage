@@ -9,7 +9,12 @@ Only Max pushes a tag. An agent may run the steps up to the local tag. The polic
 
 ## Steps
 
-1. Start from a clean, current `main`: `git switch main && git pull --ff-only`.
+1. Start from a clean, current `main`: `git switch main && git pull --ff-only`. Then run the
+   real-agent tests, with each agent installed and signed in: `just test-real`. Read its log: the
+   failed and skipped tests, and the `tested-with:` lines at its end. Each agent whose real-agent
+   tests all passed gets the version of its binary and the date in its `tested.json`, in the
+   "Tested with" table of `app/README.md` and in the support matrix. Each other agent keeps its
+   earlier values, and its line says why. Commit those files on `main`.
 2. Pick the version. A final release is `0.MINOR.PATCH` (MINOR for a feature or a breaking change,
    PATCH for fixes). A pre-release is `X.Y.ZaN`, `X.Y.ZbN` or `X.Y.ZrcN`. It must be above the last
    tag.

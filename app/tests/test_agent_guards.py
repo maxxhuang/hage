@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from conftest import builtin, every_adapter
+from tested_with import MATRIX, README, doc_problems
 
 from hage import preflight
 from hage.adapters.base import (
@@ -653,6 +654,24 @@ def test_an_agent_that_takes_any_held_file_fails_the_home_guard(tmp_path):
     assert problem.startswith("stub:") and DOC in problem and "step 4" in problem
 
 
+def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
+    """Each agent has a `tested.json` that names one of its binary checks, and the README and the
+    support matrix show the values in it."""
+    step = follow("step 9, 'Test it against the real binary'")
+    tested = {key: adapter.tested_with for key, adapter in adapters.items()}
+    problems = []
+    for key, adapter in adapters.items():
+        binaries = {check.id for check in adapter.checks()[0] if check.kind == "binary"}
+        if tested[key] is None:
+            problems.append(f"{key}: no tested.json beside its adapter; {step}")
+        elif tested[key].check not in binaries:
+            problems.append(
+                f"{key}: tested.json names {tested[key].check!r}, no binary check; {step}"
+            )
+    docs = doc_problems(tested, README.read_text(), MATRIX.read_text())
+    return problems + [f"{problem}; {step}" for problem in docs]
+
+
 GUARDS = [
     seam_problems,
     key_problems,
@@ -669,6 +688,7 @@ GUARDS = [
     optional_reader_problems,
     companion_problems,
     process_start_problems,
+    version_claim_problems,
 ]
 
 
@@ -698,6 +718,7 @@ class Stub(AgentAdapter):
         icon_problems,
         handoff_problems,
         optional_reader_problems,
+        version_claim_problems,
     ],
     ids=lambda g: g.__name__,
 )
