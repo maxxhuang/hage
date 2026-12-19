@@ -158,8 +158,16 @@ do). Some concerns have their own checklist or map; the action then points to it
   agent, cover the behavior in the opt-in [real-agent suite](../../app/tests/REAL_AGENTS.md).
 - **Enforced by**: `app/tests/test_agent_guards.py`; partly manual
 - **Paths**: `app/src/hage/adapters/transcripts.py`, `app/src/hage/adapters/records.py`, `app/src/hage/extensions/*/transcripts.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/*/session.py`
-- **Not decided yet**: the supported-version claim and the run-time format check
-  ([Which agent versions hage supports](https://github.com/maxxhuang/hage/issues/154)).
+- **Decided** ([#154](https://github.com/maxxhuang/hage/issues/154)): each agent has a tested-with
+  claim, the version on which the last real-agent run passed all its real-agent tests, with the date
+  (`AgentAdapter.tested_with`, read from the `tested.json` in the adapter extension's folder). The
+  claim is not a minimum: hard minimums and ranges stay only where a feature is known to break.
+  `just test-real` writes it before each release ([releasing](releasing.md), step 1), with the
+  "Tested with" table in `app/README.md` and the support matrix row; the guard in
+  `app/tests/test_agent_guards.py` fails when a doc disagrees with `tested.json`. On a newer
+  version, or on a format change at run time, hage reads on and warns in `hage doctor`; it does
+  not refuse ([#926](https://github.com/maxxhuang/hage/issues/926),
+  [#927](https://github.com/maxxhuang/hage/issues/927)).
 
 ### 10. macOS and Linux
 

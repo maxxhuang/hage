@@ -358,7 +358,7 @@ if (typeof document !== "undefined") {
     document.body.classList.add("conv-resizing");
     const move = (m) => {
       const r = ConversationModel.resized(from, (m.clientX - x0) * grow, m.clientY - y0, edge,
-        Layouts.convRoom(settings.layout, {w: innerWidth, h: innerHeight}, document.querySelector("#root > .side")?.offsetWidth || 0));
+        Layouts.convDragMax(settings.layout, {w: innerWidth, h: innerHeight}, document.querySelector("#root > .side")?.offsetWidth || 0, sideW));
       CONV.size = {w: r.w, h: r.h};
       if (floating) ui.ctxPos = {x: pos.x + r.x, y: pos.y + r.y};
       else if (place === "anchored" && !panel.classList.contains("ctx-inline") && (was || r.x || r.y)) {
@@ -869,7 +869,7 @@ if (typeof document !== "undefined") {
     // The pointer at the node would no longer meet it.
     el.classList.toggle("conv-nudged", on);
     if (!on) return;
-    el.style.left = `${clamp(p.left, 8, Math.max(8, innerWidth - el.offsetWidth - 8))}px`;
+    el.style.left = `${clamp(p.left, 8, Math.max(8, pageRight() - el.offsetWidth - 8))}px`;
     el.style.top = `${clamp(p.top, 8, Math.max(8, innerHeight - el.offsetHeight - 8))}px`;
   }
 

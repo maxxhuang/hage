@@ -873,7 +873,7 @@ async def test_a_codex_escalation_asked_over_the_app_server_and_allowed_runs_it(
 
 
 @pytest.mark.real_agent
-async def test_a_real_sweep_takes_hages_own_app_server_for_no_second_writer(
+async def test_a_real_sweep_takes_hages_own_codex_app_server_for_no_second_writer(
     isolated, workdir, reaper, codex_home
 ) -> None:
     """hage's `codex app-server` holds the thread's lock and rollout, as a writer does."""

@@ -201,6 +201,21 @@ file: steer, asks, liveness and standing text still work with the old one. The a
 agy with `--dangerously-skip-permissions`, so the hook is their only gate. Without it they ask
 nobody, and agy's own policy decides.
 
+### Tested with
+
+Each agent's version on which all of hage's real-agent tests last passed, and the date of that
+run. The tests run before each release (`just test-real`), and that run writes this table. hage
+may work on other versions too. The version is the one `hage doctor` reads from the named binary.
+
+| Agent | Tested with | Date |
+|---|---|---|
+| claude | not tested yet | |
+| omp | not tested yet | |
+| pi | `pi` 1.1.0 | 2026-12-19 |
+| agy | not tested yet | |
+| codex | not tested yet | |
+| cursor | not tested yet | |
+
 ### Upgrade
 
 `hage update` installs the new code, restarts hage, and resumes the sessions that the restart
@@ -297,7 +312,8 @@ stop. It works on macOS and Linux.
 - **Held prompts.** A prompt sent during the update waits in `hage.db`. The CLI and hage web say
   that hage is updating. The prompt is sent after the restart and the resume.
 - **Sessions.** The update resumes the sessions it interrupted, also a session whose turn it cut.
-  The cut prompt is not sent again. `--no-resume` leaves them interrupted (`hage resume
+  The cut prompt is not sent again. A session continued outside hage after the stop is not
+  resumed (see "After a daemon stop"). `--no-resume` leaves them interrupted (`hage resume
   --interrupted`).
 - **Restart.** Under launchd, `hage update` restarts the daemon with `launchctl kickstart -k`, and
   `hage web` the same way when its LaunchAgent is installed. A `hage update` that a `hage web`
@@ -741,12 +757,19 @@ hage name <session> docs-refresh       # set the name of that session (as before
 A daemon stop (a restart, an upgrade, a crash) ends the process of every session hage drives.
 The conversation stays. hage marks each such session **interrupted** (`session.list`:
 `interrupted: {at, turnCut}`): a clean stop marks them as it stops, and the next start marks
-what a crash left. `turnCut` says a turn was running: it did not finish, and its prompt is never
+what a crash left. Only sessions that hage drives get the mark: a pane session or a foreign
+session gets none. `turnCut` says a turn was running: it did not finish, and its prompt is never
 sent again, because the agent could run the same tool calls twice. Check it before you go on.
 
 The mark stays until the session is resumed or you dismiss it (`session.dismissInterrupted`,
 one session or all). A resume in a terminal also ends it: the sweep clears the mark when it finds
-the session's process started after the stop. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
+the session's process started after the stop. A conversation continued outside hage after the
+stop ends it too, also when that run ended before the daemon saw it: the next daemon start, or
+the next sweep, clears the mark when the conversation was written after the stop, later than the
+stopped agent still writes (its resume linger and 3 s). A start clears it before it resumes
+anything, so `hage update` does not resume such a session. After a crash, the mark gets the
+time of the next start, so a conversation continued while the daemon was down does not clear
+it. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
 --interrupted` resumes them. hage web shows them as one problem in **Needs you** (see "The browser
 view"), with **Resume all** and a **×** that is the store's dismiss (the mark goes, for
 `hage ls` too), and keeps them in view in every span; each row says **stopped with the daemon**
@@ -2289,7 +2312,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.view` mount's `escape()` | Level 108: a view's mount may return `escape()` with `update` and `dispose`. With no layer open, Esc goes to the shown view's `escape`: true (it cleared something of its own) consumes the key; false, or no `escape`, leaves it to core. A throw is the extension's fault and the key is not consumed. |
 | `hage.layer({key, kind, mount})` | A **layer** over the page (level 6), on `body`, outside `#root`. Returns `{open(args), close(), isOpen()}`; call `open` from a press or a button, not in `register`. Each `open` mounts again: `mount(el, ctx)` gets `ctx.args` and `ctx.close()`; of what it returns, `update(ctx)` runs after each draw of the page, as for a section, and `dispose` runs at close. `kind` is `modal`, `popover` (level 16), `bar` or `float`; `bar` and `float` are not built and throw "not yet built". hage owns the close: Esc goes to the layer before any other Esc handler, first to its `escape()` (true: it cleared something of its own, and the layer stays), else the layer closes; a press on the backdrop closes a modal, the focus goes into it at open and back at close. One modal at a time: an `open` replaces the open modal. A **popover** is a small box next to an element: `open({anchor: el, …})` (it throws with no `anchor`), and `ctx.args` has the anchor too. With `open(args, {anchor: () => el})` (level 25) the anchor is a function that gives the element of the latest draw, or `null`: hage places the popover under it (over it when there is no space below), moves it after each draw, scroll and resize, and closes it when the function gives no element in the page; it grows out of the anchor at open and goes back into it at close (not with reduced motion). An `open` with no element does not open. It opens under the anchor from its left edge, or above it or further left when the window ends first; it takes no focus and has no backdrop. A press outside it closes it, and Esc closes it before a modal under it; either close draws the page again, so a draw that marks its anchor as open sees it closed. A layer's `ctx.focus` is the picked session's subagent focus (as a panel section's), or `null`. A press on its own anchor leaves it as it is (an `open` of the same layer at the same anchor does nothing); the draw builds an anchor again, so an anchor with the same `data-ext`, `data-key` and other `data-*` (a wire, a history mark) is the same anchor, and one with none is the same only as the same element. One popover at a time (an `open` replaces it), beside one modal. A page-half change (an extension off or reloaded) closes both. The page's draw does not move a layer, so a box in it keeps its focus and the poll goes on; a popover stays where it opened while its anchor is drawn again. |
 | `hage.layer(...).open(args, {from})` | Level 108: `from` is an element of the page, or null. A modal's panel grows from `from`'s rectangle into place on a critically damped spring (about 0.35 s), and the scrim fades in. Close shrinks the panel back to `from` while it is in the page, then removes the modal and runs `dispose`. With no `from`, under reduced motion, or when the open replaces a modal, it is instant. Popovers are not changed. |
-| `hage.side({key, mount})` | A **side column** (level 47) at the right edge of the page, on `body`, outside `#root`, over the inline and docked panel. The host mounts it once, after every page half registered: `mount(el, ctx)` gets the layer `ctx` and `ctx.width(px)`, which sets the room the page leaves for it (0 hides it; the extension chooses its limits and its motion: call it on each frame of a resize). The header, the field, the drive bar and the spawn composer narrow beside it; a docked panel moves left of it, and the field's centre for **locate** and `panel.go` leaves it out. Of what `mount` returns, `update(ctx)` runs after each draw of the page and `dispose` is not called (the column lives with the page). One side column in the page: the first in load order gets it, a second is a fault of its extension. A `mount` that throws is a fault and leaves no room. The built-in `assistant` draws the Rail in it. |
+| `hage.side({key, mount})` | A **side column** (level 47) at the right edge of the page, on `body`, outside `#root`, over the inline and docked panel. The host mounts it once, after every page half registered: `mount(el, ctx)` gets the layer `ctx` and `ctx.width(px)`, which sets the room the page leaves for it (0 hides it; the extension chooses its limits and its motion: call it on each frame of a resize). The header, the field, the drive bar and the spawn composer narrow beside it; the session panel (anchored, floating or docked) stays left of it and narrows to fit, and the field's centre for **locate** and `panel.go` leaves it out. Of what `mount` returns, `update(ctx)` runs after each draw of the page and `dispose` is not called (the column lives with the page). One side column in the page: the first in load order gets it, a second is a fault of its extension. A `mount` that throws is a fault and leaves no room. The built-in `assistant` draws the Rail in it. |
 | `hage.motion.spring(onFrame, {value})`, `hage.motion.reduced()` | Level 108: a spring on the core spring. `onFrame(v)` runs each frame. It returns `{value, to(target, {damping, response, velocity, onRest}), set(value), stop()}`: `to` settles at once under reduced motion, `set` jumps and cancels, `stop` keeps the value it has. `reduced()` is the prefers-reduced-motion flag. |
 | `hage.toast({text, kind, undo})` | Level 108: a status line at the bottom centre of the page, on `body`, outside `#root`. `kind` is `status` (the default), `done` or `error` (`role="alert"`); `text` is text, not HTML. At most three show, the oldest goes first. Each goes after 6 s, or 9 s with `undo` or `error`. `undo: {label, run}` shows a button that runs `run()` and removes the toast. A toast is not a Needs you item and is not kept. |
 | `hage.pickSession({title})` | Level 118: a promise of the session the person picks, or `null` (Esc, a backdrop press, ⌘K, or a modal that replaces it). It opens over the modal that is open and leaves it as it was. The pick is drawn by the first `hage.sessionPicker` registered (the built-in `search` Palette in its pick state), or by core's list. A session that cannot take a prompt is shown only under Show all, and a pick of one is refused with its reason. |
@@ -3279,8 +3302,8 @@ daemon halves changed, the page does not reload.
   count (it pulses when an item comes while collapsed), and one icon per waiting kind with its
   count and an ink dot when one is unseen (a click opens the first unseen item of that kind).
   The width and the collapse are kept in the browser (`assistant.railWidth`,
-  `assistant.railCollapsed`). The Rail stays over the Ledger's inline panel; a docked panel
-  moves left of it. Rows are kept across polls: a row is drawn again only when what it shows
+  `assistant.railCollapsed`). The Rail stays over the Ledger's inline panel; the session panel
+  (anchored, floating or docked) stays left of it and narrows to fit. Rows are kept across polls: a row is drawn again only when what it shows
   changes, so a click or a reply in progress is not lost.
   **Send** a prepared reply from its item (`ext.assistant.send {id, text}`, hage web only): it
   sends the text in the box, as you edited it, as your own prompt (origin `prepared reply`:
@@ -4791,7 +4814,7 @@ The page also acts:
   edge; in the Ledger: the bottom edge; in the sheet: the left and right
   edges, and the sheet's own drag is the height; opening the Conversation lifts the sheet to
   full height). A drag makes the panel at most the window's height less 32 px, folded top bar or
-  not. A drag on the left or top edge moves
+  not, and, except the sheet, no wider than the room left of the Assistant's Rail. A drag on the left or top edge moves
   that edge and keeps the opposite one; an anchored panel then stays where you left it until you
   pick another session. This browser keeps the size across reloads and daemon or bridge restarts.
   **Settings → Session panel → Conversation

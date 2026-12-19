@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import tested_with
 
 from hage.adapters import elicitation
 from hage.adapters.base import (
@@ -133,6 +134,28 @@ def pytest_collection_modifyitems(config, items):
             items[:] = [item for item in items if not item.get_closest_marker(marker)]
 
 
+# -- the tested-with versions (tests/tested_with.py) --------------------------------
+
+
+def pytest_deselected(items):
+    tested_with.DESELECTED.update(i.nodeid for i in items if i.get_closest_marker("real_agent"))
+
+
+def pytest_collectreport(report):
+    tested_with.note_collect(report)
+
+
+def pytest_collection_finish(session):
+    tested_with.SELECTED.update(
+        i.nodeid for i in session.items if i.get_closest_marker("real_agent")
+    )
+
+
+def pytest_runtest_logreport(report):
+    if "real_agent" in report.keywords:
+        tested_with.note(report)
+
+
 # -- the ask-lifecycle results file (tests/ask_lifecycle.py) -------------------
 
 
@@ -198,13 +221,16 @@ def pytest_runtest_makereport(item, call):
 def pytest_sessionfinish(session, exitstatus):
     import sys
 
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    for line in tested_with.finish(session.config, exitstatus, every_adapter):
+        if reporter is not None:
+            reporter.write_line(line)
     module = sys.modules.get("ask_lifecycle")
     if module is None or not module.RESULTS:
         return
     forgotten = asyncio.run(module.forget_in_live_daemon())
     path = module.results_path()
     module.write_results(path, module.RESULTS, module.agent_versions())
-    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:
         reporter.write_line(f"ask-lifecycle results: {path}")
         if forgotten:
