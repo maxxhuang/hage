@@ -211,7 +211,7 @@ may work on other versions too. The version is the one `hage doctor` reads from 
 |---|---|---|
 | claude | not tested yet | |
 | omp | not tested yet | |
-| pi | not tested yet | |
+| pi | `pi` 1.1.0 | 2026-12-19 |
 | agy | not tested yet | |
 | codex | not tested yet | |
 | cursor | not tested yet | |
