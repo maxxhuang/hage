@@ -75,6 +75,12 @@
   place stay (Anchored, Docked, Floating, the sheet; each layout), and the Anchored panel under a Ledger row
   stays too. Its tabs, bar buttons and panel buttons stay under the pointer, and an ask's buttons answer the ask
   that is open when pressed.
+- `fleet-panel-beside-rail` (#895): with the Assistant rail open, the session panel and its
+  resize stay left of the rail in every layout and window size: no panel button is under the rail
+  or off the window ("Panel beside the rail" below).
+- `fleet-lanes-family-lines` (#934): in Lanes, each family line leaves the parent's rail, turns a
+  square corner and ends at the child's plate; a ghost's dashed line ends at its root's plate
+  ("Measure the lines" below).
 - `fleet-missed-hints` (#733): every row change reaches the page by a hint. After any fleet-page
   check, run `"$VH" hage doctor`: a `missed-hints` row that is not `ok` (a field came only by the
   page's full read, or a hint read failed) fails the check, whatever the screenshots show.
@@ -196,7 +202,7 @@ Preconditions: the baseline in `README.md`.
 - **Branch and last time you wrote (#575).** Before `hage new`, make the folder look like a
   repository on a branch: `mkdir -p "$W/.git"; printf 'ref: refs/heads/feat/retry\n' >
   "$W/.git/HEAD"` (the fake codex then writes `session_meta.git.branch`). Prompt
-  `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (about 20 s;
+  `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (up to about 60 s;
   the rollout binds then), `session.list` gives `branch: "feat/retry"` and `youWroteAt` the
   prompt's time. `shot /`: footer `gpt-fake · billing-api · feat/retry · retry`, chip `you wrote 2m ago`;
   `"$VH" rpc settings.set '{"extensions":{"session-node":{"youWrote":false}}}'` and `shot` again: no

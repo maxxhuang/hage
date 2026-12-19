@@ -53,12 +53,13 @@ model runs `gpt-fake/medium`.
   `(applies when the session resumes)`.
 - **Resume with a model.** Stop `"$S"` (`"$VH" hage stop "$S"`), then
   `"$VH" record mc-resume-ok "$VH" hage resume "$S" --model gpt-6-luna --effort medium` resumes
-  it, and `"$VH" hage config "$S"` shows `stated: effort=medium model=gpt-6-luna`. The fake `gpt-6-luna`
-  offers only `medium` and `xhigh`, so `--effort low` prints `warning: ... offers no effort 'low'
-  in its catalog ... sent as typed` and the resume goes on; codex takes `low` at its next prompt,
-  so `hage config "$S"` shows it held until then.
+  it, and `"$VH" hage config "$S"` shows `stated: effort=medium model=gpt-6-luna`. Now `"$S"` is
+  live, and a resume of a live session is refused (`is live: change its model and effort with hage
+  config`): stop it again first. The fake `gpt-6-luna` offers only `medium` and `xhigh`, so a resume
+  with `--effort low` prints `warning: ... offers no effort 'low' in its catalog ... sent as typed`
+  and goes on; codex takes `low` at its next prompt, so `hage config "$S"` shows it held until then.
 - **Held value kept after a failure that is not a refusal (#720).** With `"$S"` stopped, resume it
-  with `--model gpt-6-luna --effort high`, then
+  with `--model gpt-6-luna --effort high` (it prints the same warning for `high`), then
   `"$VH" hage prompt "$S" "fail:serverOverloaded:Selected model is at capacity. Please try a different model."`:
   the fake ends the turn `failed` with that text and `codexErrorInfo` `serverOverloaded`. The text
   names the model, so the old rule reverted it; the prompt fails with that text and

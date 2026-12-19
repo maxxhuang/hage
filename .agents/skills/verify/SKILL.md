@@ -124,7 +124,7 @@ same.
 "$VH" down
 ```
 
-`down` stops the web PID first, because the web starts a daemon when it finds none. Then it
+`down` stops the web PID first. Then it
 stops the daemon PID, with TERM and then KILL after 10 s. It also stops the process whose pid
 `daemon.lock` in the instance's home names, when that process runs this instance's `HAGE_HOME`
 (a daemon that `hage daemon start` made). A daemon stop also ends the agents that it drives. `down` fails, and kills nothing, if any process still holds the lock or still

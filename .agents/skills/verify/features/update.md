@@ -47,7 +47,6 @@ A clean, up-to-date install prints `hage is up to date` and stops before the dra
 
 ## Gotchas
 
-- An update changes the daemon PID. After step 4, `"$VH" doctor` reports the old daemon as FAIL, and `"$VH" down` names the new daemon PID. Stop that PID exactly (`kill <pid>`, once you have read `ps -o command= -p <pid>` and it is this instance's daemon), then run `"$VH" down` again. Do not use `pkill`.
 - A driven session's `hage update` (a session runs the command in its own shell) runs in a separate process that logs to `$HAGE_HOME/update.log`. The fake agents cannot run hage commands, so this path is proven by `app/tests/test_update.py` only. Say so in the evidence.
 - The supervisor restart (launchd or systemd) is not proven by this recipe: `vh` starts the daemon by hand. Say so in the evidence.
 - `hage update` refuses an unmanaged copy (#688). A `vh` instance runs one (the worktree's `uv sync` venv), so steps 1 to 7 run on the scratch source install. Its daemon PID and web PID are not vh's: stop them by their exact PIDs (`lsof -t <HAGE_HOME>/daemon.lock`).

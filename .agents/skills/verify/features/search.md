@@ -52,7 +52,7 @@ place.
 
 ## How to get to it (user POV)
 
-- CLI: `hage search <query>`, `hage search context <key>`, `hage search index <path|key>`, `hage search unindex <path|key>`, `hage search resume <key> [--model M] [--effort E]`.
+- CLI: `hage search <query>`, `hage search context <key>`, `hage search index <path|key|folder>...`, `hage search unindex <path|key>`, `hage search resume <key> [--model M] [--effort E]`.
 - The index set needs a scan first: `hage inventory --scan` (the Rescan action in hage web, `ext.search.rescan`, does the same for the search).
 - Page: hage web's **Search ⌘K** header button, or **⌘K** (Ctrl+K off a Mac), opens the Palette:
   one list of sessions, tasks, messages and artifacts, with filters, a preview with **More
