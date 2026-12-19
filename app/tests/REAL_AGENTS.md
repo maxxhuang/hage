@@ -26,9 +26,9 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
   deselected, not run). A filtered run (`-k`, `-m`, `--deselect`) stamps only the agents whose
   tests it all selected and ran; a selected test that did not run (`-x`, `--maxfail`) holds its
   agents back. A run that was interrupted, names test paths, leaves files out (`--ignore`, `--lf`),
-  has a module that failed to collect, or runs on xdist workers (`-n`) writes nothing: it cannot
-  tell which real-agent tests it left out. For the same reason a module with real-agent tests
-  skips each test, never the whole module (`test_tested_with.py` checks it). A test counts for each agent it names in its
+  has a module with real-agent tests that failed to collect or skipped whole, or runs on xdist
+  workers (`-n`) writes nothing: it cannot tell which real-agent tests it left out. So skip each
+  real-agent test, not its whole module. A test counts for each agent it names in its
   parameter id or as a word of its name (`omps` counts for omp).
 - Each step has a deadline (`START_LIMIT`, `TURN_LIMIT`, `ASK_LIMIT`, `EXIT_LIMIT`). A
   binary that does not answer fails the test with its name. It does not hang.

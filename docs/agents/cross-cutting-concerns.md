@@ -159,7 +159,7 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Enforced by**: `app/tests/test_agent_guards.py`; partly manual
 - **Paths**: `app/src/hage/adapters/transcripts.py`, `app/src/hage/adapters/records.py`, `app/src/hage/extensions/*/transcripts.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/*/session.py`
 - **Decided** ([#154](https://github.com/maxxhuang/hage/issues/154)): each agent has a tested-with
-  claim, the newest version on which all its real-agent tests passed, with the date
+  claim, the version on which the last real-agent run passed all its real-agent tests, with the date
   (`AgentAdapter.tested_with`, read from the `tested.json` in the adapter extension's folder). The
   claim is not a minimum: hard minimums and ranges stay only where a feature is known to break.
   `just test-real` writes it before each release ([releasing](releasing.md), step 1), with the

@@ -142,8 +142,7 @@ def pytest_deselected(items):
 
 
 def pytest_collectreport(report):
-    if report.failed:
-        tested_with.UNCOLLECTED.add(report.nodeid)
+    tested_with.note_collect(report)
 
 
 def pytest_collection_finish(session):

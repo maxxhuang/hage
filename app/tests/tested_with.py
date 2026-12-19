@@ -40,6 +40,15 @@ def agents_of(nodeid: str, agents: Iterable[str]) -> set[str]:
     return {agent for agent in agents if agent in words or f"{agent}s" in words}
 
 
+def note_collect(report: Any, root: Path = REPO / "app") -> None:
+    """A module that failed to collect, or skipped whole with real-agent tests in it: its
+    real-agent tests are never reported."""
+    path = root / report.nodeid
+    whole = report.skipped and path.suffix == ".py" and "real_agent" in path.read_text()
+    if report.failed or whole:
+        UNCOLLECTED.add(report.nodeid)
+
+
 def note(report: Any) -> None:
     """One phase of a real-agent test: the call, a setup that did not pass, a failed teardown."""
     if report.when == "call" or report.failed or (report.when == "setup" and report.skipped):
@@ -146,7 +155,7 @@ def not_written(config: Any, exitstatus: int) -> str | None:
     if exitstatus == pytest.ExitCode.INTERRUPTED:
         return "the run was interrupted"
     if UNCOLLECTED:
-        return f"{', '.join(sorted(UNCOLLECTED))} failed to collect"
+        return f"{', '.join(sorted(UNCOLLECTED))} failed to collect or skipped whole"
     if getattr(option, "numprocesses", None):
         return "the run used xdist workers, which keep their filters; run it without -n"
     if config.args_source is not pytest.Config.ArgsSource.TESTPATHS:
