@@ -2644,7 +2644,11 @@ class Daemon:
             session_id = self.store.resolve(params["sessionId"]).session_id
         return {
             "asks": [
-                {**_ask_summary(a), "canHandBack": self.asks.why_not_hand_back(a) is None}
+                {
+                    **_ask_summary(a),
+                    "canHandBack": self.asks.why_not_hand_back(a) is None,
+                    "held": self.asks.held(a.ask_id) is not None,
+                }
                 for a in self.store.pending_asks(session_id)
             ],
             # Never silently empty: an expired ask means an agent is probably still at

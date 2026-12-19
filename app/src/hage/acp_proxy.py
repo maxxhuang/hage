@@ -726,7 +726,7 @@ class Proxy:
         self._live = True
         pending = await self._call("ask.pending", {"sessionId": self.session})
         self._mark("askPending")
-        for ask in pending.get("asks", []):
+        for ask in [a for a in pending.get("asks", []) if a.get("held")]:
             detail = await self._call("ask.show", {"askId": ask["askId"]})
             self._spawn(
                 self._ask(ask["askId"], detail.get("toolCall") or {}, detail.get("options") or [])

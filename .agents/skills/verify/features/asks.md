@@ -34,6 +34,8 @@ When an agent in a gating mode wants to run a tool, it waits for the human. The 
 - `ask-hook-view`: a hook ask (omp's or pi's `ask_user`, a claude hook ask) on a session hage
   drives reaches the views that are already open, as a gate ask does: `hage watch` prints
   `[blocked on you]` and `[answered]`, and Toad opens its dialog (#537).
+- `ask-late-view`: a view that attaches after an ask opened opens a dialog only for an ask
+  with `held: true` in `ask.pending`; an observed or handed-back ask gets none (#538).
 - `ask-clears`: an ask answered anywhere leaves the page's ask block within about 2 s in every
   view, however slow the full read of every row is: the page reads `ask.pending` on its own timer.
 

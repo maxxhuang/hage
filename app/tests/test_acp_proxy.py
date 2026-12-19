@@ -12,6 +12,7 @@ import contextlib
 import json
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,9 @@ from conftest import FakeAdapter, LoopingAdapter, call, running_daemon
 from test_background_jobs import foreign, found_session, in_terminal
 from test_conversation import toads_python
 from test_drive import Refusing
+from test_question_tool import FakeHook, HookedFake, one_pending, reply
+from test_question_tool import ask as ask_a_question
+from test_question_tool import daemon as hooked_daemon
 
 from hage import toad
 from hage.acp_proxy import OWN_NAME, Proxy, _question_card, latest_first
@@ -1202,6 +1206,56 @@ async def test_an_ask_open_before_a_view_attaches_reaches_it(paths: Paths) -> No
         assert await asyncio.wait_for(asked, WAIT) == {"outcome": "selected", "optionId": "no"}
         await view.close()
     assert len([m for m in view.got if m.get("method") == "session/request_permission"]) == 1
+
+
+class LateViewHook(FakeHook):
+    # `ask.handBack` takes a main agent's ask only from an agent with its own dialog and a deadline.
+    hands_back_to_dialog = True
+    ask_deadline = 600.0
+
+    def __init__(self, how: str) -> None:
+        self.how = how
+
+    def read(self, event, payload, parent_pid):
+        hook = super().read(event, payload, parent_pid)
+        if payload.get("toolCallId") != "q1":
+            return hook
+        if self.how == "observed":
+            return replace(hook, action="observe", options=[])
+        return replace(hook, hand_back=self.how == "handed back at once")
+
+
+@pytest.mark.parametrize("how", ["held", "observed", "handed back at once", "handed back later"])
+async def test_a_late_view_opens_a_dialog_only_for_an_ask_hage_holds(
+    paths: Paths, how: str
+) -> None:
+    adapter = HookedFake()
+    adapter.hook = LateViewHook(how)
+    async with hooked_daemon(paths, adapter):
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp/omp-ws"}))[
+            "sessionId"
+        ]
+        reader, first = await ask_a_question(paths)
+        found = await one_pending(paths)
+        if how == "handed back later":
+            await call(paths, "ask.handBack", {"askId": found["askId"]})
+        if how != "held":
+            await reply(reader)
+        _, second = await ask_a_question(paths, toolCallId="q2")
+        view = View(paths, sid, "late")
+        await view.attached(sid)
+        await view.until(lambda m: m.get("method") == "session/request_permission")
+        await settle()
+        listed = (await call(paths, "ask.pending", {"sessionId": sid}))["asks"]
+        await view.close()
+        first.close()
+        second.close()
+    held = [a["askId"] for a in listed if a["held"]]
+    assert len(listed) == 2 and len(held) == (2 if how == "held" else 1)
+    dialogs = [m for m in view.got if m.get("method") == "session/request_permission"]
+    assert sorted(m["params"]["toolCall"]["toolCallId"] for m in dialogs) == sorted(
+        f"hage-question-{ask_id}-0" for ask_id in held
+    )
 
 
 async def test_an_interrupt_from_a_view_closes_the_open_ask_in_every_view(paths: Paths) -> None:

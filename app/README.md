@@ -933,6 +933,10 @@ then follows it live. hage stays the one writer; each view is a full controller:
 - Every ask goes to every view, and to hage web and `hage pending`; the first answer wins. The
   other views get `$/cancel_request`. Toad 0.6.20 ignores it, so its dialog stays open; an answer
   from it then gets the note "your answer came too late" and does not reach the agent.
+  A view that attaches while an ask is open opens the same dialogs as a view that was already
+  open: only for an ask that hage holds for a human. An ask that hage only observes (the agent
+  waits in its own terminal) or has handed back to the agent's own dialog gets no dialog;
+  `hage pending` and the page still list it, and `ask.pending` marks each ask `held` or not.
   An ask goes with the option kinds ACP permission dialogs take (`allow_once`, `allow_always`,
   `reject_once`, `reject_always`); an option of any other kind is left out. A view that refuses
   the dialog gets the note "this view cannot show this ask", and the log has its error.
