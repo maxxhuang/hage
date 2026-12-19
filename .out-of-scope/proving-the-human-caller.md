@@ -9,7 +9,7 @@ scope.
 This includes the human-only writes of the Assistant: the switch **Acting for you** (the core
 setting `assistantActing`, through `settings.acting` or `settings.set`), the acting limits
 (`assistantActingMaxInRow`, `assistantActingDelaySeconds`), and the acting rules
-(`ext.assistant.setActingRules` and `addActingRule`, also through `extensions.fromWeb`).
+(`ext.assistant.setActingRules` and `addActingRule`, through `extensions.fromWeb`).
 
 ## Why this is out of scope
 
