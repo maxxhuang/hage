@@ -95,6 +95,8 @@ async def _processes(*select: str) -> dict[int, Process] | None:
         out, _ = await asyncio.wait_for(ps.communicate(), 10)
     except OSError, TimeoutError:
         return None
+    if ps.returncode != 0:
+        return None
     found: dict[int, Process] = {}
     for line in out.decode(errors="replace").splitlines():
         # lstart is five words: `Sun Dec 20 18:35:01 2026`.
