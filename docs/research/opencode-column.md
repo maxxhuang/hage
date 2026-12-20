@@ -5,30 +5,96 @@
 > 2026-12-21 against `opencode v2.6.6` (`~/.opencode/bin/opencode`, the official installer). It
 > covers the Discovery and reading rows and the Terminal and web rows of Part 2 of
 > [`adding-a-coding-agent.md`](../agents/adding-a-coding-agent.md), and the non-ACP Control rows
-> (sign-in, resume, fork, shell env). `opencode acp` (#992) and OpenCode's plugins, hooks and
-> skills (#993) have their own tickets.
+> (sign-in, resume, fork, shell env). `opencode acp` (#992), OpenCode's plugins, hooks and skills
+> (#993) and the Herdr pane (#994) have their own tickets.
 
 Each fact has a tag:
 
-- **[M]** measured here on 2026-12-21 with `opencode v2.6.6` (the command or the table is given).
-  All real turns ran in scratch folders, with a scratch `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
-  `XDG_STATE_HOME` and `XDG_CACHE_HOME`, and `--standalone`, `acp` or a private `serve`. No run
-  joined or replaced the user's shared service.
+- **[M]** measured here on 2026-12-21 (Asia/Taipei) with `opencode v2.6.6` (the command or the
+  table is given). All real turns ran in scratch folders, with a scratch `XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`, through `--standalone`, `acp`, a
+  private `serve`, or a scratch service on its own state folder and port. No run joined, signalled
+  or replaced the user's shared service. The model was `claude-agent/haiku` (Claude Code 2.1.311
+  as OpenCode's model provider, §3) unless a fact says otherwise.
+- **[M, first run]** read from the store of a first research run (2026-12-20, the same binary, the
+  free model `opencode/deepseek-v4.1-flash-free`), whose commands were not recorded. Used only
+  where this run could not repeat the turn (the free model had hit its limit).
 - **[S]** read from the v2.6.6 source tree (tag v2.6.6), read 2026-12-21. Paths are under
   `packages/`.
-- **[D]** read from the opencode.ai docs.
+- **[I]** inferred from the measured facts. Not measured.
 
 Placeholders: `~` is the home folder, `<ses-id>` is a session id (`ses_…`), `<msg-id>` a message id
-(`msg_…`), `<uuid>` a Claude Code session uuid, `$XDG_DATA_HOME` defaults to `~/.local/share`,
-`$XDG_STATE_HOME` to `~/.local/state`, `$XDG_CONFIG_HOME` to `~/.config`.
+(`msg_…`), `<uuid>` a Claude Code session uuid, `<v>` a version folder. `$XDG_DATA_HOME` defaults
+to `~/.local/share`, `$XDG_STATE_HOME` to `~/.local/state`, `$XDG_CONFIG_HOME` to `~/.config`.
+The scripts are in the evidence folder (`scripts2/poll.py` polls the store every 0.25 s and prints
+each new or changed row; `scripts2/clean.sh` runs a command under `env -i` with the scratch XDG
+folders).
 
 ## Facts that change the plan
 
-(filled below as the facts are measured)
+1. **A dead writer's row looks the same as a live one.** During a turn a `session_v2` row has
+   `time_busy` set, `time_idle` null and `time_suspended` equal to `time_busy`, and a running tool
+   part has `state.status = running`. After `kill -9` of the writer all of this stays (§4). The
+   store cannot tell a live turn from a crashed one; hage must also check the writer process. No
+   process holds a per-session file: every writer (the service, each `serve --stdio`) holds the
+   one `opencode.db`, and a TUI holds no store file at all (§5). So hage's "held file → session"
+   liveness does not work for OpenCode.
+2. **The next service boot runs a turn in every crashed session** (2 of 2): it marks the cut tool
+   part `error`, writes a `synthetic` "The server restarted while you were working. Continue…"
+   message and runs a new model turn (§4). A private server (`serve --port 0`) and a default
+   `run` did not. So a session that hage's own `opencode acp` ran and that crashed mid-turn gets
+   continued by the user's service the next time the TUI or the desktop app starts it [I].
+3. **OpenCode's `claude-agent` provider writes real Claude Code sessions.** Each chat runs a
+   `claude` child of the OpenCode server (`--session-id <uuid>`, `--permission-mode=dontAsk`,
+   `--strict-mcp-config`), which stays alive after its turn, and writes
+   `~/.claude/projects/<slug>/<uuid>.jsonl` with `entrypoint: "opencode"` on its records (§13).
+   hage's claude reader and process scan will list these as claude sessions unless they filter
+   on `entrypoint` and on the parent process. The OpenCode tool part names the uuid
+   (`native.sessionID`).
+4. **Tool calls are on disk while they run** (unlike Cursor): the `tool` part is written as
+   `running` when the call starts, with its input, and is updated in place to `completed` or
+   `error` with the output (§6).
+5. **Rows change in place; `seq` is the stable offset.** `session_message.seq` is a per-session
+   counter with gaps (4, 5, 15, 23); a message keeps its `seq` while its `data` and
+   `time_updated` change, and its parts are updated in place. A turn scan can key on `seq` but must
+   re-read the newest messages and their parts (by `time_updated`) on each pass (the #854 lesson).
+6. **hage can choose the session id.** `opencode run -s ses_hagecolumn0001 …` made a session with
+   exactly that id (an id must start with `ses`). This fits the claim of a created session (#130).
+7. **The shell tool runs the user's shell setup.** Commands run as `/bin/zsh +o nomatch -c
+   <command>`, and the environment had every variable that `~/.zshenv` exports, secrets
+   included, even when OpenCode started under `env -i` (§12). A real-agent test or walk must
+   never print the environment.
+8. **A scratch home is not safe by XDG folders alone.** `opencode service start` in a scratch home
+   tries the default port 49374; here it failed only because the user's service held that port.
+   `opencode models` with no flag started a detached scratch service. A test home must set
+   `opencode service set port <p>` (port 0 is refused) or use only `--standalone`, `acp` and
+   `serve --port 0` (concerns 6, 19).
+9. **The desktop app's service writes the same store** as the CLI:
+   `~/Library/Application Support/rune-opencode.stable/cli/<v>/opencode-cli serve --service`
+   holds `~/.local/share/opencode/opencode.db` (`lsof`, §5).
 
 ## Summary
 
-(filled at the end)
+| Row | opencode v2.6.6 |
+|---|---|
+| Executable | `~/.opencode/bin/opencode` (official installer), one Bun-built file; the desktop app ships its own `opencode-cli` under `~/Library/Application Support/rune-opencode.stable/cli/<v>-<arch>-<hash>/` |
+| Sessions root | one SQLite store, `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share/opencode/opencode.db`), WAL; `$OPENCODE_DB` overrides [S] |
+| Identity | `session_v2.id` (`ses_…`), `directory` (cwd), `version`, `title`, `parent_id`, `fork_session_id` |
+| Format marker | newest `migration` row (`20261218030000_session_doorbell`, 79 rows) and `session_v2.version` |
+| Live process → session | none by held file: every writer holds the shared store; busy = `time_busy` set and `time_idle` null or older, plus a live writer |
+| Process signature | `opencode` (TUI, `[-s <id>]`, `[--standalone]`), `opencode serve --service`, `opencode serve --stdio --port 0`, `opencode run …`, `opencode acp`, `…/opencode-cli serve --service` (desktop) |
+| Tool start / end | `session_part` `type=tool`, `call_id`, `state.status` `running` → `completed` / `error`; `data.time` `created`, `ran`, `completed` |
+| End of turn | `session_message` `type=idle`, `outcome` `succeeded` / `failed`; row `time_idle`, `idle_outcome` |
+| Compaction | `session_message` `type=compaction` (`reason: manual`, `summary`) |
+| Title | `session_v2.title`, from a model side call about 10 s into the first turn; ` (fork #n)` on a fork |
+| Resume / fork | `-s <id>` (TUI and `run`), `-c` (latest in the cwd), `run --fork -s <id>`; the TUI prints `Continue  opencode -s <id>` at exit |
+| Shell env | `OPENCODE=1`, `OPENCODE_SESSION_ID=<ses-id>`, `OPENCODE_TERMINAL=1`, `AI_AGENT=opencode`, `AGENT=1` |
+| Subagents | child `session_v2` with `parent_id`; a `job` row (`kind=subagent`) while it runs; a `synthetic` `<background-result kind="subagent">` message in the parent |
+| Background jobs | `job` row (`kind=shell`, id `sh_…`) while it runs, deleted at the end; output in `$XDG_DATA_HOME/opencode/shell/<project-id>/<shell-id>.out` |
+| Skill uses | `tool` part `name=skill`, input `{"id":"<skill>"}` |
+| Plan | `tool` part `name=todowrite`, input `{"todos":[{"content","status"}]}`, the full list each call [M, first run] |
+| Branch | none in the store; the TUI status bar shows `<folder>:<branch>` |
+| Sign-in in a scratch home | `opencode auth login claude-agent --method claude-login` (no secret copied; it runs the local `claude`) |
 
 ## 1. Version, executable, paths (concern 9)
 
