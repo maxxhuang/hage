@@ -267,7 +267,7 @@ class Reaper:
 
     async def _free(self, folder: str, own: set[Key]) -> bool:
         procs = await asyncio.to_thread(table)
-        return not await self._used_by_others(folder, procs, own)
+        return bool(procs) and not await self._used_by_others(folder, procs, own)
 
     async def _end_idle_workers(self, folder: str, own: set[Key]) -> None:
         """Ends the recorded workers of `folder` when no cursor-agent outside `own` is in it.
