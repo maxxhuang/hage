@@ -502,9 +502,11 @@ that hage drives, one in a Herdr pane that hage started, and a foreign session t
   for each target, as before. `--peek` and `--rewind` work the same for both. The cursors are in
   `hage.db`, so they stay after a daemon stop; forgetting either session drops them.
 - An agent's read has a **budget** of 16 KiB of transcript (whole records, so the last one can
-  go past it). `--budget N` sets another number of bytes, for an agent or the human (the human's
-  default is 2 MiB). When a read stops at the budget, a last line on stdout says that more remains:
-  run `hage read <id>` again for the next part, or `hage read <id> --rewind` to start over.
+  go past it). The budget also applies when hage reads the session from its journal, before it
+  finds the transcript or when the session has only a journal. `--budget N` sets another number of
+  bytes, for an agent or the human (the human's default is 2 MiB). When a read stops at the budget,
+  a last line on stdout says that more remains: run `hage read <id>` again for the next part, or
+  `hage read <id> --rewind` to start over.
 
 ### Run the daemon under launchd
 
