@@ -88,6 +88,46 @@ model runs `gpt-fake/medium`.
   `timeout 180 node .agents/skills/verify/scripts/shown_model_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" light <plain> <applying> <held>`.
 - Each script prints its facts as JSON and writes its shots to the out folder. Open the PNGs.
 
+### Picker states (#928)
+
+Start the instance with a model list for the fake agy (agy's `<id>\t<label>` lines; without it
+`agy models` prints nothing and the agy catalog is empty), then run the script:
+
+```sh
+L="$(mktemp -d)/agy-models.txt"; cp app/tests/fixtures/models/agy-models.txt "$L"
+eval "$("$VH" up --env FAKE_AGY_MODELS="$L")"
+timeout 400 .agents/skills/verify/scripts/picker_states.sh "$EVIDENCE/ps"
+```
+
+It makes a codex and an agy session, writes the shots and `ps1.json` and `ps2.json` (each read),
+and `agy-respawn.txt`.
+
+State: spawn stale. `picker_states.sh`, shot `ps1-spawn-stale.png`. The page clock is set 25 h
+ahead in the browser, as the daemon's codex list is always fresh. The codex status reads
+`as of 1 d ago · from codex model/list`.
+
+State: spawn failed. `picker_states.sh`, shot `ps2-spawn-failed.png`. The script moves the list
+file away and presses ↻ with agy picked: `Last refresh failed: agy models exited 1: error: could
+not list models. The list is as of 2 min ago.`, and the old list stays in the select.
+
+State: spawn agy no effort. `picker_states.sh`, shot `ps1-spawn-agy-no-effort.png`. With agy
+picked the Model select lists the five Gemini models and the form has no effort control.
+
+State: live agy after respawn. `picker_states.sh`, shots `ps1-live-agy-picked.png` and
+`ps2-live-agy-after-respawn.png`. The agy session's popover is not read only; a pick of
+`gemini-4-carbon-high` says `Applied.`, the next turn's agy spawn in `agy-respawn.txt` carries
+`--model gemini-4-carbon-high --conversation <id>`, and the popover then still shows the pick with
+no effort row. The fake agy reports no model, so `hage config` says `reported: nothing yet`.
+
+State: pane popover. `picker_states.sh`, shot `ps2-pane-popover.png`. `verify` never starts Herdr,
+so the script opens the popover in the browser on the codex row with `runsIn` set to `pane`. It is
+read only: Reported, Model and Effort rows and `Runs in a pane: change it there with /model`.
+
+State: fork agent default. `shown_model_shots.mjs` (the **Shown model on the page** step), shot
+`sm-light-fork.png`. The form offers the fork by itself on a fake codex session (`readable: true`):
+the start is `fork` and the model select reads `Agent default (parent's model: gpt-fake)`. The
+script fails when the form does not offer the fork.
+
 ## Gotchas
 
 - A daemon start refreshes each installed agent's catalog. `vh up` points codex and agy at their
