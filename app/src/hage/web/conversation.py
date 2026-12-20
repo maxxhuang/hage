@@ -432,7 +432,7 @@ class Conversations(SpareRefill, Retention):
     async def _connect(self, view: View, upstream_url: str) -> None:
         """Opens the view's socket to its Toad, which starts the app. Output with no browser is
         dropped (`_pump_down`)."""
-        view.upstream = await websockets.connect(upstream_url, max_size=None)
+        view.upstream = await websockets.connect(upstream_url, max_size=None, ping_interval=None)
         view.started = True
         view.pump = asyncio.create_task(self._pump_down(view))
 

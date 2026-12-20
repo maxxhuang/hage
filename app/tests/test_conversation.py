@@ -1907,6 +1907,27 @@ async def test_a_reattached_real_toad_says_ready_again_and_takes_input(paths):
     assert b"ab743" in screen
 
 
+async def test_a_view_never_pings_its_toad(paths, monkeypatch):
+    monkeypatch.setenv("HAGE_CONV_SPARE", "0")
+    toad, port = FakeToad(), free_port()
+    async with running_daemon(paths, FakeAdapter(), adapters={"claude": FakeAdapter()}):
+        sid = await a_claude_session(paths)
+        async with bridge(paths, toad, port=port) as (b, views, app):
+            async with served(app, port):
+                url = await open_tab(b, sid)
+                ws = f"ws://127.0.0.1:{port}{url}ws?width=80&height=24"
+                async with websockets.connect(ws, origin=f"http://127.0.0.1:{port}") as s:
+                    assert await s.recv() == "size /ws?width=80&height=24"
+                    assert views.views[key_of(url)].upstream.ping_interval is None
+
+
+async def test_the_spare_never_pings_its_toad(paths, monkeypatch):
+    monkeypatch.setenv("HAGE_CONV_SPARE", "1")
+    async with bridge(paths, FakeToad()) as (_, views, _):
+        await views.start_spare()
+        assert views.spare.upstream.ping_interval is None
+
+
 async def test_a_cold_open_takes_the_spare_that_was_started_before_it(paths, monkeypatch):
     monkeypatch.setenv("HAGE_CONV_SPARE", "1")
     toad = FakeToad()
