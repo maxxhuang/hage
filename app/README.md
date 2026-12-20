@@ -1796,8 +1796,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   dash (`run now` is `run-now`); an entry for the verb wins. A word that is no verb takes the
   `*` level when the map has one, and a method does not decide it. A command or method with no
   level, and a verb with neither an entry nor a method, is refused for an agent caller (deny by
-  default). The built-in `message` declares `send`, `reply` and `withdraw` as Talk and `ls`,
-  `show` and `help` as Read. The built-in `schedule` declares only `help` and takes the rest from
+  default). The built-in `message` declares `send`, `reply`, `withdraw` and `discard` as Talk
+  and `ls`, `show` and `help` as Read. The built-in `schedule` declares only `help` and takes the rest from
   its methods.
 
 The daemon half is a Python file with a sync `register(hage)` that only records. It imports
@@ -2992,7 +2992,8 @@ daemon halves changed, the page does not reload.
   ```
   hage message send <to> [text] [--reply-wanted] [--wake]   # prints only the message id
   hage message reply <id> [text] [--reply-wanted]           # only the recipient replies
-  hage message withdraw <id>                                # only the sender, only while open
+  hage message withdraw <id>                                # only the sender: held or open
+  hage message discard <id>                                 # only the recipient: held or failed
   hage message ls [--json]                                  # the caller's own messages
   hage message show <id> [--json]                           # for the sender or the recipient
   ```
@@ -3010,11 +3011,16 @@ daemon halves changed, the page does not reload.
   cannot tell the human from an agent. They are daemon methods that hage web calls, and a
   terminal reaches the same methods with `hage ext`, as for any extension method:
   `hage ext agent-messages deliver '{"id": "m-7f3a2c"}'`, `… discard '{"id": "m-7f3a2c"}'`,
-  `… accept '{"sessionId": "s_…", "accept": false}'`.
+  `… accept '{"sessionId": "s_…", "accept": false}'`. `hage message discard` is the recipient's:
+  it does what Discard does, for a session that already read a held message (`show`) and does
+  not want it delivered. `hage message withdraw` stops any held message of the sender, also one
+  that wants no reply (reply withdrawn, delivery failed, `withdrawn before delivery`); on a
+  message that is no longer held, it withdraws only an open reply.
   hage finds the sender (the caller core stamps); there is no `--from`.
   When hage cannot tell which session runs the command (a plain terminal, or a session hage
-  has not found yet), `send`, `reply` and `withdraw` are refused with exit 1 and the reason
-  (except `send assistant`, which goes to the global Assistant session as from the human);
+  has not found yet), `send`, `reply`, `withdraw` and `discard` are refused with exit 1 and the
+  reason (except `send assistant`, which goes to the global Assistant session as from the
+  human);
   `ls` and `show` then show every message, read-only. A message is delivered only into a
   session that is idle, as a new turn with a header and a closing line: a session hage
   drives, or a live omp or pi session in a terminal or a Herdr pane (hage-started or
@@ -5773,7 +5779,7 @@ after it finds the caller (below), and before the command runs. Each operation h
 | Level | Default | Operations |
 | --- | --- | --- |
 | Read | on | `ls`, `read`, `show`, `activity`, `subagents`, `artifacts`, `pending`, `jobs`, `skills`, `plan`, `forgotten`, `task ls`, `task show`, `watch`, `discover`, `inventory`, `message ls`, `message show`, `assistant queue`/`record`/`rules`/`acts`, `search <query>`, `search context`, `schedule ls`, `schedule show`, `schedule runs`, `schedule run <run-id>`, `schedule help` |
-| Talk | on | `message send`, `reply`, `withdraw`; `assistant draft`; `schedule add` of a message schedule |
+| Talk | on | `message send`, `reply`, `withdraw`, `discard`; `assistant draft`; `schedule add` of a message schedule |
 | Organise | on | `name`, `describe` and `assign` on its own session, `name --advise`, `task new`, `task rename` and `task set` on the task of its own session, `artifacts keep`/`--look-back`, `search index` and `search unindex` (the index set of sessions on disk; no target rule), the On disk rescan (`ext.search.rescan`) |
 | Drive | off | `new`, `prompt`, `resume`, `stop`, `cancel`, never on its own session; `search resume`; `schedule add` of a prompt (never to its own session), `edit`, `rename`, `delete`, `pause`, `resume`, `run now`, `cancel`, `ask-cancel`, `new-kept` (for a command schedule: `pause` only) |
 | Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `daemon start`, `daemon stop`, `daemon restart`, `web install`, `web uninstall`, `web start`, `web stop`, `web restart`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |

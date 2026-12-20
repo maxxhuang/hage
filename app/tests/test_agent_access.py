@@ -262,6 +262,9 @@ async def test_an_extension_command_is_checked_by_its_verb(paths, agent, capsys)
     assert error.data == {"operation": "message ls", "level": "read", "reason": "off"}
     other = await new(paths)
     assert await run(paths, "message", "send", other["sessionId"], "hi") == 0
+    await call(paths, "settings.set", {"agentAccess": {"talk": False}})
+    error = await refusal(paths, "message", "discard", "m1")
+    assert error.data == {"operation": "message discard", "level": "talk", "reason": "off"}
 
 
 async def test_a_verb_the_extension_does_not_declare_is_refused(paths, agent):
