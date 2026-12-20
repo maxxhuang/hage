@@ -44,8 +44,8 @@ history does not change.
   `cleanup` lists the process groups (server, proxies, apps) before and after each open of
   A…F,A. `scripts/web_stop_check.sh` records the exact pids of the servers, proxies and apps,
   stops only the `hage web` pid (TERM), and reports which recorded pid is still alive (`stop-check/`).
-  `scripts/toad_group_end_check.sh <session> view|webstop|sweep` (#982) stops a server's `toad` app,
-  kills only its leader, ends the server one way, and exits 1 when a process of its group outlives it.
+  `scripts/toad_group_end_check.sh <session> view|webstop|sweep` (#982) pauses (SIGSTOP) a server's
+  `toad` app, kills only its leader, ends the server one way, and exits 1 when a process of its group outlives it.
 - `toad-views-refill` (#744): after a hage web restart (`vh restart-web`), the first tab's report
   refills the free kept slots with the sessions opened last, most recent first, one at a time, and
   never a used view or an agent start. `conversation_refill.mjs` (see "Driving it with vh") proves

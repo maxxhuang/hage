@@ -23,10 +23,10 @@ timeout 600 node "$HERE/toad_group_end_open.mjs" "$PORT" "$TOKEN" "$SID" "$HV_RO
 drv=$!
 timeout 200 bash -c "until grep -q shown '$OUT/view.out'; do kill -0 $drv || exit 1; sleep 1; done" || { echo "view did not open"; cat "$OUT/view.out"; exit 2; }
 ps -A -ww -o pid=,ppid=,pgid=,stat=,command= > "$OUT/ps-table-before.txt"
-# The bound server: a group leader under hage web whose `toad` app has an acp-proxy child.
-read -r SERVER APP < <(awk -v w="$WEB_PID" '
+group_leader_and_app_of_an_acp_proxy() { awk -v w="$WEB_PID" '
   {pid[NR]=$1; pp[$1]=$2; pg[$1]=$3; cmd[$1]=substr($0, index($0,$5))}
-  END{for(i in pid){p=pid[i]; if(cmd[p] ~ /acp-proxy/){a=pp[p]; s=pp[a]; if(pp[s]==w && pg[s]==s && cmd[a] ~ /^toad *$/) print s, a}}}' "$OUT/ps-table-before.txt" | head -1)
+  END{for(i in pid){p=pid[i]; if(cmd[p] ~ /acp-proxy/){a=pp[p]; s=pp[a]; if(pp[s]==w && pg[s]==s && cmd[a] ~ /^toad *$/) print s, a}}}' "$1" | head -1; }
+read -r SERVER APP < <(group_leader_and_app_of_an_acp_proxy "$OUT/ps-table-before.txt")
 [ -n "${SERVER:-}" ] || { echo "no bound server found under web $WEB_PID"; touch "$hold"; exit 2; }
 awk -v g="$SERVER" '$3==g {print $1}' "$OUT/ps-table-before.txt" > "$OUT/group-pids.txt"
 awk -v a="$APP" '$2==a {print $1}' "$OUT/ps-table-before.txt" >> "$OUT/group-pids.txt"

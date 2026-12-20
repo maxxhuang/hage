@@ -1,11 +1,11 @@
 """The record of the Toad servers `hage web` started, and the end of those no view owns.
 
 A server is recorded with its pid, its start time and the pid of the `hage web` that started it,
-and dropped when its process group has ended. The group is signalled only while the pid and start
-time still match the record: a pid can be reused. Once the leader is gone, each member of its group
-that started at or after it is signalled by its own pid. The record is under this home, so a
-`hage web` never reads or ends another home's servers; a server whose `hage web` still runs is left
-to it."""
+and dropped when its process group has ended. The group is signalled only while its leader is the
+process this `hage web` started, or its pid and start time still match the record: a pid can be
+reused. Once the leader is gone, each member of its group that started at or after it is signalled
+by its own pid. The record is under this home, so a `hage web` never reads or ends another home's
+servers; a server whose `hage web` still runs is left to it."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-# How long a server's group has to end after its SIGTERM before it gets a SIGKILL.
+# How long a server's group has to end after its SIGTERM, and again after its SIGKILL.
 STOP_WAIT = 3.0
 POLL = 0.2
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -100,13 +100,19 @@ async def _processes() -> dict[int, tuple[int, str]] | None:
     """The pgid and start time of each process that runs (a zombie does not); None when the read
     failed."""
     out = await _ps("-A", "-o", "pid=,pgid=,stat=,lstart=")
+    if out is None:
+        return None
     found: dict[int, tuple[int, str]] = {}
-    for line in (out or "").splitlines():
+    for line in out.splitlines():
         parts = line.split()
-        if len(parts) >= 4 and parts[0].isdigit() and parts[1].isdigit():
-            if not parts[2].startswith("Z"):
-                found[int(parts[0])] = (int(parts[1]), " ".join(parts[3:]))
-    # Every read that worked shows this process.
+        if (
+            len(parts) >= 4
+            and parts[0].isdigit()
+            and parts[1].isdigit()
+            and not parts[2].startswith("Z")
+        ):
+            found[int(parts[0])] = (int(parts[1]), " ".join(parts[3:]))
+    # A cut or empty table would read as an ended group.
     return found if os.getpid() in found else None
 
 
@@ -153,7 +159,8 @@ def web_alive(pid: int) -> bool:
 async def _left(entry: Entry, server: ToadServer | None) -> list[int] | None:
     """What of the server's group still runs: `[entry.pid]`, the whole group, while its leader
     runs; else each member that started at or after the leader. Empty when the group has ended or
-    the pid was reused; None when the process read failed."""
+    the pid was reused, and once the leader is gone when no start time is on record (no member can
+    be told from a later group of the same id); None when the process read failed."""
     if entry.pid <= 1:
         return []
     if server is not None and server.returncode is None:
@@ -187,7 +194,6 @@ def _send(entry: Entry, left: list[int], sig: int, server: ToadServer | None) ->
 
 
 async def _wait(entry: Entry, server: ToadServer | None) -> list[int] | None:
-    """What is left of the group once it has ended or STOP_WAIT has passed."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + STOP_WAIT
     while True:
@@ -201,7 +207,8 @@ async def end(entry: Entry, reason: str, server: ToadServer | None = None) -> bo
     """Ends the process group of the server `entry` names: TERM, up to STOP_WAIT for the group to
     end, KILL to what is left, and up to STOP_WAIT again. `server`, the process of a server this
     `hage web` started, tells whether the leader runs; else the pid and start time of the record
-    must match. Returns whether the group has ended; a failed process read is not an end."""
+    must match. Returns whether the group has ended; a failed process read is not an end. With no
+    start time on record, only the leader can be ended."""
     left = await _left(entry, server)
     if not left:
         return left == []

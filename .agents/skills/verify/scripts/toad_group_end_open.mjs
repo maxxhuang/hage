@@ -1,6 +1,6 @@
 // Opens one session's Conversation view in headless Chrome and holds it until <hold file> exists.
 // node toad_group_end_open.mjs <port> <token> <session id> <chrome dir> <hold file> <end: 1|0>
-// end=1: after the hold, POST /api/conversation/end for the view (what the page does on close).
+// end=1: after the hold, POST /api/conversation/end for the view (what the page does for a session hage no longer drives).
 import {launchChrome} from "./chrome.mjs";
 import {existsSync} from "node:fs";
 const [port, token, session, chromeDir, holdFile, end] = process.argv.slice(2);

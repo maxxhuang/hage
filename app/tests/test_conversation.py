@@ -3049,7 +3049,6 @@ async def real_group():
 
 async def end_group(leader, member: int) -> None:
     with contextlib.suppress(ProcessLookupError):
-        # A pid in another group is no longer the member: it was reused.
         if os.getpgid(member) == leader.pid:
             os.kill(member, signal.SIGKILL)
     if leader.returncode is None:
@@ -3216,8 +3215,6 @@ async def test_a_recorded_server_whose_start_time_no_longer_matches_is_not_signa
 
 
 def group_launch(toad: FakeToad, groups: list):
-    """Serves the port with `toad`, and runs a real group as the server."""
-
     async def launch(argv, cwd, env, log_path):
         await toad.launch(argv, cwd, env, log_path)
         leader, member = await real_group()
