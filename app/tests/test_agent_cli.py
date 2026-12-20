@@ -143,7 +143,7 @@ async def test_budget_overrides_the_agent_read_budget_and_the_human_has_none_of_
     assert texts[2] in human and "more remains" not in human
 
 
-async def test_a_journal_read_stops_at_the_read_budget_too(
+async def test_a_journal_read_stops_at_the_read_budget(
     daemon: Daemon, paths: Paths, capsys, monkeypatch
 ):
     texts = [c * 10_000 for c in "xyz"]
