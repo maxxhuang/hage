@@ -2,7 +2,8 @@
 //   node page_steps.mjs <port> <chrome profile dir> <out dir> <prefix> <step>...
 // Steps: nav:<path> (then 6 s), wait:<ms>, shot:<name>, read:<name>:<js expression>,
 // click:<css>[|<text>] (the first match whose text contains <text>), type:<css>:<text> (focus,
-// set, input event), key:<key> (Escape, Enter, …), chord:<mod+…+key> (meta+k, shift+ctrl+x),
+// set, input event), press:<css>[|<text>] (a real mouse press at the first match, as `click:`
+// finds it, for a handler that needs pointer events), key:<key> (Escape, Enter, …), chord:<mod+…+key> (meta+k, shift+ctrl+x),
 // size:<width>x<height>.
 // Writes <prefix>-<name>.png per shot and <prefix>.json with every read; exits 1 when a click or
 // type finds nothing.
@@ -64,6 +65,16 @@ try {
       console.log("type", step, ok);
       if (!ok) failed = true;
       await sleep(400);
+    } else if (kind === "press") {
+      const [css, text] = until(rest, "|");
+      const at = await evalJs(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(css)})]
+        .find((e) => !${JSON.stringify(text)} || e.textContent.includes(${JSON.stringify(text)}));
+        if (!el) return null; const r = el.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 20)}; })()`);
+      console.log("press", step, JSON.stringify(at));
+      if (!at) { failed = true; continue; }
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+        await send("Input.dispatchMouseEvent", {type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1});
+      await sleep(1500);
     } else if (kind === "key") {
       for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", {type, key: rest, code: rest});
       await sleep(300);

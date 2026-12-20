@@ -21,6 +21,11 @@ count bead. A press on the bead opens a card with the pair's messages.
 - `am-held-prompt` (#923): claude-agent-acp holds a driven claude's prompt open while a background
   subagent of the turn runs. After the turn's cost `usage_update`, a message goes into that prompt
   at once (`delivered`), not `held (in a turn)` until the subagent ends.
+- `am-background-subagent` (#936): after a claude session's prompted turn ends, the steps of its
+  background subagent open no turn. The row stays `turn: idle`, the prompted turn's Result stays
+  (`attention: unseen-result`), and a message to it is `delivered` at once with `why` null. After
+  the Result is seen, the node and the Lanes card glow mint (Job), and the card is in Idle. The
+  hand-back is a normal `from=agent` turn (lime only).
 - `am-clear-held` (#937): `hage message withdraw <id>` as the sender and `hage message discard <id>`
   as the recipient each stop a held message, also one that wants no reply; the resumed recipient
   gets only the messages still held.
@@ -77,6 +82,27 @@ Preconditions: the baseline in `README.md`.
   and a reply with its own cost update before the subagent's end. `turn_ended` comes 3 to 5 s
   after the subagent ends. On b3bc6f7 (before the fix) the same walk reads `held (in a turn)` and
   is delivered only after that `turn_ended` (2026-12-18, claude-agent-acp 0.89.1, claude 2.1.311).
+- `am-background-subagent` (fake claude, fake codex sender; about 4 min, no model calls): after
+  `"$VH" up`, put a `claude-agent-acp` wrapper in `$HV_ROOT/bin` that runs `python3
+  <worktree>/app/tests/fake_claude_acp.py --steering --log=$HV_ROOT/fake-claude.jsonl`, `mkdir -p
+  "$HV_ROOT/work"`, and make `sender` on codex and `helper` on claude, both with `--cwd
+  "$HV_ROOT/work"`. `timeout 25 "$VH" hage prompt helper helper` (the fake's `helper` verb: a
+  background `Agent` call and its subagent in the transcript, then one subagent `tool_call` every
+  3 s). After 8 s the `session.list` row reads `turn: idle`, `attention: unseen-result`, and
+  `subagents` has `Survey the repo`, `state: running`, `background: true`. Read the glow from the
+  DOM, not the pixels: `[data-glow]` on the bloom, with the session id from the nearest
+  `[data-key]` (Constellation) or `[data-session]` (Lanes card). It reads `result`. Open the panel
+  from the Lanes card (`press:.lcard|helper`; the footer reads `idle · waits for a prompt`); then
+  both views read `job` and the card's `.fam` has `data-lane="idle"`. As `sender` (append
+  `CODEX_THREAD_ID`, see Gotchas), `hage message send helper …`, then `hage message show <id>
+  --json`: `delivered`, `why` null, `deliveredAt` 7 ms after `sentAt` (2026-12-20). `touch
+  "$HV_ROOT/home/helper-release"`: the journal has `turn_started from=agent` at the
+  `usage_update`, and both views read only `running`. Before the fix (the prototype on
+  `dce0f95`, 2026-12-18) the first subagent step opened a `from=agent` turn: the row read `turn:
+  running`, the Result left, and the message was `held (in a turn)` until the hand-back ended.
+  Known gap: with `$HV_ROOT/home/helper-quiet` also there at the release, the subagent ends with
+  no hand-back; Lanes drops the mint at its next 2 s poll, but an open Constellation keeps it until
+  a reload, because no hint names the row.
 - `am-clear-held`: `am-to` needs one turn first (`"$VH" hage prompt am-to "echo:first turn"`), else
   its resume fails with `codex saved no conversation`. `"$VH" hage stop am-to`, then send three
   messages as `am-from`. As `am-from`, `withdraw` the first (`<id> withdrawn`; `discard` is refused:
