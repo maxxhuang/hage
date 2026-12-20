@@ -288,8 +288,8 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
   (`$XDG_DATA_HOME/opencode/log/opencode.log`), the cwd and the binary. Only the server process
   (the service or the `serve --stdio` child) holds `opencode.db`, `-wal` and `-shm`.
 - So argv names a session only when the user passed `-s <id>`; a TUI started bare, or one that
-  moved to another session, names none. The session a TUI shows is not on disk [M]; its
-  `time_viewed` column changed while a TUI showed the session (not studied further).
+  moved to another session, names none. Which session a TUI shows is not on disk [M]
+  (`time_viewed` was set on a session a TUI had shown; not studied further).
 - **[M]** Desktop app (read from `ps` and `lsof` only; the service was not contacted): `…/Library/
   Application Support/rune-opencode.stable/cli/2.6.6-arm64-<hash>/opencode-cli serve --service`
   (parent 1) holds `~/.local/share/opencode/opencode.db`, and its child
@@ -353,7 +353,7 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
   not available) and the row's `time_idle` / `idle_outcome`. A `kill -9` writes neither.
 - **Agent-started turns [M]**: a background result wakes an idle session: the row went busy
   again (`time_busy` newer than `time_idle`, `time_suspended` set, `doorbell` 1 for a moment), a
-  `synthetic` message came, then an `assistant` message and a new `idle`. One `run` had 4 `idle`
+  `synthetic` message came, then an `assistant` message and a new `idle`. One `run` had 3 `idle`
   messages.
 - **Steering**: not measured.
 - **Reported model [M]**: `session_v2.model` and each `assistant` message's `model`
@@ -395,15 +395,16 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
 
 ## 10. Title and branch
 
-- **Title [M]**: §2. `opencode session list` shows "Untitled session" for a null title. The TUI
-  `run --title` flag sets one [S, from `run --help`].
+- **Title [M]**: §2. `opencode session list` shows "Untitled session" for a null title. `run
+  --title <t>` sets one (from `run --help`; not run).
 - **Branch [M]**: `session_v2` has no branch column; `project.vcs` is `git` for a git folder. The
   TUI status bar showed `…/w2:probe-branch`.
 
 ## 11. Resume, fork, ids, readiness
 
-- **[M]** `run -s <existing id>` added a turn to that session. `run -c` and TUI `-c` continue the
-  latest session of the cwd (`-c` in a folder with one session picked it). `-s <new id starting
+- **[M]** `run -s <existing id>` added a turn to that session. `run -c` continued the latest
+  session of the cwd (in a folder with one session it picked that one; the TUI has `-c` too, from
+  `--help`). `opencode -s <id>` opened the session in the TUI. `-s <new id starting
   ses>` creates a session with that id; `-s hage-not-a-ses-id` failed: `Expected a string starting
   with "ses"`.
 - **[M]** `opencode session list` (in the cwd's project, top-level sessions, newest first):
@@ -412,8 +413,9 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
 - **[M]** `--title`, `--archived`, `--worktree [name]`, `-f <file>`, `--thinking`, `--agent`,
   `-m provider/model#variant`, `--auto` are `run` flags (help). No trust dialog appeared in a new
   folder, git or not.
-- **Ready [M]**: a new TUI showed its prompt bar with no session row; the row is made with the
-  first prompt. An `acp` `session/new` makes the row at once (no turn).
+- **Ready [M]**: a new `--standalone` TUI in a new folder showed its prompt bar ("Ask anything…")
+  after 10 s with no `session_v2` row for the folder; the row is made with the first prompt. An
+  `acp` `session/new` made a row at once, with no turn.
 - **Model catalog [M]**: `opencode models` (one `provider/model` per line); claude-agent ids
   `claude-agent/{haiku,sonnet,opus,fable,claude-opus-4-8,…}`.
 
@@ -477,7 +479,7 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   showed 7-day use 64 % and no limit error.
 - The claude-agent provider wrote Claude Code transcripts under
   `~/.claude/projects/-Users-<user>-Data-hage-evidence-opencode-research-column-w-w{2..6}/`
-  (12 files). A Claude Code hook from the user's setup (`fabric-transcript-upload`) ran with these
+  (12 entries). A Claude Code hook from the user's setup (`fabric-transcript-upload`) ran with these
   sessions.
 - One `env` probe printed the shell environment, which held API tokens from `~/.zshenv`. The
   copies in the scratch store, its shell output files and the run log were redacted, and the store
@@ -486,8 +488,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
 - Processes this research started, all ended (checked by PID): scratch services 86521 (`service
   stop`), 32393 (`kill -9`, the liveness test), 39702 (`service stop`); private servers 95927 and
   25929 (`kill`), 23780 (`kill -9`, the liveness test); the first run's tmux server `occol`
-  (58162, TUI 61023, server 61042, pty 61466; `kill-server`); TUIs in tmux `occol2` and `occol3`
-  (`kill-server`). Each `run` and `acp` ended by itself. One `opencode service start` tried port
+  (58162, TUI 61023, server 61042, pty 61466; `kill-server`); TUIs in tmux `occol2`, `occol3` and
+  `occol4` (TUI 89199, server 89220) (`kill-server`). Each `run` and `acp` ended by itself. One `opencode service start` tried port
   49374, found the user's service there and exited; the user's service (PID 22514) ran on.
 - The user's `~/.local/share/opencode`, `~/.local/state/opencode` and `~/.config/opencode` were
   not read or written; the desktop service was seen only through `ps` and `lsof`.
