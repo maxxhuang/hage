@@ -1,5 +1,5 @@
 // The live model popover (#597) on a session panel's header: an idle codex session (apply), a busy
-// one (held for the next turn), an agy session (read only), and Esc / an outside click to close.
+// one (held for the next turn), an agy session, and Esc / an outside click to close.
 // Facts as JSON, shots in <out>.
 // node live_pick_shots.mjs <port> <chrome profile dir> <out dir> <light|dark> <idle id> <busy id> <agy id>
 import {launchChrome} from "./chrome.mjs";

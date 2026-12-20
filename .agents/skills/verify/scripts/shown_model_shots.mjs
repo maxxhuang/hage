@@ -54,12 +54,7 @@ try {
   await ev(`closeLivePick(); ui.picked=null; openSpawn({kind:"session", parentId:${JSON.stringify(applying)}}, {clientX:500, clientY:120})`);
   await sleep(1500);
   console.log("fork", await ev(`JSON.stringify({start: spawning?.start,
-    agentDefault:[...document.querySelectorAll('select[aria-label=model] option')].filter(o=>o.offsetParent!==null||true).map(o=>o.textContent)[0]})`));
-  // The fake codex's rollout is not readable, so the form offers no fork: set the start by hand.
-  if (await ev(`spawning?.start`) !== "fork") {
-    await ev(`spawning.start="fork"; drawSpawn()`); await sleep(800);
-    console.log("fork (start set by hand)", await ev(`JSON.stringify({start: spawning.start,
-      agentDefault:[...document.querySelectorAll('select[aria-label=model] option')].map(o=>o.textContent)[0]})`));
-  }
+    agentDefault:[...document.querySelectorAll('select[aria-label=model] option')].map(o=>o.textContent)[0]})`));
   if (theme === "light") await shot(`sm-${theme}-fork`);
+  if (await ev(`spawning?.start`) !== "fork") throw new Error("the spawn form did not offer the fork");
 } finally { ws.close(); chrome.kill("SIGTERM"); }
