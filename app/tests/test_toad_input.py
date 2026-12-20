@@ -193,12 +193,12 @@ asyncio.run(main())
 """
 
 
-def draft_run(tmp_path: Path, keys: str) -> list[str]:
+def draft_run(tmp_path: Path, keys: str, *, slash_list: bool = False) -> list[str]:
     out = run_toad(
         tmp_path, DRAFT, keys, str(tmp_path / "project"), str(tmp_path / "prompts.jsonl")
     )
     lines = [
-        line.removesuffix(" list False").removesuffix(" list True")
+        line if slash_list else line.rsplit(" list ", 1)[0]
         for line in out.stdout.splitlines()
         if line.startswith(("shown", "left"))
     ]
@@ -234,11 +234,10 @@ def test_a_draft_of_only_a_slash_is_not_kept_so_a_typed_slash_opens_the_command_
     tmp_path: Path,
 ) -> None:
     (tmp_path / "draft.txt").write_text("/")
-    out = run_toad(
-        tmp_path, DRAFT, "slash", str(tmp_path / "project"), str(tmp_path / "prompts.jsonl")
-    )
-    lines = [line for line in out.stdout.splitlines() if line.startswith(("shown", "left"))]
-    assert lines == ["shown '' list False", "left '/' list True"], out.stderr[-2000:]
+    assert draft_run(tmp_path, "slash", slash_list=True) == [
+        "shown '' list False",
+        "left '/' list True",
+    ]
     assert not (tmp_path / "draft.txt").exists()
 
 
@@ -304,9 +303,12 @@ print("short", starts(short, 41, "Clear"))
 modes = Columns("auto", "auto", "flex")
 modes.add_row("✔", "Bypass permissions", "Runs every tool with no question")
 print("modes", starts(modes, 40, "Bypass", "Runs"))
+print("empty", Columns("flex")._render(10, Style.null()))
 """
 
 
+@pytest.mark.slow
+@needs_toad
 def test_a_flex_column_keeps_a_fair_share_and_no_column_gets_less_than_a_cell():
     out = subprocess.run(
         [toads_python() or "", "-c", COLUMN_WIDTHS],
@@ -320,6 +322,7 @@ def test_a_flex_column_keeps_a_fair_share_and_no_column_gets_less_than_a_cell():
         "all True",
         "short [7]",
         "modes [2, 21]",
+        "empty []",
     ], out.stderr[-2000:]
 
 

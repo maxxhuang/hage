@@ -964,14 +964,15 @@ then follows it live. hage stays the one writer; each view is a full controller:
   background `Agent` call stays running until its subagent ends (hage reads the end from
   claude's transcript, every 2 s, with `session.subagents`), then shows completed or failed.
 - The agent's slash commands (its skills and commands) fill the client's `/` list as soon as the
-  view attaches. In Toad, a command name wider than half the list wraps in its column, so its
-  description keeps half the width. agy has no ACP, so hage builds its list: at each start of the agy process it
+  view attaches. agy has no ACP, so hage builds its list: at each start of the agy process it
   runs `agy -p /skills` (about 3 s) and sends agy's skills, each with its scope (built-in,
   plugin, project, user). A skill added later is listed and runs after the next restart of the
   process (Interrupt, Stop and resume). agy's own commands are not listed.
 - agy's own commands (`/help`, `/model`, `/clear`, …) are refused in every view and in
   `hage prompt`: `agy -p` cannot run them and would end. The session stays alive. Run them in
   agy's TUI. A skill typed as `/name` is sent.
+- In Toad's `/` list, a command name wider than half the list wraps in its column, so its
+  description keeps half the width.
 - An omp `task` card lists its subagents, one line each: `<name> — <state> — <current tool>`.
   omp sends this list only while the turn runs. A background `task` card stays running until
   every subagent it started ends (read from omp's transcript, every 2 s), then shows each one's

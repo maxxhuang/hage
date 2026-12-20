@@ -1103,24 +1103,32 @@ def _flex_widest_autos_for_a_fair_share(kinds, widths, available):
 
 def _columns(module):
     table = getattr(module, "Columns", None)
-    toads = getattr(table, "_render", None)
-    if toads is None:
+    toads_render = getattr(table, "_render", None)
+    if toads_render is None:
         return
 
     def _render(self, render_width, style):
         kinds = self.columns
+        cached = self._render_cache.get((render_width, style))
+        if cached is not None:
+            return cached
         if "flex" not in kinds:
-            return toads(self, render_width, style)
+            return toads_render(self, render_width, style)
         gutters = (len(kinds) - 1) * self.gutter
         available = render_width - gutters
         if available < len(kinds):
             # Toad's Columns raises when a column gets 0 cells.
-            rendered = _render(self, gutters + len(kinds), style)
-            return [[strip.crop(0, render_width) for strip in strips] for strips in rendered]
-        widths = [max(row[i].cell_length for row in self.rows) for i in range(len(kinds))]
+            rendered = self._render(gutters + len(kinds), style)
+            cropped = [[strip.crop(0, render_width) for strip in strips] for strips in rendered]
+            self._render_cache[render_width, style] = cropped
+            return cropped
+        widths = [
+            max(row[i].cell_length for row in self.rows) if kind == "auto" else None
+            for i, kind in enumerate(kinds)
+        ]
         fair = copy.copy(self)
         fair.columns = _flex_widest_autos_for_a_fair_share(kinds, widths, available)
-        return toads(fair, render_width, style)
+        return toads_render(fair, render_width, style)
 
     table._render = _render
 
