@@ -675,7 +675,11 @@ class Conversations(SpareRefill, Retention):
         ended = False
         try:
             entry = (await self._read_records()).get(process.pid) or Entry(
-                process.pid, None, served.session_id, "", os.getpid()
+                pid=process.pid,
+                started=None,
+                session=served.session_id,
+                command="",
+                web=os.getpid(),
             )
             ended = await end(entry, "stop", process)
         finally:

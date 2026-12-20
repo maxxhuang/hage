@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import pytest
@@ -3025,35 +3025,45 @@ async def end_process(proc) -> None:
     await proc.wait()
 
 
-async def real_group():
-    """A Toad server's group: a leader that ends on TERM, and a member that ignores TERM, as a
-    Toad app with a busy loop does. Returns the leader and the member's pid."""
-    member = (
-        "import signal, time\n"
-        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
-        "print('ready', flush=True)\n"
-        "time.sleep(600)"
-    )
+async def real_group(*, other: bool = False):
+    """A Toad server's group whose Toad app ignores TERM, as one with a busy loop does."""
+    member = "import signal, sys, time\n{ignore}print('ready', flush=True)\ntime.sleep(600)"
+    members = [(member.format(ignore="signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"), ["toad"])]
+    if other:
+        members.append((member.format(ignore=""), []))
     code = (
         "import subprocess, sys, time\n"
-        f"member = subprocess.Popen([sys.executable, '-c', {member!r}], stdout=subprocess.PIPE)\n"
-        "member.stdout.readline()\n"
-        "print(member.pid, flush=True)\n"
+        f"members = [subprocess.Popen([sys.executable, '-c', c, *a], stdout=subprocess.PIPE)"
+        f" for c, a in {members!r}]\n"
+        "for m in members:\n"
+        "    m.stdout.readline()\n"
+        "print(*(m.pid for m in members), flush=True)\n"
         "time.sleep(600)"
     )
     leader = await asyncio.create_subprocess_exec(
         sys.executable, "-c", code, start_new_session=True, stdout=asyncio.subprocess.PIPE
     )
-    return leader, int(await leader.stdout.readline())
+    return leader, [int(pid) for pid in (await leader.stdout.readline()).split()]
 
 
-async def end_group(leader, member: int) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        if os.getpgid(member) == leader.pid:
-            os.kill(member, signal.SIGKILL)
+async def end_group(leader, members: list[int]) -> None:
+    for member in members:
+        with contextlib.suppress(ProcessLookupError):
+            if os.getpgid(member) == leader.pid:
+                os.kill(member, signal.SIGKILL)
     if leader.returncode is None:
         leader.kill()
     await leader.wait()
+
+
+def path_with_broken_ps(directory: Path, how: Literal["fails", "cut"]) -> str:
+    real = subprocess.run(
+        ["which", "ps"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    body = "exit 1" if how == "fails" else f'{real} "$@" | head -n 2'
+    (directory / "ps").write_text(f"#!/bin/sh\n{body}\n")
+    (directory / "ps").chmod(0o755)
+    return f"{directory}:{os.environ['PATH']}"
 
 
 def records_file(paths) -> Path:
@@ -3217,8 +3227,8 @@ async def test_a_recorded_server_whose_start_time_no_longer_matches_is_not_signa
 def group_launch(toad: FakeToad, groups: list):
     async def launch(argv, cwd, env, log_path):
         await toad.launch(argv, cwd, env, log_path)
-        leader, member = await real_group()
-        groups.append((leader, member))
+        leader, members = await real_group()
+        groups.append((leader, members))
         return ToadServer(leader)
 
     return launch
@@ -3234,17 +3244,17 @@ async def test_a_view_that_ends_after_its_server_leader_died_ends_the_rest_of_it
     )
     try:
         view, _ = await views.open({"sessionId": "s_view", "cwd": str(paths.home)})
-        leader, member = groups[0]
+        leader, [app] = groups[0]
         os.kill(leader.pid, signal.SIGKILL)
         await leader.wait()
-        assert alive(member)
+        assert alive(app)
         await views.end(view.key)
-        await wait_for(lambda: not alive(member), 10)
+        await wait_for(lambda: not alive(app), 10)
         await wait_for(lambda: not read_records(records_file(paths)))
     finally:
         await views.stop_all()
-        for leader, member in groups:
-            await end_group(leader, member)
+        for leader, members in groups:
+            await end_group(leader, members)
 
 
 async def test_stopping_hage_web_ends_a_member_of_a_server_group_that_ignores_term(
@@ -3257,15 +3267,37 @@ async def test_stopping_hage_web_ends_a_member_of_a_server_group_that_ignores_te
     )
     try:
         await views.open({"sessionId": "s_stop", "cwd": str(paths.home)})
-        leader, member = groups[0]
+        leader, [app] = groups[0]
         await views.stop_all()
         assert leader.returncode == -signal.SIGTERM
-        await wait_for(lambda: not alive(member), 10)
+        await wait_for(lambda: not alive(app), 10)
         assert not read_records(records_file(paths))
     finally:
         await views.stop_all()
-        for leader, member in groups:
-            await end_group(leader, member)
+        for leader, members in groups:
+            await end_group(leader, members)
+
+
+async def test_a_view_whose_server_has_no_recorded_start_time_still_ends_its_whole_group(
+    paths, monkeypatch
+):
+    monkeypatch.setattr(servers, "STOP_WAIT", 0.5)
+    groups: list = []
+    views = Conversations(
+        paths, launch=group_launch(FakeToad(), groups), toad=lambda: ["toad"], idle=0.1
+    )
+    try:
+        view, _ = await views.open({"sessionId": "s_unrecorded", "cwd": str(paths.home)})
+        leader, [app] = groups[0]
+        records_file(paths).unlink()
+        await views.end(view.key)
+        await wait_for(lambda: leader.returncode is not None)
+        assert leader.returncode == -signal.SIGTERM
+        await wait_for(lambda: not alive(app), 10)
+    finally:
+        await views.stop_all()
+        for leader, members in groups:
+            await end_group(leader, members)
 
 
 async def test_a_sweep_ends_the_group_of_a_recorded_server_whose_leader_is_gone_then_drops_it(
@@ -3273,7 +3305,8 @@ async def test_a_sweep_ends_the_group_of_a_recorded_server_whose_leader_is_gone_
 ):
     monkeypatch.setenv("HAGE_CONV_SWEEP", "1")
     monkeypatch.setattr(servers, "STOP_WAIT", 1.0)
-    leader, member = await real_group()
+    leader, members = await real_group()
+    [app] = members
     try:
         entry = await recorded(leader)
         os.kill(leader.pid, signal.SIGKILL)
@@ -3283,15 +3316,69 @@ async def test_a_sweep_ends_the_group_of_a_recorded_server_whose_leader_is_gone_
         first.warm()
         await asyncio.sleep(0.3)
         await first.stop_all()
-        assert alive(member)
+        assert alive(app)
         assert list(read_records(records_file(paths))) == [leader.pid]
         second = Conversations(paths, toad=lambda: None, idle=30)
         second.warm()
-        await wait_for(lambda: not alive(member), 10)
+        await wait_for(lambda: not alive(app), 10)
         await wait_for(lambda: not read_records(records_file(paths)))
         await second.stop_all()
     finally:
-        await end_group(leader, member)
+        await end_group(leader, members)
+
+
+async def test_a_sweep_leaves_a_process_of_another_program_in_a_dead_servers_group(
+    paths, monkeypatch
+):
+    monkeypatch.setenv("HAGE_CONV_SWEEP", "1")
+    monkeypatch.setattr(servers, "STOP_WAIT", 0.5)
+    leader, members = await real_group(other=True)
+    app, other = members
+    try:
+        entry = await recorded(leader)
+        os.kill(leader.pid, signal.SIGKILL)
+        await leader.wait()
+        write_records(records_file(paths), [entry])
+        views = Conversations(paths, toad=lambda: None, idle=30)
+        views.warm()
+        await wait_for(lambda: views._sweep_task is not None and views._sweep_task.done(), 10)
+        await views.stop_all()
+        assert not alive(app)
+        assert alive(other)
+        assert os.getpgid(other) == leader.pid
+        assert not read_records(records_file(paths))
+    finally:
+        await end_group(leader, members)
+
+
+@pytest.mark.parametrize("how", ["fails", "cut"])
+async def test_a_sweep_whose_process_read_fails_keeps_the_record_for_the_next_sweep(
+    paths, monkeypatch, tmp_path, how
+):
+    monkeypatch.setenv("HAGE_CONV_SWEEP", "1")
+    monkeypatch.setattr(servers, "STOP_WAIT", 0.5)
+    leader, members = await real_group()
+    [app] = members
+    try:
+        entry = await recorded(leader)
+        os.kill(leader.pid, signal.SIGKILL)
+        await leader.wait()
+        write_records(records_file(paths), [entry])
+        with monkeypatch.context() as broken:
+            broken.setenv("PATH", path_with_broken_ps(tmp_path, how))
+            first = Conversations(paths, toad=lambda: None, idle=30)
+            first.warm()
+            await wait_for(lambda: first._sweep_task is not None and first._sweep_task.done(), 10)
+            await first.stop_all()
+        assert alive(app)
+        assert list(read_records(records_file(paths))) == [leader.pid]
+        second = Conversations(paths, toad=lambda: None, idle=30)
+        second.warm()
+        await wait_for(lambda: not alive(app), 10)
+        await wait_for(lambda: not read_records(records_file(paths)))
+        await second.stop_all()
+    finally:
+        await end_group(leader, members)
 
 
 async def test_a_live_hage_web_of_the_same_home_keeps_its_servers(paths, monkeypatch):

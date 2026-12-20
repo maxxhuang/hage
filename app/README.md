@@ -4927,7 +4927,8 @@ The page also acts:
   process started that has no record, logging each end. A server of a `hage web` that still runs
   is left alone, so a second `hage web` on the same home does not end the first one's servers.
   It signals a server only while its pid and start time still match, so a reused pid is left
-  alone; a process of the server's group that outlives the server is ended by its own pid.
+  alone; a Toad app or proxy of the server's group that outlives the server is ended by its own
+  pid, and a process of another program in that group is left alone.
   This covers only this home's servers, on macOS and Linux (`ps`); `HAGE_CONV_SWEEP=0`
   turns it off. `POST /api/conversation/end` (token needed) ends one parked view: hage web uses it
   when a session is no longer driven. The bridge sums the resident memory (RSS) of the Toad servers, Toad apps and proxies

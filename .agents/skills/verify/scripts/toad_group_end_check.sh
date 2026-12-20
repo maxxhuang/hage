@@ -1,9 +1,9 @@
 #!/bin/bash
 # Usage: HV_ROOT=<instance from vh up> toad_group_end_check.sh <session id> <view|webstop|sweep>
-# Opens the session's Conversation view, then makes the state of #982: the server's `toad` app does
-# not act on SIGTERM (SIGSTOP) and the server leader is gone before its app (SIGKILL to the leader
-# only). Then it ends the server one way, and fails when any process of the server's group (or the
-# app's own children) is still alive.
+# Opens the session's Conversation view, then makes a server's group outlive its leader: the
+# server's `toad` app does not act on SIGTERM (SIGSTOP) and the leader is gone before its app
+# (SIGKILL to the leader only). Then it ends the server one way, and fails when any process of the
+# server's group (or the app's own children) is still alive.
 #   view:    the page ends the view (POST /api/conversation/end); hage web stops the server.
 #   webstop: SIGTERM to the hage web pid; hage web stops its servers on the way out.
 #   sweep:   SIGKILL to the hage web pid, then vh restart-web; the start sweep ends the servers.

@@ -124,10 +124,13 @@ access. The points below say what hage protects, and what it stores, opens and r
   server of a `hage web` that still runs is left alone. The signal path: it
   reads the pid's start time with `ps -o lstart=` (`LC_ALL=C`), and sends SIGTERM to the server's
   process group only while the pid and start time still match. Once the server's pid no longer
-  runs, it signals each process whose process group id is the server's pid and whose start time is
-  at or after the server's, each by its own pid, from one `ps` read. It reads again before the
-  SIGKILL that follows after 3 s. A server pid that runs with another start time was reused:
-  nothing is signalled. Matching never uses a command name or a parent, and a `hage web` reads only its own home's record.
+  runs, it signals, each by its own pid and from one `ps -ww` read, each process whose process
+  group id is the server's pid and whose command line holds a word named `toad` or `acp-proxy`.
+  The command only narrows that choice: a process of another program in the group is left alone,
+  and a command alone never makes a process a target. It reads again before the SIGKILL that
+  follows after 3 s. A server pid that runs with another start time was reused: nothing is
+  signalled. A `ps` read that fails or is cut keeps the record for the next sweep. Matching never
+  uses a parent, and a `hage web` reads only its own home's record.
 - **Hook shims.** For some agents, hage installs a small Python script (the hook shim) into the
   agent's hook settings. The agent runs it inside its own process tree, with the permissions of
   the agent. The shim sends the hook payload to the daemon socket and prints the reply. It
