@@ -48,4 +48,4 @@ Preconditions: the baseline in `README.md`.
 - Until hage finds the transcript, a read comes from the journal: the status line says
   `journal seq` and not `bytes`. hage looks for a missing transcript again at most every 5 s
   (`READ_PATH_MISS_SECONDS`), so reads after the first `schedule` turn can be journal reads. The
-  budget applies to the two types of read.
+  budget applies to journal reads and to store reads.

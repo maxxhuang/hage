@@ -7231,8 +7231,9 @@ class Daemon:
         budget: int | None = None,
     ) -> ReadResult:
         """The journal's updates after the cursor; a journal's seq is the cursor's offset. The
-        seq is also the cursor's `journal`: a store read that follows shows no refused turn twice.
-        The journal stops before an errored turn in `awaited`: its store takes its place (#898)."""
+        cursor's `journal` is that seq, or the seq before a turn the read cut: a store read that
+        follows shows each refused turn the read did not finish, and none it did. The journal
+        stops before an errored turn in `awaited`: its store takes its place (#898)."""
         since = cursor.offset if cursor else 0
         held = None
         if awaited:
@@ -7258,12 +7259,24 @@ class Daemon:
         last = entries[-1] if entries else None
         seq = last["seq"] if last else since
         end = window[-1]["seq"] if window else since
+        truncated = taken < len(window)
+        journal = seq
+        if truncated:
+            journal = min(
+                (
+                    -t["start_offset"] - 1
+                    for t in self._journal_turns(session_id)
+                    if -t["start_offset"] <= seq
+                    and (t["end_offset"] is None or -t["end_offset"] > seq)
+                ),
+                default=seq,
+            )
         return ReadResult(
             updates=[e.get("update") or {} for e in entries],
-            cursor=Cursor(offset=seq, size=end, inode=JOURNAL_CURSOR, journal=seq),
+            cursor=Cursor(offset=seq, size=end, inode=JOURNAL_CURSOR, journal=journal),
             read_at=time.time(),
             activity_at=last["at"] if last else 0.0,
-            truncated=taken < len(window),
+            truncated=truncated,
         )
 
     def _journal_range(
