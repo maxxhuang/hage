@@ -38,6 +38,12 @@ for line in sys.stdin:
         update("replayed")
         if how == "live":
             update("live from here", {"hage": {"live": True}})
+        if how == "commands":
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+                  "update": {"sessionUpdate": "available_commands_update", "availableCommands": [
+                      {"name": "synced-" + "0" * 36 + "_" + "1" * 36 + "-built-in-browser",
+                       "description": "Open the built-in browser of a synced plugin"}]}}})
+            update("live from here", {"hage": {"live": True}})
     elif message.get("method") == "session/prompt":
         with open(sys.argv[2], "a") as log:
             log.write(json.dumps(message["params"]["prompt"]) + "\\n")
@@ -176,13 +182,13 @@ async def main():
     async with app.run_test(size=(60, 20)) as pilot:
         await pilot.pause(1.5)
         prompt = app.screen.query_one(Conversation).prompt
-        print("shown", repr(prompt.text))
+        print("shown", repr(prompt.text), "list", prompt.show_slash_complete)
         prompt.prompt_text_area.focus()
         for key in sys.argv[2].split(","):
             if key:
                 await pilot.press(key)
         await pilot.pause(0.5)
-        print("left", repr(prompt.text))
+        print("left", repr(prompt.text), "list", prompt.show_slash_complete)
 asyncio.run(main())
 """
 
@@ -191,7 +197,11 @@ def draft_run(tmp_path: Path, keys: str) -> list[str]:
     out = run_toad(
         tmp_path, DRAFT, keys, str(tmp_path / "project"), str(tmp_path / "prompts.jsonl")
     )
-    lines = [line for line in out.stdout.splitlines() if line.startswith(("shown", "left"))]
+    lines = [
+        line.removesuffix(" list False").removesuffix(" list True")
+        for line in out.stdout.splitlines()
+        if line.startswith(("shown", "left"))
+    ]
     assert len(lines) == 2, out.stderr[-2000:]
     return lines
 
@@ -216,6 +226,64 @@ def test_the_unsent_prompt_of_a_session_comes_back_in_its_next_toad_and_is_never
     assert sent(tmp_path) == ['[{"type": "text", "text": "one\\ntwo"}]']
     assert not (tmp_path / "draft.txt").exists()
     assert draft_run(tmp_path, "") == ["shown ''", "left ''"]
+
+
+@pytest.mark.slow
+@needs_toad
+def test_a_draft_of_only_a_slash_is_not_kept_so_a_typed_slash_opens_the_command_list(
+    tmp_path: Path,
+) -> None:
+    """Put back at the start, a "/" draft opened the command list before the agent was ready, and
+    the "/" typed next made "//" with no list."""
+    (tmp_path / "draft.txt").write_text("/")
+    out = run_toad(
+        tmp_path, DRAFT, "slash", str(tmp_path / "project"), str(tmp_path / "prompts.jsonl")
+    )
+    lines = [line for line in out.stdout.splitlines() if line.startswith(("shown", "left"))]
+    assert lines == ["shown '' list False", "left '/' list True"], out.stderr[-2000:]
+    assert not (tmp_path / "draft.txt").exists()
+
+
+SLASH_LIST = """
+import asyncio, sys
+from toad.app import ToadApp
+from toad.widgets.conversation import Conversation
+
+agent = {"identity": "fake.custom.batrachian.ai", "name": "fake", "short_name": "agent", "url": "",
+         "protocol": "acp", "type": "coding", "author_name": "", "author_url": "",
+         "publisher_name": "", "publisher_url": "", "description": "", "tags": [], "help": "",
+         "actions": {},
+         "run_command": {"*": f"{sys.executable} {sys.argv[1]} commands {sys.argv[3]}"}}
+
+async def main():
+    app = ToadApp(agent_data=agent, project_dir=sys.argv[2])
+    async with app.run_test(size=(60, 30)) as pilot:
+        await pilot.pause(1.5)
+        prompt = app.screen.query_one(Conversation).prompt
+        prompt.prompt_text_area.focus()
+        for key in ["slash", "s", "y", "n", "c"]:
+            await pilot.press(key)
+        await pilot.pause(0.5)
+        print("list", prompt.show_slash_complete)
+        for strip in app.screen._compositor.render_strips():
+            print("row", strip.text.rstrip())
+asyncio.run(main())
+"""
+
+
+@pytest.mark.slow
+@needs_toad
+def test_a_command_name_wider_than_the_list_wraps_and_leaves_room_for_its_description(
+    tmp_path: Path,
+) -> None:
+    """Cursor sends command names of about 100 cells. The name column took all the width, the
+    description column got none, and Toad ended at the first paint of the list."""
+    out = run_toad(tmp_path, SLASH_LIST, str(tmp_path / "project"), str(tmp_path / "prompts.jsonl"))
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "list True" in out.stdout.splitlines()
+    rows = [line[4:] for line in out.stdout.splitlines() if line.startswith("row ")]
+    assert any("Open the built-in browser" in row for row in rows), "\n".join(rows)
+    assert any("built-in-browser" in row for row in rows), "\n".join(rows)
 
 
 def test_the_toad_page_loads_hages_input_script_before_textual_serves_own():
