@@ -354,7 +354,8 @@ the agent's.
 `hage read` reads the transcript from a **read cursor**. An agent session that reads has its own read
 cursor for each session it reads (one for each reader and target); the human and a caller that hage
 cannot identify share one for each target. An agent's read stops at its **read budget** (16 KiB of
-transcript by default) and says that more remains.
+transcript by default, also when hage reads the session from its journal) and says that more
+remains.
 
 A Toad view in hage web's Conversation tab is **loading**, **ready** (it takes input), **parked** (kept
 out of sight), **failed** or **disposed**. hage web keeps a few **kept conversations** for all browser
