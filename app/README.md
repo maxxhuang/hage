@@ -301,8 +301,8 @@ stop. It works on macOS and Linux.
     start migrated the store, it restores the `hage.db` backup (see "The store at a start"). It
     starts the old hage, resumes the sessions, and prints the failure and the log paths. The next
     `hage update` installs the latest version again.
-  - **source**: it does not roll back. hage stays stopped. The update prints the commit before the
-    pull and the commands to go back to it.
+  - **source**: it does not roll back. hage stays stopped. When the pull brought commits, the
+    update prints the commit before the pull and the commands to go back to it.
 - **Busy sessions.** `hage update` holds each new prompt, and waits up to 10 minutes for the
   running turns and open asks to end. It prints the sessions it waits for. Ctrl-C ends the wait
   and sends the held prompts at once. `hage update --now` cuts the running turns and restarts at
@@ -502,9 +502,11 @@ that hage drives, one in a Herdr pane that hage started, and a foreign session t
   for each target, as before. `--peek` and `--rewind` work the same for both. The cursors are in
   `hage.db`, so they stay after a daemon stop; forgetting either session drops them.
 - An agent's read has a **budget** of 16 KiB of transcript (whole records, so the last one can
-  go past it). `--budget N` sets another number of bytes, for an agent or the human (the human's
-  default is 2 MiB). When a read stops at the budget, a last line on stdout says that more remains:
-  run `hage read <id>` again for the next part, or `hage read <id> --rewind` to start over.
+  go past it). The budget also applies when hage reads the session from its journal, before it
+  finds the transcript or when the session has only a journal. `--budget N` sets another number of
+  bytes, for an agent or the human (the human's default is 2 MiB). When a read stops at the budget,
+  a last line on stdout says that more remains: run `hage read <id>` again for the next part, or
+  `hage read <id> --rewind` to start over.
 
 ### Run the daemon under launchd
 
