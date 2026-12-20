@@ -3058,7 +3058,7 @@ daemon halves changed, the page does not reload.
   queued human prompt goes first), `you are typing` (a live session's editor has a draft:
   the human goes first), `not driven; <agent> has no channel` (live in a terminal or a
   Herdr pane, and the agent has no channel: agy, codex without `queueInTurn` or with a shared daemon socket, claude without `queueInTurn` or
-  outside 2.1.285 to 2.1.293, or an omp or pi process
+  outside 2.1.285 to 2.1.316, or an omp or pi process
   that loaded the hage extension of an older hage), `not driven; claude's dialog expired`,
   `not driven; denied in claude's dialog`, `not driven; claude refuses agent messages` or
   `not driven; claude dropped it` (claude let a queued message go; only Deliver now tries it
