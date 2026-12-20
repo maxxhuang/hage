@@ -7,6 +7,9 @@ that fires after `session/load` or `session/resume` is held back until a prompt 
 a `usage_update` with no cost, the text `PING`, and a `usage_update` with a cost and no origin.
 `/context` is answered with no model turn: its `## Context Usage` text twice, then the reply (as
 measured with claude-agent-acp 0.89.1 and no held run). Prompts are queued and answered in order.
+The prompt `background subagent` is answered, and 0.3 s after its end a subagent's `tool_call`
+comes (`_meta.claudeCode.parentToolUseId`), as from a background subagent; `background tool`
+sends a main-stream one, as a hand-back.
 
 Options:
   --log=PATH      append each message it reads to PATH, one JSON line each
@@ -250,6 +253,9 @@ async def handle(request: dict) -> dict | None:
                 tool_call(session_id, "t-agent" if words == "hold subagent" else None)
             holding[session_id] = words
             await asyncio.get_running_loop().create_future()
+        if words in ("background subagent", "background tool"):
+            parent = "t-agent" if words == "background subagent" else None
+            asyncio.get_running_loop().call_later(0.3, tool_call, session_id, parent)
         if words != "/context":
             text(session_id, f"echo {words}")
             usage(session_id, 0.0, origin="human")
