@@ -233,8 +233,6 @@ def test_the_unsent_prompt_of_a_session_comes_back_in_its_next_toad_and_is_never
 def test_a_draft_of_only_a_slash_is_not_kept_so_a_typed_slash_opens_the_command_list(
     tmp_path: Path,
 ) -> None:
-    """Put back at the start, a "/" draft opened the command list before the agent was ready, and
-    the "/" typed next made "//" with no list."""
     (tmp_path / "draft.txt").write_text("/")
     out = run_toad(
         tmp_path, DRAFT, "slash", str(tmp_path / "project"), str(tmp_path / "prompts.jsonl")
@@ -276,14 +274,53 @@ asyncio.run(main())
 def test_a_command_name_wider_than_the_list_wraps_and_leaves_room_for_its_description(
     tmp_path: Path,
 ) -> None:
-    """Cursor sends command names of about 100 cells. The name column took all the width, the
-    description column got none, and Toad ended at the first paint of the list."""
     out = run_toad(tmp_path, SLASH_LIST, str(tmp_path / "project"), str(tmp_path / "prompts.jsonl"))
     assert out.returncode == 0, out.stderr[-2000:]
     assert "list True" in out.stdout.splitlines()
-    rows = [line[4:] for line in out.stdout.splitlines() if line.startswith("row ")]
-    assert any("Open the built-in browser" in row for row in rows), "\n".join(rows)
-    assert any("built-in-browser" in row for row in rows), "\n".join(rows)
+    screen = "\n".join(line[4:] for line in out.stdout.splitlines() if line.startswith("row "))
+    assert "/synced-0" in screen and "-built-in-" in screen, screen
+    assert "Open the" in screen and "synced plugin" in screen, screen
+
+
+COLUMN_WIDTHS = """
+from textual.style import Style
+from toad.visuals.columns import Columns
+import sitecustomize
+
+def starts(columns, width, *words):
+    first = columns.render(0, width, Style.null())[0].text
+    return [first.index(word) for word in words]
+
+wide = Columns("auto", "flex")
+wide.add_row("/" + "x" * 97, "Open the built-in browser")
+wide.add_row("/clear", "Clear the conversation")
+print("wide", starts(wide, 94, "Open"), starts(wide, 41, "Open"))
+print("all", all(
+    {strip.cell_length for row in range(2) for strip in wide.render(row, width, Style.null())}
+    == {width} for width in range(1, 120)))
+short = Columns("auto", "flex")
+short.add_row("/clear", "Clear the conversation")
+print("short", starts(short, 41, "Clear"))
+modes = Columns("auto", "auto", "flex")
+modes.add_row("✔", "Bypass permissions", "Runs every tool with no question")
+print("modes", starts(modes, 40, "Bypass", "Runs"))
+"""
+
+
+def test_a_flex_column_keeps_a_fair_share_and_no_column_gets_less_than_a_cell():
+    out = subprocess.run(
+        [toads_python() or "", "-c", COLUMN_WIDTHS],
+        env={"PYTHONPATH": str(TOAD_PATCH), "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert out.stdout.splitlines() == [
+        "wide [47] [21]",
+        "all True",
+        "short [7]",
+        "modes [2, 21]",
+    ], out.stderr[-2000:]
 
 
 def test_the_toad_page_loads_hages_input_script_before_textual_serves_own():

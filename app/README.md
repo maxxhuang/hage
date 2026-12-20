@@ -964,7 +964,8 @@ then follows it live. hage stays the one writer; each view is a full controller:
   background `Agent` call stays running until its subagent ends (hage reads the end from
   claude's transcript, every 2 s, with `session.subagents`), then shows completed or failed.
 - The agent's slash commands (its skills and commands) fill the client's `/` list as soon as the
-  view attaches. agy has no ACP, so hage builds its list: at each start of the agy process it
+  view attaches. In Toad, a command name wider than half the list wraps in its column, so its
+  description keeps half the width. agy has no ACP, so hage builds its list: at each start of the agy process it
   runs `agy -p /skills` (about 3 s) and sends agy's skills, each with its scope (built-in,
   plugin, project, user). A skill added later is listed and runs after the next restart of the
   process (Interrupt, Stop and resume). agy's own commands are not listed.
@@ -4889,7 +4890,8 @@ The page also acts:
   takes input later (the frame then shows under the message). An unsent prompt in Toad's prompt stays with its session: a Toad that
   starts again for it (after an eviction, a lost socket, a sleep, a bridge restart or a history
   switch) shows it in its prompt, and it is never sent by itself. It is kept in
-  `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared); two
+  `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared) or
+  holds only `/`, which opens the command list and is not kept; two
   browser tabs on one session share it, the last change wins. Only the web keeps this file: a
   Toad in Watch in Herdr keeps no draft. A conversation you leave stays open
   out of sight, so it comes back at once with its own Toad, socket and scroll place.

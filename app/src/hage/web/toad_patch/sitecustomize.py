@@ -35,6 +35,9 @@
 - Toad makes a tool card's widget id from the hex of each character of its tool call id, padded
   with a space: a control character, such as the line break in a Cursor tool call id, gave an id
   Textual refuses, and Toad ended. Each character is two or more hex digits.
+- Toad's slash list gives a command name all the width it needs, so a name wider than the list,
+  as Cursor sends, left its description no width, and Toad ended: a name column wider than half
+  the list wraps in a half.
 
 - Toad lays out and paints its screen again after each replayed update, so a long history spends
   seconds on screens nobody sees: while it draws the updates that hage acp-proxy marks as replay,
@@ -47,7 +50,7 @@
   view: the web Toad does not flash it.
 - In the web, an unsent prompt is lost with its Toad: it is kept per session in $HAGE_TOAD_DRAFT
   (set only for the web), put back in the prompt of the next Toad, never sent by itself, and
-  removed once the prompt is empty.
+  removed once the prompt is empty or holds only "/".
 
 - With hage web's open trace on (HAGE_TRACE_DIR), the web Toad app takes the open id that hage
   web left for its socket (HAGE_TRACE_CLAIM), passes it to its proxy (HAGE_TRACE_OPEN) and marks
@@ -59,6 +62,7 @@ A Python that never imports these Toad modules, such as `hage acp-proxy`, is not
 
 import asyncio
 import contextvars
+import copy
 import functools
 import importlib.abc
 import importlib.util
@@ -231,6 +235,11 @@ def _keys(module):
     area.action_cursor_down = action_cursor_down
 
 
+def _draft(text):
+    """A lone "/" is no draft: put back, it opens the command list before the agent is ready."""
+    return "" if text == "/" else text
+
+
 def _drafts(module):
     area = getattr(module, "PromptTextArea", None)
     mounted = getattr(area, "on_mount", None)
@@ -240,7 +249,7 @@ def _drafts(module):
     def on_mount(self):
         mounted(self)
         try:
-            kept = Path(os.environ["HAGE_TOAD_DRAFT"]).read_text()
+            kept = _draft(Path(os.environ["HAGE_TOAD_DRAFT"]).read_text())
         except OSError:
             kept = ""
         if kept and not self.text:
@@ -253,7 +262,7 @@ def _drafts(module):
     def on_text_area_changed(self, event):
         if not self.__dict__.get("_hage_drafts"):
             return
-        text = self.text
+        text = _draft(self.text)
         draft = Path(os.environ["HAGE_TOAD_DRAFT"])
         try:
             if not text:
@@ -1081,6 +1090,41 @@ def _wrap(module):
         """
 
 
+def _flex_widest_autos_for_a_fair_share(kinds, widths, available):
+    kinds = list(kinds)
+    share = available // len(kinds)
+    while True:
+        autos = [i for i, kind in enumerate(kinds) if kind == "auto"]
+        left = available - sum(widths[i] for i in autos)
+        if not autos or left >= kinds.count("flex") * share:
+            return tuple(kinds)
+        kinds[max(autos, key=widths.__getitem__)] = "flex"
+
+
+def _columns(module):
+    table = getattr(module, "Columns", None)
+    toads = getattr(table, "_render", None)
+    if toads is None:
+        return
+
+    def _render(self, render_width, style):
+        kinds = self.columns
+        if "flex" not in kinds:
+            return toads(self, render_width, style)
+        gutters = (len(kinds) - 1) * self.gutter
+        available = render_width - gutters
+        if available < len(kinds):
+            # Toad's Columns raises when a column gets 0 cells.
+            rendered = _render(self, gutters + len(kinds), style)
+            return [[strip.crop(0, render_width) for strip in strips] for strips in rendered]
+        widths = [max(row[i].cell_length for row in self.rows) for i in range(len(kinds))]
+        fair = copy.copy(self)
+        fair.columns = _flex_widest_autos_for_a_fair_share(kinds, widths, available)
+        return toads(fair, render_width, style)
+
+    table._render = _render
+
+
 def _stream_margins(module):
     layout = getattr(module, "StreamLayout", None)
     toads = getattr(layout, "arrange", None)
@@ -1439,6 +1483,7 @@ PATCHES = {
     "toad.acp.agent": _agent,
     "textual.widgets._markdown": _wrap,
     "textual.layouts.stream": _stream_margins,
+    "toad.visuals.columns": _columns,
     "toad.widgets.agent_thought": _thoughts,
     "toad.screens.main": _thought_css,
     "toad.widgets.tool_call": _tool_card,
