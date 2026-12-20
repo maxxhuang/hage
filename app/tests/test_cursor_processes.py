@@ -436,6 +436,14 @@ def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_f
     assert processes._used_elsewhere([client], str(tmp_path))
 
 
+async def test_a_folder_is_not_free_when_the_process_read_fails(
+    monkeypatch, tmp_path, folder
+) -> None:
+    monkeypatch.setattr(processes, "table", lambda: [])
+    reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+    assert not await reaper._free(folder, set())
+
+
 def test_a_worker_and_a_process_share_one_key_type() -> None:
     proc = processes.Proc(7, 1, "Sun Dec  6 20:19:00 2026", ())
     worker = processes.Worker(7, "Sun Dec  6 20:19:00 2026", "/w")
