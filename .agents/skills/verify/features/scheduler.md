@@ -121,8 +121,9 @@ Preconditions: the baseline in `README.md`.
   `E=$(( ($(date +%s)+119)/60*60 ))`). `"$VH" record sc-end-add "$VH" hage schedule add --name keeper --every 1m --kept-session codex
   --cwd "$HV_ROOT/work" --text echo:kept-one --end forget --ends "$ENDS"`. Wait past the first fire (about 70 s). The run reads
   `succeeded`, `show keeper` reads `done`, and `hage ls --all --temp` has no session: `session.forgotten` lists the kept session.
-- `sc-restart-settle`: `run now` a new-session schedule with `--text echo:ok --end forget` and wait for `succeeded`. Its session
-  stays live and unforgotten at that point. Then `kill -KILL` the daemon's recorded pid (only after `lsof -t "$HV_ROOT/h/daemon.lock"`
+- `sc-restart-settle`: `run now` a new-session schedule with `--text echo:ok --end forget` and wait for `succeeded`. Then check
+  that `"$VH" rpc session.forgotten '{}'` does not list its session yet: the settle can run within 1 s of `succeeded`
+  (measured 2026-12-19), and a kill after the settle does not show the restart path: say so in the evidence. Then `kill -KILL` the daemon's recorded pid (only after `lsof -t "$HV_ROOT/h/daemon.lock"`
   shows that pid), start the daemon again with `HV_EXEC=1 "$VH" hage daemon &`, record its pid as the last `DAEMON_PID=` in
   `instance.env`, and read `session.forgotten`: the tombstone's `forgottenAt` must come after the old pid's death. A TERM stop
   settles inside its own shutdown, so use KILL to show the restart path.

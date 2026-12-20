@@ -35,7 +35,9 @@ history does not change.
   (**Kept conversations**), the one on show included. A view you leave, or a tab you close,
   parks: its Toad keeps running, and a later tab that opens the session takes it back with no
   replay (`toad-views-reattach`). Past the count, the hidden view left longest ago ends; it does
-  not reconnect by itself, and its server stops 30 s after its last view ends.
+  not reconnect by itself, and its server stops 30 s after its last view ends. Settings **Keep a
+  hidden conversation** (`convKeepMinutes`, 1 to 240 minutes, empty by default) also ends a view
+  left out of sight that long (trace reason `evicted-expiry`).
 - `toad-views-reattach` (#743): `conversation_reattach.mjs` (see "Driving it with vh") proves the
   count across tabs, the reattach of a parked view with exact typed input once, and two tabs on
   one session. Its `reattach-run.json` lists each check; the screenshots show the redraw, and its
@@ -119,7 +121,7 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
 - **Headless Toad.** From the worktree root:
   `PYTHONPATH=app/src/hage/web/toad_patch "$(head -1 "$(command -v toad)" | cut -c3-)" .agents/skills/verify/scripts/toad_tool_cards.py "$S" "$EVIDENCE" "Exact input 559, with a comma"`.
   `toad-cards.json` has `builtWhileClosed: 0` and `loadingAtOpen: true` for each card,
-  `openTail` ends in `line 2000\nOUTPUT_END`, and `receivedPrompt` is the typed text. The
+  `openTail` ends in `line 2000\nOUTPUT_END`, and `receivedPrompt` is a list that holds the typed text. The
   fake codex's log (`$HV_ROOT/fake-codex.jsonl`) has that text in one `turn/start`.
 - **Refill after a restart.** Create sessions A, B, C, a refill click session and a control click
   session (`vh hage new` and one `vh hage prompt` each). Then `VH=<worktree>/.agents/skills/verify/scripts/vh HV_ROOT=... node
