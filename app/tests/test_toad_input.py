@@ -38,6 +38,12 @@ for line in sys.stdin:
         update("replayed")
         if how == "live":
             update("live from here", {"hage": {"live": True}})
+        if how == "commands":
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s",
+                  "update": {"sessionUpdate": "available_commands_update", "availableCommands": [
+                      {"name": "synced-" + "0" * 36 + "_" + "1" * 36 + "-built-in-browser",
+                       "description": "Open the built-in browser of a synced plugin"}]}}})
+            update("live from here", {"hage": {"live": True}})
     elif message.get("method") == "session/prompt":
         with open(sys.argv[2], "a") as log:
             log.write(json.dumps(message["params"]["prompt"]) + "\\n")
@@ -176,22 +182,26 @@ async def main():
     async with app.run_test(size=(60, 20)) as pilot:
         await pilot.pause(1.5)
         prompt = app.screen.query_one(Conversation).prompt
-        print("shown", repr(prompt.text))
+        print("shown", repr(prompt.text), "list", prompt.show_slash_complete)
         prompt.prompt_text_area.focus()
         for key in sys.argv[2].split(","):
             if key:
                 await pilot.press(key)
         await pilot.pause(0.5)
-        print("left", repr(prompt.text))
+        print("left", repr(prompt.text), "list", prompt.show_slash_complete)
 asyncio.run(main())
 """
 
 
-def draft_run(tmp_path: Path, keys: str) -> list[str]:
+def draft_run(tmp_path: Path, keys: str, *, slash_list: bool = False) -> list[str]:
     out = run_toad(
         tmp_path, DRAFT, keys, str(tmp_path / "project"), str(tmp_path / "prompts.jsonl")
     )
-    lines = [line for line in out.stdout.splitlines() if line.startswith(("shown", "left"))]
+    lines = [
+        line if slash_list else line.rsplit(" list ", 1)[0]
+        for line in out.stdout.splitlines()
+        if line.startswith(("shown", "left"))
+    ]
     assert len(lines) == 2, out.stderr[-2000:]
     return lines
 
@@ -216,6 +226,104 @@ def test_the_unsent_prompt_of_a_session_comes_back_in_its_next_toad_and_is_never
     assert sent(tmp_path) == ['[{"type": "text", "text": "one\\ntwo"}]']
     assert not (tmp_path / "draft.txt").exists()
     assert draft_run(tmp_path, "") == ["shown ''", "left ''"]
+
+
+@pytest.mark.slow
+@needs_toad
+def test_a_draft_of_only_a_slash_is_not_kept_so_a_typed_slash_opens_the_command_list(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "draft.txt").write_text("/")
+    assert draft_run(tmp_path, "slash", slash_list=True) == [
+        "shown '' list False",
+        "left '/' list True",
+    ]
+    assert not (tmp_path / "draft.txt").exists()
+
+
+SLASH_LIST = """
+import asyncio, sys
+from toad.app import ToadApp
+from toad.widgets.conversation import Conversation
+
+agent = {"identity": "fake.custom.batrachian.ai", "name": "fake", "short_name": "agent", "url": "",
+         "protocol": "acp", "type": "coding", "author_name": "", "author_url": "",
+         "publisher_name": "", "publisher_url": "", "description": "", "tags": [], "help": "",
+         "actions": {},
+         "run_command": {"*": f"{sys.executable} {sys.argv[1]} commands {sys.argv[3]}"}}
+
+async def main():
+    app = ToadApp(agent_data=agent, project_dir=sys.argv[2])
+    async with app.run_test(size=(60, 30)) as pilot:
+        await pilot.pause(1.5)
+        prompt = app.screen.query_one(Conversation).prompt
+        prompt.prompt_text_area.focus()
+        for key in ["slash", "s", "y", "n", "c"]:
+            await pilot.press(key)
+        await pilot.pause(0.5)
+        print("list", prompt.show_slash_complete)
+        for strip in app.screen._compositor.render_strips():
+            print("row", strip.text.rstrip())
+asyncio.run(main())
+"""
+
+
+@pytest.mark.slow
+@needs_toad
+def test_a_command_name_wider_than_the_list_wraps_and_leaves_room_for_its_description(
+    tmp_path: Path,
+) -> None:
+    out = run_toad(tmp_path, SLASH_LIST, str(tmp_path / "project"), str(tmp_path / "prompts.jsonl"))
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "list True" in out.stdout.splitlines()
+    screen = "\n".join(line[4:] for line in out.stdout.splitlines() if line.startswith("row "))
+    assert "/synced-0" in screen and "-built-in-" in screen, screen
+    assert "Open the" in screen and "synced plugin" in screen, screen
+
+
+COLUMN_WIDTHS = """
+from textual.style import Style
+from toad.visuals.columns import Columns
+import sitecustomize
+
+def starts(columns, width, *words):
+    first = columns.render(0, width, Style.null())[0].text
+    return [first.index(word) for word in words]
+
+wide = Columns("auto", "flex")
+wide.add_row("/" + "x" * 97, "Open the built-in browser")
+wide.add_row("/clear", "Clear the conversation")
+print("wide", starts(wide, 94, "Open"), starts(wide, 41, "Open"))
+print("all", all(
+    {strip.cell_length for row in range(2) for strip in wide.render(row, width, Style.null())}
+    == {width} for width in range(1, 120)))
+short = Columns("auto", "flex")
+short.add_row("/clear", "Clear the conversation")
+print("short", starts(short, 41, "Clear"))
+modes = Columns("auto", "auto", "flex")
+modes.add_row("✔", "Bypass permissions", "Runs every tool with no question")
+print("modes", starts(modes, 40, "Bypass", "Runs"))
+print("empty", Columns("flex")._render(10, Style.null()))
+"""
+
+
+@pytest.mark.slow
+@needs_toad
+def test_a_flex_column_keeps_a_fair_share_and_no_column_gets_less_than_a_cell():
+    out = subprocess.run(
+        [toads_python() or "", "-c", COLUMN_WIDTHS],
+        env={"PYTHONPATH": str(TOAD_PATCH), "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert out.stdout.splitlines() == [
+        "wide [47] [21]",
+        "all True",
+        "short [7]",
+        "modes [2, 21]",
+        "empty []",
+    ], out.stderr[-2000:]
 
 
 def test_the_toad_page_loads_hages_input_script_before_textual_serves_own():
