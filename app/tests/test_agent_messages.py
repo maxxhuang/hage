@@ -336,14 +336,16 @@ async def test_only_the_sender_withdraws_an_open_message_and_a_held_one_is_not_d
         notice = out.strip()
         await settle(paths, daemon)
         theirs = await run(b, "withdraw", mid)
-        closed = await run(a, "withdraw", notice)
         mine = await run(a, "withdraw", mid)
         again = await run(a, "withdraw", mid)
         await call(paths, "session.resume", {"sessionId": b["sessionId"]})
         await tick(daemon)
-        messages = by_id(await settle(paths, daemon, delivered(notice)))
+        before = by_id(await settle(paths, daemon, delivered(notice)))[notice]
+        closed = await run(a, "withdraw", notice)
+        messages = by_id(await settle(paths, daemon))
     assert theirs[0] == 1 and "only the sender" in theirs[2]
-    assert closed[0] == 1 and "wants no reply" in closed[2]
+    assert closed[0] == 1 and "is delivered and wants no reply" in closed[2]
+    assert messages[notice] == before
     assert mine[0] == 0 and again[0] == 1 and "withdrawn" in again[2]
     assert (messages[mid]["reply"], messages[mid]["delivery"], messages[mid]["why"]) == (
         "withdrawn",
@@ -352,6 +354,66 @@ async def test_only_the_sender_withdraws_an_open_message_and_a_held_one_is_not_d
     )
     assert messages[mid]["withdrawnWhy"] == "withdrawn by the sender"
     assert mid not in adapter.resumed[0].prompts[0]
+
+
+async def test_the_recipient_discards_a_held_message_with_no_reply_wanted(
+    paths, adapter, capsys, monkeypatch
+):
+    async with running_daemon(paths, adapter) as daemon:
+        a = await new(paths, "build-api")
+        b = await exited(paths, "docs-refresh")
+        as_a, as_b = (run_as(paths, capsys, monkeypatch, s) for s in (a, b))
+        fyi = (await as_a("send", "docs-refresh", "fyi"))[1].strip()
+        kept = (await as_a("send", "docs-refresh", "still go"))[1].strip()
+        await settle(paths, daemon)
+        code, out, err = await as_b("discard", fyi)
+        await call(paths, "session.resume", {"sessionId": b["sessionId"]})
+        await tick(daemon)
+        messages = by_id(await settle(paths, daemon, delivered(kept)))
+    assert (code, err) == (0, ""), err
+    assert messages[fyi]["delivery"] == "discarded"
+    prompts = "\n".join(adapter.resumed[-1].prompts)
+    assert kept in prompts and fyi not in prompts
+
+
+async def test_the_sender_withdraws_a_held_message_with_no_reply_wanted(
+    paths, adapter, capsys, monkeypatch
+):
+    async with running_daemon(paths, adapter) as daemon:
+        a = await new(paths, "build-api")
+        b = await exited(paths, "docs-refresh")
+        as_a = run_as(paths, capsys, monkeypatch, a)
+        fyi = (await as_a("send", "docs-refresh", "fyi"))[1].strip()
+        kept = (await as_a("send", "docs-refresh", "still go"))[1].strip()
+        await settle(paths, daemon)
+        code, out, err = await as_a("withdraw", fyi)
+        await call(paths, "session.resume", {"sessionId": b["sessionId"]})
+        await tick(daemon)
+        messages = by_id(await settle(paths, daemon, delivered(kept)))
+    assert (code, err) == (0, ""), err
+    assert (messages[fyi]["delivery"], messages[fyi]["reply"]) == ("failed", "withdrawn")
+    prompts = "\n".join(adapter.resumed[-1].prompts)
+    assert kept in prompts and fyi not in prompts
+
+
+async def test_only_the_recipient_discards_and_only_a_held_or_failed_message(
+    paths, adapter, capsys, monkeypatch
+):
+    async with running_daemon(paths, adapter) as daemon:
+        a = await new(paths, "build-api")
+        b = await new(paths, "docs-refresh")
+        as_a, as_b = (run_as(paths, capsys, monkeypatch, s) for s in (a, b))
+        mid = (await as_a("send", "docs-refresh", "need this", "--reply-wanted"))[1].strip()
+        await settle(paths, daemon, delivered(mid))
+        theirs = await as_a("discard", mid)
+        done = await as_b("discard", mid)
+        plain = await hage(paths, capsys, "discard", mid, monkeypatch=monkeypatch)
+        messages = by_id(await settle(paths, daemon))
+    assert theirs[0] == 1 and f"only the recipient of {mid} discards it" in theirs[2]
+    assert done[0] == 1
+    assert f"{mid} is delivered: only a held or failed message is discarded" in done[2]
+    assert plain[0] == 1 and "hage cannot tell which session you are" in plain[2]
+    assert (messages[mid]["delivery"], messages[mid]["reply"]) == ("delivered", "open")
 
 
 async def test_the_human_in_a_plain_shell_cannot_send_but_sees_every_message(

@@ -12,7 +12,7 @@
   },
   "access": {
     "commands": {
-      "message": {"help": "read", "send": "talk", "reply": "talk", "withdraw": "talk", "ls": "read", "show": "read"}
+      "message": {"help": "read", "send": "talk", "reply": "talk", "withdraw": "talk", "discard": "talk", "ls": "read", "show": "read"}
     }
   },
   "settings": [
