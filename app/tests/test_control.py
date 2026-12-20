@@ -534,6 +534,59 @@ async def test_daemon_stop_ends_and_says_so_when_the_daemon_stays(
     assert says in capsys.readouterr().err
 
 
+async def test_daemon_stop_ends_and_sends_no_signal_when_the_daemon_never_answers(
+    paths, monkeypatch, capsys
+):
+    signalled = []
+
+    async def daemon(reader, writer):
+        while await jsonrpc.read_message(reader) is not None:
+            pass
+
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: signalled.append(pid))
+    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    try:
+        async with asyncio.timeout(10):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        server.close()
+    assert code == 1
+    assert "does not answer" in capsys.readouterr().err
+    assert signalled == []
+    assert not paths.stopped_marker.exists()
+
+
+async def test_daemon_stop_signals_the_pid_from_ping_when_update_status_never_answers(
+    paths, monkeypatch, capsys
+):
+    signalled = []
+    servers = []
+
+    answers = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] != "update.status":
+                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+                await writer.drain()
+
+    def stop(pid: int, kind: str) -> bool:
+        signalled.append(pid)
+        servers[0].close()
+        return True
+
+    monkeypatch.setattr(discovery, "stop_process", stop)
+    monkeypatch.setattr(control_module, "STOP_WAIT", 0.5)
+    servers.append(await asyncio.start_unix_server(daemon, path=str(paths.socket)))
+    try:
+        async with asyncio.timeout(10):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        servers[0].close()
+    assert signalled == [4242]
+    assert code == 0, capsys.readouterr().err
+
+
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):
     async with running_daemon(paths, adapter):
         await _main(["--home", str(paths.home), "daemon", "status", "--json"])
