@@ -228,8 +228,7 @@ class SpareRefill:
             served.views.add(view)
             self.views[view.key] = view
             self._busy.discard(process.pid)
-            view.upstream = await websockets.connect(f"ws://127.0.0.1:{port}/ws", max_size=None)
-            view.pump = asyncio.create_task(self._pump_down(view))
+            await self._connect(view, f"ws://127.0.0.1:{port}/ws")
         except BaseException:
             if view is not None:
                 self.views.pop(view.key, None)
