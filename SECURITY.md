@@ -128,8 +128,9 @@ access. The points below say what hage protects, and what it stores, opens and r
   group id is the server's pid and whose command line holds a word named `toad` or `acp-proxy`.
   The command only narrows that choice: a process of another program in the group is left alone,
   and a command alone never makes a process a target. It reads again before the SIGKILL that
-  follows after 3 s. A server pid that runs with another start time was reused: nothing is
-  signalled. A `ps` read that fails or is cut keeps the record for the next sweep. Matching never
+  follows after 3 s. A server pid that runs with another start time was reused, and one whose record has
+  no start time cannot be told from a reused pid: in both cases nothing is signalled and the record
+  is dropped. A `ps` read that fails or is cut keeps the record for the next sweep. Matching never
   uses a parent, and a `hage web` reads only its own home's record.
 - **Hook shims.** For some agents, hage installs a small Python script (the hook shim) into the
   agent's hook settings. The agent runs it inside its own process tree, with the permissions of
