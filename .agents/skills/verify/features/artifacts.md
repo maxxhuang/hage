@@ -44,7 +44,8 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
   finds the path at its next sweep (up to 60 s): wait until `session.list` gives the session a
   `transcript`.
 - **Find.** `python3 scripts/agy_say.py "$HV_ROOT" "Wrote $EVIDENCE/seed/out/old.md for you."`,
-  then `"$VH" hage artifacts "$S" --look-back` (the first read starts at the end of the file).
+  then `"$VH" hage artifacts "$S" --look-back` (the first read starts at the end of the file; the
+  command only starts it, so run `--status all` until `old.md` shows).
   `"$VH" record am-found "$VH" hage artifacts "$S" --status all` shows `old.md` as `found`.
 - **Mark.** `"$VH" hage artifacts dismiss <id of old.md>`.
 - **Hide.** Say `Next I wrote $EVIDENCE/seed/out/new.md and $EVIDENCE/seed/doc/plan.html.` with
@@ -68,9 +69,12 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
   is a `warn` in `"$VH" hage doctor` (`artifacts.editor-command`). Do not press Show in Finder:
   it takes no set command.
 - **A program is not run.** With an empty Editor command, Open on a `.command` file (or one with
-  the execute bit) runs `open -R`, a Finder window, and never the file. Make the file write a
-  marker, call `ext.artifacts.open` on it, and check that `opened` starts with `open -R` and
-  the marker is absent.
+  the execute bit) runs `open -R`, a Finder window, and never the file. A real `open -R` opens
+  Finder on the user's desktop, so first put a recorder named `open` in `$HV_ROOT/bin` (first on the
+  daemon's `PATH`): `printf '#!/bin/sh\necho "$@" >> %s\n' "$EVIDENCE/open-R.log" > "$HV_ROOT/bin/open";
+  chmod +x "$HV_ROOT/bin/open"`. Make the file write a marker, name it with `agy_say.py`, set both
+  commands to `""`, and call `ext.artifacts.open` on it: `opened` starts with `open -R`,
+  `open-R.log` has `-R <path>`, and the marker is absent. Remove `$HV_ROOT/bin/open` after.
 - **Open on the page.** The script needs three rows in the view: `report.md`, `gone.md` (a named
   file that you then remove) and a URL artifact. Name them with `agy_say.py` first.
   `node scripts/artifacts_open_shots.mjs "$PORT" "$HV_ROOT/chrome"
@@ -130,6 +134,8 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
 - A file under `/tmp` is dropped by the temp-folder place rule, and `$HV_ROOT` is under `/tmp`.
 - The fake codex writes no agent text in its rollout, so no artifact is found in a codex session.
 - `vh` keeps no Jev key: the page header says that files are not filtered. The marks work without it.
+- `agy_say.py` writes to the one agy transcript in the instance. With more than one agy session,
+  pass the session's `agentSessionId` as its third argument; without it the script exits 1 and says so.
 - A mark counts from the next batch: wait for the feed after each `agy_say.py`, or use
   `--look-back` (it reads the whole file again, and a file found again never changes its status).
 - The Chrome that the page script starts is killed by its own PID when the script ends.

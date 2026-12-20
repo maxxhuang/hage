@@ -121,9 +121,11 @@ Preconditions: the baseline in `README.md`.
   `turn_started` has `from` `session`, `sender` `A`, `hop` 1 and `senderLabel` `session "drv-a"`.
   Now write `CODEX_THREAD_ID=BB` and run `"$VH" hage prompt A echo:x`: it exits 1 with `hage: too
   many agent hops since the user last prompted; ask the user`, and A's journal has no new
-  `turn_started`. Empty `extra.env` and cancel both turns with `session.cancel`.
+  `turn_started`. Remove the `CODEX_THREAD_ID` line from `extra.env` and cancel both turns with `session.cancel`.
 - **Transcript gone (#844).** Make a codex session `gone`, prompt it `echo:hello` and stop it.
-  Delete its rollout: `rm "$(find "$HV_ROOT/home/.codex/sessions" -name 'rollout-*.jsonl')"`.
+  Delete its own rollout, named by its `agentSessionId` (every codex session of the instance writes
+  one in the same folder): `AID=$("$VH" hage ls --temp --json | jq -r '.sessions[] | select(.name ==
+  "gone") | .agentSessionId')`, then `rm "$(find "$HV_ROOT/home/.codex/sessions" -name "rollout-*-$AID.jsonl")"`.
   `"$VH" record lc-gone-activity "$VH" hage activity gone` and `"$VH" record lc-gone-read "$VH"
   hage read gone` each show `[exit 1]` with `hage: session s_…: its transcript is gone or not
   written yet (<path>), so there is nothing to read`. No output has `FileNotFoundError`, and

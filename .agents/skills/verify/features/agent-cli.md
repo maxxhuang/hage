@@ -28,12 +28,14 @@ Preconditions: the baseline in `README.md`.
 - Make the target with a transcript: the fake codex rollout has no messages, so use fake agy:
   `"$VH" hage new --agent agy --cwd "$HV_ROOT/work" --name watched-agy`, then
   `"$VH" hage prompt watched-agy schedule --watch` (its `schedule` writes the transcript).
-- Record `agent-cli-whoami` with an empty `$HV_ROOT/extra.env`.
+- Record `agent-cli-whoami` with no `CODEX_THREAD_ID` line in `$HV_ROOT/extra.env`.
 - Act as the reader: put `CODEX_THREAD_ID=<reader agentSessionId>` in `$HV_ROOT/extra.env`. Record
   `whoami --json`, then `read watched-agy` twice (the second shows only the staleness line).
-- Empty `extra.env`, `"$VH" hage prompt watched-agy schedule --watch` again, put the reader's line back,
+- Remove the reader's line, `"$VH" hage prompt watched-agy schedule --watch` again, put the line back,
   and record a third read: one `schedule` turn, not two.
-- Record `read watched-agy --rewind --budget 300` as the reader, then a read with an empty `extra.env`.
+- Record `read watched-agy --rewind --budget 300` as the reader: the status line says `bytes` and
+  `TRUNCATED at the read budget`, and the last line is `[more remains: …]`. Then record a read with
+  the reader's line removed.
 
 ## Gotchas
 
@@ -41,4 +43,9 @@ Preconditions: the baseline in `README.md`.
   no messages. Use fake agy's `schedule` to get messages to read.
 - An `echo:` prompt to fake agy writes no transcript record; only `schedule`, `cron`, `own-cron` and a
   `manage_task … TaskId "<id>"` kill do.
-- Make and prompt sessions with an empty `extra.env`: those are the human's commands.
+- Make and prompt sessions with no `CODEX_THREAD_ID` line in `extra.env`: those are the human's
+  commands. Remove only that line; `extra.env` also holds the `vh up --env` values.
+- Until hage finds the transcript, a read comes from the journal: the status line says
+  `journal seq`, and `--budget` does not apply. hage looks for a missing transcript again at most
+  every 5 s (`READ_PATH_MISS_SECONDS`), so reads right after the first `schedule` turn can be
+  journal reads. The budget step needs a `bytes` read: wait 6 s before it (measured 2026-12-19).

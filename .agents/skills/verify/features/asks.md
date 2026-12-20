@@ -54,6 +54,8 @@ Preconditions: the baseline in `README.md`.
 - **Raise.** `"$VH" hage prompt "$S" "ask" > "$HV_ROOT/ask-turn.txt" 2>&1 &`. The prompt
   waits, so put it in the background. After about 2 s, `"$VH" record ask-pending "$VH" hage
   pending` shows a line `a_… $S execute touch x` with `offers: allow_once, reject_once, cancel`.
+- **Held (`ask-late-view`).** `"$VH" record ask-held "$VH" rpc ask.pending '{}'` gives the ask with
+  `"held": true`: hage holds it, so a Toad view that attaches now opens its dialog.
 - **Allow (CLI).** `"$VH" record ask-allow "$VH" hage allow <a_…>` prints `allow_once (accept)`.
   Then `"$VH" hage pending` says `nothing waiting on you`.
 - **Turn ended.** `"$VH" record ask-watch "$VH" hage watch "$S" --no-follow`. It shows
@@ -97,14 +99,7 @@ Preconditions: the baseline in `README.md`.
   Constellation (omit `VIEW`); before the fix it was over 15000 in Lanes and 7716 in the
   Constellation. Stop the proxy by its exact PID.
 
-## Gotchas
-
-- The fake codex raises an ask in every mode, `--mode auto` too.
-- `vh` runs the CLI as the human, so `allow` is accepted. On the live daemon, an agent session
-  is refused. That refusal is a separate feature, and `vh` cannot show it.
-- `ask.answer` takes `kind`, one of the ask's `kinds`.
-
-## Ask in the Conversation head
+### Ask in the Conversation head
 
 `scripts/ask_head_shots.mjs` opens the panel with a real click on a plate, then the Conversation
 tab, and measures the ask in the head. Give each session its own folder, so the plate text names
@@ -126,3 +121,10 @@ Each run prints `PASS`, or `FAIL` and the checks that failed, and exits 1 on a f
 Chrome profile folder for each run. It writes `<kind>-<view>-<WxH>-<step>.png` and
 `<kind>-<view>-<WxH>.json` (the head, the slot, the question, the buttons and the Review rows, in
 page pixels).
+
+## Gotchas
+
+- The fake codex raises an ask in every mode, `--mode auto` too.
+- `vh` runs the CLI as the human, so `allow` is accepted. On the live daemon, an agent session
+  is refused. That refusal is a separate feature, and `vh` cannot show it.
+- `ask.answer` takes `kind`, one of the ask's `kinds`.

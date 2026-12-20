@@ -455,7 +455,7 @@ def test_the_human_may_name_a_bypass_mode_for_a_schedule_session(w):
 
 
 def test_a_mode_the_agent_does_not_have_is_refused(w):
-    with pytest.raises(Refused, match="has no mode plan"):
+    with pytest.raises(Refused, match="has no mode 'plan'; it offers: "):
         w.verbs.add(None, spawn_spec(mode="plan"))
 
 

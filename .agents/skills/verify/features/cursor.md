@@ -94,7 +94,8 @@ Real-turn sub-features use small prompts in a scratch folder under `$HV_ROOT`. R
 
 - **A model for a real turn**: with no `--model`, `cursor-agent acp` (2026.12.04) starts on
   `auto-smart`, and on this account each turn's reply was only `Upgrade your plan to continue`,
-  with `end_turn`. Pass `--model composer-2.5` (or another listed id). Print mode refuses
+  with `end_turn`. hage holds that reply, and a usage-limit reply, as a refusal: the prompt exits 1
+  with the text (`cursor-refused-turn`). Pass `--model composer-2.5` (or another listed id). Print mode refuses
   `auto-smart`. A team usage limit comes as `ActionRequiredError: Your team has reached its usage
   limit` on stderr of `-p`: stop the real turns and report it.
 - **Skill lists differ by session type** (#874): a driven chat (ACP) gets no Claude plugin

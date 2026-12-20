@@ -286,6 +286,29 @@ test("anchored, the picked session's panel opens in a row under it, after its su
   assert.equal(find(trs[2], byTag("td"))[0].attrs.colspan, "8");
 });
 
+test("each section gives its visible width to the panel's limit, and a section that leaves is not watched", async () => {
+  const watchers = [];
+  globalThis.ResizeObserver = class {
+    constructor(cb) { this.cb = cb; this.on = new Set(); watchers.push(this); }
+    observe(t) { this.on.add(t); }
+    unobserve(t) { this.on.delete(t); }
+    disconnect() { this.on.clear(); }
+  };
+  try {
+    const tasks = [{id: "t_w", name: "wide", description: null, archived: false, colour: "x"}];
+    const {s, draw} = await ledger({sessions: [form("w1", {taskId: "t_w"}), form("w2")], tasks});
+    const [first, second] = sects(draw()), [ro] = watchers;
+    assert.deepEqual([...ro.on], [first, second]);
+    ro.cb([{target: first, contentRect: {width: 562}}]);
+    assert.equal(first.style.props["--section-w"], "562px");
+    s.sessions = [form("w2")];
+    assert.deepEqual(sects(draw()), [second]);
+    assert.deepEqual([...ro.on], [second]);
+  } finally {
+    delete globalThis.ResizeObserver;
+  }
+});
+
 test("not anchored, no panel row", async () => {
   const {draw} = await ledger({sessions: [form("n1")], picked: "n1", panelHere: false});
   assert.equal(find(draw(), cls("ctxrow")).length, 0);

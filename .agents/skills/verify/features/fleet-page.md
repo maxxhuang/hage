@@ -66,6 +66,10 @@
   table headers and the state cell wrap, the task picker clips, and the working directory clips with
   an ellipsis, each with its full text as a hover title. A Full row draws no badges in its state cell
   and no subagent rows under it, since its node draws both.
+- `fleet-ledger-panel-fit` (#630): Anchored, in Inset glass, the panel in a Ledger row is never wider
+  than the visible part of its section, so its × stays in view and can be clicked. At 1100 px with the
+  Rail open the table scrolls sideways, and the panel scrolls with it. At 1400 px and wider it is as
+  wide as the row.
 - `fleet-conversation-switch`: a pick of another session in an open Conversation panel keeps the
   panel on Conversation, at its size, with no second opening; only the picked Toad shows.
 - `fleet-steady` (#832): a press makes a click in every region of hage web (the header, the session
@@ -75,6 +79,12 @@
   place stay (Anchored, Docked, Floating, the sheet; each layout), and the Anchored panel under a Ledger row
   stays too. Its tabs, bar buttons and panel buttons stay under the pointer, and an ask's buttons answer the ask
   that is open when pressed.
+- `fleet-panel-beside-rail` (#895): with the Assistant rail open, the session panel and its
+  resize stay left of the rail in every layout and window size: no panel button is under the rail
+  or off the window ("Panel beside the rail" below).
+- `fleet-lanes-family-lines` (#934): in Lanes, each family line leaves the parent's rail, turns a
+  square corner and ends at the child's plate; a ghost's dashed line ends at its root's plate
+  ("Measure the lines" below).
 - `fleet-missed-hints` (#733): every row change reaches the page by a hint. After any fleet-page
   check, run `"$VH" hage doctor`: a `missed-hints` row that is not `ok` (a field came only by the
   page's full read, or a hint read failed) fails the check, whatever the screenshots show.
@@ -178,6 +188,13 @@ Preconditions: the baseline in `README.md`.
   `.ext-ledger th` has `white-space: normal`, and in Plain that `.ext-ledger` has no horizontal
   overflow (`scrollWidth <= clientWidth`). Full may scroll sideways. Open each shot: the headers
   wrap and no cell is cut without its hover title.
+- **Ledger panel fit (#630).** With `demo-a` (**Steady seed**: a codex session with one `echo:hi`
+  turn), glass, the Panel Anchored and the Rail open at its default width, run `"$VH" record
+  ledger-fit sh .agents/skills/verify/scripts/ledger_panel_fit.sh` from the worktree root. At 1100,
+  1400 and 1440 px it reads the x range of the panel and of its × against the section, and hit-tests
+  the ×. The last line is `PASS`. On the code before #630 it prints `FAIL w1100` (panel 54 to 745
+  in a section of 24 to 586). Repeat with `hage.ledger.details` `full` at 1280 px, and after a drag
+  of the Rail's `.ai-grip` to a wider Rail: the panel follows the section's new width.
 - **Colours.** Make an ask (`session.new` with `"mode":"default"`, then prompt `ask`). `shot` the
   page: the waiting node, its curve and the **Needs you** badge are the ask crimson (`#B5123A`).
   `curl -s -X PUT -H "X-Hage-Token: $TOKEN" -H 'Content-Type: application/json' -d
@@ -196,7 +213,7 @@ Preconditions: the baseline in `README.md`.
 - **Branch and last time you wrote (#575).** Before `hage new`, make the folder look like a
   repository on a branch: `mkdir -p "$W/.git"; printf 'ref: refs/heads/feat/retry\n' >
   "$W/.git/HEAD"` (the fake codex then writes `session_meta.git.branch`). Prompt
-  `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (about 20 s;
+  `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (up to about 60 s;
   the rollout binds then), `session.list` gives `branch: "feat/retry"` and `youWroteAt` the
   prompt's time. `shot /`: footer `gpt-fake · billing-api · feat/retry · retry`, chip `you wrote 2m ago`;
   `"$VH" rpc settings.set '{"extensions":{"session-node":{"youWrote":false}}}'` and `shot` again: no
