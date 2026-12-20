@@ -19,7 +19,9 @@ A prompt with `manage_task` and `TaskId "<id>"` writes that task's kill, as agy 
 one for that `--model`, as agy refuses a model it does not know. With `FAKE_AGY_LIST_MODELS` that
 refusal is stderr alone: the error, then `Available models:` and 20 labels, exit 1. Each spawn appends
 its argv as one JSON line to `FAKE_AGY_LOG`. `-p /skills` prints the file `FAKE_AGY_SKILLS`
-after `FAKE_AGY_SKILLS_SLOW` seconds, or fails when it is not set; it is not logged.
+after `FAKE_AGY_SKILLS_SLOW` seconds, or fails when it is not set; it is not logged. `models`
+prints the file `FAKE_AGY_MODELS` (agy's `<id>\t<label>` lines), fails when that file is missing,
+and prints nothing when it is not set; it is not logged.
 """
 
 from __future__ import annotations
@@ -41,6 +43,14 @@ if "/skills" in argv:
         sys.exit(0)
     sys.stderr.write("error: no skills\n")
     sys.exit(2)
+if argv == ["models"]:
+    if listed := os.environ.get("FAKE_AGY_MODELS"):
+        try:
+            sys.stdout.write(open(listed).read())
+        except OSError:
+            sys.stderr.write("error: could not list models\n")
+            sys.exit(1)
+    sys.exit(0)
 
 if log := os.environ.get("FAKE_AGY_LOG"):
     with open(log, "a") as fh:
