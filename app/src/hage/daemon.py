@@ -67,7 +67,7 @@ from .adapters.base import (
     sessions_held,
 )
 from .adapters.models import REPORTED_MODEL, ModelCatalog, newest_reported, reported_update
-from .adapters.transcripts import in_flight, summarized
+from .adapters.transcripts import DEFAULT_BUDGET, in_flight, summarized
 from .agent_skill import AgentSkill
 from .asks import Asks, NoSuchOption, StandingGrantTooWide
 from .client import TURN_FAILED
@@ -6825,7 +6825,7 @@ class Daemon:
         if journal_only:
             awaited = self._awaited_turns(row.session_id)
             result = await loop.run_in_executor(
-                None, self._journal_read, row.session_id, cursor, awaited
+                None, self._journal_read, row.session_id, cursor, awaited, budget
             )
         else:
             with _transcript_must_exist(row, path):
@@ -7224,7 +7224,11 @@ class Daemon:
         return not path or (os.path.isfile(path) and os.path.getsize(path) == 0)
 
     def _journal_read(
-        self, session_id: str, cursor: Cursor | None, awaited: set[str] | None = None
+        self,
+        session_id: str,
+        cursor: Cursor | None,
+        awaited: set[str] | None = None,
+        budget: int | None = None,
     ) -> ReadResult:
         """The journal's updates after the cursor; a journal's seq is the cursor's offset. The
         seq is also the cursor's `journal`: a store read that follows shows no refused turn twice.
@@ -7240,18 +7244,26 @@ class Daemon:
                 ),
                 default=None,
             )
-        entries = [
+        window = [
             e
             for e in self.journal.entries(session_id)
             if e["seq"] > since and (held is None or e["seq"] < held)
         ]
+        budget = budget or DEFAULT_BUDGET
+        taken, used = 0, 0
+        while taken < len(window) and used < budget:
+            used += len(json.dumps(window[taken].get("update") or {}))
+            taken += 1
+        entries = window[:taken]
         last = entries[-1] if entries else None
         seq = last["seq"] if last else since
+        end = window[-1]["seq"] if window else since
         return ReadResult(
             updates=[e.get("update") or {} for e in entries],
-            cursor=Cursor(offset=seq, size=seq, inode=JOURNAL_CURSOR, journal=seq),
+            cursor=Cursor(offset=seq, size=end, inode=JOURNAL_CURSOR, journal=seq),
             read_at=time.time(),
             activity_at=last["at"] if last else 0.0,
+            truncated=taken < len(window),
         )
 
     def _journal_range(

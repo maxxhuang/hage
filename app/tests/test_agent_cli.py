@@ -143,6 +143,25 @@ async def test_budget_overrides_the_agent_read_budget_and_the_human_has_none_of_
     assert texts[2] in human and "more remains" not in human
 
 
+async def test_a_journal_read_stops_at_the_read_budget_too(
+    daemon: Daemon, paths: Paths, capsys, monkeypatch
+):
+    texts = [c * 10_000 for c in "xyz"]
+    target = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+    daemon.journal.begin(target, transcript_size=None)
+    for t in texts:
+        daemon.journal.append(target, {"sessionId": target, "update": _said(t)})
+    a = await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+    first = await _read_as(paths, capsys, monkeypatch, a, target, "--budget", "1")
+    assert texts[0] in first and texts[1] not in first
+    assert first.rstrip().endswith(
+        f"[more remains: run `hage read {target}` again for the next part,"
+        f" or `hage read {target} --rewind` to start over]"
+    )
+    rest = await _read_as(paths, capsys, monkeypatch, a, target)
+    assert texts[2] in rest and texts[0] not in rest and "more remains" not in rest
+
+
 async def _json(paths: Paths, capsys, *argv: str):
     capsys.readouterr()
     assert await run(paths, *argv, "--json") == 0
