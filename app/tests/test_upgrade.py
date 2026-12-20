@@ -280,7 +280,8 @@ def test_stale_dependencies_reinstall_the_checkout_with_nothing_to_pull(
     installed = upgrade.install_source(_source(work, branch="main"))
 
     assert installed.reinstalled
-    assert installed.note.endswith("reinstalled for dependencies out of date")
+    assert not installed.pulled
+    assert installed.note == "main is up to date; reinstalled for dependencies out of date"
     assert uv_calls == [
         ["tool", "install", "--python", "3.14", "--reinstall", "--editable", str(work / "app")]
     ]
