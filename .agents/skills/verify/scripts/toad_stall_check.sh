@@ -7,7 +7,8 @@
 #   all:  both, paused and resumed together.
 # After the pause it waits, then checks that each server and its apps still run, that a spare
 # runs, and that a reopen of each session gets its parked view back (the same view url).
-# Exits 1 on a lost view or no spare. Output goes to $EVIDENCE/toad-stall-<mode>-<time>/.
+# Exits 1 on a lost view, on no spare, or when a Toad server that ran before the pause is gone.
+# Output goes to $EVIDENCE/toad-stall-<mode>-<time>/.
 set -u
 HOW=$1; SECS=$2; SIDS=$3
 case "$HOW" in web|toad|all) ;; *) echo "unknown pause $HOW"; exit 2 ;; esac
@@ -35,10 +36,13 @@ grep -q " _spare " "$OUT/before.txt" || { echo "no spare before the pause"; exit
 PIDS=()
 case "$HOW" in web) PIDS=("$WEB_PID") ;; toad) PIDS=($(awk '{print "-"$1}' "$OUT/servers-before.txt")) ;;
   all) PIDS=("$WEB_PID" $(awk '{print "-"$1}' "$OUT/servers-before.txt")) ;; esac
-{ echo "pause ${PIDS[*]} for $SECS s"; ps -A -o pid=,ppid=,pgid=,stat=,command= | awk -v w="$WEB_PID" '$1==w || $2==w' | cut -c1-120; } | tee "$OUT/pause.txt"
+{ echo "pause ${PIDS[*]} for $SECS s"; ps -ww -A -o pid=,ppid=,pgid=,stat=,command= | awk -v w="$WEB_PID" '$1==w || $2==w' | cut -c1-120; } | tee "$OUT/pause.txt"
+trap 'kill -CONT "${PIDS[@]}" 2>/dev/null' EXIT
+trap 'exit 2' INT TERM HUP
 kill -STOP "${PIDS[@]}"
 sleep "$SECS"
 kill -CONT "${PIDS[@]}"
+trap - EXIT INT TERM HUP
 sleep 40
 
 servers > "$OUT/servers-after.txt"
