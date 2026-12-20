@@ -118,14 +118,20 @@ access. The points below say what hage protects, and what it stores, opens and r
   `hage web` records each Toad server it starts in `~/.hage/toad/servers.json` (mode 0600, under
   hage's home): its pid, its start time, its session id, its command line (which names the
   session's folder) and the pid of the `hage web` that started it. The record is dropped when the
-  server ends. At start, and at each probe tick (every 60 s, when a tab reports), `hage web` ends
+  server's process group has ended. At start, and at each probe tick (every 60 s, when a tab reports), `hage web` ends
   each recorded server that no view of its own holds, each recorded server whose `hage web` no
   longer runs, and each `toad acp ... --serve` child of its own process that has no record. A
   server of a `hage web` that still runs is left alone. The signal path: it
   reads the pid's start time with `ps -o lstart=` (`LC_ALL=C`), and sends SIGTERM to the server's
-  process group only while the pid and start time still match. It checks again before the SIGKILL
-  that follows after 3 s. A pid whose start time differs is never signalled. Matching never uses
-  a command name or a parent, and a `hage web` reads only its own home's record.
+  process group only while the pid and start time still match. Once the server's pid no longer
+  runs, it signals, each by its own pid and from one `ps -ww` read, each process whose process
+  group id is the server's pid and whose command line holds a word named `toad` or `acp-proxy`.
+  The command only narrows that choice: a process of another program in the group is left alone,
+  and a command alone never makes a process a target. It reads again before the SIGKILL that
+  follows after 3 s. A server pid that runs with another start time was reused, and one whose record has
+  no start time cannot be told from a reused pid: in both cases nothing is signalled and the record
+  is dropped. A `ps` read that fails or is cut keeps the record for the next sweep. Matching never
+  uses a parent, and a `hage web` reads only its own home's record.
 - **Hook shims.** For some agents, hage installs a small Python script (the hook shim) into the
   agent's hook settings. The agent runs it inside its own process tree, with the permissions of
   the agent. The shim sends the hook payload to the daemon socket and prints the reply. It

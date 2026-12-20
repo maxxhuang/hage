@@ -4934,13 +4934,16 @@ The page also acts:
   tab is leaving (`replaces`), so a reopen before the old socket closes takes that view back and
   does not make a second one. A `hage web` that ends without stopping its Toads (killed, crashed)
   leaves them running. Each Toad server it starts is recorded in `~/.hage/toad/servers.json` with
-  its pid, its start time and the pid of its `hage web`, and dropped when it ends. At start, and
+  its pid, its start time and the pid of its `hage web`, and dropped when its process group (the
+  Toad apps and proxies it started) has ended. At start, and
   every 60 s when a tab reports, `hage web` ends each recorded server that no view of its own
   holds, each recorded server whose `hage web` no longer runs, and each Toad server its own
   process started that has no record, logging each end. A server of a `hage web` that still runs
   is left alone, so a second `hage web` on the same home does not end the first one's servers.
   It signals a server only while its pid and start time still match, so a reused pid is left
-  alone. This covers only this home's servers, on macOS and Linux (`ps`); `HAGE_CONV_SWEEP=0`
+  alone; a Toad app or proxy of the server's group that outlives the server is ended by its own
+  pid, and a process of another program in that group is left alone.
+  This covers only this home's servers, on macOS and Linux (`ps`); `HAGE_CONV_SWEEP=0`
   turns it off. `POST /api/conversation/end` (token needed) ends one parked view: hage web uses it
   when a session is no longer driven. The bridge sums the resident memory (RSS) of the Toad servers, Toad apps and proxies
   it started, for all tabs; past the memory limit it ends the least
