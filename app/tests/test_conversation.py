@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import pytest
@@ -3026,9 +3026,7 @@ async def end_process(proc) -> None:
 
 
 async def real_group(*, other: bool = False):
-    """A Toad server's group: a leader that ends on TERM and a Toad app (a `toad` word in its
-    command line) that ignores TERM, as one with a busy loop does. With `other`, also a process of
-    another program that ends on TERM. Returns the leader and the members' pids, the app first."""
+    """A Toad server's group whose Toad app ignores TERM, as one with a busy loop does."""
     member = "import signal, sys, time\n{ignore}print('ready', flush=True)\ntime.sleep(600)"
     members = [(member.format(ignore="signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"), ["toad"])]
     if other:
@@ -3058,8 +3056,7 @@ async def end_group(leader, members: list[int]) -> None:
     await leader.wait()
 
 
-def broken_ps(directory: Path, how: str) -> str:
-    """A PATH whose `ps` fails (`fails`) or prints only the first lines of its table (`cut`)."""
+def path_with_broken_ps(directory: Path, how: Literal["fails", "cut"]) -> str:
     real = subprocess.run(
         ["which", "ps"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -3368,7 +3365,7 @@ async def test_a_sweep_whose_process_read_fails_keeps_the_record_for_the_next_sw
         await leader.wait()
         write_records(records_file(paths), [entry])
         with monkeypatch.context() as broken:
-            broken.setenv("PATH", broken_ps(tmp_path, how))
+            broken.setenv("PATH", path_with_broken_ps(tmp_path, how))
             first = Conversations(paths, toad=lambda: None, idle=30)
             first.warm()
             await wait_for(lambda: first._sweep_task is not None and first._sweep_task.done(), 10)

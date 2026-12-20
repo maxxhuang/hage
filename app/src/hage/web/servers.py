@@ -67,7 +67,6 @@ def write_records(path: Path, entries: Iterable[Entry]) -> None:
 
 class Process(NamedTuple):
     pgid: int
-    # `ps -o lstart=`, read with LC_ALL=C, so the text is the same at every read.
     started: str
     command: str
 
@@ -82,8 +81,6 @@ async def started_at(pids: Iterable[int]) -> dict[int, str]:
 
 
 async def _processes(*select: str) -> dict[int, Process] | None:
-    """Each process `select` names that runs (a zombie does not); None when `ps` could not run in
-    time."""
     try:
         ps = await asyncio.create_subprocess_exec(
             "ps",
@@ -152,18 +149,13 @@ def web_alive(pid: int) -> bool:
 
 
 class Left(Enum):
-    # The leader runs: its whole group is signalled.
-    LEADER = auto()
-    # Nothing of the group runs, or the pid was reused.
+    LEADER_RUNS = auto()
     ENDED = auto()
-    # The process read failed or was cut.
-    UNKNOWN = auto()
+    UNREAD = auto()
 
 
 @dataclass(frozen=True)
 class Members:
-    """The Toad processes left in the group of a leader that is gone, each signalled by pid."""
-
     pids: tuple[int, ...]
 
 
@@ -171,13 +163,14 @@ async def _left(entry: Entry, server: ToadServer | None) -> Left | Members:
     if entry.pid <= 1:
         return Left.ENDED
     if server is not None and server.returncode is None:
-        return Left.LEADER
+        return Left.LEADER_RUNS
     table = await _processes("-A")
-    if table is None or os.getpid() not in table:
-        return Left.UNKNOWN
+    whole = table is not None and os.getpid() in table
+    if not whole:
+        return Left.UNREAD
     if (leader := table.get(entry.pid)) is not None:
         runs = server is None and entry.started is not None and leader.started == entry.started
-        return Left.LEADER if runs else Left.ENDED
+        return Left.LEADER_RUNS if runs else Left.ENDED
     pids = tuple(p for p, row in table.items() if row.pgid == entry.pid and _toad(row.command))
     return Members(pids) if pids else Left.ENDED
 
@@ -205,13 +198,12 @@ async def _wait(entry: Entry, server: ToadServer | None) -> Left | Members:
 
 
 async def end(entry: Entry, reason: str, server: ToadServer | None = None) -> bool:
-    """Ends the process group of the server `entry` names: TERM, up to STOP_WAIT for the group to
-    end, KILL to what is left, and up to STOP_WAIT again. `server`, the process of a server this
-    `hage web` started, tells whether the leader runs; else the pid and start time of the record
-    must match. Returns whether the group has ended; a failed process read is not an end."""
+    """Ends the process group of the server `entry` names, TERM then KILL. `server`, a server this
+    `hage web` started, tells whether the leader runs. Returns whether the group has ended; a
+    failed process read is not an end."""
     left = await _left(entry, server)
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        if left is Left.ENDED or left is Left.UNKNOWN:
+        if left is Left.ENDED or left is Left.UNREAD:
             break
         log.info(
             "%s to a Toad server: pid %d, session %s, reason %s, %s, command %s",
