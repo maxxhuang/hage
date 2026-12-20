@@ -971,6 +971,8 @@ then follows it live. hage stays the one writer; each view is a full controller:
 - agy's own commands (`/help`, `/model`, `/clear`, …) are refused in every view and in
   `hage prompt`: `agy -p` cannot run them and would end. The session stays alive. Run them in
   agy's TUI. A skill typed as `/name` is sent.
+- In Toad's `/` list, a command name wider than half the list wraps in its column, so its
+  description keeps half the width.
 - An omp `task` card lists its subagents, one line each: `<name> — <state> — <current tool>`.
   omp sends this list only while the turn runs. A background `task` card stays running until
   every subagent it started ends (read from omp's transcript, every 2 s), then shows each one's
@@ -4889,7 +4891,8 @@ The page also acts:
   takes input later (the frame then shows under the message). An unsent prompt in Toad's prompt stays with its session: a Toad that
   starts again for it (after an eviction, a lost socket, a sleep, a bridge restart or a history
   switch) shows it in its prompt, and it is never sent by itself. It is kept in
-  `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared); two
+  `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared) or
+  holds only `/`, which opens the command list and is not kept; two
   browser tabs on one session share it, the last change wins. Only the web keeps this file: a
   Toad in Watch in Herdr keeps no draft. A conversation you leave stays open
   out of sight, so it comes back at once with its own Toad, socket and scroll place.
