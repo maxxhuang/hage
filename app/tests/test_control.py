@@ -561,7 +561,7 @@ async def test_daemon_stop_signals_the_pid_from_ping_when_update_status_never_an
 ):
     signalled = []
     servers = []
-
+    loop = asyncio.get_running_loop()
     answers = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
 
     async def daemon(reader, writer):
@@ -572,7 +572,7 @@ async def test_daemon_stop_signals_the_pid_from_ping_when_update_status_never_an
 
     def stop(pid: int, kind: str) -> bool:
         signalled.append(pid)
-        servers[0].close()
+        loop.call_soon_threadsafe(servers[0].close)
         return True
 
     monkeypatch.setattr(discovery, "stop_process", stop)
