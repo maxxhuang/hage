@@ -1296,7 +1296,7 @@ function updateCheckRow(label) {
 
 const ACCESS_ROWS = [
   ["read", "Read", "ls, read, show, activity, pending, task ls, watch, message ls, schedule ls, show, runs, run and help, and the other reads."],
-  ["talk", "Talk", "message send, reply and withdraw; schedule add of a message schedule."],
+  ["talk", "Talk", "message send, reply, withdraw and discard; schedule add of a message schedule."],
   ["organise", "Organise", "name, describe and assign its own session, task new, and task rename and set on its own task; search index, search unindex and the On disk rescan."],
   ["drive", "Drive", "new, prompt, resume, stop and cancel; never prompt, cancel or stop on its own session; search resume; schedule add of a prompt or a spawn, edit, rename, delete, pause, resume, run now, cancel and ask-cancel (a command schedule: pause only)."],
 ];
