@@ -19,6 +19,8 @@ Each fact has a tag:
 - **[M, first run]** read from the store of a first research run (2026-12-20, the same binary, the
   free model `opencode/deepseek-v4.1-flash-free`), whose commands were not recorded. Used only
   where this run could not repeat the turn (the free model had hit its limit).
+- **[M, observed, not logged]** seen here (in `ps` or `lsof` output, for example) on 2026-12-21,
+  but no saved log in the evidence folder holds it.
 - **[S]** read from the v2.6.6 source tree (tag v2.6.6), read 2026-12-21. Paths are under
   `packages/`.
 - **[I]** inferred from the measured facts. Not measured.
@@ -50,7 +52,11 @@ folders).
    `~/.claude/projects/<slug>/<uuid>.jsonl` with `entrypoint: "opencode"` on its records (§13).
    hage's claude reader and process scan will list these as claude sessions unless they filter
    on `entrypoint` and on the parent process. The OpenCode tool part names the uuid
-   (`native.sessionID`).
+   (`native.sessionID`), and the store's `kv` table maps each OpenCode session to its Claude Code
+   session (§13). OpenCode's own tool pipeline runs no Claude Code hook (#993, probe X2). But the
+   `claude` child runs the user's Claude Code hooks, although its argv has `disableAllHooks`
+   (`logs2/r2.tree7`, §13). So hage's claude hook can fire in an OpenCode session that uses this
+   provider.
 4. **Tool calls are on disk while they run** (unlike Cursor): the `tool` part is written as
    `running` when the call starts, with its input, and is updated in place to `completed` or
    `error` with the output (§6).
@@ -71,7 +77,7 @@ folders).
    `serve --port 0` (concerns 6, 19).
 9. **The desktop app's service writes the same store** as the CLI:
    `~/Library/Application Support/rune-opencode.stable/cli/<v>/opencode-cli serve --service`
-   holds `~/.local/share/opencode/opencode.db` (`lsof`, §5).
+   holds `~/.local/share/opencode/opencode.db` (`lsof`, §5) [M, observed, not logged].
 
 ## Summary
 
@@ -86,7 +92,7 @@ folders).
 | Tool start / end | `session_part` `type=tool`, `call_id`, `state.status` `running` → `completed` / `error`; `data.time` `created`, `ran`, `completed` |
 | End of turn | `session_message` `type=idle`, `outcome` `succeeded` / `failed`; row `time_idle`, `idle_outcome` |
 | Compaction | `session_message` `type=compaction` (`reason: manual`, `summary`) |
-| Title | `session_v2.title`, from a model side call about 10 s into the first turn; ` (fork #n)` on a fork |
+| Title | `session_v2.title`, from a model side call 4-10 s into the first turn; ` (fork #n)` on a fork |
 | Resume / fork | `-s <id>` (TUI and `run`), `-c` (latest in the cwd), `run --fork -s <id>`; the TUI prints `Continue  opencode -s <id>` at exit |
 | Shell env | `OPENCODE=1`, `OPENCODE_SESSION_ID=<ses-id>`, `OPENCODE_TERMINAL=1`, `AI_AGENT=opencode`, `AGENT=1` |
 | Subagents | child `session_v2` with `parent_id`; a `job` row (`kind=subagent`) while it runs; a `synthetic` `<background-result kind="subagent">` message in the parent |
@@ -149,8 +155,8 @@ null) and on `doorbell = 1`.
 - `directory`: the absolute cwd of the session. `slug`: two random words (`mighty-tiger`).
 - `version`: the opencode version that made the session (`2.6.6`).
 - `model`: JSON `{"id":"haiku","providerID":"claude-agent"}`.
-- `title`: `null` at first. A model side call sets it about 10 s into the first turn ("Shell env
-  grep with sleep", "Running sleep"). A short `run` that ended before the side call returned kept
+- `title`: `null` at first. A model side call sets it 4-10 s into the first turn (polls: 9.4, 4.6,
+  4.3 and 4.5 s; "Shell env grep with sleep", "Running sleep"). A short `run` that ended before the side call returned kept
   `title` null.
 - `project_id`: for a git folder, the hash of the repository's root commit (`git rev-list
   --max-parents=0 HEAD` gave the same 40 hex); for a folder that is not in git, another 40-hex
@@ -195,7 +201,9 @@ Columns: `message_id`, `session_id`, `ordinal`, `type`, `call_id`, `time_created
 
 - `event_sequence` has one row per session (`aggregate_id` = the session id) whose `seq` equals
   the highest `session_message.seq` of the session (23 for a session whose last message had seq
-  23). The `event` table had no rows for these sessions.
+  23). It also has rows for projects (`aggregate_id` = the project id): in the scratch store, 18
+  rows, 17 for the 17 sessions and 1 for one of the 8 projects. The `event` table had no rows for
+  these sessions.
 
 ## 3. Sign-in in a scratch home
 
@@ -209,7 +217,8 @@ Columns: `message_id`, `session_id`, `ordinal`, `type`, `call_id`, `time_created
   when a server starts for a project folder. Until it has run once, `opencode models` lists no
   `claude-agent/…` model and `run -m claude-agent/haiku` fails with `provider.no-route` "Model
   unavailable: claude-agent/haiku". After one `opencode acp` session the list is saved in the
-  `kv` table (key `plugin:<hex of "opencode.provider.claude-agent">:models`), and
+  `kv` table (key `plugin:<hex>:models`, where `<hex>` is the UTF-16 hex of the plugin id
+  `opencode.provider.claude-agent`, 4 hex digits per character), and
   `claude-agent/{haiku,sonnet,opus,fable,…}` work from then on.
 - **[M]** Without a connected provider, the default model is a free `opencode/…` model (the first
   run used `opencode/deepseek-v4.1-flash-free`); it failed with `provider.free-limit` "Free usage
@@ -217,7 +226,7 @@ Columns: `message_id`, `session_id`, `ordinal`, `type`, `call_id`, `time_created
 - **[M]** `auth list` also listed an `environment` credential for a provider whose API key was in
   the process environment. A scratch XDG home does not hide such credentials.
 - **[M]** Each claude-agent assistant message records the Claude plan's use in
-  `native.rateLimit` (`status: "allowed_warning"`, `seven_day.utilization: 0.64` here). No quota
+  `native.rateLimit` (`status`, and `utilization` for `five_hour` and `seven_day`). No quota
   error came during this research.
 
 ## 4. Who writes the store, and liveness (concerns 18, 36)
@@ -238,8 +247,8 @@ Columns: `message_id`, `session_id`, `ordinal`, `type`, `call_id`, `time_created
   --allowedTools=mcp__opencode__* --tools= --setting-sources= --strict-mcp-config
   --permission-mode=dontAsk --include-partial-messages --session-id=<uuid> [--no-session-persistence]
   --settings {"disableAllHooks":true}`. The side call (title) has `--no-session-persistence`.
-- **[M]** Under the service, a `claude` child stays after its turn ends (one was still there 20 s
-  after the idle message). hage's process scan sees it as a `claude` process (§5).
+- **[M, observed, not logged]** Under the service, a `claude` child stays after its turn ends (one
+  was still there 20 s after the idle message). hage's process scan sees it as a `claude` process (§5).
 - **[M]** `opencode models` with no flag, in a home with no live service, started a detached
   `opencode serve --service` (parent 1) that stayed after the command ended. `opencode service
   stop` ended it and removed `$XDG_STATE_HOME/opencode/service.json`.
@@ -284,13 +293,14 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
 - **[M]** TUI argv (`ps`): `~/.opencode/bin/opencode` (default mode), `opencode -s <ses-id>`,
   `opencode --standalone -s <ses-id>`. In default mode the TUI has no child and the service runs
   its turns; with `--standalone` it has one child, `opencode serve --stdio --port 0`.
-- **[M]** `lsof` of both TUIs showed no store file and no per-session file: only the log
+- **[M, observed, not logged]** `lsof` of both TUIs showed no store file and no per-session file: only the log
   (`$XDG_DATA_HOME/opencode/log/opencode.log`), the cwd and the binary. Only the server process
   (the service or the `serve --stdio` child) holds `opencode.db`, `-wal` and `-shm`.
 - So argv names a session only when the user passed `-s <id>`; a TUI started bare, or one that
   moved to another session, names none. Which session a TUI shows is not on disk [M]
   (`time_viewed` was set on a session a TUI had shown; not studied further).
-- **[M]** Desktop app (read from `ps` and `lsof` only; the service was not contacted): `…/Library/
+- **[M, observed, not logged]** Desktop app (read from `ps` and `lsof` only; the service was not
+  contacted): `…/Library/
   Application Support/rune-opencode.stable/cli/2.6.6-arm64-<hash>/opencode-cli serve --service`
   (parent 1) holds `~/.local/share/opencode/opencode.db`, and its child
   `~/.cache/opencode/bin/opencode-pty/<v>/opencode-pty daemon --runtime-dir
@@ -298,8 +308,9 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
 - **[M]** The service registration is `$XDG_STATE_HOME/opencode/service.json` (mode 0600, written
   at `service start`, removed at `service stop`, left behind by `kill -9`). Its content was not
   read (it holds the server password [S]). `$XDG_CONFIG_HOME/opencode/service.json` is a
-  different file: the service settings that `opencode service set` writes (`port`, `password`,
-  `disabled`, … [S] `cli/src/services/service-config.ts`).
+  different file: the service settings that `opencode service set` writes. In both scratch homes
+  of this research its keys were `password` and `port` [M] (keys only; the values were not read).
+  The source has also `disabled` [S] `cli/src/services/service-config.ts`.
 - **[M]** `opencode service status` printed `http://127.0.0.1:<port>` for a live service and
   `stopped` for a killed one whose registration was still on disk.
 - Process signature [I]: the TUI is `opencode` with no subcommand (flags only); the writers are
@@ -453,10 +464,18 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   stored the real output in its own part. The model then often said its tools were "denied"
   although they had run. The Claude transcript is therefore not a record of the tool results.
 - **[M]** A hook from the user's Claude Code setup (a transcript upload hook) ran as a child of
-  both `claude` processes, although the argv says `disableAllHooks` and `--setting-sources=`.
-  Where that hook is configured was not checked.
-- **[M]** Under the service a `claude` child stayed alive after its turn; under `run
-  --standalone` the children ended with the server.
+  both `claude` processes, although the argv says `disableAllHooks` and `--setting-sources=`
+  (`logs2/r2.tree7`). Where that hook is configured was not checked. Two layers differ here.
+  OpenCode's own tool pipeline runs no Claude Code hook (#993, probe X2). The `claude-agent`
+  provider's `claude` child runs the user's Claude Code hooks. So hage's claude hook can fire in
+  an OpenCode session that uses this provider.
+- **[M]** The store's `kv` table maps each OpenCode session to its Claude Code session: key
+  `plugin:<hex>:sessions/<ses-id>` (`<hex>` as in §3), value `{"claudeSessionID": "<uuid>",
+  "history": [{"hash", "claudeMessageID"}, …], "interrupted": false}`. The scratch store of this
+  run had 12 such rows. hage's claude reader can use this map to find the Claude Code transcripts
+  that OpenCode drove, and filter them out.
+- **[M, observed, not logged]** Under the service a `claude` child stayed alive after its turn;
+  under `run --standalone` the children ended with the server.
 
 ## Not measured
 
@@ -475,8 +494,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
 ## Side effects of this research
 
 - Real turns (about 20 small prompts) ran in scratch folders `…/opencode-research/column/w/w1` to
-  `w6` with scratch XDG homes `…/column/home` (first run) and `…/column/h2`. The Claude plan
-  showed 7-day use 64 % and no limit error.
+  `w6` with scratch XDG homes `…/column/home` (first run) and `…/column/h2`. No Claude plan limit
+  error came.
 - The claude-agent provider wrote Claude Code transcripts under
   `~/.claude/projects/-Users-<user>-Data-hage-evidence-opencode-research-column-w-w{2..6}/`
   (12 entries). A Claude Code hook from the user's setup (a transcript upload hook) ran with these
