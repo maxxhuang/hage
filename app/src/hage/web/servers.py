@@ -111,8 +111,7 @@ async def _processes(*select: str) -> dict[int, Process] | None:
 
 
 def _toad(command: str) -> bool:
-    """A Toad server, its app before and after it renames itself `toad`, the shell textual-serve
-    starts the app with, or hage's acp-proxy."""
+    """A Toad server, its app before and after it renames itself `toad`, or hage's acp-proxy."""
     return any(os.path.basename(word) == "toad" or word == "acp-proxy" for word in command.split())
 
 
