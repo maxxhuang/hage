@@ -73,8 +73,11 @@ def spawn_detached(command: list[str], log: Path) -> None:
 async def _granted(paths: Paths, caller_facts: CallerFacts, method: str) -> None:
     """Asks the daemon whether this caller may run the verb. A caller is checked only when a
     daemon runs: with none, no agent session can be running."""
-    if await ping(paths) is None:
-        return
+    if await ping(paths) is not None:
+        await _caller_granted(paths, caller_facts, method)
+
+
+async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) -> None:
     client = await Client.connect(paths)
     client.facts = await caller_facts(client)
     try:
@@ -93,12 +96,12 @@ async def daemon(
     yes: bool = False,
     no_resume: bool = False,
 ) -> int:
-    if action in ("start", "stop", "restart"):
+    if action in ("start", "restart"):
         await _granted(paths, caller_facts, "control.daemon")
     if action == "start":
         return await _start(paths)
     if action == "stop":
-        return await _stop(paths)
+        return await _stop(paths, caller_facts)
     if action == "restart":
         return await _restart(paths, caller_facts, Options(now=now, yes=yes, no_resume=no_resume))
     if action == "status":
@@ -242,6 +245,14 @@ async def _supervisor(paths: Paths) -> update.Supervisor | None:
         await client.close()
 
 
+async def _supervisor_or_unknown(paths: Paths) -> update.Supervisor | None:
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            return await _supervisor(paths)
+    except TimeoutError:
+        return None
+
+
 def _owner(supervisor: update.Supervisor | None) -> str:
     if supervisor is None:
         return "none: a command started it, and the next command that finds none starts it"
@@ -289,9 +300,21 @@ def _interrupted_text(count: int) -> str:
     return f"It interrupted {count} sessions; `hage resume --interrupted` resumes them."
 
 
-async def _stop(paths: Paths) -> int:
-    answer = await ping(paths)
-    job = _job_of(paths, await _supervisor(paths) if answer is not None else None)
+async def _stop(paths: Paths, caller_facts: CallerFacts) -> int:
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            answer = await ping(paths)
+    except TimeoutError:
+        print(
+            "hage daemon stop: the daemon takes connections but does not answer them, so the"
+            f" command sends it no signal. To end it, find its pid with `lsof -t {paths.lock}`,"
+            " then run `kill <pid>`.",
+            file=sys.stderr,
+        )
+        return 1
+    if answer is not None:
+        await _caller_granted(paths, caller_facts, "control.daemon")
+    job = _job_of(paths, await _supervisor_or_unknown(paths) if answer is not None else None)
     mark_stopped(paths, job)
     if job is not None and not await _job_stopped(paths, job):
         return 1

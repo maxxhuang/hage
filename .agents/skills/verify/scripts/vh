@@ -192,13 +192,14 @@ guard() {
   asks=$(mktemp "$HV_ROOT/guard-asks.XXXXXX")
   # A hage call reads the daemon through the CLI, so `hage web stop` does not break it. A list
   # that cannot be read is empty, as a web error reply was: a stopped daemon drives nothing.
-  # The reads never exec, and before `hage daemon …` they start no daemon, so
-  # `HV_EXEC=1 "$VH" hage daemon` runs the daemon. Any other command's read starts one, as before.
-  if [[ "$1" == cli ]]; then
-    local auto=(env)
-    [[ "${2:-}" == daemon ]] && auto=(env HAGE_AUTOSTART=0)
-    HV_EXEC= inst_env "${auto[@]}" "$PY" -m hage ls --all --archived --temp --json > "$sessions" 2>/dev/null || echo '{}' > "$sessions"
-    HV_EXEC= inst_env "${auto[@]}" "$PY" -m hage pending --json > "$asks" 2>/dev/null || echo '{}' > "$asks"
+  # The reads never exec. `hage daemon …` names no session, so it gets no reads: they would start
+  # a daemon, or wait with no end on one that takes connections but does not answer.
+  if [[ "$1" == cli && "${2:-}" == daemon ]]; then
+    echo '{}' > "$sessions"
+    echo '{}' > "$asks"
+  elif [[ "$1" == cli ]]; then
+    HV_EXEC= inst_env "$PY" -m hage ls --all --archived --temp --json > "$sessions" 2>/dev/null || echo '{}' > "$sessions"
+    HV_EXEC= inst_env "$PY" -m hage pending --json > "$asks" 2>/dev/null || echo '{}' > "$asks"
   else
     { raw_rpc session.list '{"span":"all","tempCwd":"show"}' > "$sessions" &&
       raw_rpc ask.pending '{}' > "$asks"; } || status=$?
