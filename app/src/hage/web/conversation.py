@@ -16,7 +16,6 @@ import logging
 import os
 import re
 import secrets
-import signal
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
@@ -42,7 +41,6 @@ from .retention import (
     process_table,
 )
 from .servers import (
-    STOP_WAIT,
     Entry,
     end,
     read_records,
@@ -674,17 +672,15 @@ class Conversations(SpareRefill, Retention):
 
     async def _kill(self, served: Served) -> None:
         process = served.process
+        ended = False
         try:
-            if process.returncode is None:
-                process.signal(signal.SIGTERM)
-                try:
-                    await asyncio.wait_for(process.wait(), STOP_WAIT)
-                except TimeoutError:
-                    process.signal(signal.SIGKILL)
-                    await process.wait()
+            entry = (await self._read_records()).get(process.pid) or Entry(
+                process.pid, None, served.session_id, "", os.getpid()
+            )
+            ended = await end(entry, "stop", process)
         finally:
             self._busy.discard(process.pid)
-            if process.returncode is not None:
+            if ended:
                 await self._forget(process.pid)
 
 

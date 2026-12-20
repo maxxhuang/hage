@@ -3025,6 +3025,37 @@ async def end_process(proc) -> None:
     await proc.wait()
 
 
+async def real_group():
+    """A Toad server's group: a leader that ends on TERM, and a member that ignores TERM, as a
+    Toad app with a busy loop does. Returns the leader and the member's pid."""
+    member = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "print('ready', flush=True)\n"
+        "time.sleep(600)"
+    )
+    code = (
+        "import subprocess, sys, time\n"
+        f"member = subprocess.Popen([sys.executable, '-c', {member!r}], stdout=subprocess.PIPE)\n"
+        "member.stdout.readline()\n"
+        "print(member.pid, flush=True)\n"
+        "time.sleep(600)"
+    )
+    leader = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", code, start_new_session=True, stdout=asyncio.subprocess.PIPE
+    )
+    return leader, int(await leader.stdout.readline())
+
+
+async def end_group(leader, member: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        if os.getpgid(member) == leader.pid:
+            os.kill(member, signal.SIGKILL)
+    if leader.returncode is None:
+        leader.kill()
+    await leader.wait()
+
+
 def records_file(paths) -> Path:
     return paths.home / "toad" / "servers.json"
 
@@ -3181,6 +3212,86 @@ async def test_a_recorded_server_whose_start_time_no_longer_matches_is_not_signa
         assert reused.returncode is None
     finally:
         await end_process(reused)
+
+
+def group_launch(toad: FakeToad, groups: list):
+    async def launch(argv, cwd, env, log_path):
+        await toad.launch(argv, cwd, env, log_path)
+        leader, member = await real_group()
+        groups.append((leader, member))
+        return ToadServer(leader)
+
+    return launch
+
+
+async def test_a_view_that_ends_after_its_server_leader_died_ends_the_rest_of_its_group(
+    paths, monkeypatch
+):
+    monkeypatch.setattr(servers, "STOP_WAIT", 0.5)
+    groups: list = []
+    views = Conversations(
+        paths, launch=group_launch(FakeToad(), groups), toad=lambda: ["toad"], idle=0.1
+    )
+    try:
+        view, _ = await views.open({"sessionId": "s_view", "cwd": str(paths.home)})
+        leader, member = groups[0]
+        os.kill(leader.pid, signal.SIGKILL)
+        await leader.wait()
+        assert alive(member)
+        await views.end(view.key)
+        await wait_for(lambda: not alive(member), 10)
+        await wait_for(lambda: not read_records(records_file(paths)))
+    finally:
+        await views.stop_all()
+        for leader, member in groups:
+            await end_group(leader, member)
+
+
+async def test_stopping_hage_web_ends_a_member_of_a_server_group_that_ignores_term(
+    paths, monkeypatch
+):
+    monkeypatch.setattr(servers, "STOP_WAIT", 0.5)
+    groups: list = []
+    views = Conversations(
+        paths, launch=group_launch(FakeToad(), groups), toad=lambda: ["toad"], idle=30
+    )
+    try:
+        await views.open({"sessionId": "s_stop", "cwd": str(paths.home)})
+        leader, member = groups[0]
+        await views.stop_all()
+        assert leader.returncode == -signal.SIGTERM
+        await wait_for(lambda: not alive(member), 10)
+        assert not read_records(records_file(paths))
+    finally:
+        await views.stop_all()
+        for leader, member in groups:
+            await end_group(leader, member)
+
+
+async def test_a_sweep_ends_the_group_of_a_recorded_server_whose_leader_is_gone_then_drops_it(
+    paths, monkeypatch
+):
+    monkeypatch.setenv("HAGE_CONV_SWEEP", "1")
+    monkeypatch.setattr(servers, "STOP_WAIT", 1.0)
+    leader, member = await real_group()
+    try:
+        entry = await recorded(leader)
+        os.kill(leader.pid, signal.SIGKILL)
+        await leader.wait()
+        write_records(records_file(paths), [entry])
+        first = Conversations(paths, toad=lambda: None, idle=30)
+        first.warm()
+        await asyncio.sleep(0.3)
+        await first.stop_all()
+        assert alive(member)
+        assert list(read_records(records_file(paths))) == [leader.pid]
+        second = Conversations(paths, toad=lambda: None, idle=30)
+        second.warm()
+        await wait_for(lambda: not alive(member), 10)
+        await wait_for(lambda: not read_records(records_file(paths)))
+        await second.stop_all()
+    finally:
+        await end_group(leader, member)
 
 
 async def test_a_live_hage_web_of_the_same_home_keeps_its_servers(paths, monkeypatch):
