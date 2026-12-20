@@ -2246,7 +2246,9 @@ lowest is the default agent until Settings names one. Every agent is one: the bu
   Settings → Extensions say **restart needed** until the next daemon start. Other extensions
   still reload at once. An adapter extension switched off stays in use until then: hage web
   still serves its icon, and `hage doctor` checks its agent as on and says "off at the next
-  daemon start".
+  daemon start". An adapter extension that fails to load or is skipped after a reload also
+  stays in use: `hage doctor` keeps its `FAIL` or `warn` line and adds "not loaded at the next
+  daemon start; until then the daemon runs its agents".
 - **An agent that is off** (`hage extensions off pi`, then a daemon start): hage does not find,
   list, start or show its sessions, and `agent.list` has no entry for it. Its rows stay in
   `hage.db` and come back when it is on again. Its hook stays installed and lets every call

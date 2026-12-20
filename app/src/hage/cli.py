@@ -2179,6 +2179,10 @@ def _doctor_extensions(
                 said.insert(0, "a local copy shadows the built-in")
         else:
             continue
+        if r["status"] in ("failed", "skipped") and r["id"] in runs_agents:
+            said.insert(
+                1, "not loaded at the next daemon start; until then the daemon runs its agents"
+            )
         if problems and flag == "off":
             continue
         lines.append(f"  {flag:<6}{r['id']}")
