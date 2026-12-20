@@ -229,9 +229,7 @@ def test_a_checkout_on_main_that_can_fast_forward_is_pulled(tmp_path):
     _push_from_peer(peer, "app/pyproject.toml", "version = 2\n")
     before = _git(work, "rev-parse", "HEAD")
 
-    pulled, note = upgrade._pull(work, _source(work, branch="main"))
-
-    assert (pulled, note) == (True, "pulled main")
+    assert upgrade._pull(work, _source(work, branch="main")) is None
     after = _git(work, "rev-parse", "HEAD")
     assert after != before
     assert upgrade._changed(work, work / "app", before, after)
@@ -242,18 +240,18 @@ def test_a_pull_is_skipped_for_a_dirty_checkout_another_branch_or_a_divergence(t
     work, peer = _repo(tmp_path)
     _push_from_peer(peer, "app/pyproject.toml", "version = 2\n")
 
-    assert upgrade._pull(work, _source(work, branch="main", dirty=True)) == (
-        False,
-        "pull skipped: the checkout has tracked changes",
+    assert (
+        upgrade._pull(work, _source(work, branch="main", dirty=True))
+        == "pull skipped: the checkout has tracked changes"
     )
-    assert upgrade._pull(work, _source(work, branch="feature")) == (
-        False,
-        "pull skipped: the checkout is on feature, not main",
+    assert (
+        upgrade._pull(work, _source(work, branch="feature"))
+        == "pull skipped: the checkout is on feature, not main"
     )
     _commit(work, "app/local.txt", "local\n")
-    assert upgrade._pull(work, _source(work, branch="main")) == (
-        False,
-        "pull skipped: main cannot fast-forward",
+    assert (
+        upgrade._pull(work, _source(work, branch="main"))
+        == "pull skipped: main cannot fast-forward"
     )
 
 
@@ -280,7 +278,8 @@ def test_stale_dependencies_reinstall_the_checkout_with_nothing_to_pull(
     installed = upgrade.install_source(_source(work, branch="main"))
 
     assert installed.reinstalled
-    assert installed.note.endswith("reinstalled for dependencies out of date")
+    assert not installed.pulled
+    assert installed.note == "main is up to date; reinstalled for dependencies out of date"
     assert uv_calls == [
         ["tool", "install", "--python", "3.14", "--reinstall", "--editable", str(work / "app")]
     ]
@@ -317,6 +316,7 @@ def test_an_unchanged_pyproject_does_not_reinstall(tmp_path, uv_calls, receipt):
     installed = upgrade.install_source(_source(work, branch="main"))
 
     assert installed.pulled and not installed.reinstalled
+    assert installed.note == "pulled main"
     assert uv_calls == []
 
 
