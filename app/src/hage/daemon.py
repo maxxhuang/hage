@@ -301,6 +301,19 @@ def _file_id(path: Path) -> tuple[int, int]:
     return (st.st_dev, st.st_ino)
 
 
+async def close_server(server: asyncio.Server, loop: asyncio.AbstractEventLoop) -> None:
+    """No wait_closed(): that would block on any client still connected, which a shutdown
+    must never depend on."""
+    if isinstance(loop, asyncio.SelectorEventLoop):
+        # Relies on asyncio's callback order: a selector loop's accept schedules the
+        # attach one loop turn later, and a close in between drops that socket unclosed.
+        for sock in server.sockets:
+            loop.remove_reader(sock.fileno())
+        await asyncio.sleep(0)
+    server.close()
+    server.close_clients()
+
+
 # A file's stat, and its WAL's when it has one: `_stat_key`.
 _StatKey = tuple[Any, ...]
 
@@ -1774,9 +1787,7 @@ class Daemon:
                     await live.agent.stop()
             live.close_watchers()
         if self._server is not None:
-            # close() unlinks the socket path; wait_closed() would block on any
-            # client still connected, which a shutdown must never depend on.
-            self._server.close()
+            await close_server(self._server, asyncio.get_running_loop())
             self._server = None
         for writer in list(self._clients):
             writer.close()
