@@ -426,6 +426,15 @@ def test_a_failed_process_listing_is_an_empty_table(monkeypatch) -> None:
     assert processes.table() == []
 
 
+def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_fails(
+    monkeypatch, tmp_path
+) -> None:
+    client = processes.Proc(7, 1, "Sun Dec  6 20:19:00 2026", ACP_ARGV)
+    monkeypatch.setattr(processes, "folder_of", lambda pid: None)
+    monkeypatch.setattr(processes, "table", lambda: [])
+    assert processes._used_elsewhere([client], str(tmp_path))
+
+
 def test_a_worker_and_a_process_share_one_key_type() -> None:
     proc = processes.Proc(7, 1, "Sun Dec  6 20:19:00 2026", ())
     worker = processes.Worker(7, "Sun Dec  6 20:19:00 2026", "/w")
