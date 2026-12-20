@@ -95,7 +95,8 @@ Preconditions: the baseline in `README.md`.
   from the Lanes card (`press:.lcard|helper`; the footer reads `idle · waits for a prompt`); then
   both views read `job` and the card's `.fam` has `data-lane="idle"`. As `sender` (append
   `CODEX_THREAD_ID`, see Gotchas), `hage message send helper …`, then `hage message show <id>
-  --json`: `delivered`, `why` null, `deliveredAt` 7 ms after `sentAt` (2026-12-20). `touch
+  --json`: `delivered`, `why` null, `deliveredAt` 7 ms after `sentAt` (2026-12-20). The message's
+  short turn makes a new Result, so both views read `result` again until it is seen. `touch
   "$HV_ROOT/home/helper-release"`: the journal has `turn_started from=agent` at the
   `usage_update`, and both views read only `running`. Before the fix (the prototype on
   `dce0f95`, 2026-12-18) the first subagent step opened a `from=agent` turn: the row read `turn:
