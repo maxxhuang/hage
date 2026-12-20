@@ -87,8 +87,18 @@ for (const layout of ["columns", "swimlanes", "matrix"]) {
       if (i.radius !== "12px") misses.push(`${at}: radius ${i.radius}`);
     }
     if (layout === "columns") {
+      const height = await evalJs(`(() => {
+        const lanes = [...document.querySelectorAll(".ext-lanes .lane")];
+        const long = lanes.reduce((a, b) => b.querySelectorAll(".lcard").length > a.querySelectorAll(".lcard").length ? b : a);
+        long.scrollIntoView({inline: "start", block: "start"});
+        return Math.ceil(long.getBoundingClientRect().bottom + scrollY + 24);
+      })()`);
+      await send("Emulation.setDeviceMetricsOverride", {width: 1440, height: Math.max(900, height), deviceScaleFactor: 1, mobile: false});
+      await sleep(800);
       const shot = await send("Page.captureScreenshot", {format: "png"});
       writeFileSync(`${outDir}/${prefix}-columns-${theme}.png`, Buffer.from(shot.result.data, "base64"));
+      await send("Emulation.setDeviceMetricsOverride", {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
+      await sleep(800);
     }
   }
 }
