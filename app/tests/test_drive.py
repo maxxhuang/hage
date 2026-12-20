@@ -272,6 +272,8 @@ class RefusedSession(FakeAgentSession):
 
     async def prompt(self, text: str) -> str:
         self.prompts.append(text)
+        if self.held:
+            await self.held.pop(0)
         raise OperationUnavailable("Upgrade your plan to continue")
 
 
@@ -442,6 +444,37 @@ async def test_a_journal_read_cut_inside_a_refused_turn_shows_its_end_when_the_s
         after = await call(paths, "session.read", {"sessionId": sid})
     assert cut["journal"] is True and cut["truncated"] is True
     assert [u["sessionUpdate"] for u in cut["updates"]] == ["turn_started"]
+    assert after["journal"] is False
+    assert [u.get("error") for u in after["updates"] if u["sessionUpdate"] == "turn_ended"] == [
+        "Upgrade your plan to continue"
+    ]
+    assert [u["content"]["text"] for u in after["updates"] if "content" in u] == ["stored"]
+
+
+async def test_a_journal_read_inside_an_open_turn_shows_its_refused_end_when_the_store_appears(
+    paths: Paths, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr("hage.daemon.READ_PATH_MISS_SECONDS", 0.0)
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 0.5)
+    adapter = Refusing()
+    store = tmp_path / "store.db"
+    adapter.read_path_for = lambda chat: str(store) if store.exists() else None
+    async with running_daemon(paths, adapter) as d:
+        sid, agent = await session(paths, adapter)
+        turn = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "prompt sent")
+        during = await call(paths, "session.read", {"sessionId": sid})
+        turn.set_result("end_turn")
+        await until(lambda: not d.live[sid].turns, "refused turn ended")
+        await refusal_decided(paths, sid)
+        store.write_text("store")
+        adapter.records[str(store)] = [
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "stored"}}
+        ]
+        after = await call(paths, "session.read", {"sessionId": sid})
+    assert during["journal"] is True and during["truncated"] is False
+    assert "turn_ended" not in [u["sessionUpdate"] for u in during["updates"]]
     assert after["journal"] is False
     assert [u.get("error") for u in after["updates"] if u["sessionUpdate"] == "turn_ended"] == [
         "Upgrade your plan to continue"

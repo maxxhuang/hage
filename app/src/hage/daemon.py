@@ -740,6 +740,44 @@ def _interleaved(
     return out
 
 
+def _journal_turns_of(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The turns of these journal entries in the store's turn shape. An offset here is minus
+    the journal's seq, so it is never a store offset (#886, #890)."""
+    turns: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        update = entry.get("update") or {}
+        kind, request_id = update.get("sessionUpdate"), update.get("requestId")
+        if kind == "turn_started":
+            turns[request_id] = {
+                "start_offset": -entry["seq"],
+                "transcript_size": entry.get("transcriptSize"),
+                "end_offset": None,
+                "started_at": entry["at"],
+                "ended_at": None,
+                "end_reason": None,
+                "source": _JOURNAL_SOURCES.get(update.get("from"), "human"),
+                "ext": update.get("extension"),
+                "sender": update.get("sender"),
+                "hop": update.get("hop", 0),
+                "request_id": request_id,
+                "origin": update.get("from"),
+                "request": update.get("prompt"),
+                "error": None,
+                "journal": True,
+            }
+        elif kind == "turn_ended" and request_id in turns:
+            turn = turns[request_id]
+            turn.update(
+                end_offset=-entry["seq"],
+                ended_at=entry["at"],
+                end_reason="error"
+                if update.get("error")
+                else ACP_ENDED.get(update.get("stopReason") or "", "unknown"),
+                error=update.get("error"),
+            )
+    return list(turns.values())
+
+
 def _journal_limit_ok(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
@@ -7230,26 +7268,22 @@ class Daemon:
         awaited: set[str] | None = None,
         budget: int | None = None,
     ) -> ReadResult:
-        """The journal's updates after the cursor; a journal's seq is the cursor's offset. The
-        cursor's `journal` is that seq, or the seq before a turn the read cut: a store read that
-        follows shows each refused turn the read did not finish, and none it did. The journal
-        stops before an errored turn in `awaited`: its store takes its place (#898)."""
+        """The journal's updates after the cursor. The cursor's offset is the last seq returned.
+        Its `journal` mark is that seq, or the seq before the first turn the read did not finish,
+        so a store read that follows shows each refused turn the reader has not seen whole. The
+        journal stops before an errored turn in `awaited`: its store takes its place (#898)."""
         since = cursor.offset if cursor else 0
-        held = None
-        if awaited:
-            held = min(
-                (
-                    -t["start_offset"]
-                    for t in self._journal_turns(session_id)
-                    if t["error"] and t["request_id"] in awaited
-                ),
-                default=None,
-            )
-        window = [
-            e
-            for e in self.journal.entries(session_id)
-            if e["seq"] > since and (held is None or e["seq"] < held)
-        ]
+        logged = self.journal.entries(session_id)
+        turns = _journal_turns_of(logged)
+        held = min(
+            (
+                -t["start_offset"]
+                for t in turns
+                if awaited and t["error"] and t["request_id"] in awaited
+            ),
+            default=None,
+        )
+        window = [e for e in logged if e["seq"] > since and (held is None or e["seq"] < held)]
         budget = budget or DEFAULT_BUDGET
         taken, used = 0, 0
         while taken < len(window) and used < budget:
@@ -7259,24 +7293,20 @@ class Daemon:
         last = entries[-1] if entries else None
         seq = last["seq"] if last else since
         end = window[-1]["seq"] if window else since
-        truncated = taken < len(window)
-        journal = seq
-        if truncated:
-            journal = min(
-                (
-                    -t["start_offset"] - 1
-                    for t in self._journal_turns(session_id)
-                    if -t["start_offset"] <= seq
-                    and (t["end_offset"] is None or -t["end_offset"] > seq)
-                ),
-                default=seq,
-            )
+        journal_mark = min(
+            (
+                -t["start_offset"] - 1
+                for t in turns
+                if -t["start_offset"] <= seq and (t["end_offset"] is None or -t["end_offset"] > seq)
+            ),
+            default=seq,
+        )
         return ReadResult(
             updates=[e.get("update") or {} for e in entries],
-            cursor=Cursor(offset=seq, size=end, inode=JOURNAL_CURSOR, journal=journal),
+            cursor=Cursor(offset=seq, size=end, inode=JOURNAL_CURSOR, journal=journal_mark),
             read_at=time.time(),
             activity_at=last["at"] if last else 0.0,
-            truncated=truncated,
+            truncated=taken < len(window),
         )
 
     def _journal_range(
@@ -7299,41 +7329,7 @@ class Daemon:
         return updates, False
 
     def _journal_turns(self, session_id: str) -> list[dict[str, Any]]:
-        """The journal's turns in the store's turn shape. An offset here is minus the journal's
-        seq, so it is never a store offset (#886, #890)."""
-        turns: dict[str, dict[str, Any]] = {}
-        for entry in self.journal.entries(session_id):
-            update = entry.get("update") or {}
-            kind, request_id = update.get("sessionUpdate"), update.get("requestId")
-            if kind == "turn_started":
-                turns[request_id] = {
-                    "start_offset": -entry["seq"],
-                    "transcript_size": entry.get("transcriptSize"),
-                    "end_offset": None,
-                    "started_at": entry["at"],
-                    "ended_at": None,
-                    "end_reason": None,
-                    "source": _JOURNAL_SOURCES.get(update.get("from"), "human"),
-                    "ext": update.get("extension"),
-                    "sender": update.get("sender"),
-                    "hop": update.get("hop", 0),
-                    "request_id": request_id,
-                    "origin": update.get("from"),
-                    "request": update.get("prompt"),
-                    "error": None,
-                    "journal": True,
-                }
-            elif kind == "turn_ended" and request_id in turns:
-                turn = turns[request_id]
-                turn.update(
-                    end_offset=-entry["seq"],
-                    ended_at=entry["at"],
-                    end_reason="error"
-                    if update.get("error")
-                    else ACP_ENDED.get(update.get("stopReason") or "", "unknown"),
-                    error=update.get("error"),
-                )
-        return list(turns.values())
+        return _journal_turns_of(self.journal.entries(session_id))
 
     def _activity_source(self, row: Any) -> tuple[AgentAdapter | None, str | None]:
         """The adapter and store path of a session; no path when its journal is the record.
