@@ -267,6 +267,57 @@ async def test_a_sweep_keeps_the_worker_of_a_dead_acp_while_another_chat_uses_it
     await first.stop()
 
 
+def path_with_cut_ps(directory: Path, missing: int) -> str:
+    """A `ps` that lists every process but `missing`, then fails, as a ps cut short does."""
+    real = shutil.which("ps")
+    script = directory / "cut" / "ps"
+    script.parent.mkdir()
+    script.write_text(f"#!/bin/sh\n{real} \"$@\" | awk -v gone={missing} '$1 != gone'\nexit 1\n")
+    script.chmod(0o755)
+    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_worker(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_cut_ps(tmp_path, found["worker"][0]))
+        await adapter.sweep_processes()
+    assert alive(found["worker"][0])
+
+    await adapter_for(fake, tmp_path).sweep_processes()
+    assert not alive(found["worker"][0]), "a later daemon still knows the worker"
+    assert not alive(found["child"][0])
+    await session.stop()
+
+
+async def test_a_sweep_whose_process_read_fails_keeps_a_worker_another_chat_uses(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    first = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    second = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_cut_ps(tmp_path, found["acp"][1]))
+        await adapter.sweep_processes()
+    assert alive(found["worker"][0]), "the second chat still uses the worker"
+    assert alive(found["child"][0])
+
+    await second.stop()
+    assert not alive(found["worker"][0])
+    await first.stop()
+
+
 async def test_a_recorded_worker_under_another_start_time_is_not_ended(tmp_path, folder) -> None:
     sleeper = subprocess.Popen(["sleep", "30"])
     try:
