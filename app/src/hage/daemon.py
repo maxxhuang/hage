@@ -7232,8 +7232,7 @@ class Daemon:
     ) -> ReadResult:
         """The journal's updates after the cursor; a journal's seq is the cursor's offset. The
         seq is also the cursor's `journal`: a store read that follows shows no refused turn twice.
-        The journal stops before an errored turn in `awaited`: its store takes its place (#898).
-        Whole entries, until their JSON reaches the budget, as a store read (#977)."""
+        The journal stops before an errored turn in `awaited`: its store takes its place (#898)."""
         since = cursor.offset if cursor else 0
         held = None
         if awaited:
