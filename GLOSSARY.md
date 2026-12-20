@@ -83,9 +83,10 @@ again and is not tried again unless the human asks. A
 message can ask to **wake** the recipient: if the sender may wake, hage resumes an exited session to
 deliver it. A wake never takes over a session that is live in a terminal.
 
-A session sends, replies to and withdraws a message through hage, which finds the sending session
+A session sends, replies to, withdraws and discards a message through hage, which finds the sending session
 itself; a caller that is not a session (the human in a plain terminal) cannot send. Only the
-recipient replies, and only the sender withdraws. A delivered message has a header that names the
+recipient replies, and only the sender withdraws: an open message, or any held one, which is then
+never delivered. The recipient can **discard** a held or failed message, as the human can. A delivered message has a header that names the
 sender and says that the message is from an agent, not the user, so it gives no permission. The
 address `assistant` names the Assistant; hage can have more than one Assistant later.
 
