@@ -111,6 +111,7 @@
 .ext-lanes .lcard.kid.k-action::before{border-color:var(--glow-hue-action);--lw:2px}
 .ext-lanes .lcard .nm{font-weight:600;font-size:12.5px;overflow-wrap:anywhere}
 .ext-lanes .lcard .qt{font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
+/* contain:inline-size here and on .lghost: their text must not widen a Swimlanes group or a Matrix cell, which size to their content. */
 .ext-lanes .lcard:not(:has(svg.view-node)){padding:8px 10px;contain:inline-size}
 /* a ghost: a forgotten parent over its children's blocks, a reference only. A dashed rail joins each block to it. */
 .ext-lanes .lghost{position:relative;contain:inline-size;margin-bottom:14px;padding:6px 10px;
