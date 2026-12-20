@@ -8,6 +8,7 @@
 # After the pause it waits, then checks that each server and its apps still run, that a spare
 # runs, and that a reopen of each session gets its parked view back (the same view url).
 # Exits 1 on a lost view or no spare. Output goes to $EVIDENCE/toad-stall-<mode>-<time>/.
+# Give each run new sessions: the open waits for the replay end, which a kept view does not show again.
 set -u
 HOW=$1; SECS=$2; SIDS=$3
 case "$HOW" in web|toad|all) ;; *) echo "unknown pause $HOW"; exit 2 ;; esac
