@@ -56,21 +56,21 @@ const MEASURE = String.raw`(() => {
   return {theme: document.documentElement.dataset.theme, card, groupBefore: Math.round(groupBefore), groupAfter: Math.round(groupAfter), items};
 })()`;
 
+const base = `http://127.0.0.1:${port}`;
+const token = /name="hage-token" content="([^"]*)"/.exec(await (await fetch(`${base}/`)).text())[1];
+const setTheme = (theme) => fetch(`${base}/api/settings`, {method: "PUT", body: JSON.stringify({theme}),
+  headers: {"X-Hage-Token": token, "Content-Type": "application/json"}}).then((r) => { if (!r.ok) throw new Error(`settings ${r.status}`); });
+const themeNow = () => evalJs("document.documentElement.dataset.theme");
 const report = {}, misses = [];
 await send("Emulation.setDeviceMetricsOverride", {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-for (const layout of ["columns", "swimlanes", "matrix"]) {
-  await send("Page.navigate", {url: `http://127.0.0.1:${port}/?view=lanes.lanes`});
-  await sleep(3000);
-  await evalJs(`localStorage.setItem("hage.lanes.layout", ${JSON.stringify(layout)}); localStorage.setItem("hage.window", "all")`);
-  await send("Page.navigate", {url: `http://127.0.0.1:${port}/?view=lanes.lanes`});
-  await sleep(6000);
-  for (const theme of ["light", "dark"]) {
-    // The page can write its own theme back after load: set it until it holds.
-    for (let n = 0; n < 6; n++) {
-      await evalJs(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-      await sleep(800);
-      if (await evalJs("document.documentElement.dataset.theme") === theme) break;
-    }
+for (const theme of ["light", "dark"]) {
+  await setTheme(theme);
+  for (const layout of ["columns", "swimlanes", "matrix"]) {
+    await send("Page.navigate", {url: `${base}/?view=lanes.lanes`});
+    await sleep(3000);
+    await evalJs(`localStorage.setItem("hage.lanes.layout", ${JSON.stringify(layout)}); localStorage.setItem("hage.window", "all")`);
+    await send("Page.navigate", {url: `${base}/?view=lanes.lanes`});
+    await sleep(6000);
     const r = await evalJs(MEASURE);
     const at0 = `${layout}-${theme}`;
     if (r.theme !== theme) misses.push(`${at0}: theme the page reads ${r.theme}`);
@@ -94,14 +94,15 @@ for (const layout of ["columns", "swimlanes", "matrix"]) {
         return Math.ceil(long.getBoundingClientRect().bottom + scrollY + 24);
       })()`);
       await send("Emulation.setDeviceMetricsOverride", {width: 1440, height: Math.max(900, height), deviceScaleFactor: 1, mobile: false});
-      await sleep(800);
+      await sleep(1500);
       const shot = await send("Page.captureScreenshot", {format: "png"});
+      if (await themeNow() !== theme) misses.push(`${at0}: theme of the shot ${await themeNow()}`);
       writeFileSync(`${outDir}/${prefix}-columns-${theme}.png`, Buffer.from(shot.result.data, "base64"));
       await send("Emulation.setDeviceMetricsOverride", {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-      await sleep(800);
     }
   }
 }
+await setTheme("light");
 writeFileSync(`${outDir}/${prefix}.json`, JSON.stringify(report, null, 2));
 for (const [k, r] of Object.entries(report)) {
   console.log(k, `group ${r.groupBefore}->${r.groupAfter}`, "widths",
