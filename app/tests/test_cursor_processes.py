@@ -267,12 +267,13 @@ async def test_a_sweep_keeps_the_worker_of_a_dead_acp_while_another_chat_uses_it
     await first.stop()
 
 
-def path_with_cut_ps(directory: Path, missing: int) -> str:
-    """A `ps` that lists every process but `missing`, then fails, as a ps cut short does."""
+def path_with_ps_that_drops_then_fails(directory: Path, missing_pid: int) -> str:
     real = shutil.which("ps")
     script = directory / "cut" / "ps"
     script.parent.mkdir()
-    script.write_text(f"#!/bin/sh\n{real} \"$@\" | awk -v gone={missing} '$1 != gone'\nexit 1\n")
+    script.write_text(
+        f"#!/bin/sh\n{real} \"$@\" | awk -v gone={missing_pid} '$1 != gone'\nexit 1\n"
+    )
     script.chmod(0o755)
     return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
 
@@ -287,7 +288,7 @@ async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_wo
     await until_dead(found["acp"][0])
 
     with monkeypatch.context() as broken:
-        broken.setenv("PATH", path_with_cut_ps(tmp_path, found["worker"][0]))
+        broken.setenv("PATH", path_with_ps_that_drops_then_fails(tmp_path, found["worker"][0]))
         await adapter.sweep_processes()
     assert alive(found["worker"][0])
 
@@ -308,7 +309,7 @@ async def test_a_sweep_whose_process_read_fails_keeps_a_worker_another_chat_uses
     await until_dead(found["acp"][0])
 
     with monkeypatch.context() as broken:
-        broken.setenv("PATH", path_with_cut_ps(tmp_path, found["acp"][1]))
+        broken.setenv("PATH", path_with_ps_that_drops_then_fails(tmp_path, found["acp"][1]))
         await adapter.sweep_processes()
     assert alive(found["worker"][0]), "the second chat still uses the worker"
     assert alive(found["child"][0])
