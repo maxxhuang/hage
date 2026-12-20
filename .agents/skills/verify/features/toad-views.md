@@ -46,6 +46,13 @@ history does not change.
   stops only the `hage web` pid (TERM), and reports which recorded pid is still alive (`stop-check/`).
   `scripts/toad_group_end_check.sh <session> view|webstop|sweep` (#982) pauses (SIGSTOP) a server's
   `toad` app, kills only its leader, ends the server one way, and exits 1 when a process of its group outlives it.
+- `toad-views-pause` (#1000): a parked view and the spare outlive a pause of hage web or of a Toad
+  server, as after a slow wake from sleep. `scripts/toad_stall_check.sh <web|toad|all> <seconds>
+  <A,B,C>` parks a view of each session, pauses by exact pid (SIGSTOP) the hage web pid, the
+  process group of each Toad server, or both, then resumes them (SIGCONT). After 40 s it checks that
+  each server and a spare still run, and that a reopen of each session gets the same view url. It
+  exits 1 on a lost view or no spare. Use `web 40` (more than Toad's 15 s ping and 7.5 s pong wait)
+  and `toad 50` (more than hage web's 20 s ping and 20 s pong wait).
 - `toad-views-refill` (#744): after a hage web restart (`vh restart-web`), the first tab's report
   refills the free kept slots with the sessions opened last, most recent first, one at a time, and
   never a used view or an agent start. `conversation_refill.mjs` (see "Driving it with vh") proves
