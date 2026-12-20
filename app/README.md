@@ -206,6 +206,8 @@ nobody, and agy's own policy decides.
 Each agent's version on which all of hage's real-agent tests last passed, and the date of that
 run. The tests run before each release (`just test-real`), and that run writes this table. hage
 may work on other versions too. The version is the one `hage doctor` reads from the named binary.
+When an installed agent is newer than its tested version, `hage doctor` warns. The warning changes
+nothing else: no feature becomes unavailable.
 
 | Agent | Tested with | Date |
 |---|---|---|
@@ -1458,7 +1460,7 @@ registry file. The claude hook is PARTIAL when an install is older than a hook e
 observes: its row "Answers given at claude's own dialog reach hage" is too old until
 `hage hook install --agent claude`. "pi-acp is the pinned version 0.0.34" reads the version in the
 npm package that the `pi-acp` on PATH belongs to, since pi-acp prints none. Then it lists the **features** by group (`core`, one group per agent,
-`inference`, `herdr`, `toad`, `models`), each with its state: `ok`, `FAIL` (a required feature is
+`inference`, `herdr`, `toad`, `models`, `tested versions`), each with its state: `ok`, `FAIL` (a required feature is
 unavailable), `warn` (an optional one is), `off` (you switched it off, for example
 `HAGE_INFERENCE=off` for History text, the `inferred` extension's Subject and Activity and its
 suggested session name, the
@@ -1475,6 +1477,13 @@ catalog ("models known for codex: 40, refreshed 2h ago"), and the last failed re
 time. An agent with no list hage can ask for (claude) says "none yet; it fills from driven
 sessions" until a driven session fills it. The group only reads the store: it starts no refresh
 and needs no daemon (`hage models <agent> --refresh` asks for one).
+
+The `tested versions` group has one line for each agent whose binary works. It sets the installed
+version against the version in "Tested with". A newer version is `warn`, with the two versions, the
+date and where to report a problem; it is not an error, and it does not change the exit code or any
+feature. A version that is the same or older is `ok`. `--` means that hage could not read the
+installed version, or that the agent is not tested yet. `hage doctor --problems` prints only the
+`warn` lines.
 
 `claude-agent-acp` is two processes, and the inner one lingers 2.1–4.8 s writing the
 transcript after the outer exits. Re-attaching into that window races the write, so a

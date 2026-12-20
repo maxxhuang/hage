@@ -983,3 +983,106 @@ def test_a_daemon_stopped_on_purpose_is_a_problem_that_names_the_start(home):
     diagnosed = feature(preflight.diagnose(paths), "daemon-stopped")
     assert diagnosed.state == "unavailable"
     assert "hage daemon start" in unmet(diagnosed, "daemon-stopped").check.fix.commands[0]
+
+
+def _tested_with(monkeypatch, tmp_path, **tested: tuple[str | None, str | None]) -> None:
+    """Each named agent gets this tested-with version; an agent not named has none."""
+    for agent, (version, date) in tested.items():
+        (tmp_path / f"{agent}.json").write_text(
+            json.dumps({"check": agent, "version": version, "date": date})
+        )
+    monkeypatch.setattr(
+        "hage.adapters.base.tested_file",
+        lambda adapter: tmp_path / f"{type(adapter).__name__.removesuffix('Adapter').lower()}.json",
+    )
+
+
+async def _doctor_out(home, capsys, *args: str) -> tuple[int, str]:
+    code = await _main(["--home", str(home), "doctor", *args])
+    return code, capsys.readouterr().out
+
+
+def _installed_pi(bin_dir, version: str) -> None:
+    for name in REQUIRED_BINARIES:
+        script(bin_dir, name)
+    script(bin_dir, "pi", f'echo "pi/{version}"')
+
+
+async def test_doctor_warns_when_an_agent_is_newer_than_its_tested_version(
+    bin_dir, home, capsys, monkeypatch, tmp_path
+):
+    _installed_pi(bin_dir, "99.0.0")
+    _tested_with(monkeypatch, tmp_path, pi=("1.1.0", "2026-12-19"))
+    code, out = await _doctor_out(home, capsys)
+    assert code == 0
+    assert "tested versions" in out
+    assert "warn  pi: 99.0.0 is newer than 1.1.0, tested 2026-12-19" in out
+    assert "fix: it works, but hage was not tested with this version" in out
+    assert "FAIL" not in out and "unavailable" not in out
+
+
+async def test_doctor_problems_shows_the_newer_than_tested_warning_and_keeps_the_exit_code(
+    bin_dir, home, capsys, monkeypatch, tmp_path
+):
+    _installed_pi(bin_dir, "99.0.0")
+    _tested_with(monkeypatch, tmp_path, pi=("1.1.0", "2026-12-19"))
+    code, out = await _doctor_out(home, capsys, "--problems")
+    assert code == 0
+    assert "all checks pass" not in out
+    assert "warn  pi: 99.0.0 is newer than 1.1.0, tested 2026-12-19" in out
+    assert not [line for line in out.splitlines() if line.split()[:1] == ["ok"]]
+
+
+@pytest.mark.parametrize(
+    ("installed", "said"),
+    [("1.1.0", "is the same as"), ("1.0.9", "is older than")],
+)
+async def test_doctor_does_not_warn_for_an_agent_at_or_below_its_tested_version(
+    bin_dir, home, capsys, monkeypatch, tmp_path, installed, said
+):
+    _installed_pi(bin_dir, installed)
+    _tested_with(monkeypatch, tmp_path, pi=("1.1.0", "2026-12-19"))
+    code, out = await _doctor_out(home, capsys)
+    assert code == 0
+    assert f"ok    pi: {installed} {said} 1.1.0, tested 2026-12-19" in out
+    assert "newer than" not in out
+    _, problems = await _doctor_out(home, capsys, "--problems")
+    assert "pi:" not in problems
+
+
+async def test_doctor_says_when_an_agent_version_cannot_be_read(
+    bin_dir, home, capsys, monkeypatch, tmp_path
+):
+    _installed_pi(bin_dir, "1.1.0")
+    script(bin_dir, "omp", 'echo "omp build abc"')
+    _tested_with(monkeypatch, tmp_path, omp=("17.4.0", "2026-12-19"))
+    code, out = await _doctor_out(home, capsys)
+    assert code == 0
+    assert "--    omp: could not read its version; tested with 17.4.0 (2026-12-19)" in out
+    assert "newer than" not in out
+    _, problems = await _doctor_out(home, capsys, "--problems")
+    assert "omp:" not in problems
+
+
+async def test_doctor_says_when_an_agent_has_no_tested_version(
+    bin_dir, home, capsys, monkeypatch, tmp_path
+):
+    _installed_pi(bin_dir, "99.0.0")
+    _tested_with(monkeypatch, tmp_path, pi=(None, None))
+    code, out = await _doctor_out(home, capsys)
+    assert code == 0
+    assert "--    pi: 99.0.0; not tested yet" in out
+    assert "newer than" not in out
+    _, problems = await _doctor_out(home, capsys, "--problems")
+    assert "pi:" not in problems
+
+
+async def test_doctor_says_nothing_of_the_tested_version_of_an_agent_that_is_not_installed(
+    bin_dir, home, capsys, monkeypatch, tmp_path
+):
+    for name in REQUIRED_BINARIES:
+        if name != "pi":
+            script(bin_dir, name)
+    _tested_with(monkeypatch, tmp_path, pi=("1.1.0", "2026-12-19"))
+    _, out = await _doctor_out(home, capsys)
+    assert "tested versions" not in out
