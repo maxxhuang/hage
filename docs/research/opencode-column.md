@@ -277,4 +277,217 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
   `time_suspended`, ran a new model turn and wrote `idle` `succeeded`. So any client that starts
   the user's service (the TUI in default mode, the desktop app, `opencode service start`) runs
   a turn for every session that a crashed writer left suspended, a session that hage's own
-  `opencode acp` ran included.
+  `opencode acp` ran included [I].
+
+## 5. Live process → session, and process signatures
+
+- **[M]** TUI argv (`ps`): `~/.opencode/bin/opencode` (default mode), `opencode -s <ses-id>`,
+  `opencode --standalone -s <ses-id>`. In default mode the TUI has no child and the service runs
+  its turns; with `--standalone` it has one child, `opencode serve --stdio --port 0`.
+- **[M]** `lsof` of both TUIs showed no store file and no per-session file: only the log
+  (`$XDG_DATA_HOME/opencode/log/opencode.log`), the cwd and the binary. Only the server process
+  (the service or the `serve --stdio` child) holds `opencode.db`, `-wal` and `-shm`.
+- So argv names a session only when the user passed `-s <id>`; a TUI started bare, or one that
+  moved to another session, names none. The session a TUI shows is not on disk [M]; its
+  `time_viewed` column changed while a TUI showed the session (not studied further).
+- **[M]** Desktop app (read from `ps` and `lsof` only; the service was not contacted): `…/Library/
+  Application Support/rune-opencode.stable/cli/2.6.6-arm64-<hash>/opencode-cli serve --service`
+  (parent 1) holds `~/.local/share/opencode/opencode.db`, and its child
+  `~/.cache/opencode/bin/opencode-pty/<v>/opencode-pty daemon --runtime-dir
+  ~/.local/state/opencode/pty --name <uuid>` runs the shells.
+- **[M]** The service registration is `$XDG_STATE_HOME/opencode/service.json` (mode 0600, written
+  at `service start`, removed at `service stop`, left behind by `kill -9`). Its content was not
+  read (it holds the server password [S]). `$XDG_CONFIG_HOME/opencode/service.json` is a
+  different file: the service settings that `opencode service set` writes (`port`, `password`,
+  `disabled`, … [S] `cli/src/services/service-config.ts`).
+- **[M]** `opencode service status` printed `http://127.0.0.1:<port>` for a live service and
+  `stopped` for a killed one whose registration was still on disk.
+- Process signature [I]: the TUI is `opencode` with no subcommand (flags only); the writers are
+  `serve --service`, `serve --stdio`, and `serve` with a port. `run` and `acp` are clients that may
+  own a `serve --stdio` child. The `claude` and `opencode-pty` children of a server are not
+  sessions (§13).
+
+## 6. Tool start and end, effect, command line, result
+
+- **[M]** One `session_part` row per call, `type=tool`, `call_id` = the provider's call id. It is
+  written when the call starts (`state.status = running`, `state.input`, `state.metadata`) and
+  updated in place at the end. `data.time` has `created`, `ran`, `completed` (epoch ms).
+- **[M]** Tool names seen: `shell`, `skill`, `subagent`, `write`, `execute` (Code Mode), `wait`;
+  `todowrite` [M, first run]. The tool list in the source has also `read`, `edit`, `patch`,
+  `glob`, `grep`, `webfetch`, `websearch`, `question`, `cancel`, `generate_image`,
+  `generate_video`, `request_secret`, `classify` [S] `core/src/tool/plugin/`.
+- Shell [M]: input `{"command": "<command line>"[, "background": true]}`; result in
+  `state.content[0].text`; `state.metadata` `{"status":"completed","truncated":false,"exit":0}`
+  (the exit code). Every shell call, foreground too, also writes its output to
+  `$XDG_DATA_HOME/opencode/shell/<project-id>/<shell-id>.out`.
+- Write [M]: input `{"path": "<abs path>", "content": "<whole file>"}`, result "Created file
+  successfully: b.txt". An `edit` / `patch` record is not measured.
+- Effect map, draft [I]: `shell` → run; `read`, `glob`, `grep` → read; `write`, `edit`, `patch` →
+  write; `webfetch` → fetch; `websearch` → search; `subagent` → subagent; `skill` → skill;
+  `todowrite` → plan; `question` → question.
+- Message cwd: the session's `directory`; no part carried a per-call cwd [M].
+
+## 7. In flight, exit, compaction, branches
+
+- **In flight [M]**: the `running` tool part (fact 4); the row is busy (§4).
+- **Exit [M]**: none in the store. The TUI exit (Ctrl-C) left the row unchanged and printed
+  `Session` / `Continue  opencode -s <ses-id>`, exit status 0.
+- **Compaction [M]**: TUI `/compact` wrote a `session_message` `type=compaction`, first `status`
+  not done (84 bytes), then in place `{"status":"completed","reason":"manual","summary":"##
+  Objective\n…","model":{…},"tokens":{…}}`; the compaction ran as a turn (busy, then `idle`
+  `succeeded`); the message had no parts. `time_compacting` was null after. Automatic compaction:
+  not measured.
+- **Branches [M]**: none inside one session. `run --fork -s <id>` made a new session: `fork_session_id`
+  = the source, `fork_boundary` = `{"type":"through","messageID":"<last idle msg of the source>"}`,
+  title `"<title> (fork #1)"`. It copies every message of the source with the same `seq` and a
+  new id `<msg-id prefix>_<seq>`, adds a `synthetic` message `msg_fork_notice_<ses-id>`, then the
+  new turn.
+
+## 8. Markers and timestamps
+
+- **Human-written [M]**: `type=user` is a typed prompt. Text that OpenCode adds is
+  `type=synthetic`, with `metadata`: `{"notice":"restart"}` (§4), `{"source":"subagent",
+  "childID","agent","state"}` and `{"source":"shell","shellID","jobID","state","exit",…}` (§9);
+  the fork notice (§7).
+- **End of turn [M]**: a `type=idle` message (`outcome` `succeeded`; `failed` when the model was
+  not available) and the row's `time_idle` / `idle_outcome`. A `kill -9` writes neither.
+- **Agent-started turns [M]**: a background result wakes an idle session: the row went busy
+  again (`time_busy` newer than `time_idle`, `time_suspended` set, `doorbell` 1 for a moment), a
+  `synthetic` message came, then an `assistant` message and a new `idle`. One `run` had 4 `idle`
+  messages.
+- **Steering**: not measured.
+- **Reported model [M]**: `session_v2.model` and each `assistant` message's `model`
+  (`{"id","providerID","variant"}`).
+- **Timestamps [M]**: epoch milliseconds everywhere: `time_created` / `time_updated` per row,
+  `assistant.data.time` `{created, firstToken, streamed, completed}`, tool `time`.
+- **Turns [M]**: `seq` per message (fact 5).
+
+## 9. Subagents, background jobs, skill uses, plan, schedules (concern 11)
+
+Measured in one `run` that asked for a subagent, a background shell and a skill:
+
+- **Subagent [M]**: tool `subagent` with input `{"agent":"general","description","prompt"}`; its
+  result says "The subagent is working in the background (sessionID: <ses-id>)". The child is a
+  `session_v2` row with `parent_id` = the parent, `agent` `general`, its own title. While it ran,
+  `job` had a row `{notification_id: <msg-id>, id: <child ses-id>, session_id: <parent>,
+  child_session_id: <child>, kind: "subagent", title, status: "running", recovery: {"kind":
+  "subagent","parentSessionID","childSessionID","agent","description"}}`. The row was deleted at
+  the end; the parent got a `synthetic` message `<background-result kind="subagent"
+  sessionID="<child>" state="completed" description="…">…</background-result>`.
+- **Background shell [M]**: `shell` with `background: true` returned "Command moved to the
+  background (shell ID: sh_…). PID: <pid>. Output is streaming to: <the .out file>". `job` had
+  `{id: "sh_…", kind: "shell", title: "<command>", status: "running", recovery: {"kind":"shell",
+  "sessionID","shellID","command"}}` until the end, then the row was deleted and a `synthetic`
+  `<background-result kind="shell" id="sh_…" state="completed" command="…">` with the output
+  came. So `job` lists only running jobs; finished ones are in the parent's `synthetic` messages
+  and the `.out` files.
+- **Skill uses [M]**: tool `skill`, input `{"id":"probe-skill"}`, result
+  `<skill_content name="probe-skill">…Base directory for this skill: <folder>…`. The project
+  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`.
+- **Plan [M, first run]**: tool `todowrite`, input `{"todos":[{"content":"load skill","status":
+  "in_progress"},{"content":"reply","status":"pending"}]}`, result "Todos updated: 0/2 completed,
+  1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model
+  was not offered `todowrite` (a Code Mode search for it found nothing); the tool has a flag
+  (`flags.todo.enabled`, [S] `core/src/tool/plugin/todo.ts`).
+- **Schedules**: the store has an `automation` table and the TUI lists `/automation` ("create an
+  automation, or list, update, pause, resume and delete this project's automations") [M]; not
+  exercised.
+
+## 10. Title and branch
+
+- **Title [M]**: §2. `opencode session list` shows "Untitled session" for a null title. The TUI
+  `run --title` flag sets one [S, from `run --help`].
+- **Branch [M]**: `session_v2` has no branch column; `project.vcs` is `git` for a git folder. The
+  TUI status bar showed `…/w2:probe-branch`.
+
+## 11. Resume, fork, ids, readiness
+
+- **[M]** `run -s <existing id>` added a turn to that session. `run -c` and TUI `-c` continue the
+  latest session of the cwd (`-c` in a folder with one session picked it). `-s <new id starting
+  ses>` creates a session with that id; `-s hage-not-a-ses-id` failed: `Expected a string starting
+  with "ses"`.
+- **[M]** `opencode session list` (in the cwd's project, top-level sessions, newest first):
+  `<ses-id>\t<title>\t<local date, time>`. Also `session delete|export|import` (help).
+- **[M]** `run --fork -s <id>` (§7). The TUI fork command was not used.
+- **[M]** `--title`, `--archived`, `--worktree [name]`, `-f <file>`, `--thinking`, `--agent`,
+  `-m provider/model#variant`, `--auto` are `run` flags (help). No trust dialog appeared in a new
+  folder, git or not.
+- **Ready [M]**: a new TUI showed its prompt bar with no session row; the row is made with the
+  first prompt. An `acp` `session/new` makes the row at once (no turn).
+- **Model catalog [M]**: `opencode models` (one `provider/model` per line); claude-agent ids
+  `claude-agent/{haiku,sonnet,opus,fable,claude-opus-4-8,…}`.
+
+## 12. Shell environment, platform, test homes
+
+- **Shell env [M]** (in the shell tool, OpenCode started under `env -i`): `OPENCODE=1`,
+  `OPENCODE_SESSION_ID=<ses-id>`, `OPENCODE_TERMINAL=1`, `AI_AGENT=opencode`, `AGENT=1`, `TERM=dumb`,
+  `NO_COLOR=1`, `PAGER=cat`, `GIT_PAGER=cat`, `GIT_EDITOR=false`, `GIT_TERMINAL_PROMPT=0`,
+  `DEBIAN_FRONTEND=noninteractive`, `PIP_NO_INPUT=1`, and every variable of `~/.zshenv` (fact 7).
+  `OPENCODE_SESSION_ID` is the `session_env` value, as `CODEX_THREAD_ID`. The system prompt tells
+  the model "The current session ID is available in the OPENCODE_SESSION_ID environment variable"
+  (seen in the Claude transcript, §13). When OpenCode starts with the caller's environment, the
+  shell inherits it too (`HAGE_SESSION_ID` passed through in a first try).
+- **Shell [M]**: `/bin/zsh +o nomatch -c <command>`, a child of `opencode-pty daemon --runtime-dir
+  $XDG_STATE_HOME/opencode/pty --name <uuid>`, itself a child of the server. `opencode-pty` is
+  downloaded to `$XDG_CACHE_HOME/opencode/bin/opencode-pty/<v>/` on first use.
+- **Linux (concern 10)**: not measured; no Linux machine was at hand. [S] the paths follow XDG.
+- **Test homes (concerns 6, 19)** [M]: the four XDG variables moved the store, config,
+  registration, cache and log; `opencode debug paths` confirms them. `tmp` stays
+  `/private/tmp/opencode`. Sign-in: §3. Port: fact 8.
+
+## 13. Claude Code as OpenCode's model provider (concerns 18, 43)
+
+- **[M]** Per chat, the server starts `claude --output-format stream-json --verbose
+  --input-format stream-json --thinking=adaptive --thinking-display=summarized --model=<m>
+  --allowedTools=mcp__opencode__* --tools= --setting-sources= --strict-mcp-config
+  --permission-mode=dontAsk --include-partial-messages --session-id=<uuid> --settings
+  {"disableAllHooks":true}`; a title side call adds `--effort=low --no-session-persistence`.
+  Its environment has `CLAUDE_CODE_ENTRYPOINT=opencode` [S] `claude-agent/claude/query-options.ts`.
+- **[M]** The chat writes `~/.claude/projects/<slug of the cwd>/<uuid>.jsonl` (records with
+  `entrypoint: "opencode"`, `userType: "external"`, `version: "2.1.311"`). Five such folders came
+  from this research (one per scratch folder).
+- **[M]** In that transcript a tool call's result is "Permission to use mcp__opencode__shell has
+  been denied because Claude Code is running in don't ask mode…", while OpenCode ran the tool and
+  stored the real output in its own part. The model then often said its tools were "denied"
+  although they had run. The Claude transcript is therefore not a record of the tool results.
+- **[M]** A hook from the user's Claude Code setup (`fabric-transcript-upload`) ran as a child of
+  both `claude` processes, although the argv says `disableAllHooks` and `--setting-sources=`.
+  Where that hook is configured was not checked.
+- **[M]** Under the service a `claude` child stayed alive after its turn; under `run
+  --standalone` the children ended with the server.
+
+## Not measured
+
+- Linux; the Herdr pane (#994); `opencode acp` details, permission asks and questions (#992);
+  plugins, hooks and the skill folders (#993).
+- Steering; automatic compaction; `edit` / `patch` records; `todowrite` with this run's model; an
+  agent-, model- or location-switch message; a `skill` or `shell` message type; `!` shell mode;
+  automations (schedules); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
+  sight each.
+- Two writers on one session at once (a TUI in the service and an `acp` on the same id).
+- `OPENCODE_DB` and the channel rules (source only); the non-git `project_id` rule.
+- A turn run by the desktop app's service (only its process and held file were seen; its store
+  was not read).
+- The official icon (concern 22).
+
+## Side effects of this research
+
+- Real turns (about 20 small prompts) ran in scratch folders `…/opencode-research/column/w/w1` to
+  `w6` with scratch XDG homes `…/column/home` (first run) and `…/column/h2`. The Claude plan
+  showed 7-day use 64 % and no limit error.
+- The claude-agent provider wrote Claude Code transcripts under
+  `~/.claude/projects/-Users-<user>-Data-hage-evidence-opencode-research-column-w-w{2..6}/`
+  (12 files). A Claude Code hook from the user's setup (`fabric-transcript-upload`) ran with these
+  sessions.
+- One `env` probe printed the shell environment, which held API tokens from `~/.zshenv`. The
+  copies in the scratch store, its shell output files and the run log were redacted, and the store
+  was vacuumed. The Claude transcripts did not contain them. They remain in the research agent's
+  own conversation log.
+- Processes this research started, all ended (checked by PID): scratch services 86521 (`service
+  stop`), 32393 (`kill -9`, the liveness test), 39702 (`service stop`); private servers 95927 and
+  25929 (`kill`), 23780 (`kill -9`, the liveness test); the first run's tmux server `occol`
+  (58162, TUI 61023, server 61042, pty 61466; `kill-server`); TUIs in tmux `occol2` and `occol3`
+  (`kill-server`). Each `run` and `acp` ended by itself. One `opencode service start` tried port
+  49374, found the user's service there and exited; the user's service (PID 22514) ran on.
+- The user's `~/.local/share/opencode`, `~/.local/state/opencode` and `~/.config/opencode` were
+  not read or written; the desktop service was seen only through `ps` and `lsof`.
