@@ -266,6 +266,49 @@ async def test_doctor_follows_the_running_daemon_until_the_restart(
     assert "hook installed, agent off" in after and "off at the next daemon start" not in after
 
 
+@pytest.mark.parametrize(("breaks", "flag"), [("failed", "FAIL"), ("skipped", "warn")])
+async def test_doctor_says_the_daemon_runs_the_agents_of_a_broken_adapter_extension(
+    paths, builtins, capsys, monkeypatch, breaks, flag
+):
+    from hage import extension_host
+    from hage.cli import _main
+
+    monkeypatch.setattr(extension_host, "BUILTINS", builtins)
+    doctor = ["--home", str(paths.home), "doctor"]
+    async with daemon_with(paths, builtins), browser(paths) as b:
+        if breaks == "failed":
+            daemon_py = builtins / "tortoise" / "daemon.py"
+            daemon_py.write_text(daemon_py.read_text() + "raise RuntimeError('broken')\n")
+        else:
+            manifest = builtins / "tortoise" / "extension.json"
+            manifest.write_text(
+                json.dumps({**json.loads(manifest.read_text()), "needs": {"nowhere": 1}})
+            )
+        await call(paths, "extensions.reload")
+        rows = (await call(paths, "extensions.list"))["extensions"]
+        status = next(r["status"] for r in rows if r["id"] == "tortoise")
+        agents = [a["agent"] for a in (await call(paths, "agent.list"))["agents"]]
+        icon = (await b.get("/ext/tortoise/shell.svg")).status_code
+        capsys.readouterr()
+        code = await _main(doctor)
+        out = capsys.readouterr().out
+    await _main(doctor)
+    after = capsys.readouterr().out
+    assert status == breaks and "tortoise" in agents and icon == 200
+    lines = out.splitlines()
+    at = lines.index(f"  {flag:<6}tortoise")
+    said = []
+    for line in lines[at + 1 :]:
+        if not line.startswith(" " * 8):
+            break
+        said.append(line.strip())
+    assert said[1:2] == [
+        "not loaded at the next daemon start; until then the daemon runs its agents"
+    ], said
+    assert code == (1 if breaks == "failed" else 0), out
+    assert f"  {flag:<6}tortoise" in after and "not loaded at the next daemon start" not in after
+
+
 async def test_hage_extensions_says_an_adapter_extension_needs_a_restart(
     paths: Paths, builtins: Path, capsys
 ):

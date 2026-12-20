@@ -33,9 +33,9 @@ Preconditions: the baseline in `README.md`.
   `whoami --json`, then `read watched-agy` twice (the second shows only the staleness line).
 - Remove the reader's line, `"$VH" hage prompt watched-agy schedule --watch` again, put the line back,
   and record a third read: one `schedule` turn, not two.
-- Record `read watched-agy --rewind --budget 300` as the reader: the status line says `bytes` and
-  `TRUNCATED at the read budget`, and the last line is `[more remains: …]`. Then record a read with
-  the reader's line removed.
+- Record `read watched-agy --rewind --budget 300` as the reader: the status line says `bytes` or
+  `journal seq`, then `TRUNCATED at the read budget`, and the last line is `[more remains: …]`. Then
+  record a read with the reader's line removed.
 
 ## Gotchas
 
@@ -46,6 +46,6 @@ Preconditions: the baseline in `README.md`.
 - Make and prompt sessions with no `CODEX_THREAD_ID` line in `extra.env`: those are the human's
   commands. Remove only that line; `extra.env` also holds the `vh up --env` values.
 - Until hage finds the transcript, a read comes from the journal: the status line says
-  `journal seq`, and `--budget` does not apply. hage looks for a missing transcript again at most
-  every 5 s (`READ_PATH_MISS_SECONDS`), so reads right after the first `schedule` turn can be
-  journal reads. The budget step needs a `bytes` read: wait 6 s before it (measured 2026-12-19).
+  `journal seq` and not `bytes`. hage looks for a missing transcript again at most every 5 s
+  (`READ_PATH_MISS_SECONDS`), so reads after the first `schedule` turn can be journal reads. The
+  budget applies to journal reads and to store reads.

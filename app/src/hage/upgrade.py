@@ -77,8 +77,10 @@ def install_source(before: InstallChannel) -> Installed:
         raise InstallError(f"the checkout at {checkout} is not a git work tree")
     root = Path(top)
     before_sha = install.git_out(root, "rev-parse", "HEAD")
-    pulled, note = _pull(root, before)
+    skipped = _pull(root, before)
     after_sha = install.git_out(root, "rev-parse", "HEAD")
+    pulled = before_sha != after_sha
+    note = skipped or ("pulled main" if pulled else "main is up to date")
     changed = _changed(root, checkout, before_sha, after_sha)
     stale = dependencies.source_problems(before)
     reinstalled = changed or bool(stale)
@@ -104,13 +106,13 @@ def editable_spec(checkout: Path) -> str:
     return f"{checkout}[{','.join(extras)}]" if extras else str(checkout)
 
 
-def _pull(root: Path, before: InstallChannel) -> tuple[bool, str]:
+def _pull(root: Path, before: InstallChannel) -> str | None:
     if blocked := install.pull_skip(before):
-        return False, f"pull skipped: {blocked}"
+        return f"pull skipped: {blocked}"
     done = install.git(root, "pull", "--ff-only", timeout=COMMAND_LIMIT)
     if done is None or done.returncode != 0:
-        return False, "pull skipped: main cannot fast-forward"
-    return True, "pulled main"
+        return "pull skipped: main cannot fast-forward"
+    return None
 
 
 def _changed(root: Path, checkout: Path, before: str | None, after: str | None) -> bool:
