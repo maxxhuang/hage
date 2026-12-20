@@ -83,18 +83,20 @@ def table() -> list[Proc]:
     """The live processes. An empty list means `ps` failed, not that nothing runs. A zombie
     has ended, and nothing can end it again."""
     try:
-        out = subprocess.run(
+        ps = subprocess.run(
             ["ps", "-ax", "-ww", "-o", "pid=,ppid=,stat=,lstart=,command="],
             capture_output=True,
             text=True,
             timeout=PS_TIMEOUT,
             check=False,
             env={**os.environ, "LC_ALL": "C"},
-        ).stdout
+        )
     except subprocess.TimeoutExpired, OSError:
         return []
+    if ps.returncode != 0:
+        return []
     procs = []
-    for line in out.splitlines():
+    for line in ps.stdout.splitlines():
         words = line.split()
         if len(words) >= 9 and not words[2].startswith("Z"):
             procs.append(Proc(int(words[0]), int(words[1]), " ".join(words[3:8]), tuple(words[8:])))
