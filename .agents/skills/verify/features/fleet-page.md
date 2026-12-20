@@ -253,6 +253,14 @@ Preconditions: the baseline in `README.md`.
   child), a real mouse press on the bead (`details-bead-hover.png` shows its hover card) wipes
   the loose end and picks no card (`after-bead-press`: no `.picked`, no bead), **Plain** drops
   them (`details-plain.png`), and a reload keeps `hage.lanes.details`.
+- **Lanes card look (#629).** The sessions of the Lanes entry, plus eight codex sessions in task
+  `billing` with prompt `slow`, so Running holds a long lane. From the skill folder `node
+  scripts/lanes_card_look.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" look`: in Columns,
+  Swimlanes and Matrix, light and dark, each lane card in Columns and a probe ghost fill their box
+  (1 px); in every layout each card has `backdrop-filter: none`, no shadow with an offset or blur,
+  the background of `var(--card)` and a 12 px radius; and a probe ghost and a probe card with no
+  session node, each with a long text line, do not widen their group or Matrix cell. It writes
+  `look.json` and `look-columns-light.png` / `look-columns-dark.png`, and exits 1 on any miss.
 - **Lanes lineage.** Create a parent with two children and give the first child a child of its
   own. Compare Constellation's Stack with Columns, Swimlanes and Matrix in Lanes, with Families
   set to One block and Children expanded. The parent's rail reaches the second child past the
