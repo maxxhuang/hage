@@ -1154,7 +1154,8 @@ function optionRow(key, label, options) {
 // A glow colour: the named swatches, crimson and violet greyed with why, and off.
 function glowRow({key, says}, label) {
   const loaded = Ext.loadedIds() || [];
-  const off = SettingsGroups.off(key, settings, {assistant: loaded.includes("assistant"), backgroundJobs: loaded.includes("background-jobs")});
+  const off = SettingsGroups.off(key, settings, {assistant: loaded.includes("assistant"), backgroundJobs: loaded.includes("background-jobs"),
+    subagents: settings.subagentsTree !== "off"});
   const why = ui.glowWhy?.key === key ? ui.glowWhy.text : null;
   return h("div", {class: off ? "set off" : "set"},
     h("span", {class: "name", text: label}),

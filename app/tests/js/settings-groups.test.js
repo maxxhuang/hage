@@ -101,11 +101,12 @@ test("the seven glow colour rows sit in the Look tab, after Needs you", () => {
     ["glowAction", "Action glow"], ["glowOffer", "Offer glow"], ["glowResult", "Result glow"], ["glowJob", "Job glow"]]);
 });
 
-test("the job glow row is off, with the reason, while the background-jobs extension is off", () => {
-  assert.equal(SettingsGroups.off("glowJob", {}, {backgroundJobs: false}), "The background-jobs extension is off.");
-  assert.equal(SettingsGroups.off("glowJob", {}), "The background-jobs extension is off.");
-  assert.equal(SettingsGroups.off("glowJob", {}, {backgroundJobs: true}), null);
-  assert.equal(SettingsGroups.off("glowJob", {}, {assistant: false, backgroundJobs: true}), null);
+test("the job glow row is off, with the reason, only while neither a background job nor a background subagent can light it", () => {
+  const why = "The background-jobs extension is off, and Subagents in the tree is Off.";
+  assert.equal(SettingsGroups.off("glowJob", {}, {backgroundJobs: false, subagents: false}), why);
+  assert.equal(SettingsGroups.off("glowJob", {}), why);
+  assert.equal(SettingsGroups.off("glowJob", {}, {backgroundJobs: false, subagents: true}), null);
+  assert.equal(SettingsGroups.off("glowJob", {}, {backgroundJobs: true, subagents: false}), null);
 });
 
 test("the Assistant's glow rows are off, with the reason, while the Assistant is off", () => {
