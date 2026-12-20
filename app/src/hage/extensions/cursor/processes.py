@@ -138,14 +138,16 @@ def folder_of(pid: int) -> str | None:
 
 def _used_elsewhere(clients: Sequence[Proc], folder: str) -> bool:
     """Another cursor-agent is in this folder, or one whose folder cannot be read may be. A
-    client that has ended since the table was read is not one."""
+    client that has ended since the table was read is not one; a failed read cannot say so."""
     here = os.path.realpath(folder)
     for client in clients:
         where = folder_of(client.pid)
         if where is not None and os.path.realpath(where) == here:
             return True
-        if where is None and any(proc.key == client.key for proc in table()):
-            return True
+        if where is None:
+            procs = table()
+            if not procs or any(proc.key == client.key for proc in procs):
+                return True
     return False
 
 
