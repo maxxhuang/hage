@@ -4917,7 +4917,7 @@ The page also acts:
   after 90 s, or whose agent failed, shows **Toad is not ready: …** and **Try again**; held text
   stays for the next view. A failed view stays failed until Try again, also when its Toad
   takes input later (the frame then shows under the message). An unsent prompt in Toad's prompt stays with its session: a Toad that
-  starts again for it (after an eviction, a lost socket, a sleep, a bridge restart or a history
+  starts again for it (after an eviction, a lost socket, a bridge restart or a history
   switch) shows it in its prompt, and it is never sent by itself. It is kept in
   `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared) or
   holds only `/`, which opens the command list and is not kept; two
@@ -4938,7 +4938,10 @@ The page also acts:
   browser tab tells the bridge which views it keeps and which one it shows (`POST
   /api/conversation/views`, token needed, every 5 s and on each change). The bridge ends the
   hidden views past the count, past **Keep a hidden conversation** (minutes, 1–240; empty is no age
-  limit), and under memory pressure. A view that no tab has reported yet is kept for 30 s. A tab
+  limit), and under memory pressure. A pause of `hage web` or of a Toad, for example at a wake
+  from sleep, does not end a view or the spare. The sockets between them send no pings. Thus a
+  Toad that hangs keeps its view until one of these three limits ends it. A view that no tab has
+  reported yet is kept for 30 s. A tab
   learns of its ends at its next report and drops their frames. A view on show is never ended,
   A page that goes away names its view on show as the most recently used and ends nothing, so its
   reloaded page takes the view back; a tab that dies without that keeps protecting its last view

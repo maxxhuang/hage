@@ -48,6 +48,9 @@
   prompt is ready and hage acp-proxy has marked the end of the replay, or when its agent failed.
 - In the web, Toad flashes "<agent> connected" just after the swap from the recent text to its
   view: the web Toad does not flash it.
+- In the web, textual-serve pings hage web every 15 s and ends the Toad app when no answer comes
+  in 7.5 s, so a pause of hage web, such as a slow wake from sleep, ends every kept view:
+  textual-serve's socket sends no ping.
 - In the web, an unsent prompt is lost with its Toad: it is kept per session in $HAGE_TOAD_DRAFT
   (set only for the web), put back in the prompt of the next Toad, never sent by itself, and
   removed once the prompt is empty or holds only "/".
@@ -74,6 +77,7 @@ import sys
 import threading
 import time
 import traceback
+import types
 import weakref
 from pathlib import Path
 
@@ -1484,6 +1488,16 @@ def _tool_call_ids(module):
     module.encode_tool_call_id = encode_tool_call_id
 
 
+def _no_heartbeat(module):
+    web = module.web
+
+    class WebSocketResponse(web.WebSocketResponse):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **{**kwargs, "heartbeat": None})
+
+    module.web = types.SimpleNamespace(**{**vars(web), "WebSocketResponse": WebSocketResponse})
+
+
 PATCHES = {
     "toad.widgets.prompt": _prompt,
     "toad.widgets.path_search": _hidden_search,
@@ -1500,6 +1514,7 @@ PATCHES = {
     "toad.widgets.conversation": _batch_replay_and_quiet_connect,
     "toad.app": _spare,
     "toad.acp.encode_tool_call_id": _tool_call_ids,
+    "textual_serve.server": _no_heartbeat,
 }
 
 
