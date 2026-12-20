@@ -26,7 +26,7 @@ from typing import Any
 
 from . import dependencies, discovery, install, launch_agent, toad, update_check, version_check
 from . import store as store_module
-from .adapters.base import ProcessHandle, ProcessSignature
+from .adapters.base import ProcessHandle, ProcessSignature, TestedWith
 from .agent_skill import AgentSkill
 from .paths import Paths, SocketPathTooLong, is_default_home
 from .upgrade import UV_MINIMUM
@@ -1324,6 +1324,38 @@ def failed(diagnosis: Diagnosis) -> list[Diagnosed]:
         for d in diagnosis.features
         if d.feature.level == "required" and d.state in ("unavailable", "unknown")
     ]
+
+
+@dataclass(frozen=True)
+class TestedRow:
+    """An installed agent set against the version hage was last tested with. `state`: newer
+    (the only warning), tested, older, unknown (the installed version cannot be read) or
+    not tested (no tested version yet)."""
+
+    agent: str
+    state: str
+    found_version: str | None
+    tested: TestedWith
+
+
+def tested_versions(diagnosis: Diagnosis) -> list[TestedRow]:
+    """One row for each agent whose binary was found working. It changes no feature state."""
+    rows: list[TestedRow] = []
+    for agent, adapter in diagnosis.agents.items():
+        tested = adapter.tested_with
+        found = diagnosis.found.get(tested.check) if tested else None
+        if tested is None or found is None or found.state != "ok":
+            continue
+        installed = version_check.numbers(found.version)
+        wanted = version_check.numbers(tested.version)
+        if wanted is None:
+            state = "not tested"
+        elif installed is None:
+            state = "unknown"
+        else:
+            state = "newer" if installed > wanted else "tested" if installed == wanted else "older"
+        rows.append(TestedRow(agent, state, found.version, tested))
+    return rows
 
 
 def groups(features: Iterable[Diagnosed]) -> dict[str, list[Diagnosed]]:

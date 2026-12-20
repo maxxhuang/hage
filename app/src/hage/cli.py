@@ -2045,6 +2045,7 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
             for d in rows:
                 out += _feature_lines(d, width)
     out += _doctor_models(paths, diagnosis.agents, problems)
+    out += _doctor_tested_versions(preflight.tested_versions(diagnosis), problems)
     extension_lines, extensions_failed = _doctor_extensions(
         diagnosis, running, runs_agents, problems
     )
@@ -2125,6 +2126,36 @@ def _doctor_models(paths: Paths, agents: dict[str, Any], problems: bool = False)
                 f" {row['lastError']}"
             )
     return ["models", *lines] if lines else []
+
+
+_TESTED_FLAGS = {"newer": "warn", "tested": "ok", "older": "ok"}
+
+
+def _doctor_tested_versions(rows: list[Any], problems: bool = False) -> list[str]:
+    """Each installed agent against the version hage was last tested with."""
+    lines: list[str] = []
+    for row in rows:
+        flag = _TESTED_FLAGS.get(row.state, "--")
+        if problems and flag != "warn":
+            continue
+        tested = row.tested
+        installed = row.found_version or "could not read its version"
+        if row.state == "newer":
+            text = f"{installed} is newer than {tested.version}, tested {tested.date}"
+        elif row.state in ("tested", "older"):
+            relation = "the same as" if row.state == "tested" else "older than"
+            text = f"{installed} is {relation} {tested.version}, tested {tested.date}"
+        elif row.state == "unknown":
+            text = f"{installed}; tested with {tested.version} ({tested.date})"
+        else:
+            text = f"{installed}; not tested yet"
+        lines.append(f"  {flag:<6}{row.agent}: {text}")
+        if row.state == "newer":
+            lines.append(
+                f"{'':<8}fix: it works, but hage was not tested with this version;"
+                " report a problem at https://github.com/maxxhuang/hage/issues"
+            )
+    return ["tested versions", *lines] if lines else []
 
 
 async def _running_daemon(paths: Paths) -> tuple[dict[str, dict[str, Any]] | None, set[str]]:
