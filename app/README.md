@@ -2818,8 +2818,8 @@ daemon halves changed, the page does not reload.
   age; four, then "+N more" (five show when a fold would hide only one). A pill's hover card
   says how long the job runs and, for a subagent's job, `in <subagent>`; a press opens the
   session's panel at Activity. It needs API level 78. `hage extensions off background-jobs`
-  removes the section, the rail, the row field and with it the Job glow; `hage jobs` and the
-  method stay, as they are core.
+  removes the section, the rail, the row field and with it the Job glow of a background job (a
+  running background subagent still lights it); `hage jobs` and the method stay, as they are core.
 
 - **`filing`** (page half only): **Filing and Describe** in the picked session's panel, at the
   `actions` anchor, before `terminal-actions` (order 10 and 20): **file under** a task (the open
@@ -4652,10 +4652,13 @@ it is violet. Seven states glow, in this order of precedence:
 - **Offer**: that field is `offer` (the agent offers more work).
 - **Result**: that field is `result` (the agent's last turn is a Result to review). It ranks below
   Offers and above Jobs.
-- **Job**: the session runs a background job while no turn runs: the background-jobs row field
-  `ext.background-jobs.running` is set (see **Background jobs**). It ranks below a real turn and
+- **Job**: the session runs a background job or a background subagent while no turn runs: the
+  background-jobs row field `ext.background-jobs.running` is set (see **Background jobs**), or the
+  row's `subagents` has a `background` one whose `state` is `running` (the page reads `subagents`
+  while **Subagents in the tree** is not Off). A background subagent's
+  own steps do not start a turn; only its hand-back does. It ranks below a real turn and
   every loose end, and above the guess from the writes. It has the turning light of Running, in
-  its own colour. It goes within about 5 s of the job's end.
+  its own colour. It goes within about 5 s of the job's end, and when the subagent ends.
 
 The field holds the session's most blocking open loose end, so each item in the Assistant's queue
 has a glow on its session, in the colour that the Assistant gives its kind. Its glow breathes while you have not seen the item (the session's
@@ -4679,8 +4682,9 @@ Crimson and violet are listed greyed and struck out; a click says why (crimson m
 needed, violet means new activity). The defaults: Running lime, Decision sky, Error ember, Action
 lavender, Offer gold, Result silver, Job mint. The Assistant colours its sections, rows and icons with the same hues (a
 glow set to Off keeps its default hue there). While the Assistant is off, the Decision, Error,
-Action, Offer and Result rows are off with the reason; while the background-jobs extension is off, the
-Job row is.
+Action, Offer and Result rows are off with the reason. A background subagent also lights the Job
+glow, but the page reads subagents only while **Subagents in the tree** is not Off, so the Job row
+is off only while the background-jobs extension is off and Subagents in the tree is Off.
 
 **Needs you** is the one list of what the page wants you to see, in three kinds (`GLOSSARY.md`):
 
@@ -5593,8 +5597,8 @@ the page's Settings shows them.
 word. **Look**: Layout (Inset glass, Three panes, Focus + sheet), Theme (light, dark), Selected (blue tint, ink wash, lift), New activity (a halo for 5, 3
 or 10 s, or off), Needs you (header badge, strip; off in Three panes), and the six glow colours
 (Running, Decision, Error, Action, Offer and Job glow: a named swatch, or off; Decision, Error,
-Action and Offer off while the Assistant is off, Job off while the background-jobs extension is
-off). **Fleet view**: Lineage (stack, orbit, branch, tray), Subagents in the tree (off, running, recent, all), Subagent nodes (tab, beads, rail; off while Subagents in the tree is Off), Skills on the node (all, recent, off), Skill nodes (rail, tab; off while Skills on the node is Off), Fleet lines (show, on press), Temp dirs, Text length.
+Action and Offer off while the Assistant is off; Job, which a running background subagent also
+lights, off while the background-jobs extension is off and Subagents in the tree is Off). **Fleet view**: Lineage (stack, orbit, branch, tray), Subagents in the tree (off, running, recent, all), Subagent nodes (tab, beads, rail; off while Subagents in the tree is Off), Skills on the node (all, recent, off), Skill nodes (rail, tab; off while Skills on the node is Off), Fleet lines (show, on press), Temp dirs, Text length.
 **Session panel**: Place (anchored, docked, floating; Inset glass only), Hover (panel, card, off), Terminal view
 (Toad, hage watch), Close from Toad (auto, Shift+Esc, Ctrl+Esc, Alt+Esc, off), Conversation width and height (px), Conversation font size (px), Kept
 conversations (default 5), Keep a hidden conversation (minutes, empty for no limit). **Activity history**: Style (list, rail, pairs), Entries (3, 1, 5, 8), Read

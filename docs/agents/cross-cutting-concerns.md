@@ -210,7 +210,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   that a subagent starts is the session's job, with `subagentId` (#410): the jobs reader reads
   each subagent's own file too. The running ones are the row field
   `ext.background-jobs.running` (#585), a signal apart from the turn; the node shows them as the
-  job rail (apart from a background subagent's `bg` mark) and the Job glow (#586); the
+  job rail (apart from a background subagent's `bg` mark) and the Job glow (#586), which a
+  running background subagent in the row's `subagents` also lights while no turn runs (#936); the
   Assistant's Running tier reads it through the page session form's `jobs` (#587): one job row
   per session while no real turn runs (as the Job glow), the newest job named, a job in a
   subagent too. A **skill use** (`session.skills`, #446) that a subagent makes is the session's,
@@ -731,6 +732,10 @@ do). Some concerns have their own checklist or map; the action then points to it
   (`unprompted_turn_end`) with no new run since is idle for an `ifIdle` prompt that can steer.
   A subagent's output (`parentCall` in `_meta.hage`) is not a new run.
   The steer's sender and hop are the session's turn for the hop limit until the prompt ends.
+- A background subagent's steps after its prompted turn ended opened an agent turn. The session
+  read as in a turn, agent messages stayed held, and the turn's Result to review was replaced.
+  (#936) Rule: an update with `parentCall` never opens an unprompted turn; only a main-stream
+  update (the hand-back) does. Only the claude adapter sets `parentCall`.
 - A seeded child's handoff was not journaled, so a replay lacked the first prompt. (#731) Rule:
   journal the text the agent got, seed included.
 - A forked claude child rebuilt and ran the parent's `/loop` cron on resume. (#197, #200) Rule: a

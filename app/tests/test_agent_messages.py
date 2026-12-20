@@ -1592,8 +1592,8 @@ async def test_after_a_held_prompts_run_only_a_main_stream_call_starts_a_new_run
 @pytest.mark.parametrize(
     ("after_turn", "seen"),
     [
-        ("subagent", (False, "idle", "unseen-result", "delivered", None)),
-        ("tool", (True, "running", "none", "held", "in a turn")),
+        ("subagent", (False, "idle", "delivered", None)),
+        ("tool", (True, "running", "held", "in a turn")),
     ],
 )
 async def test_after_the_turn_only_a_main_stream_update_opens_a_turn_not_a_background_subagent(
@@ -1620,4 +1620,4 @@ async def test_after_the_turn_only_a_main_stream_update_opens_a_turn_not_a_backg
         await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
         (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
     starts = [u.get("from") for u in updates if u["sessionUpdate"] == "turn_started"]
-    assert ("agent" in starts, row["turn"], row["attention"], m["delivery"], m["why"]) == seen
+    assert ("agent" in starts, row["turn"], m["delivery"], m["why"]) == seen

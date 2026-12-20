@@ -56,8 +56,10 @@ const SettingsGroups = (() => {
     glowAction: ASSISTANT_OFF,
     glowOffer: ASSISTANT_OFF,
     glowResult: ASSISTANT_OFF,
-    // Only the background-jobs row field says that a job runs (#585).
-    glowJob: (s, f) => (f.backgroundJobs ? null : "The background-jobs extension is off."),
+    // A running background job (#585) or background subagent (#936) lights it; hage web reads
+    // the subagents only while Subagents in the tree is on.
+    glowJob: (s, f) => (f.backgroundJobs || s.subagentsTree !== "off" ? null
+      : "The background-jobs extension is off, and Subagents in the tree is Off."),
   };
   const off = (key, settings, facts = {}) => OFF[key]?.(settings, facts) ?? null;
 

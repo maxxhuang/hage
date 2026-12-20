@@ -571,7 +571,8 @@ sends while the agent is still working is **steering**: it joins the turn in pro
 not start a new one. An agent that cannot steer **queues** the message instead: it waits for
 the turn to end and then starts the next turn. A **follow-up** (a notification or continuation caused by a turn's own
 work, such as a **background job** or a background subagent finishing) joins the turn that
-caused it, even after that turn ended. Tool results and compaction summaries are not human-written, whatever record type an
+caused it, even after that turn ended. A background subagent's own steps are not a turn: they
+start none, and only its hand-back is a follow-up. Tool results and compaction summaries are not human-written, whatever record type an
 agent files them under.
 
 ## Schedule

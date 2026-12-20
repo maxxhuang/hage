@@ -2352,11 +2352,13 @@ class Daemon:
         one, else a turn the agent started (as #231 writes one)."""
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
-        if live.turns and kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body):
+        # A background subagent's own steps are not a turn of its session (#923, #936).
+        main_stream = kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body)
+        if live.turns and main_stream:
             live.cycle = "running"
         elif live.turns and live.cycle == "running" and adapter.unprompted_turn_end(body):
             live.cycle, live.steered_by = "held", None
-        if not live.in_turn and kind in _STARTS_AN_UNPROMPTED_TURN:
+        if not live.in_turn and main_stream:
             self._open_unprompted_turn(live, self._new_scheduled_prompt(live, adapter))
         elif live.unprompted_turn is not None and kind == "usage_update":
             # A new run began: the open turn never got its end.
