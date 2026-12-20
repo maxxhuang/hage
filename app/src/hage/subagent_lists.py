@@ -39,6 +39,12 @@ def ended(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [ended_if_running(s) for s in found]
 
 
+def running_background(found: list[dict[str, Any]]) -> frozenset[str]:
+    return frozenset(
+        s.get("id") for s in found if s.get("background") and s.get("state") == "running"
+    )
+
+
 def _stamp(path: str | None) -> tuple[int, int, int] | None:
     if not path:
         return None
@@ -76,6 +82,11 @@ class SubagentLists:
             self._kept[a.session_id] = (key, found)
             out[a.session_id] = found
         return out
+
+    def last(self, session_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            kept = self._kept.get(session_id)
+        return kept[1] if kept else []
 
     def forget(self, keep: set[str]) -> None:
         with self._lock:

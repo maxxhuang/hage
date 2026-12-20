@@ -153,6 +153,16 @@ test("a job runs while the background-jobs row field says one runs; with no fiel
   assert.equal(facts({}, {now: NOW, wrote: 0}).job, false);
 });
 
+test("a running background subagent with no turn glows job; a Result to review and a turn rank above it (#936)", () => {
+  const row = {turn: "idle", liveness: "alive", subagents: [{background: true, state: "running"}]};
+  const of = (x) => glow(facts(x, {now: NOW, wrote: 0}), DEFAULTS);
+  assert.equal(of(row), "job");
+  assert.equal(of({...row, subagents: [{background: false, state: "running"}]}), null);
+  assert.equal(of({...row, subagents: [{background: true, state: "done"}]}), null);
+  assert.equal(of({...row, ext: {assistant: {looseEnd: "result"}}}), "result");
+  assert.equal(of({...row, turn: "running"}), "running");
+});
+
 test("the page session form takes its jobs and its real turn from StatusGlow, as the glow does", () => {
   const running = {count: 1, newest: "just check", jobs: [{id: "4242", label: "just check", startedAt: NOW - 30, subagentLabel: null}]};
   assert.equal(StatusGlow.jobsOf({ext: {"background-jobs": {running}}}), running);

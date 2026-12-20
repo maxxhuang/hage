@@ -7,6 +7,12 @@ that fires after `session/load` or `session/resume` is held back until a prompt 
 a `usage_update` with no cost, the text `PING`, and a `usage_update` with a cost and no origin.
 `/context` is answered with no model turn: its `## Context Usage` text twice, then the reply (as
 measured with claude-agent-acp 0.89.1 and no held run). Prompts are queued and answered in order.
+The prompt `background subagent` is answered, and 0.3 s after its end a subagent's `tool_call`
+comes (`_meta.claudeCode.parentToolUseId`), as from a background subagent; `background tool`
+sends a main-stream one, as a hand-back. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
+after it writes a background `Agent` call and its subagent under `~/.claude/projects/-work/`,
+then sends one subagent step every 3 s until `~/helper-release` exists; then its task
+notification, and a 90 s hand-back turn, or none while `~/helper-quiet` exists.
 
 Options:
   --log=PATH      append each message it reads to PATH, one JSON line each
@@ -35,6 +41,7 @@ Options:
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
 import os
 import sys
@@ -203,6 +210,112 @@ def steered_cycle(session_id: str, said: str) -> None:
         usage(session_id, 0.01)
 
 
+HELPER_TOOL = "toolu_helper"
+HELPER_ID = "a0helper"
+HELPER_STEPS = [
+    "Read app/src/hage/daemon.py",
+    "Grep _publish_unprompted",
+    "Read app/tests/test_agent_messages.py",
+    "Glob app/src/hage/web/static/*.js",
+    "Read GLOSSARY.md",
+]
+
+
+def stamp_now() -> str:
+    return datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z")
+
+
+def append(path: str, record: dict) -> None:
+    with open(path, "a") as fh:
+        fh.write(json.dumps(record) + "\n")
+
+
+def helper_files(session_id: str) -> tuple[str, str]:
+    folder = os.path.expanduser("~/.claude/projects/-work")
+    os.makedirs(os.path.join(folder, session_id, "subagents"), exist_ok=True)
+    own = os.path.join(folder, session_id, "subagents", f"agent-{HELPER_ID}")
+    return os.path.join(folder, f"{session_id}.jsonl"), own
+
+
+async def helper(session_id: str) -> None:
+    main_file, own = helper_files(session_id)
+    release = os.path.expanduser("~/helper-release")
+    n = 0
+    while not os.path.exists(release):
+        await asyncio.sleep(3)
+        title = HELPER_STEPS[n % len(HELPER_STEPS)]
+        call, tool = f"toolu_step{n}", title.split()[0]
+        meta = {"claudeCode": {"toolName": tool, "parentToolUseId": HELPER_TOOL}}
+        step = {"toolCallId": call, "title": title, "_meta": meta}
+        update(session_id, {"sessionUpdate": "tool_call", "status": "pending", **step})
+        use = {"type": "tool_use", "id": call, "name": tool, "input": {"description": title}}
+        append(
+            f"{own}.jsonl",
+            {"type": "assistant", "timestamp": stamp_now(), "message": {"content": [use]}},
+        )
+        await asyncio.sleep(0.5)
+        update(session_id, {"sessionUpdate": "tool_call_update", "status": "completed", **step})
+        n += 1
+    os.remove(release)
+    notice = (
+        f"<task-notification><task-id>{HELPER_ID}</task-id><tool-use-id>{HELPER_TOOL}"
+        "</tool-use-id><status>completed</status><summary>Helper done</summary></task-notification>"
+    )
+    append(
+        main_file,
+        {
+            "type": "queue-operation",
+            "operation": "enqueue",
+            "timestamp": stamp_now(),
+            "content": notice,
+        },
+    )
+    if os.path.exists(os.path.expanduser("~/helper-quiet")):
+        return
+    usage(session_id, None)
+    text(session_id, f"The helper finished after {n} steps. I read its report now.")
+    await asyncio.sleep(90)
+    text(session_id, " Done: the survey is complete.")
+    usage(session_id, 0.02)
+
+
+def start_helper(session_id: str) -> None:
+    main_file, own = helper_files(session_id)
+    at = stamp_now()
+    call = {
+        "type": "tool_use",
+        "id": HELPER_TOOL,
+        "name": "Agent",
+        "input": {"description": "Survey the repo", "run_in_background": True},
+    }
+    result = {"type": "tool_result", "tool_use_id": HELPER_TOOL, "content": "Async agent launched"}
+    for record in (
+        {"type": "user", "message": {"role": "user", "content": "helper"}},
+        {"type": "assistant", "message": {"content": [call]}},
+        {"type": "user", "toolUseResult": {"isAsync": True}, "message": {"content": [result]}},
+    ):
+        append(main_file, {**record, "timestamp": at})
+    with open(f"{own}.meta.json", "w") as fh:
+        json.dump(
+            {
+                "toolUseId": HELPER_TOOL,
+                "agentType": "general-purpose",
+                "description": "Survey the repo",
+                "requestShape": "background",
+            },
+            fh,
+        )
+    append(
+        f"{own}.jsonl",
+        {
+            "type": "user",
+            "timestamp": at,
+            "message": {"role": "user", "content": "Survey the repo"},
+        },
+    )
+    asyncio.get_running_loop().create_task(helper(session_id))
+
+
 async def handle(request: dict) -> dict | None:
     global first_context
     method, params = request.get("method"), request.get("params") or {}
@@ -219,7 +332,7 @@ async def handle(request: dict) -> dict | None:
         asyncio.get_running_loop().call_soon(steered_cycle, session_id, said)
         return {"outcome": "injected"}
     if method == "session/new":
-        return with_options({"sessionId": "fake-new"})
+        return with_options({"sessionId": f"fake-{os.getpid()}"})
     if method == "session/fork":
         return {"sessionId": "fake-fork"}
     if method in ("session/load", "session/resume"):
@@ -250,6 +363,14 @@ async def handle(request: dict) -> dict | None:
                 tool_call(session_id, "t-agent" if words == "hold subagent" else None)
             holding[session_id] = words
             await asyncio.get_running_loop().create_future()
+        if words in ("background subagent", "background tool"):
+            parent = "t-agent" if words == "background subagent" else None
+            asyncio.get_running_loop().call_later(0.3, tool_call, session_id, parent)
+        if words == "helper":
+            start_helper(session_id)
+            text(session_id, "Started a background helper. My turn ends now.")
+            usage(session_id, 0.01)
+            return {"stopReason": "end_turn"}
         if words != "/context":
             text(session_id, f"echo {words}")
             usage(session_id, 0.0, origin="human")

@@ -122,7 +122,7 @@ from .store import (
     UnknownSession,
     UnknownTask,
 )
-from .subagent_lists import Asked, SubagentLists, ended, ended_if_running
+from .subagent_lists import Asked, SubagentLists, ended, ended_if_running, running_background
 from .tail import Tail
 from .tempcwd import is_temp_cwd
 from .turns import (
@@ -2363,11 +2363,12 @@ class Daemon:
         one, else a turn the agent started (as #231 writes one)."""
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
-        if live.turns and kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body):
+        main_stream = kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body)
+        if live.turns and main_stream:
             live.cycle = "running"
         elif live.turns and live.cycle == "running" and adapter.unprompted_turn_end(body):
             live.cycle, live.steered_by = "held", None
-        if not live.in_turn and kind in _STARTS_AN_UNPROMPTED_TURN:
+        if not live.in_turn and main_stream:
             self._open_unprompted_turn(live, self._new_scheduled_prompt(live, adapter))
         elif live.unprompted_turn is not None and kind == "usage_update":
             # A new run began: the open turn never got its end.
@@ -7669,23 +7670,34 @@ class Daemon:
         """Asked for by a view that draws subagents (`subagents: true`, #225). `turnStartedAt`
         lets it keep ended ones until the session's next turn. `listed` is every row the
         view could draw; a row outside its window keeps its ended list."""
+        lists = await asyncio.to_thread(self.subagent_lists.read, self._asked_subagents(rows))
+        if listed is not None:
+            self.subagent_lists.forget({r.session_id for r in listed})
+        return {"lists": lists, "turns": self._turn_starts()}
+
+    def _asked_subagents(self, rows: list[Any]) -> list[Asked]:
         asked = []
         for r in rows:
             read = self._adapter_of(r.agent_type).subagents
             if read and not r.archived_at:
+                alive = self._liveness(r)[0] == "alive"
                 asked.append(
-                    Asked(
-                        r.session_id,
-                        read,
-                        self._read_path(r),
-                        r.agent_session_id,
-                        self._liveness(r)[0] == "alive",
-                    )
+                    Asked(r.session_id, read, self._read_path(r), r.agent_session_id, alive)
                 )
-        lists = await asyncio.to_thread(self.subagent_lists.read, asked)
-        if listed is not None:
-            self.subagent_lists.forget({r.session_id for r in listed})
-        return {"lists": lists, "turns": self._turn_starts()}
+        return asked
+
+    def _running_background_subagents(self, rows: list[Any]) -> dict[str, frozenset[str]]:
+        """The Job glow reads them (#936). Only the subagent's own files record its end, so a
+        live row is read again while the last list saw one run."""
+        watched = [
+            a
+            for a in self._asked_subagents(rows)
+            if a.alive and running_background(self.subagent_lists.last(a.session_id))
+        ]
+        return {
+            sid: running_background(found)
+            for sid, found in self.subagent_lists.read(watched).items()
+        }
 
     def _forget_plans(self, rows: list[Any]) -> None:
         listed = {r.session_id for r in rows}
@@ -7751,6 +7763,7 @@ class Daemon:
         on_disk: dict[str, set[str]] = {}
         branches = self._branches(rows)
         fidelities = self._fidelity(rows)
+        subagents = self._running_background_subagents(rows)
         return {
             r.session_id: (
                 self._liveness(r),
@@ -7761,6 +7774,7 @@ class Daemon:
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
+                subagents.get(r.session_id, frozenset()),
             )
             for r in rows
         }

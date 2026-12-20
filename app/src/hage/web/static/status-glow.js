@@ -16,7 +16,7 @@ const StatusGlow = (() => {
     {state: "result", key: "glowResult", swatch: "silver",
       says: "The Assistant has a result of the session for you to review."},
     {state: "job", key: "glowJob", swatch: "mint",
-      says: "A background job of the session runs while no turn does."},
+      says: "A background job or background subagent of the session runs while no turn does."},
   ];
   // Precedence. A real turn supersedes a loose end; a guess from the writes does not.
   const RANK = [
@@ -71,7 +71,7 @@ const StatusGlow = (() => {
     // `looseEnd` leaves out a Result to review; `top` holds it when nothing else is open.
     const assistant = x.ext?.assistant;
     const looseEnd = assistant?.looseEnd ?? (assistant?.top?.kind === "result" ? "result" : null);
-    const job = Boolean(jobsOf(x));
+    const job = Boolean(jobsOf(x)) || (x.subagents ?? []).some((s) => s.background && s.state === "running");
     return {crimson, running, looseEnd, job, unseen: x.attention === "unseen-result"};
   }
 
