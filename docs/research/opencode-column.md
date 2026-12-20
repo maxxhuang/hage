@@ -143,7 +143,7 @@ Columns: `id`, `project_id`, `workspace_id`, `parent_id`, `fork_session_id`, `fo
 `time_suspended`, `resume_attempts`, `doorbell`. Partial indexes exist on `time_suspended` (not
 null) and on `doorbell = 1`.
 
-- `id`: `ses_` + 12 hex + 14 base62 (`ses_d6bbe28a5ffeK91we55fS2HfyL`). The hex part falls as
+- `id`: `ses_` + 12 hex + 14 base62 (`ses_<12 hex><14 base62>`). The hex part falls as
   time goes on (`ses_d6bc19…` was made before `ses_d6bbe2…`, then `ses_d6bb91…`), so the newest
   session sorts first.
 - `directory`: the absolute cwd of the session. `slug`: two random words (`mighty-tiger`).
@@ -452,7 +452,7 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   been denied because Claude Code is running in don't ask mode…", while OpenCode ran the tool and
   stored the real output in its own part. The model then often said its tools were "denied"
   although they had run. The Claude transcript is therefore not a record of the tool results.
-- **[M]** A hook from the user's Claude Code setup (`fabric-transcript-upload`) ran as a child of
+- **[M]** A hook from the user's Claude Code setup (a transcript upload hook) ran as a child of
   both `claude` processes, although the argv says `disableAllHooks` and `--setting-sources=`.
   Where that hook is configured was not checked.
 - **[M]** Under the service a `claude` child stayed alive after its turn; under `run
@@ -479,7 +479,7 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   showed 7-day use 64 % and no limit error.
 - The claude-agent provider wrote Claude Code transcripts under
   `~/.claude/projects/-Users-<user>-Data-hage-evidence-opencode-research-column-w-w{2..6}/`
-  (12 entries). A Claude Code hook from the user's setup (`fabric-transcript-upload`) ran with these
+  (12 entries). A Claude Code hook from the user's setup (a transcript upload hook) ran with these
   sessions.
 - One `env` probe printed the shell environment, which held API tokens from `~/.zshenv`. The
   copies in the scratch store, its shell output files and the run log were redacted, and the store
