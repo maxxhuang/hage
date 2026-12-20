@@ -21,6 +21,9 @@ count bead. A press on the bead opens a card with the pair's messages.
 - `am-held-prompt` (#923): claude-agent-acp holds a driven claude's prompt open while a background
   subagent of the turn runs. After the turn's cost `usage_update`, a message goes into that prompt
   at once (`delivered`), not `held (in a turn)` until the subagent ends.
+- `am-clear-held` (#937): `hage message withdraw <id>` as the sender and `hage message discard <id>`
+  as the recipient each stop a held message, also one that wants no reply; the resumed recipient
+  gets only the messages still held.
 
 ## How to get to it (user POV)
 
@@ -74,6 +77,15 @@ Preconditions: the baseline in `README.md`.
   and a reply with its own cost update before the subagent's end. `turn_ended` comes 3 to 5 s
   after the subagent ends. On b3bc6f7 (before the fix) the same walk reads `held (in a turn)` and
   is delivered only after that `turn_ended` (2026-12-18, claude-agent-acp 0.89.1, claude 2.1.311).
+- `am-clear-held`: `am-to` needs one turn first (`"$VH" hage prompt am-to "echo:first turn"`), else
+  its resume fails with `codex saved no conversation`. `"$VH" hage stop am-to`, then send three
+  messages as `am-from`. As `am-from`, `withdraw` the first (`<id> withdrawn`; `discard` is refused:
+  `only the recipient of <id> discards it`). Change the `CODEX_THREAD_ID` line to `am-to`'s id and
+  `discard` the second (`<id> discarded`). As the human, `"$VH" rpc session.resume
+  '{"sessionId":"<am-to s_ id>"}'`. `"$VH" hage message ls` then reads `failed (withdrawn before
+  delivery)  reply withdrawn`, `discarded` and `delivered`, and `"$VH" hage watch am-to --no-follow`
+  shows only the third as a turn. A `withdraw` of the delivered third as `am-from` exits 1 with
+  `<id> is delivered and wants no reply: there is nothing to withdraw`.
 
 ## Gotchas
 
