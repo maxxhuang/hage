@@ -3077,11 +3077,16 @@ async def end_group(leader, members: list[int]) -> None:
     await leader.wait()
 
 
-def path_with_broken_ps(directory: Path, how: Literal["fails", "cut"]) -> str:
+def path_with_broken_ps(directory: Path, how: Literal["fails", "cut", "killed"]) -> str:
     real = subprocess.run(
         ["which", "ps"], capture_output=True, text=True, check=True
     ).stdout.strip()
-    body = "exit 1" if how == "fails" else f'{real} "$@" | head -n 2'
+    body = {
+        "fails": "exit 1",
+        "cut": f'{real} "$@" | head -n 2',
+        # Lists only its caller, hage web, then fails, as a ps cut short does.
+        "killed": f'{real} "$@" | awk -v me="$PPID" \'$1 == me\'; exit 1',
+    }[how]
     (directory / "ps").write_text(f"#!/bin/sh\n{body}\n")
     (directory / "ps").chmod(0o755)
     return f"{directory}:{os.environ['PATH']}"
@@ -3089,6 +3094,14 @@ def path_with_broken_ps(directory: Path, how: Literal["fails", "cut"]) -> str:
 
 def records_file(paths) -> Path:
     return paths.home / "toad" / "servers.json"
+
+
+async def test_the_start_times_of_running_and_ended_pids_name_only_the_running_ones():
+    running = await real_sleep()
+    try:
+        assert list(await started_at([running.pid, await dead_pid()])) == [running.pid]
+    finally:
+        await end_process(running)
 
 
 async def test_the_report_lists_each_recorded_server_and_whether_a_view_owns_it(paths):
@@ -3372,7 +3385,7 @@ async def test_a_sweep_leaves_a_process_of_another_program_in_a_dead_servers_gro
         await end_group(leader, members)
 
 
-@pytest.mark.parametrize("how", ["fails", "cut"])
+@pytest.mark.parametrize("how", ["fails", "cut", "killed"])
 async def test_a_sweep_whose_process_read_fails_keeps_the_record_for_the_next_sweep(
     paths, monkeypatch, tmp_path, how
 ):
