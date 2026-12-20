@@ -3075,6 +3075,14 @@ def records_file(paths) -> Path:
     return paths.home / "toad" / "servers.json"
 
 
+async def test_the_start_times_of_running_and_ended_pids_name_only_the_running_ones():
+    running = await real_sleep()
+    try:
+        assert list(await started_at([running.pid, await dead_pid()])) == [running.pid]
+    finally:
+        await end_process(running)
+
+
 async def test_the_report_lists_each_recorded_server_and_whether_a_view_owns_it(paths):
     orphan = await real_sleep()
     try:
