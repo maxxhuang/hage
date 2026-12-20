@@ -2352,7 +2352,6 @@ class Daemon:
         one, else a turn the agent started (as #231 writes one)."""
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
-        # A background subagent's own steps are not a turn of its session (#923, #936).
         main_stream = kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body)
         if live.turns and main_stream:
             live.cycle = "running"
