@@ -92,14 +92,10 @@
 .ext-lanes .famwhy{font:600 10.5px var(--sf);color:var(--ink-soft);--why-in:2px;--why-up:3px;margin:0 0 calc(-1 * var(--why-up)) var(--why-in)}
 .ext-lanes .lnote{font:500 10.5px var(--sf);color:var(--ink-faint);margin:-7px 0 0 2px}
 
-/* The width, padding, glass and lift below are what the lane card used to inherit from core's
-   .card (the floating hover card) through the shared name. They are kept here only to hold the
-   look it had; none of them was chosen for a card in a list. */
-.ext-lanes .lcard{position:relative;width:380px;max-width:calc(100vw - 24px);padding:var(--pad-y) var(--pad-x);font-size:12.5px;
+.ext-lanes .lcard{position:relative;padding:var(--pad-y) var(--pad-x);font-size:12.5px;
   --plate-x:0px;--mid:18px;
-  cursor:pointer;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:12px;
-  box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 18px 50px var(--shadow)}
-.ext-lanes .lcard:has(svg.view-node){width:max-content;min-width:380px;--plate-x:var(--pad-x);--mid:calc(var(--pad-y) + var(--plate-h) / 2)}
+  cursor:pointer;background:var(--card);border-radius:12px;box-shadow:0 0 0 .5px var(--rule)}
+.ext-lanes .lcard:has(svg.view-node){--plate-x:var(--pad-x);--mid:calc(var(--pad-y) + var(--plate-h) / 2)}
 .ext-lanes .lcard svg.view-node{display:block;overflow:visible}
 .ext-lanes .lcard svg.view-node g.drag{cursor:inherit}
 .ext-lanes .lcard.urg{outline:1px solid color-mix(in oklab,var(--hue,var(--ink-soft)) 55%,transparent);outline-offset:1px}
@@ -115,9 +111,10 @@
 .ext-lanes .lcard.kid.k-action::before{border-color:var(--glow-hue-action);--lw:2px}
 .ext-lanes .lcard .nm{font-weight:600;font-size:12.5px;overflow-wrap:anywhere}
 .ext-lanes .lcard .qt{font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
-.ext-lanes .lcard:not(:has(svg.view-node)){padding:8px 10px;background:var(--card);border:.5px solid var(--rule)}
+/* contain:inline-size here and on .lghost: their text must not widen a Swimlanes group or a Matrix cell, which size to their content. */
+.ext-lanes .lcard:not(:has(svg.view-node)){padding:8px 10px;contain:inline-size}
 /* a ghost: a forgotten parent over its children's blocks, a reference only. A dashed rail joins each block to it. */
-.ext-lanes .lghost{position:relative;width:380px;max-width:calc(100vw - 24px);box-sizing:border-box;margin-bottom:14px;padding:6px 10px;
+.ext-lanes .lghost{position:relative;contain:inline-size;margin-bottom:14px;padding:6px 10px;
   font-size:12px;color:var(--ink-soft);border:1px dashed var(--ink-faint);border-radius:12px;cursor:default}
 .ext-lanes .lghost .nm{font-weight:500;overflow-wrap:anywhere}
 .ext-lanes .lghost .qt{font-size:11px;color:var(--ink-faint)}
