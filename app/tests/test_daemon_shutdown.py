@@ -8,6 +8,7 @@ import gc
 from conftest import running_daemon
 
 from hage import jsonrpc
+from hage.daemon import close_server
 
 LIFETIMES = 20
 
@@ -46,3 +47,26 @@ async def test_shutdown_closes_every_connection_it_accepted(paths, adapter):
     finally:
         gc.enable()
     assert left_open == 0, f"{left_open} accepted connections got no reply and no EOF"
+
+
+class _Server:
+    def __init__(self):
+        self.calls: list[str] = []
+        self.sockets = (object(),)
+
+    def close(self):
+        self.calls.append("close")
+
+    def close_clients(self):
+        self.calls.append("close_clients")
+
+
+class _ProactorLikeLoop:
+    def remove_reader(self, fd):
+        raise AssertionError("a loop without the selector API must not be drained")
+
+
+async def test_a_loop_that_is_not_a_selector_loop_still_closes_the_server_and_its_clients():
+    server = _Server()
+    await close_server(server, _ProactorLikeLoop())
+    assert server.calls == ["close", "close_clients"]
