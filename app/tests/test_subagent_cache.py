@@ -241,3 +241,19 @@ async def test_the_turn_start_is_the_newest_turn_hage_runs(paths, counting):
         d.live[sid].turns[object()] = 1234.5
         row = await listed(paths, subagents=True)
     assert row["turnStartedAt"] == 1234.5
+
+
+async def test_the_sweep_sees_a_background_subagent_end_but_not_its_steps(paths, counting):
+    async with running_daemon(paths, counting) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        world = lambda: d._world_of([d.store.get(sid)])  # noqa: E731
+        counting.subagent_list = [{"id": "a1", "state": "running", "background": True}]
+        unlisted = world()
+        await listed(paths, subagents=True)
+        running = world()
+        counting.subagent_list = [{**counting.subagent_list[0], "lastStep": "Read(x)"}]
+        stepped = world()
+        counting.subagent_list = [{"id": "a1", "state": "done", "background": True}]
+        done = world()
+        after = world()
+    assert unlisted == done == after != running == stepped

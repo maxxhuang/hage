@@ -9,7 +9,7 @@ a `usage_update` with no cost, the text `PING`, and a `usage_update` with a cost
 measured with claude-agent-acp 0.89.1 and no held run). Prompts are queued and answered in order.
 The prompt `background subagent` is answered, and 0.3 s after its end a subagent's `tool_call`
 comes (`_meta.claudeCode.parentToolUseId`), as from a background subagent; `background tool`
-sends a main-stream one, as a hand-back. The prompt `helper` (for the `verify` skill) ends its turn
+sends a main-stream one, as a hand-back. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
 after it writes a background `Agent` call and its subagent under `~/.claude/projects/-work/`,
 then sends one subagent step every 3 s until `~/helper-release` exists; then its task
 notification, and a 90 s hand-back turn, or none while `~/helper-quiet` exists.

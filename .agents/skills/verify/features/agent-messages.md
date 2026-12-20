@@ -100,9 +100,9 @@ Preconditions: the baseline in `README.md`.
   `usage_update`, and both views read only `running`. Before the fix (the prototype on
   `dce0f95`, 2026-12-18) the first subagent step opened a `from=agent` turn: the row read `turn:
   running`, the Result left, and the message was `held (in a turn)` until the hand-back ended.
-  Known gap: with `$HV_ROOT/home/helper-quiet` also there at the release, the subagent ends with
-  no hand-back; Lanes drops the mint at its next 2 s poll, but an open Constellation keeps it until
-  a reload, because no hint names the row.
+  With `$HV_ROOT/home/helper-quiet` also there at the release, the subagent ends with no
+  hand-back: Lanes drops the mint at its next 2 s poll, and an open Constellation at the daemon's
+  next sweep (60 s at most), whose hint names the row.
 - `am-clear-held`: `am-to` needs one turn first (`"$VH" hage prompt am-to "echo:first turn"`), else
   its resume fails with `codex saved no conversation`. `"$VH" hage stop am-to`, then send three
   messages as `am-from`. As `am-from`, `withdraw` the first (`<id> withdrawn`; `discard` is refused:

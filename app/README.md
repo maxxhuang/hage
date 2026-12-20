@@ -4658,7 +4658,8 @@ it is violet. Seven states glow, in this order of precedence:
   while **Subagents in the tree** is not Off). A background subagent's
   own steps do not start a turn; only its hand-back does. It ranks below a real turn and
   every loose end, and above the guess from the writes. It has the turning light of Running, in
-  its own colour. It goes within about 5 s of the job's end, and when the subagent ends.
+  its own colour. It goes within about 5 s of the job's end, and within a minute of the
+  subagent's end (the daemon's sweep sees it; a hand-back turn ends it at once).
 
 The field holds the session's most blocking open loose end, so each item in the Assistant's queue
 has a glow on its session, in the colour that the Assistant gives its kind. Its glow breathes while you have not seen the item (the session's

@@ -30,6 +30,9 @@ const evalJs = async (expression) => {
 };
 const report = {};
 let failed = false;
+// The first element that matches `css` and holds `text`, as page JS that names it `el`.
+const findEl = (css, text) => `const el = [...document.querySelectorAll(${JSON.stringify(css)})]
+  .find((e) => !${JSON.stringify(text)} || e.textContent.includes(${JSON.stringify(text)}));`;
 const until = (s, sep) => { const i = s.indexOf(sep); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)]; };
 try {
   await send("Page.enable"); await send("Runtime.enable");
@@ -52,9 +55,7 @@ try {
       console.log("read", name, JSON.stringify(report[name]));
     } else if (kind === "click") {
       const [css, text] = until(rest, "|");
-      const ok = await evalJs(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(css)})]
-        .find((e) => !${JSON.stringify(text)} || e.textContent.includes(${JSON.stringify(text)}));
-        if (!el) return false; el.click(); return true; })()`);
+      const ok = await evalJs(`(() => { ${findEl(css, text)} if (!el) return false; el.click(); return true; })()`);
       console.log("click", step, ok);
       if (!ok) failed = true;
       await sleep(400);
@@ -67,9 +68,8 @@ try {
       await sleep(400);
     } else if (kind === "press") {
       const [css, text] = until(rest, "|");
-      const at = await evalJs(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(css)})]
-        .find((e) => !${JSON.stringify(text)} || e.textContent.includes(${JSON.stringify(text)}));
-        if (!el) return null; const r = el.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 20)}; })()`);
+      const at = await evalJs(`(() => { ${findEl(css, text)} if (!el) return null;
+        const r = el.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + Math.min(r.height / 2, 20)}; })()`);
       console.log("press", step, JSON.stringify(at));
       if (!at) { failed = true; continue; }
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])

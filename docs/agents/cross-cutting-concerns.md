@@ -211,7 +211,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   each subagent's own file too. The running ones are the row field
   `ext.background-jobs.running` (#585), a signal apart from the turn; the node shows them as the
   job rail (apart from a background subagent's `bg` mark) and the Job glow (#586), which a
-  running background subagent in the row's `subagents` also lights while no turn runs (#936); the
+  running background subagent in the row's `subagents` also lights while no turn runs (#936;
+  its end is a world value in `_world_of`, read while the last list saw it run); the
   Assistant's Running tier reads it through the page session form's `jobs` (#587): one job row
   per session while no real turn runs (as the Job glow), the newest job named, a job in a
   subagent too. A **skill use** (`session.skills`, #446) that a subagent makes is the session's,
