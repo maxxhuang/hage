@@ -301,8 +301,8 @@ stop. It works on macOS and Linux.
     start migrated the store, it restores the `hage.db` backup (see "The store at a start"). It
     starts the old hage, resumes the sessions, and prints the failure and the log paths. The next
     `hage update` installs the latest version again.
-  - **source**: it does not roll back. hage stays stopped. The update prints the commit before the
-    pull and the commands to go back to it.
+  - **source**: it does not roll back. hage stays stopped. When the pull brought commits, the
+    update prints the commit before the pull and the commands to go back to it.
 - **Busy sessions.** `hage update` holds each new prompt, and waits up to 10 minutes for the
   running turns and open asks to end. It prints the sessions it waits for. Ctrl-C ends the wait
   and sends the held prompts at once. `hage update --now` cuts the running turns and restarts at
