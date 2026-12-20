@@ -83,9 +83,10 @@ again and is not tried again unless the human asks. A
 message can ask to **wake** the recipient: if the sender may wake, hage resumes an exited session to
 deliver it. A wake never takes over a session that is live in a terminal.
 
-A session sends, replies to and withdraws a message through hage, which finds the sending session
+A session sends, replies to, withdraws and discards a message through hage, which finds the sending session
 itself; a caller that is not a session (the human in a plain terminal) cannot send. Only the
-recipient replies, and only the sender withdraws. A delivered message has a header that names the
+recipient replies, and only the sender withdraws: an open message, or any held one, which is then
+never delivered. The recipient can **discard** a held or failed message, as the human can. A delivered message has a header that names the
 sender and says that the message is from an agent, not the user, so it gives no permission. The
 address `assistant` names the Assistant; hage can have more than one Assistant later.
 
@@ -354,7 +355,8 @@ the agent's.
 `hage read` reads the transcript from a **read cursor**. An agent session that reads has its own read
 cursor for each session it reads (one for each reader and target); the human and a caller that hage
 cannot identify share one for each target. An agent's read stops at its **read budget** (16 KiB of
-transcript by default) and says that more remains.
+transcript by default, also when hage reads the session from its journal) and says that more
+remains.
 
 A Toad view in hage web's Conversation tab is **loading**, **ready** (it takes input), **parked** (kept
 out of sight), **failed** or **disposed**. hage web keeps a few **kept conversations** for all browser

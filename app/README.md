@@ -301,8 +301,8 @@ stop. It works on macOS and Linux.
     start migrated the store, it restores the `hage.db` backup (see "The store at a start"). It
     starts the old hage, resumes the sessions, and prints the failure and the log paths. The next
     `hage update` installs the latest version again.
-  - **source**: it does not roll back. hage stays stopped. The update prints the commit before the
-    pull and the commands to go back to it.
+  - **source**: it does not roll back. hage stays stopped. When the pull brought commits, the
+    update prints the commit before the pull and the commands to go back to it.
 - **Busy sessions.** `hage update` holds each new prompt, and waits up to 10 minutes for the
   running turns and open asks to end. It prints the sessions it waits for. Ctrl-C ends the wait
   and sends the held prompts at once. `hage update --now` cuts the running turns and restarts at
@@ -502,9 +502,11 @@ that hage drives, one in a Herdr pane that hage started, and a foreign session t
   for each target, as before. `--peek` and `--rewind` work the same for both. The cursors are in
   `hage.db`, so they stay after a daemon stop; forgetting either session drops them.
 - An agent's read has a **budget** of 16 KiB of transcript (whole records, so the last one can
-  go past it). `--budget N` sets another number of bytes, for an agent or the human (the human's
-  default is 2 MiB). When a read stops at the budget, a last line on stdout says that more remains:
-  run `hage read <id>` again for the next part, or `hage read <id> --rewind` to start over.
+  go past it). The budget also applies when hage reads the session from its journal, before it
+  finds the transcript or when the session has only a journal. `--budget N` sets another number of
+  bytes, for an agent or the human (the human's default is 2 MiB). When a read stops at the budget,
+  a last line on stdout says that more remains: run `hage read <id>` again for the next part, or
+  `hage read <id> --rewind` to start over.
 
 ### Run the daemon under launchd
 
@@ -971,6 +973,8 @@ then follows it live. hage stays the one writer; each view is a full controller:
 - agy's own commands (`/help`, `/model`, `/clear`, …) are refused in every view and in
   `hage prompt`: `agy -p` cannot run them and would end. The session stays alive. Run them in
   agy's TUI. A skill typed as `/name` is sent.
+- In Toad's `/` list, a command name wider than half the list wraps in its column, so its
+  description keeps half the width.
 - An omp `task` card lists its subagents, one line each: `<name> — <state> — <current tool>`.
   omp sends this list only while the turn runs. A background `task` card stays running until
   every subagent it started ends (read from omp's transcript, every 2 s), then shows each one's
@@ -1794,8 +1798,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   dash (`run now` is `run-now`); an entry for the verb wins. A word that is no verb takes the
   `*` level when the map has one, and a method does not decide it. A command or method with no
   level, and a verb with neither an entry nor a method, is refused for an agent caller (deny by
-  default). The built-in `message` declares `send`, `reply` and `withdraw` as Talk and `ls`,
-  `show` and `help` as Read. The built-in `schedule` declares only `help` and takes the rest from
+  default). The built-in `message` declares `send`, `reply`, `withdraw` and `discard` as Talk
+  and `ls`, `show` and `help` as Read. The built-in `schedule` declares only `help` and takes the rest from
   its methods.
 
 The daemon half is a Python file with a sync `register(hage)` that only records. It imports
@@ -2990,7 +2994,8 @@ daemon halves changed, the page does not reload.
   ```
   hage message send <to> [text] [--reply-wanted] [--wake]   # prints only the message id
   hage message reply <id> [text] [--reply-wanted]           # only the recipient replies
-  hage message withdraw <id>                                # only the sender, only while open
+  hage message withdraw <id>                                # only the sender: held or open
+  hage message discard <id>                                 # only the recipient: held or failed
   hage message ls [--json]                                  # the caller's own messages
   hage message show <id> [--json]                           # for the sender or the recipient
   ```
@@ -3008,11 +3013,16 @@ daemon halves changed, the page does not reload.
   cannot tell the human from an agent. They are daemon methods that hage web calls, and a
   terminal reaches the same methods with `hage ext`, as for any extension method:
   `hage ext agent-messages deliver '{"id": "m-7f3a2c"}'`, `… discard '{"id": "m-7f3a2c"}'`,
-  `… accept '{"sessionId": "s_…", "accept": false}'`.
+  `… accept '{"sessionId": "s_…", "accept": false}'`. `hage message discard` is the recipient's:
+  it does what Discard does, for a session that already read a held message (`show`) and does
+  not want it delivered. `hage message withdraw` stops any held message of the sender, also one
+  that wants no reply (reply withdrawn, delivery failed, `withdrawn before delivery`); on a
+  message that is no longer held, it withdraws only an open reply.
   hage finds the sender (the caller core stamps); there is no `--from`.
   When hage cannot tell which session runs the command (a plain terminal, or a session hage
-  has not found yet), `send`, `reply` and `withdraw` are refused with exit 1 and the reason
-  (except `send assistant`, which goes to the global Assistant session as from the human);
+  has not found yet), `send`, `reply`, `withdraw` and `discard` are refused with exit 1 and the
+  reason (except `send assistant`, which goes to the global Assistant session as from the
+  human);
   `ls` and `show` then show every message, read-only. A message is delivered only into a
   session that is idle, as a new turn with a header and a closing line: a session hage
   drives, or a live omp or pi session in a terminal or a Herdr pane (hage-started or
@@ -4889,7 +4899,8 @@ The page also acts:
   takes input later (the frame then shows under the message). An unsent prompt in Toad's prompt stays with its session: a Toad that
   starts again for it (after an eviction, a lost socket, a sleep, a bridge restart or a history
   switch) shows it in its prompt, and it is never sent by itself. It is kept in
-  `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared); two
+  `~/.hage/toad/sessions/<id>/hage-draft.txt` until the prompt is empty (sent or cleared) or
+  holds only `/`, which opens the command list and is not kept; two
   browser tabs on one session share it, the last change wins. Only the web keeps this file: a
   Toad in Watch in Herdr keeps no draft. A conversation you leave stays open
   out of sight, so it comes back at once with its own Toad, socket and scroll place.
@@ -5767,7 +5778,7 @@ after it finds the caller (below), and before the command runs. Each operation h
 | Level | Default | Operations |
 | --- | --- | --- |
 | Read | on | `ls`, `read`, `show`, `activity`, `subagents`, `artifacts`, `pending`, `jobs`, `skills`, `plan`, `forgotten`, `task ls`, `task show`, `watch`, `discover`, `inventory`, `message ls`, `message show`, `assistant queue`/`record`/`rules`/`acts`, `search <query>`, `search context`, `schedule ls`, `schedule show`, `schedule runs`, `schedule run <run-id>`, `schedule help` |
-| Talk | on | `message send`, `reply`, `withdraw`; `assistant draft`; `schedule add` of a message schedule |
+| Talk | on | `message send`, `reply`, `withdraw`, `discard`; `assistant draft`; `schedule add` of a message schedule |
 | Organise | on | `name`, `describe` and `assign` on its own session, `name --advise`, `task new`, `task rename` and `task set` on the task of its own session, `artifacts keep`/`--look-back`, `search index` and `search unindex` (the index set of sessions on disk; no target rule), the On disk rescan (`ext.search.rescan`) |
 | Drive | off | `new`, `prompt`, `resume`, `stop`, `cancel`, never on its own session; `search resume`; `schedule add` of a prompt (never to its own session), `edit`, `rename`, `delete`, `pause`, `resume`, `run now`, `cancel`, `ask-cancel`, `new-kept` (for a command schedule: `pause` only) |
 | Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `daemon start`, `daemon stop`, `daemon restart`, `web install`, `web uninstall`, `web start`, `web stop`, `web restart`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
