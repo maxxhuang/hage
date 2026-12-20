@@ -1,9 +1,11 @@
 """The record of the Toad servers `hage web` started, and the end of those no view owns.
 
 A server is recorded with its pid, its start time and the pid of the `hage web` that started it,
-and dropped when it ends. A server is signalled only while its pid and start time still match the
-record: a pid can be reused. The record is under this home, so a `hage web` never reads or ends
-another home's servers; a server whose `hage web` still runs is left to it."""
+and dropped when its process group has ended. The group is signalled only while its leader is the
+process this `hage web` started, or its pid and start time still match the record: a pid can be
+reused. Once the leader is gone, each Toad process left in its group is signalled by its own pid.
+The record is under this home, so a `hage web` never reads or ends another home's servers; a
+server whose `hage web` still runs is left to it."""
 
 from __future__ import annotations
 
@@ -14,13 +16,18 @@ import os
 import signal
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
+from enum import Enum, auto
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..jsonfile import read_object, write_atomic
 
+if TYPE_CHECKING:
+    from .views import ToadServer
+
 log = logging.getLogger(__name__)
 
-# How long a server has to stop after its SIGTERM before it gets a SIGKILL.
+# How long a server's group has to end after its SIGTERM, and again after its SIGKILL.
 STOP_WAIT = 3.0
 POLL = 0.2
 
@@ -58,32 +65,54 @@ def write_records(path: Path, entries: Iterable[Entry]) -> None:
     write_atomic(path, {"servers": [asdict(e) for e in entries]})
 
 
+class Process(NamedTuple):
+    pgid: int
+    started: str
+    command: str
+
+
 async def started_at(pids: Iterable[int]) -> dict[int, str]:
-    """The start time of each of `pids` that runs (a zombie does not). Read with LC_ALL=C, so the
-    text is the same at every read."""
+    """The start time of each of `pids` that runs (a zombie does not)."""
     wanted = sorted(set(pids))
     if not wanted:
         return {}
+    found = await _processes("-p", ",".join(map(str, wanted)))
+    return {pid: process.started for pid, process in (found or {}).items()}
+
+
+async def _processes(*select: str) -> dict[int, Process] | None:
     try:
         ps = await asyncio.create_subprocess_exec(
             "ps",
+            "-ww",
+            *select,
             "-o",
-            "pid=,stat=,lstart=",
-            "-p",
-            ",".join(map(str, wanted)),
+            "pid=,pgid=,stat=,lstart=,command=",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
             env={**os.environ, "LC_ALL": "C"},
         )
         out, _ = await asyncio.wait_for(ps.communicate(), 10)
     except OSError, TimeoutError:
-        return {}
-    found: dict[int, str] = {}
+        return None
+    found: dict[int, Process] = {}
     for line in out.decode(errors="replace").splitlines():
-        parts = line.split()
-        if len(parts) >= 3 and parts[0].isdigit() and not parts[1].startswith("Z"):
-            found[int(parts[0])] = " ".join(parts[2:])
+        # lstart is five words: `Sun Dec 20 18:35:01 2026`.
+        parts = line.split(None, 8)
+        if (
+            len(parts) >= 8
+            and parts[0].isdigit()
+            and parts[1].isdigit()
+            and not parts[2].startswith("Z")
+        ):
+            command = parts[8] if len(parts) > 8 else ""
+            found[int(parts[0])] = Process(int(parts[1]), " ".join(parts[3:8]), command)
     return found
+
+
+def _toad(command: str) -> bool:
+    """A Toad server, its app before and after it renames itself `toad`, or hage's acp-proxy."""
+    return any(os.path.basename(word) == "toad" or word == "acp-proxy" for word in command.split())
 
 
 def toad_children(table: str, parent: int) -> dict[int, str]:
@@ -105,13 +134,6 @@ def toad_children(table: str, parent: int) -> dict[int, str]:
     return out
 
 
-async def still(entry: Entry) -> bool:
-    """Whether the pid runs with the start time the record holds."""
-    if entry.pid <= 1 or entry.started is None:
-        return False
-    return (await started_at([entry.pid])).get(entry.pid) == entry.started
-
-
 def web_alive(pid: int) -> bool:
     """Whether a `hage web` pid runs. A reused pid reads as alive, which keeps its servers."""
     if pid <= 1:
@@ -125,33 +147,72 @@ def web_alive(pid: int) -> bool:
     return True
 
 
-def _signal_group(pgid: int, sig: int) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pgid, sig)
+class Left(Enum):
+    LEADER_RUNS = auto()
+    ENDED = auto()
+    UNREAD = auto()
 
 
-async def end(entry: Entry, reason: str) -> bool:
-    """Ends the server `entry` names: TERM to its group, then KILL after STOP_WAIT. The identity is
-    checked before each signal. Returns False only when the server still runs after the KILL."""
-    if not await still(entry):
-        return True
-    log.info(
-        "ending a Toad server: pid %d, session %s, reason %s, command %s",
-        entry.pid,
-        entry.session or "none",
-        reason,
-        entry.command,
-    )
-    _signal_group(entry.pid, signal.SIGTERM)
+@dataclass(frozen=True)
+class Members:
+    pids: tuple[int, ...]
+
+
+async def _left(entry: Entry, server: ToadServer | None) -> Left | Members:
+    if entry.pid <= 1:
+        return Left.ENDED
+    if server is not None and server.returncode is None:
+        return Left.LEADER_RUNS
+    table = await _processes("-A")
+    whole = table is not None and os.getpid() in table
+    if not whole:
+        return Left.UNREAD
+    if (leader := table.get(entry.pid)) is not None:
+        runs = server is None and entry.started is not None and leader.started == entry.started
+        return Left.LEADER_RUNS if runs else Left.ENDED
+    pids = tuple(p for p, row in table.items() if row.pgid == entry.pid and _toad(row.command))
+    return Members(pids) if pids else Left.ENDED
+
+
+def _send(entry: Entry, left: Left | Members, sig: int, server: ToadServer | None) -> None:
+    if isinstance(left, Members):
+        for pid in left.pids:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(pid, sig)
+    elif server is not None:
+        server.signal(sig)
+    else:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(entry.pid, sig)
+
+
+async def _wait(entry: Entry, server: ToadServer | None) -> Left | Members:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + STOP_WAIT
-    while loop.time() < deadline:
+    while True:
+        left = await _left(entry, server)
+        if left is Left.ENDED or loop.time() >= deadline:
+            return left
         await asyncio.sleep(POLL)
-        if not await still(entry):
-            return True
-    if not await still(entry):
-        return True
-    log.info("a Toad server ignored its TERM, KILL: pid %d", entry.pid)
-    _signal_group(entry.pid, signal.SIGKILL)
-    await asyncio.sleep(POLL)
-    return not await still(entry)
+
+
+async def end(entry: Entry, reason: str, server: ToadServer | None = None) -> bool:
+    """Ends the process group of the server `entry` names, TERM then KILL. `server`, a server this
+    `hage web` started, tells whether the leader runs. Returns whether the group has ended; a
+    failed process read is not an end."""
+    left = await _left(entry, server)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        if left is Left.ENDED or left is Left.UNREAD:
+            break
+        log.info(
+            "%s to a Toad server: pid %d, session %s, reason %s, %s, command %s",
+            sig.name,
+            entry.pid,
+            entry.session or "none",
+            reason,
+            left,
+            entry.command,
+        )
+        _send(entry, left, sig, server)
+        left = await _wait(entry, server)
+    return left is Left.ENDED
