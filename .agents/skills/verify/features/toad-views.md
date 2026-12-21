@@ -22,6 +22,10 @@ history does not change.
   reply; a person's first prompt gets the line before it. A later turn shows neither.
 - `toad-cards-web`: in the Conversation tab, a closed card shows no output; a click on its title
   shows it.
+- `toad-click-focus` (#1027): a click on the input bar of the shown Toad gives it the keys, also
+  after a press on a panel resize grip whose release never reaches the page (a right-button press,
+  or a left drag that loses its pointer capture). A left drag with its release resizes the panel,
+  and the size stays after a reload.
 - `toad-replay-latest` (#746): a Toad that hage starts (web Conversation tab, Watch in Herdr)
   draws the replay's last part first and takes input when it shows (`#hage:ready`, the trace's
   `told`); the older history fills in above it in steps, with a **Loading older history…** line
@@ -220,6 +224,17 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
   `#0c181f` against `#282a36`, Menlo 12px/17.4px against a 9x21 cell, delta `[-11, 179.6]`.
 - **Typed input.** `conversation_input.mjs` sets **Kept conversations** to 3 for its evicted
   step.
+- **Click focus after a grip press (#1027).** One `echo:` session, then
+  `node .agents/skills/verify/scripts/conversation_click_focus.mjs "$PORT" <chrome dir> "$EVIDENCE/click-focus" "$HV_ROOT/fake-codex.jsonl" <sid>`.
+  It runs three scenarios, each in a fresh page with a control click first: `right` (a
+  right-button press on a grip), `lost` (a left drag on a grip with no release; the next move has
+  no buttons, so Chrome drops the capture) and `drag` (a left drag with its release). After each, a
+  real CDP click on Toad's prompt row, `say:<tag>` and Enter must reach the session once in the
+  fake codex log. `drag` also checks that `--conv-w` or `--conv-h` changed, that
+  `body.conv-resizing` is gone, and that the size is the same after a reload. It exits 1 when a
+  check fails; `click-focus.json` has each step. Without the fix, the after-press checks of
+  `right` and `lost` fail: the click lands on `DIV.conv-slot` with the host's `pointer-events`
+  `none`.
 - **Reattach and count (#743).** `"$VH" up --env HAGE_TRACE_OPENS=1`, six `echo:` sessions `A`…`F`
   (`hage new`, then `hage prompt`), then
   `node .agents/skills/verify/scripts/conversation_reattach.mjs "$PORT" <chrome dir> "$EVIDENCE/reattach" "$HV_ROOT/h/trace/opens.jsonl" "$HV_ROOT/fake-codex.jsonl" A,B,C,D,E,F`.
