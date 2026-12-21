@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -172,6 +173,9 @@ ASK_DEADLINE_MIN, ASK_DEADLINE_MAX = 10, 3000
 REPLY_GRACE = 1.0
 # The most of a transcript one `session.range` returns.
 RANGE_BYTES = 1024 * 1024
+# The soft open-file limit a daemon raises itself to: macOS starts it at 256, and each held
+# agent keeps several files open (#1026).
+OPEN_FILES = 4096
 # The kernel send buffer of a client connection. macOS gives a Unix socket 8 KiB, so a replay of
 # a few MB went in hundreds of turns between two processes: seconds under machine load (#875).
 SEND_BUFFER = 4 * 1024 * 1024
@@ -420,6 +424,19 @@ def _move_max_hops_settings(path: Path) -> None:
         with contextlib.suppress(ValueError):
             stored["maxHops"] = hops.checked(old)
     _write_settings(path, stored)
+
+
+def _raise_open_file_limit() -> None:
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = OPEN_FILES if hard == resource.RLIM_INFINITY else min(hard, OPEN_FILES)
+    if soft == resource.RLIM_INFINITY or soft >= wanted:
+        return
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+    except (ValueError, OSError) as exc:
+        log.warning("the open-file limit stays at %d: %s", soft, exc)
+        return
+    log.info("raised the open-file limit from %d to %d", soft, wanted)
 
 
 def _is_compaction(update: dict[str, Any]) -> bool:
@@ -1673,6 +1690,7 @@ class Daemon:
         return [r.session_id for r in orphans]
 
     async def serve(self, on_locked: Callable[[], Any] | None = None) -> None:
+        _raise_open_file_limit()
         self.acquire_lock()
         if on_locked is not None:
             on_locked()
