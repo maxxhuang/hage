@@ -6,6 +6,7 @@ agent that misses a place fails here rather than showing less in hage.
 
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -13,9 +14,10 @@ from typing import Any
 
 import pytest
 from conftest import builtin, every_adapter
+from test_real_agents import AGENTS as REAL_AGENTS
 from tested_with import MATRIX, README, doc_problems
 
-from hage import preflight
+from hage import launch_agent, preflight
 from hage.adapters.base import (
     AgentAdapter,
     Capabilities,
@@ -40,19 +42,24 @@ DOC = "docs/agents/adding-a-coding-agent.md"
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _registered() -> tuple[dict[str, str], tuple[list[Any], list[Any]]]:
-    """The extension of each agent an adapter extension registers, and what extensions
-    declare to `hage doctor`."""
+def _registered() -> tuple[dict[str, str], tuple[list[Any], list[Any]], dict[str, int]]:
+    """The extension and `order` of each agent an adapter extension registers, and what
+    extensions declare to `hage doctor`."""
     root = tempfile.mkdtemp(prefix="hage-g", dir="/tmp")
     try:
         host = ExtensionHost(Paths.resolve(root, ledger=Path(root) / "ledger"))
         host.load()
-        return {name: a.ext for name, a in host.agents().items()}, host.doctor_declared()
+        agents = host.agents()
+        return (
+            {name: a.ext for name, a in agents.items()},
+            host.doctor_declared(),
+            {name: a.order for name, a in agents.items()},
+        )
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
 
-EXTENSION_OF, EXTENSIONS_DECLARE = _registered()
+EXTENSION_OF, EXTENSIONS_DECLARE, ORDER_OF = _registered()
 
 
 def form_of(key: str, adapter: Any) -> dict[str, Any]:
@@ -672,6 +679,105 @@ def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
     return problems + [f"{problem}; {step}" for problem in docs]
 
 
+# An agent hage can start has a key in `test_real_agents.AGENTS`, or is named here with why not.
+NO_SHARED_REAL_TESTS: dict[str, str] = {}
+
+
+def real_agent_problems(adapters: dict[str, Any], real: dict[str, Any] = REAL_AGENTS) -> list[str]:
+    step = follow("step 9, 'Test it against the real binary'")
+    problems = []
+    for key, adapter in adapters.items():
+        if not getattr(adapter, "static_capabilities", Capabilities()).create:
+            continue
+        if key not in real and key not in NO_SHARED_REAL_TESTS:
+            problems.append(
+                f"{key}: not a key of `AGENTS` in test_real_agents.py, and NO_SHARED_REAL_TESTS"
+                f" does not say why; {step}"
+            )
+        elif key in real and key in NO_SHARED_REAL_TESTS:
+            problems.append(
+                f"{key}: a key of `AGENTS`, but NO_SHARED_REAL_TESTS says"
+                f" {NO_SHARED_REAL_TESTS[key]!r}; {step}"
+            )
+    return problems
+
+
+def binary_env_problems(
+    adapters: dict[str, Any], names: tuple[str, ...] = launch_agent.AGENT_ENVS
+) -> list[str]:
+    """A launchd job does not inherit the shell, so the install carries each binary override
+    in `AGENT_ENVS`; an agent whose override is missing there starts with its default binary."""
+    step = follow("'Outside the folder', the core place `AGENT_ENVS` in `launch_agent.py`")
+    return [
+        f"{key}: the check {check.id!r} names the override {check.fix.override}, which is not in"
+        f" `AGENT_ENVS`; {step}"
+        for key, adapter in adapters.items()
+        for check in adapter.checks()[0]
+        if check.kind == "binary" and check.fix.override and check.fix.override not in names
+    ]
+
+
+def split_cells(line: str) -> list[str]:
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+
+
+def part2_row(label: str, text: str) -> dict[str, str]:
+    """The cells of the Part 2 row `label`, by agent name from the `| Feature |` header above it."""
+    lines = text.splitlines()
+    at = next(i for i, ln in enumerate(lines) if ln.startswith((f"| {label} |", f"| {label} (")))
+    header = next(ln for ln in reversed(lines[:at]) if ln.startswith("| Feature |"))
+    return dict(zip(split_cells(header)[1:], split_cells(lines[at])[1:], strict=True))
+
+
+def sessions_root_problems(adapters: dict[str, Any], doc: str | None = None) -> list[str]:
+    step = follow("Part 2, the row 'Sessions root'")
+    cells = part2_row("Sessions root", doc or MATRIX.read_text())
+    problems = []
+    for key, adapter in adapters.items():
+        written = re.search(r"\bdepth (\d+)\b", cells.get(key, ""))
+        if written is None:
+            problems.append(f"{key}: its 'Sessions root' cell states no `depth N`; {step}")
+        elif int(written.group(1)) != adapter.files.depth:
+            problems.append(
+                f"{key}: its 'Sessions root' cell says depth {written.group(1)}, its `files`"
+                f" declares depth {adapter.files.depth}; {step}"
+            )
+    return problems
+
+
+def readme_prompt_rows_problems(adapters: dict[str, Any], readme: str | None = None) -> list[str]:
+    step = follow("Part 2, the row 'Prompt during a turn (#145)'")
+    section = (readme or README.read_text()).partition("\n## Prompt during a turn\n")[2]
+    rows = set(re.findall(r"^\| (\w+) \|", section.partition("\n## ")[0], re.MULTILINE))
+    return [
+        f"{key}: no row in the table 'Prompt during a turn' of app/README.md; {step}"
+        for key in adapters
+        if key not in rows
+    ]
+
+
+def roster_problems(
+    adapters: dict[str, Any], doc: str | None = None, order: dict[str, int] = ORDER_OF
+) -> list[str]:
+    step = follow("'The adapter extension', the worked examples and 'Order and default agent'")
+    text = doc or MATRIX.read_text()
+    examples = set(re.findall(r"^\| `(\w+)/` \|", text, re.MULTILINE))
+    bullet = text.partition("- **Order and default agent.**")[2].partition("\n- **")[0]
+    named = {name: int(n) for n, name in re.findall(r"(\d+) \((\w+)\)", bullet)}
+    problems = [
+        f"{key}: no `{key}/` row in the worked-examples table; {step}"
+        for key in adapters
+        if key not in examples
+    ]
+    problems += [
+        f"{key}: 'Order and default agent' says {named.get(key)}, its registered order is"
+        f" {order[key]}; {step}"
+        for key in adapters
+        if named.get(key) != order[key]
+    ]
+    return problems
+
+
 GUARDS = [
     seam_problems,
     key_problems,
@@ -689,6 +795,11 @@ GUARDS = [
     companion_problems,
     process_start_problems,
     version_claim_problems,
+    real_agent_problems,
+    binary_env_problems,
+    sessions_root_problems,
+    readme_prompt_rows_problems,
+    roster_problems,
 ]
 
 
@@ -865,3 +976,52 @@ def test_an_agent_with_subagents_and_no_companions_fails_the_guard():
 
     [problem] = companion_problems({"stub": Subagented()})
     assert DOC in problem and "Activity while a subagent works" in problem
+
+
+def test_an_agent_binary_override_missing_from_agent_envs_fails_the_guard():
+    names = tuple(n for n in launch_agent.AGENT_ENVS if n != "HAGE_CODEX")
+    problems = binary_env_problems(every_adapter(), names)
+    assert len(problems) == 1 and problems[0].startswith("codex:") and "HAGE_CODEX" in problems[0]
+    assert DOC in problems[0]
+
+
+def test_every_binary_override_is_an_agent_env_or_names_no_agent_binary():
+    overrides = {
+        check.fix.override
+        for adapter in every_adapter().values()
+        for check in adapter.checks()[0]
+        if check.kind == "binary" and check.fix.override
+    }
+    assert overrides == set(launch_agent.AGENT_ENVS)
+
+
+def test_an_agent_with_no_real_test_and_no_reason_fails_the_real_agent_guard():
+    without_codex = {k: v for k, v in REAL_AGENTS.items() if k != "codex"}
+    problems = real_agent_problems(every_adapter(), without_codex)
+    assert [p.partition(":")[0] for p in problems] == ["codex"]
+
+
+def test_an_agent_in_both_the_real_tests_and_the_reasons_fails_the_real_agent_guard():
+    problems = real_agent_problems(every_adapter(), {**REAL_AGENTS, "cursor": object()})
+    assert [p.partition(":")[0] for p in problems] == ["cursor"]
+    assert "NO_SHARED_REAL_TESTS says" in problems[0]
+
+
+def test_a_stale_depth_in_the_sessions_root_row_fails_the_guard():
+    doc = MATRIX.read_text()
+    row = next(ln for ln in doc.splitlines() if ln.startswith("| Sessions root |"))
+    stale = row.replace("depth 1", "depth 2", 1)
+    assert stale != row
+    problems = sessions_root_problems(every_adapter(), doc.replace(row, stale))
+    assert len(problems) == 1 and "says depth 2" in problems[0]
+
+
+def test_an_agent_with_no_readme_prompt_row_fails_the_guard():
+    readme = README.read_text().replace("\n| omp | ", "\n| omx | ", 1)
+    problems = readme_prompt_rows_problems(every_adapter(), readme)
+    assert [p.partition(":")[0] for p in problems] == ["omp"]
+
+
+def test_a_wrong_order_in_the_doc_fails_the_roster_guard():
+    problems = roster_problems(every_adapter(), order={**ORDER_OF, "pi": 35})
+    assert len(problems) == 1 and problems[0].startswith("pi:") and "35" in problems[0]
