@@ -12,7 +12,7 @@ WANTED = 4096
 
 
 @pytest.fixture
-def nofile():
+def hard_limit():
     before = resource.getrlimit(resource.RLIMIT_NOFILE)
     yield before[1]
     resource.setrlimit(resource.RLIMIT_NOFILE, before)
@@ -23,10 +23,10 @@ def _soft() -> int:
 
 
 async def test_a_daemon_raises_a_low_soft_open_file_limit(
-    paths: Paths, adapter: FakeAdapter, nofile: int, caplog
+    paths: Paths, adapter: FakeAdapter, hard_limit: int, caplog
 ):
-    resource.setrlimit(resource.RLIMIT_NOFILE, (256, nofile))
-    expected = WANTED if nofile == resource.RLIM_INFINITY else min(nofile, WANTED)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard_limit))
+    expected = WANTED if hard_limit == resource.RLIM_INFINITY else min(hard_limit, WANTED)
     with caplog.at_level(logging.INFO, logger="hage.daemon"):
         async with running_daemon(paths, adapter):
             assert _soft() == expected
@@ -34,11 +34,11 @@ async def test_a_daemon_raises_a_low_soft_open_file_limit(
 
 
 async def test_a_daemon_keeps_a_soft_open_file_limit_above_the_one_it_wants(
-    paths: Paths, adapter: FakeAdapter, nofile: int
+    paths: Paths, adapter: FakeAdapter, hard_limit: int
 ):
     high = 2 * WANTED
-    if nofile != resource.RLIM_INFINITY and nofile < high:
-        pytest.skip(f"the hard open-file limit {nofile} is below {high}")
-    resource.setrlimit(resource.RLIMIT_NOFILE, (high, nofile))
+    if hard_limit != resource.RLIM_INFINITY and hard_limit < high:
+        pytest.skip(f"the hard open-file limit {hard_limit} is below {high}")
+    resource.setrlimit(resource.RLIMIT_NOFILE, (high, hard_limit))
     async with running_daemon(paths, adapter):
         assert _soft() == high
