@@ -298,6 +298,29 @@ async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_wo
     await session.stop()
 
 
+async def test_a_worker_kept_at_the_last_check_stays_recorded_for_a_later_sweep(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    async def not_free(*_) -> bool:
+        return False
+
+    with monkeypatch.context() as kept:
+        kept.setattr(processes.Reaper, "_free", not_free)
+        await adapter.sweep_processes()
+    assert alive(found["worker"][0])
+
+    await adapter_for(fake, tmp_path).sweep_processes()
+    assert not alive(found["worker"][0]), "a later daemon still knows the worker"
+    assert not alive(found["child"][0])
+    await session.stop()
+
+
 async def test_a_sweep_whose_process_read_fails_keeps_a_worker_another_chat_uses(
     fake, tmp_path, folder, monkeypatch
 ) -> None:
