@@ -29,6 +29,7 @@ from hage.cli import _main
 from hage.daemon import LiveSession, _stat_key
 from hage.extensions.cursor import store as cursor_store
 from hage.extensions.cursor.adapter import CursorAdapter, CursorSignature
+from hage.extensions.cursor.jobs import OUTPUT_LIMIT
 from hage.extensions.cursor.store import StoreFormatError
 from hage.extensions.cursor.transcripts import (
     cursor_records,
@@ -1187,6 +1188,34 @@ def test_a_background_shell_without_its_footer_is_running(adapter, roots):
     terminal(projects, "419292", "---\npid: 987\n---\nstill going\n")
     (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
     assert job["state"] == "running" and job["exitCode"] is None
+
+
+def long_output(lines: int) -> str:
+    return "".join(f"log line {n:07d}\n" for n in range(lines))
+
+
+def test_a_long_running_shell_is_read_quickly_and_clipped(adapter, roots):
+    chats, projects = roots
+    background_store(chats)
+    output = long_output(7_000)
+    terminal(projects, "419292", "---\npid: 987\n---\n" + output)
+    started = time.monotonic()
+    (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
+    elapsed = time.monotonic() - started
+    assert elapsed < 1
+    assert job["state"] == "running" and job["exitCode"] is None
+    assert job["output"] == output.rstrip("\n")[-OUTPUT_LIMIT:]
+
+
+def test_a_long_finished_shell_keeps_its_exit_code_and_output_tail(adapter, roots):
+    chats, projects = roots
+    background_store(chats)
+    output = long_output(200_000)
+    footer = "---\nexit_code: 3\nelapsed_ms: 8583\nended_at: 2026-11-29T18:20:06.666Z\n---\n"
+    terminal(projects, "419292", "---\npid: 987\n---\n" + output + footer)
+    (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
+    assert job["state"] == "failed" and job["exitCode"] == 3 and job["endedAt"] > 0
+    assert job["output"] == output.rstrip("\n")[-OUTPUT_LIMIT:]
 
 
 async def test_a_created_cursor_chats_rails_read_the_subagent_store(paths, roots, tmp_path):
