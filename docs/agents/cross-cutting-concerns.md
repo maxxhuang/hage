@@ -180,8 +180,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   (README "Run the daemon under launchd"); the row of the web LaunchAgent is macOS only. Schedules fire only while the daemon runs (concern 33).
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
-  A `ps` read that exits non-zero failed, even when it printed rows: a cut read can leave out
-  a live process (#1001, #1008).
+  A full-table `ps` read (`-A`, `-ax`, `-e`) that exits non-zero failed, even when it printed
+  rows: a cut read can leave out a live process (#1001, #1008). `ps -p <pid>` exits 1 when no
+  listed pid runs; that is an answer, not a failure.
 - **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_launch_agent_real.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
@@ -853,5 +854,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   ends. A sweep and a later daemon start end the recorded targets whose owner died. Log each end,
   sweeps included, with its PID, command and reason. Describe the signal path in
   [`SECURITY.md`](../../SECURITY.md) (concern 25). Import only `hage.agent_api` (concern 12).
+- **Action**: a failed `ps` read (concern 10) ends nothing and drops no record: an entry leaves
+  the record only when a good read shows its process ended.
 - **Enforced by**: `app/tests/test_cursor_processes.py`; partly manual
 - **Paths**: `app/src/hage/extensions/cursor/processes.py`, `app/tests/test_cursor_processes.py`

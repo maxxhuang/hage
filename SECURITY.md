@@ -155,8 +155,8 @@ access. The points below say what hage protects, and what it stores, opens and r
   showed them. hage ends only a process that is a cursor worker, or that is under one, and only when
   no other cursor-agent in its folder uses it. It keeps the list of those workers in `processes.json`
   in hage's Cursor config folder (`<hage home>/cursor/config`), so a later daemon can end one whose
-  acp died. The file holds pids, start times and folders; no session text. A `ps` read that fails
-  or is cut ends nothing. hage never signals a process group.
+  acp died. The file holds pids, start times and folders; no session text. A `ps` read that exits
+  non-zero ends nothing and drops no worker from the list. hage never signals a process group.
 - **`hage uninstall`.** It runs with your user permissions. It sends SIGTERM to a process only
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each
   `web-<port>.pid` file in the hage home. It runs `uv tool uninstall hage` (on the default home
