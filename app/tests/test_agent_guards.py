@@ -682,7 +682,7 @@ def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
 NO_SHARED_REAL_TESTS = {
     "cursor": "cursor's real tests build their own `CursorAdapter` (some under the `cursor_home`"
     " scratch HOME), so the tests shared over `AGENTS` do not run for cursor; adding it there needs"
-    " a scratch HOME in its `Agent` entry and a real run (follow-up)"
+    " a scratch HOME in its `Agent` entry and a real run (#1023)"
 }
 
 
@@ -690,7 +690,8 @@ def real_agent_problems(adapters: dict[str, Any], real: dict[str, Any] = REAL_AG
     step = follow("step 9, 'Test it against the real binary'")
     problems = []
     for key, adapter in adapters.items():
-        if not getattr(adapter, "static_capabilities", Capabilities()).create:
+        caps = getattr(adapter, "static_capabilities", Capabilities())
+        if not (caps.create and caps.resume):
             continue
         if key not in real and key not in NO_SHARED_REAL_TESTS:
             problems.append(
@@ -705,6 +706,10 @@ def real_agent_problems(adapters: dict[str, Any], real: dict[str, Any] = REAL_AG
     return problems
 
 
+def binary_overrides(adapter: Any) -> list[Any]:
+    return [c for c in adapter.checks()[0] if c.kind == "binary" and c.fix.override]
+
+
 def binary_env_problems(
     adapters: dict[str, Any], names: tuple[str, ...] = launch_agent.AGENT_ENVS
 ) -> list[str]:
@@ -713,8 +718,8 @@ def binary_env_problems(
         f"{key}: the check {check.id!r} names the override {check.fix.override}, which is not in"
         f" `AGENT_ENVS`; {step}"
         for key, adapter in adapters.items()
-        for check in adapter.checks()[0]
-        if check.kind == "binary" and check.fix.override and check.fix.override not in names
+        for check in binary_overrides(adapter)
+        if check.fix.override not in names
     ]
 
 
@@ -723,17 +728,35 @@ def split_cells(line: str) -> list[str]:
 
 
 def part2_row(label: str, text: str) -> dict[str, str]:
+    """The cells of the Part 2 row `label`, by agent. Raises `ValueError` naming the row when
+    the row or its `| Feature |` header is missing or the cell counts differ."""
     lines = text.splitlines()
-    at = next(i for i, ln in enumerate(lines) if ln.startswith((f"| {label} |", f"| {label} (")))
-    header = next(ln for ln in reversed(lines[:at]) if ln.startswith("| Feature |"))
-    return dict(zip(split_cells(header)[1:], split_cells(lines[at])[1:], strict=True))
+    at = next(
+        (i for i, ln in enumerate(lines) if ln.startswith((f"| {label} |", f"| {label} ("))), None
+    )
+    header = None
+    if at is not None:
+        header = next((ln for ln in reversed(lines[:at]) if ln.startswith("| Feature |")), None)
+    if at is None or header is None:
+        raise ValueError(f"{DOC}: no row {label!r} under a `| Feature |` header")
+    agents, cells = split_cells(header)[1:], split_cells(lines[at])[1:]
+    if len(agents) != len(cells):
+        raise ValueError(
+            f"{DOC}: the row {label!r} has {len(cells)} cells, its header {len(agents)} agents"
+        )
+    return dict(zip(agents, cells, strict=True))
 
 
 def sessions_root_problems(adapters: dict[str, Any], doc: str | None = None) -> list[str]:
     step = follow("Part 2, the row 'Sessions root'")
-    cells = part2_row("Sessions root", doc or MATRIX.read_text())
+    try:
+        cells = part2_row("Sessions root", doc or MATRIX.read_text())
+    except ValueError as exc:
+        return [f"{exc}; {step}"]
     problems = []
     for key, adapter in adapters.items():
+        if not hasattr(adapter, "files"):
+            continue
         written = re.search(r"\bdepth (\d+)\b", cells.get(key, ""))
         if written is None:
             problems.append(f"{key}: its 'Sessions root' cell states no `depth N`; {step}")
@@ -748,6 +771,8 @@ def sessions_root_problems(adapters: dict[str, Any], doc: str | None = None) -> 
 def readme_prompt_rows_problems(adapters: dict[str, Any], readme: str | None = None) -> list[str]:
     step = follow("Part 2, the row 'Prompt during a turn (#145)'")
     section = (readme or README.read_text()).partition("\n## Prompt during a turn\n")[2]
+    if not section:
+        return [f"app/README.md: no section '## Prompt during a turn'; {step}"]
     rows = set(re.findall(r"^\| (\w+) \|", section.partition("\n## ")[0], re.MULTILINE))
     return [
         f"{key}: no row in the table 'Prompt during a turn' of app/README.md; {step}"
@@ -763,6 +788,10 @@ def roster_problems(
     text = doc or MATRIX.read_text()
     examples = set(re.findall(r"^\| `(\w+)/` \|", text, re.MULTILINE))
     bullet = text.partition("- **Order and default agent.**")[2].partition("\n- **")[0]
+    if not bullet:
+        return [f"{DOC}: no bullet '**Order and default agent.**'; {step}"]
+    if not examples:
+        return [f"{DOC}: no worked-examples table (rows `| `name/` |`); {step}"]
     named = {name: int(n) for n, name in re.findall(r"(\d+) \((\w+)\)", bullet)}
     problems = [
         f"{key}: no `{key}/` row in the worked-examples table; {step}"
@@ -771,9 +800,9 @@ def roster_problems(
     ]
     problems += [
         f"{key}: 'Order and default agent' says {named.get(key)}, its registered order is"
-        f" {order[key]}; {step}"
+        f" {order.get(key)}; {step}"
         for key in adapters
-        if named.get(key) != order[key]
+        if named.get(key) != order.get(key)
     ]
     return problems
 
@@ -989,8 +1018,7 @@ def test_agent_envs_is_exactly_the_binary_overrides_of_the_agents():
     overrides = {
         check.fix.override
         for adapter in every_adapter().values()
-        for check in adapter.checks()[0]
-        if check.kind == "binary" and check.fix.override
+        for check in binary_overrides(adapter)
     }
     assert overrides == set(launch_agent.AGENT_ENVS)
 
@@ -1026,3 +1054,27 @@ def test_an_agent_with_no_readme_prompt_row_fails_the_guard():
 def test_a_wrong_order_in_the_doc_fails_the_roster_guard():
     problems = roster_problems(every_adapter(), order={**ORDER_OF, "pi": 35})
     assert len(problems) == 1 and problems[0].startswith("pi:") and "35" in problems[0]
+
+
+def test_a_doc_with_no_sessions_root_row_fails_with_the_row_named():
+    with pytest.raises(ValueError, match="no row 'Sessions root'"):
+        part2_row("Sessions root", "| Feature | claude |\n|---|---|\n")
+    with pytest.raises(ValueError, match="row 'Sessions root' has 1 cells, its header 2 agents"):
+        part2_row("Sessions root", "| Feature | a | b |\n|---|---|---|\n| Sessions root | x |\n")
+    [problem] = sessions_root_problems(every_adapter(), "no table")
+    assert "no row 'Sessions root'" in problem
+
+
+def test_a_readme_with_no_prompt_section_fails_with_one_problem():
+    [problem] = readme_prompt_rows_problems(every_adapter(), "# hage\n")
+    assert "no section '## Prompt during a turn'" in problem
+
+
+def test_a_doc_with_no_order_bullet_or_examples_fails_with_one_problem():
+    [problem] = roster_problems(every_adapter(), "no bullet")
+    assert "no bullet '**Order and default agent.**'" in problem
+    doc = "- **Order and default agent.** 10 (claude)\n- **Next.**"
+    [problem] = roster_problems(every_adapter(), doc)
+    assert "worked-examples table" in problem
+    problems = roster_problems(every_adapter(), doc + "\n| `claude/` |", order={})
+    assert problems and all(p.split(":")[0] in every_adapter() for p in problems)
