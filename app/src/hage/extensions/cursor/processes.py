@@ -285,17 +285,25 @@ class Reaper:
         in_folder = [w for w in workers.values() if w.folder == folder]
         if in_folder and not await self._used_by_others(folder, procs, own):
             targets: list[Proc] = []
+            ending: list[Key] = []
             for worker in in_folder:
                 proc = live[worker.key]
-                del workers[worker.key]
-                changed = True
                 if proc.is_worker:
                     targets += [proc, *descendants(procs, proc.pid)]
+                    ending.append(worker.key)
+                else:
+                    del workers[worker.key]
+                    changed = True
             await end(
                 targets,
                 "its acp is gone and no cursor-agent in its folder uses it",
                 still_free=lambda: self._free(folder, own),
             )
+            after = {proc.key for proc in await asyncio.to_thread(table)}
+            for key in ending:
+                if after and key not in after:
+                    del workers[key]
+                    changed = True
         if changed:
             await self._save()
 
