@@ -267,6 +267,81 @@ async def test_a_sweep_keeps_the_worker_of_a_dead_acp_while_another_chat_uses_it
     await first.stop()
 
 
+def path_with_ps_that_drops_then_fails(directory: Path, missing_pid: int) -> str:
+    real = shutil.which("ps")
+    script = directory / "cut" / "ps"
+    script.parent.mkdir()
+    script.write_text(
+        f"#!/bin/sh\n{real} \"$@\" | awk -v gone={missing_pid} '$1 != gone'\nexit 1\n"
+    )
+    script.chmod(0o755)
+    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_worker(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_ps_that_drops_then_fails(tmp_path, found["worker"][0]))
+        await adapter.sweep_processes()
+    assert alive(found["worker"][0])
+
+    await adapter_for(fake, tmp_path).sweep_processes()
+    assert not alive(found["worker"][0]), "a later daemon still knows the worker"
+    assert not alive(found["child"][0])
+    await session.stop()
+
+
+async def test_a_worker_kept_at_the_last_check_stays_recorded_for_a_later_sweep(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    async def not_free(*_) -> bool:
+        return False
+
+    with monkeypatch.context() as kept:
+        kept.setattr(processes.Reaper, "_free", not_free)
+        await adapter.sweep_processes()
+    assert alive(found["worker"][0])
+
+    await adapter_for(fake, tmp_path).sweep_processes()
+    assert not alive(found["worker"][0]), "a later daemon still knows the worker"
+    assert not alive(found["child"][0])
+    await session.stop()
+
+
+async def test_a_sweep_whose_process_read_fails_keeps_a_worker_another_chat_uses(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    first = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    second = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_ps_that_drops_then_fails(tmp_path, found["acp"][1]))
+        await adapter.sweep_processes()
+    assert alive(found["worker"][0]), "the second chat still uses the worker"
+    assert alive(found["child"][0])
+
+    await second.stop()
+    assert not alive(found["worker"][0])
+    await first.stop()
+
+
 async def test_a_recorded_worker_under_another_start_time_is_not_ended(tmp_path, folder) -> None:
     sleeper = subprocess.Popen(["sleep", "30"])
     try:
@@ -373,6 +448,23 @@ def test_a_failed_process_listing_is_an_empty_table(monkeypatch) -> None:
 
     monkeypatch.setattr(processes.subprocess, "run", broken)
     assert processes.table() == []
+
+
+def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_fails(
+    monkeypatch, tmp_path
+) -> None:
+    client = processes.Proc(7, 1, "Sun Dec  6 20:19:00 2026", ACP_ARGV)
+    monkeypatch.setattr(processes, "folder_of", lambda pid: None)
+    monkeypatch.setattr(processes, "table", lambda: [])
+    assert processes._used_elsewhere([client], str(tmp_path))
+
+
+async def test_a_folder_is_not_free_when_the_process_read_fails(
+    monkeypatch, tmp_path, folder
+) -> None:
+    monkeypatch.setattr(processes, "table", lambda: [])
+    reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+    assert not await reaper._free(folder, set())
 
 
 def test_a_worker_and_a_process_share_one_key_type() -> None:

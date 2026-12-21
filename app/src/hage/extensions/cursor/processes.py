@@ -83,18 +83,20 @@ def table() -> list[Proc]:
     """The live processes. An empty list means `ps` failed, not that nothing runs. A zombie
     has ended, and nothing can end it again."""
     try:
-        out = subprocess.run(
+        ps = subprocess.run(
             ["ps", "-ax", "-ww", "-o", "pid=,ppid=,stat=,lstart=,command="],
             capture_output=True,
             text=True,
             timeout=PS_TIMEOUT,
             check=False,
             env={**os.environ, "LC_ALL": "C"},
-        ).stdout
+        )
     except subprocess.TimeoutExpired, OSError:
         return []
+    if ps.returncode != 0:
+        return []
     procs = []
-    for line in out.splitlines():
+    for line in ps.stdout.splitlines():
         words = line.split()
         if len(words) >= 9 and not words[2].startswith("Z"):
             procs.append(Proc(int(words[0]), int(words[1]), " ".join(words[3:8]), tuple(words[8:])))
@@ -142,8 +144,10 @@ def _used_elsewhere(clients: Sequence[Proc], folder: str) -> bool:
         where = folder_of(client.pid)
         if where is not None and os.path.realpath(where) == here:
             return True
-        if where is None and any(proc.key == client.key for proc in table()):
-            return True
+        if where is None:
+            procs = table()
+            if not procs or any(proc.key == client.key for proc in procs):
+                return True
     return False
 
 
@@ -263,7 +267,7 @@ class Reaper:
 
     async def _free(self, folder: str, own: set[Key]) -> bool:
         procs = await asyncio.to_thread(table)
-        return not await self._used_by_others(folder, procs, own)
+        return bool(procs) and not await self._used_by_others(folder, procs, own)
 
     async def _end_idle_workers(self, folder: str, own: set[Key]) -> None:
         """Ends the recorded workers of `folder` when no cursor-agent outside `own` is in it.
@@ -281,17 +285,25 @@ class Reaper:
         in_folder = [w for w in workers.values() if w.folder == folder]
         if in_folder and not await self._used_by_others(folder, procs, own):
             targets: list[Proc] = []
+            ending: list[Key] = []
             for worker in in_folder:
                 proc = live[worker.key]
-                del workers[worker.key]
-                changed = True
                 if proc.is_worker:
                     targets += [proc, *descendants(procs, proc.pid)]
+                    ending.append(worker.key)
+                else:
+                    del workers[worker.key]
+                    changed = True
             await end(
                 targets,
                 "its acp is gone and no cursor-agent in its folder uses it",
                 still_free=lambda: self._free(folder, own),
             )
+            after = {proc.key for proc in await asyncio.to_thread(table)}
+            for key in ending:
+                if after and key not in after:
+                    del workers[key]
+                    changed = True
         if changed:
             await self._save()
 
