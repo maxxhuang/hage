@@ -173,9 +173,8 @@ ASK_DEADLINE_MIN, ASK_DEADLINE_MAX = 10, 3000
 REPLY_GRACE = 1.0
 # The most of a transcript one `session.range` returns.
 RANGE_BYTES = 1024 * 1024
-# The soft open-file limit a daemon raises itself to: macOS starts it at 256, and each held
-# agent keeps several files open (#1026).
-OPEN_FILES = 4096
+# macOS starts the soft open-file limit at 256 (#1026).
+OPEN_FILES_SOFT_LIMIT = 4096
 # The kernel send buffer of a client connection. macOS gives a Unix socket 8 KiB, so a replay of
 # a few MB went in hundreds of turns between two processes: seconds under machine load (#875).
 SEND_BUFFER = 4 * 1024 * 1024
@@ -428,7 +427,11 @@ def _move_max_hops_settings(path: Path) -> None:
 
 def _raise_open_file_limit() -> None:
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    wanted = OPEN_FILES if hard == resource.RLIM_INFINITY else min(hard, OPEN_FILES)
+    wanted = (
+        OPEN_FILES_SOFT_LIMIT
+        if hard == resource.RLIM_INFINITY
+        else min(hard, OPEN_FILES_SOFT_LIMIT)
+    )
     if soft == resource.RLIM_INFINITY or soft >= wanted:
         return
     try:

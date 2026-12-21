@@ -1,5 +1,3 @@
-"""The daemon raises its soft open-file limit at start (#1026)."""
-
 from __future__ import annotations
 
 import logging
