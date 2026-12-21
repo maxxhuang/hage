@@ -23,6 +23,7 @@ _HEADER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 _FOOTER = re.compile(
     r"---\nexit_code: (?P<code>-?\d+)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z"
 )
+# In bytes: up to 4 for each UTF-8 character, so OUTPUT_LIMIT characters and the footer fit.
 _TAIL_BYTES = 4 * OUTPUT_LIMIT + 1024
 
 

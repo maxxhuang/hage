@@ -572,20 +572,22 @@ do). Some concerns have their own checklist or map; the action then points to it
 ### 30. Loop-side disk and process work
 
 - **Trigger**: the change makes a daemon RPC, a sweep or another task on the loop stat, read or
-  list files, read the install record, or run a process.
+  list files, read the install record, or run a process. Or the change adds a reader that runs
+  in a thread and reads a file that grows without limit (an agent's transcript, a job's output
+  file).
 - **Action**: run it off the loop (`asyncio.to_thread`), or keep its result in memory and refresh
   it from a task off the loop, as `_refresh_notices_forever` does for the version and update
-  notices. A replay in a thread holds the GIL, and each syscall on the loop then waits for it.
-  Thus work in a thread must also have a limited CPU cost for each read. Do not run a regex or
-  a full read over a file that grows without limit: read its tail, or fold it. A regex over a
-  running cursor job's full terminal file held the GIL for 45 s (#1025).
-  A stat walk on the loop made the daemon's replies wait up to 4 s during a cold view open
-  (#730). Add a test that the call never runs on the daemon loop's thread, as
-  `test_the_version_check_never_runs_on_the_daemon_loop` does. hage web's loop, the Toad app
-  and `hage acp-proxy` follow the same rule: the open trace (#742) writes from a thread
-  (`test_hage_web_writes_the_trace_off_its_event_loop`).
-- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
-- **Paths**: `app/src/hage/daemon.py`, `app/src/hage/web/__init__.py`, `app/src/hage/extensions/*/daemon.py`, `app/src/hage/version_check.py`, `app/src/hage/update_check.py`
+  notices. A stat walk on the loop made the daemon's replies wait up to 4 s during a cold view
+  open (#730). A replay in a thread holds the GIL, and each syscall on the loop then waits for
+  it. Thus work in a thread must also have a limited CPU cost for each read. Do not run a regex
+  or a full read over a file that grows without limit: read its tail, or read it with `Folded`
+  (`app/src/hage/adapters/subagent_steps.py`). One regex search over a running cursor job's
+  112 KB terminal file held the GIL for 41 s (#1025). Add a test that the call never runs on the
+  daemon loop's thread, as `test_the_version_check_never_runs_on_the_daemon_loop` does. hage
+  web's loop, the Toad app and `hage acp-proxy` follow the same rule: the open trace (#742)
+  writes from a thread (`test_hage_web_writes_the_trace_off_its_event_loop`).
+- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
+- **Paths**: `app/src/hage/daemon.py`, `app/src/hage/web/__init__.py`, `app/src/hage/extensions/*/daemon.py`, `app/src/hage/extensions/*/jobs.py`, `app/src/hage/version_check.py`, `app/src/hage/update_check.py`
 
 ### 31. Fleet row changes arrive by an event
 
