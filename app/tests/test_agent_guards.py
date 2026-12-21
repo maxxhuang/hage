@@ -680,9 +680,9 @@ def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
 
 
 NO_SHARED_REAL_TESTS = {
-    "cursor": "cursor-agent writes under HOME, so each cursor test builds its own `CursorAdapter`"
-    " under the scratch HOME of the `cursor_home` fixture; the tests shared through `AGENTS`"
-    " set no HOME"
+    "cursor": "cursor's real tests build their own `CursorAdapter` (some under the `cursor_home`"
+    " scratch HOME), so the tests shared over `AGENTS` do not run for cursor; adding it there needs"
+    " a scratch HOME in its `Agent` entry and a real run (follow-up)"
 }
 
 

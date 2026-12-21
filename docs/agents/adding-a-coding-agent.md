@@ -1583,7 +1583,8 @@ Set the other members of the agent form that the agent has (`None` gives the pag
 
 **Guarded by `real_agent_problems`**: each agent that can create sessions is a key of `AGENTS` in
 `app/tests/test_real_agents.py`, or a key of `NO_SHARED_REAL_TESTS` in `test_agent_guards.py` with
-the reason (cursor: its tests build their own adapter under a scratch `HOME`). An agent in both
+the reason (cursor: its real tests build their own `CursorAdapter`, some under a scratch `HOME`, so the
+tests shared over `AGENTS` do not run for it). An agent in both
 fails. The guard does not run the tests. If the adapter can create and resume sessions (step 2), add
 the agent to `AGENTS` (opt-in, marker `real_agent`; see `app/tests/REAL_AGENTS.md`). The recall test is parametrized over `AGENTS`, so the agent then gets
 the resume-after-`SIGKILL` test. Add one gated-ask test for it too: a call that its gate stops
@@ -1690,8 +1691,11 @@ another version, so the matrix names the rollout's); its control path over `code
 #382), walked on 0.164.0. cursor is built: its read path (`extensions/cursor/adapter.py`,
 `store.py`, #787), its control path over `cursor-agent acp` (`extensions/cursor/session.py`), its
 hook (`extensions/cursor/hook.py`, #788) and its Herdr join (#816). Its real-agent tests are in
-the row "Real-agent tests" (last pass 2026-12-06, cursor-agent 2026.12.04-3564be9). The final walk
-of the map [#780](https://github.com/maxxhuang/hage/issues/780) is not done.
+the row "Real-agent tests": the latest recorded passes are 2026-12-06, cursor-agent
+2026.12.04-3564be9, and some tests are not run yet (see the row). The walks
+[#790](https://github.com/maxxhuang/hage/issues/790) and
+[#818](https://github.com/maxxhuang/hage/issues/818) are closed; the map
+[#780](https://github.com/maxxhuang/hage/issues/780) is still open.
 
 When you add a row, fill the cell of every agent above (see "Keep it current"). A cell you cannot
 fill reads `not measured`, with the reason and a follow-up issue.
