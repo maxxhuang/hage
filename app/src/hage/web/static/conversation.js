@@ -340,6 +340,7 @@ if (typeof document !== "undefined") {
   }
 
   function drag(e, edge) {
+    if (e.button) return;
     e.preventDefault();
     e.stopPropagation();
     const grip = e.currentTarget, from = currentSize(), [x0, y0] = [e.clientX, e.clientY];
@@ -371,6 +372,7 @@ if (typeof document !== "undefined") {
       grip.removeEventListener("pointermove", move);
       grip.removeEventListener("pointerup", up);
       grip.removeEventListener("pointercancel", up);
+      grip.removeEventListener("lostpointercapture", up);
       document.body.classList.remove("conv-resizing");
       saved.set("convSize", JSON.stringify(currentSize()));
       ui.dragging = false;
@@ -379,6 +381,7 @@ if (typeof document !== "undefined") {
     grip.addEventListener("pointermove", move);
     grip.addEventListener("pointerup", up);
     grip.addEventListener("pointercancel", up);
+    grip.addEventListener("lostpointercapture", up);
   }
 
   // A new default in Settings replaces this browser's drag.
