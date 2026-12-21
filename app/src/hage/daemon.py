@@ -1693,10 +1693,10 @@ class Daemon:
         return [r.session_id for r in orphans]
 
     async def serve(self, on_locked: Callable[[], Any] | None = None) -> None:
-        _raise_open_file_limit()
         self.acquire_lock()
         if on_locked is not None:
             on_locked()
+        _raise_open_file_limit()
         try:
             migration = self.store.migrate()
         except StoreTooNew as exc:
