@@ -21,9 +21,9 @@ SHELL_ID, SHELL_PID = 9, 11
 OUTPUT_LIMIT = 16 * 1024
 _HEADER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 _FOOTER = re.compile(
-    r"(?P<out>.*?)---\nexit_code: (?P<code>-?\d+)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z",
-    re.DOTALL,
+    r"---\nexit_code: (?P<code>-?\d+)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z"
 )
+_TAIL_BYTES = 4 * OUTPUT_LIMIT + 1024
 
 
 def background_jobs(store: Store, projects: str) -> list[dict[str, Any]]:
@@ -60,17 +60,19 @@ def _terminal(projects: str, job_id: str) -> tuple[str, int | None, float | None
     if not found:
         return "ended", None, None, None
     try:
-        with open(found[0], encoding="utf-8", errors="replace") as fh:
-            body = fh.read()
+        with open(found[0], "rb") as fh:
+            start = max(0, fh.seek(0, os.SEEK_END) - _TAIL_BYTES)
+            fh.seek(start)
+            body = fh.read().decode("utf-8", errors="replace")
     except OSError:
         return "ended", None, None, None
-    rest = _HEADER.sub("", body, count=1)
+    rest = _HEADER.sub("", body, count=1) if start == 0 else body
     footer = _FOOTER.search(rest)
     if footer is None:
         return "running", None, None, _clip(rest)
     code = int(footer["code"])
     state = "done" if code == 0 else "failed"
-    return state, code, stamp(footer["at"]), _clip(footer["out"])
+    return state, code, stamp(footer["at"]), _clip(rest[: footer.start()])
 
 
 def _clip(output: str) -> str:

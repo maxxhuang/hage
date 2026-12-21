@@ -576,6 +576,9 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Action**: run it off the loop (`asyncio.to_thread`), or keep its result in memory and refresh
   it from a task off the loop, as `_refresh_notices_forever` does for the version and update
   notices. A replay in a thread holds the GIL, and each syscall on the loop then waits for it.
+  Thus work in a thread must also have a limited CPU cost for each read. Do not run a regex or
+  a full read over a file that grows without limit: read its tail, or fold it. A regex over a
+  running cursor job's full terminal file held the GIL for 45 s (#1025).
   A stat walk on the loop made the daemon's replies wait up to 4 s during a cold view open
   (#730). Add a test that the call never runs on the daemon loop's thread, as
   `test_the_version_check_never_runs_on_the_daemon_loop` does. hage web's loop, the Toad app
