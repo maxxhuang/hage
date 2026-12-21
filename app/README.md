@@ -1321,6 +1321,8 @@ can and says which (`session.prompt` returns `sent`):
 | omp | **steers** the running turn through hage's extension (`hage hook install --agent omp`); else **interrupts** the turn, then sends |
 | agy | **queued** as the next turn |
 | pi | **queued** as the next turn (pi-acp) |
+| codex | **steers** the running turn (`turn/steer`, in hage's own app-server session); if codex has no turn to steer, it starts a turn |
+| cursor | **queued** as the next turn (hage holds it; cursor cancels a running turn on a second prompt, so hage never sends one) |
 
 A plain prompt into a running claude turn can fold into it, so hage never sends one. A steer is no
 turn: it shows inside the running turn, marked **steered** in the History, and the agent does not
