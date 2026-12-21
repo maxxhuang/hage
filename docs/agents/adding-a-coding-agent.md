@@ -16,6 +16,11 @@ and its official icon are all in that folder. The doc has three parts:
 adds a row to Part 2. A change that adds an agent fills a column and follows Part 1. A change that
 finds a new per-agent place adds a step to Part 1. Do this in the same change.
 
+**Back-fill.** The change that adds a Part 2 row fills the cell of every built-in agent, not only
+the agent it is for. A cell that it cannot fill reads `not measured`, with the reason and a
+follow-up issue. The guards that read this doc and `app/README.md` are in
+`app/tests/test_agent_guards.py`; each failure names the step or the row to follow.
+
 This doc is concern 1 of [`cross-cutting-concerns.md`](cross-cutting-concerns.md). A new agent
 also touches others there, for example its `hage doctor` checks and features (concern 2).
 
@@ -24,7 +29,7 @@ not in git.
 
 ## The adapter extension
 
-The five built-in agents are the worked examples, all in `app/src/hage/extensions/`:
+The built-in agents are the worked examples, all in `app/src/hage/extensions/`:
 
 | Folder | Read it for |
 |---|---|
@@ -32,6 +37,7 @@ The five built-in agents are the worked examples, all in `app/src/hage/extension
 | `omp/` | ACP of its own, an observe-only hook, its own turns, subagents and background-jobs readers. |
 | `agy/` | No ACP: its own driver session, a hook that decides first, an Interrupt title in its agent form. |
 | `codex/` | No ACP: one process holds many sessions (`recognize_processes`); its own queue takes a prompt (`queue_prompt`, `queue_only_channel`). |
+| `cursor/` | ACP of its own (`cursor-agent acp`, a `CursorSession`); the full chat is a SQLite store (`store.py`) beside a lossy JSONL transcript; a hook; Herdr names its session only for a chat that starts in the pane (`pane_prompt_waits_for_session`). |
 | `claude/` | The lowest `order` (the default agent); a queue-only channel with receipts (`queue_prompt(..., pid=, receipt=)`, `close()`); the facts a view reads in `_meta.hage` (`view_facts`). |
 
 ### The folder
@@ -120,7 +126,7 @@ installs into omp and pi.
 
 - **Order and default agent.** A lower `order` comes first in each list of agents. The default
   agent is the `defaultAgent` setting, else the agent of the lowest order (claude, 10). The
-  built-ins take 10 (claude), 20 (omp), 30 (pi), 40 (agy), 50 (codex). A name that another
+  built-ins take 10 (claude), 20 (omp), 30 (pi), 40 (agy), 50 (codex), 60 (cursor). A name that another
   extension took fails the second extension.
 - **Doctor.** `hage.doctor.declare(checks, features)` keeps the ids as given (`pi`,
   `pi-extension`, `<agent>-standing`); an id that core or another extension declared fails
@@ -145,8 +151,8 @@ These are not core, and a new agent still changes them:
   tests that each built-in has in `test_adapter_extensions.py`: the registry gives the agent, its
   `order`, extension and form; `hage doctor` keeps the ids of its checks. A test that needs the
   daemon to take agents from the extensions uses `daemon_with` there.
-- The guard tables in `app/tests/test_agent_guards.py` (`WITHOUT`, `NO_COMPANIONS`), the
-  real-agent tests (step 9), the fixture (step 3) and the ask-lifecycle drivers (step 6).
+- The guard tables in `app/tests/test_agent_guards.py` (`WITHOUT`, `NO_COMPANIONS`,
+  `NO_SHARED_REAL_TESTS`), the real-agent tests (step 9), the fixture (step 3) and the ask-lifecycle drivers (step 6).
 - This doc (Part 2 column) and `app/README.md`.
 
 Core places that a new agent can still need (each one is a change to core; prefer to add a hook
@@ -155,6 +161,10 @@ point and record it here):
 - `_gist` in `inference.py`: the key list of the argument a summary shows for each tool call
   (step 3). It belongs to the model provider ([D7](https://github.com/maxxhuang/hage/issues/312)).
 - `_HARNESS` in `extensions/prose/daemon.py`: the tags of harness text (step 3).
+- `AGENT_ENVS` in `launch_agent.py`: the variable of each agent binary override (`HAGE_CODEX`,
+  `HAGE_CURSOR`, and so on). A launchd job does not inherit the shell, so the install carries
+  only these. Add the variable of your agent's binary check (its `Fix(..., override=...)`, step 2).
+  **Guarded by `binary_env_problems`**, which reads each binary check's override from the adapter.
 - A helper missing from `hage.agent_api` (above).
 - The omp/pi agent extension (`adapters/hage_extension.ts`, `adapters/extension_hook.py`) and their
   shared format (`adapters/pi_family.py`), when a new agent of that family needs a change there.
@@ -175,12 +185,14 @@ three tags:
 ### 1. Measure the agent and fill its column
 
 Fill the agent's column in Part 2 before you write code. Use
-[`docs/research/agy-column.md`](../research/agy-column.md) as the model of a measurement: version,
-executable and argv, session files and identity, liveness, title, resume and fork, control
-surface, Herdr join, icon. Also measure what the normalizer needs, which agy-column.md did not
-cover: how a tool start and its end are written and how they pair (agy has no call id), the
-timestamp key and format, the tags around the user's words, and how argument values are
-encoded. Measure whether a call is on disk before it runs (run a `sleep 8` and watch the file).
+[`docs/research/cursor-column.md`](../research/cursor-column.md) as the model of a measurement: it
+follows the rows of Part 2 in order. It gives version, executable and argv, session files and
+identity, liveness, title, resume and fork, Herdr join and platform, and it also gives what the
+normalizer needs: how a tool start and its end are written and how they pair (§6), what is in
+flight (§7), the timestamp key and format and the markers (§8), and subagents, skills and plan
+(§9, §13). [`agy-column.md`](../research/agy-column.md) is the model for an agent whose records
+carry no call id (§10). Measure whether a call is on disk before it runs (run a `sleep 8` and
+watch the file).
 Mark each fact *measured* or *read from source*. Do not guess a format
 from another agent: `pi` and `omp` look the same and are different packages.
 For each undocumented file that the adapter reads, name one cheap format marker and its tested
@@ -1127,10 +1139,14 @@ process this method names runs the session. If it cannot name a live process, ha
 the session beside it and make a second writer. `handle.ppid` lets the daemon tell its own
 agent processes (its descendants) from a terminal's.
 
-Then find the route from the pid to the session. The four that exist:
+Then find the route from the pid to the session. The routes that exist (the Part 2 row "Live
+process → session" says which each agent uses):
 
 - a heartbeat file keyed by pid (claude: `~/.claude/sessions/<pid>.json`);
 - a transcript the process holds open (omp), from `handle.open_files`;
+- a lock or store file the process holds (agy `presence/<id>.lock`; codex
+  `thread-writer-locks/<id>.lock` with its rollout; cursor `chats/<md5>/<id>/store.db`), from
+  `handle.open_files`;
 - an id on the argv (omp `--resume=<path>`, agy `--conversation <id>`), which covers only resumed
   sessions;
 - an extension hage installs that holds one connection per session and sends `sessionId` and
@@ -1532,7 +1548,7 @@ Set the other members of the agent form that the agent has (`None` gives the pag
     `resume_argv` takes no config flag either.
   - The argv starts with the program, for display; the bridge drops it, because `herdr agent
     start --kind <agent>` runs the agent's own executable. Check that the Herdr kind is the agent
-    key (`claude`, `omp`, `agy`, `pi`).
+    key (`start_agent(kind=)` in `web/terminal.py` gets the key as it is).
   - Measure the folder trust dialog and whether the first prompt still runs after it. Look for
     other start dialogs too: codex's "Update available" holds the pane until Esc, so its argv
     turns the check off (`-c check_for_update_on_startup=false`).
@@ -1565,9 +1581,11 @@ Set the other members of the agent form that the agent has (`None` gives the pag
 
 ### 9. Test it against the real binary, if hage can drive it
 
-Manual: no guard checks it. If the adapter can create and resume sessions (step 2), add the agent
-to `AGENTS` in `app/tests/test_real_agents.py` (opt-in, marker `real_agent`; see
-`app/tests/REAL_AGENTS.md`). The recall test is parametrized over `AGENTS`, so the agent then gets
+**Guarded by `real_agent_problems`**: each agent that can create sessions is a key of `AGENTS` in
+`app/tests/test_real_agents.py`, or a key of `NO_SHARED_REAL_TESTS` in `test_agent_guards.py` with
+the reason (cursor: its tests build their own adapter under a scratch `HOME`). An agent in both
+fails. The guard does not run the tests. If the adapter can create and resume sessions (step 2), add
+the agent to `AGENTS` (opt-in, marker `real_agent`; see `app/tests/REAL_AGENTS.md`). The recall test is parametrized over `AGENTS`, so the agent then gets
 the resume-after-`SIGKILL` test. Add one gated-ask test for it too: a call that its gate stops
 (Part 2, "Gate coverage"), answered over `ask.answer`, with a check on disk that the answer had its
 effect. Run them once and write the date and the result in its column.
@@ -1628,8 +1646,11 @@ claude ask tests in `test_real_agents.py` (the `Write` ask, `AskUserQuestion`) p
 hook installed.
 
 Then run the ask-lifecycle suite for it (#72): `uv run pytest -m ask_lifecycle -k <agent>` (see
-`app/tests/REAL_AGENTS.md`). Add its rows to `app/tests/test_ask_lifecycle.py` for each declared
-surface: the scenarios the surface lists, with a driver for the agent's own terminal where it has
+`app/tests/REAL_AGENTS.md`). Each declared surface has a `DRIVERS` note in
+`app/tests/ask_lifecycle.py`; `test_ask_surfaces.py` guards them. The note says where the agent's
+rows are (cursor `A`: `test_real_agents.py`; codex `G`: `test_codex_session.py` and
+`test_real_agents.py`), or that it has no automated row yet. Add its rows to
+`app/tests/test_ask_lifecycle.py` for each declared surface: the scenarios the surface lists, with a driver for the agent's own terminal where it has
 one (tmux; `HGAT_DEBUG=1 pytest -s` prints the screen, which is how the keys are learned). A row
 that cannot be driven is a skip naming the manual step; a row for an open bug is a strict xfail
 naming the ticket. Keep the run's `docs/testing/results/run-<date>.md` with the change.
@@ -1638,9 +1659,9 @@ naming the ticket. Keep the run's `docs/testing/results/run-<date>.md` with the 
 
 Manual. First smoke the extension in an isolated hage (the `verify` skill,
 `.agents/skills/verify/`): `agent.list` gives its form, `/ext/<agent>/icon.svg` answers 200,
-`hage doctor` shows its group, and `hage hook install --agent <agent>` works. Its fakes are codex
-and agy (`tests/fake_codex.py`, `tests/fake_agy.py`); with no fake of the new agent, a create and
-a prompt need the real binary.
+`hage doctor` shows its group, and `hage hook install --agent <agent>` works. Fakes stand in for
+some agent binaries (`tests/fake_*.py`: claude over ACP, codex, agy, cursor, and omp's host); with
+no fake of the new agent, a create and a prompt need the real binary.
 
 Then run the daemon and `hage web` against the real agent: its sessions appear in `hage ls` and
 both views, live ones show as live, the last action and "last wrote" are right, and Open gives a
@@ -1660,18 +1681,26 @@ when it quits, Move to Herdr is refused, and `hage doctor` warns while the daemo
 
 ## Part 2: the support matrix
 
-Code paths are under `app/src/hage/`. agy is built (`extensions/agy/adapter.py`, read path on 1.2.17; control path `extensions/agy/session.py`,
+Code paths are under `app/src/hage/`. Each built-in agent has a column. The steps of Part 1 say
+how its column was built; the built state of each agent is below. agy is built (`extensions/agy/adapter.py`, read path on 1.2.17; control path `extensions/agy/session.py`,
 #103); walked on 1.3.3 (#104). codex has its read path (`extensions/codex/adapter.py`, #381), measured and
 walked on codex-cli 0.164.0 (rollout `cli_version`; the shared daemon updates itself and can run
 another version, so the matrix names the rollout's); its control path over `codex app-server`
 (`extensions/codex/session.py`) is built (#383), and its approval hook (`extensions/codex/hook.py`,
-#382), walked on 0.164.0.
+#382), walked on 0.164.0. cursor is built: its read path (`extensions/cursor/adapter.py`,
+`store.py`, #787), its control path over `cursor-agent acp` (`extensions/cursor/session.py`), its
+hook (`extensions/cursor/hook.py`, #788) and its Herdr join (#816). Its real-agent tests are in
+the row "Real-agent tests" (last pass 2026-12-06, cursor-agent 2026.12.04-3564be9). The final walk
+of the map [#780](https://github.com/maxxhuang/hage/issues/780) is not done.
+
+When you add a row, fill the cell of every agent above (see "Keep it current"). A cell you cannot
+fill reads `not measured`, with the reason and a follow-up issue.
 
 ### Discovery and reading
 
 | Feature | claude | omp | pi | agy | codex | cursor |
 |---|---|---|---|---|---|---|
-| Sessions root | `~/.claude/projects`, depth 2 (`extensions/claude/adapter.py`) | `~/.omp/agent/sessions`, depth 2 (`extensions/omp/adapter.py`) | `~/.pi/agent/sessions`, depth 2 (`extensions/pi/adapter.py`) | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` ([agy-column §3](../research/agy-column.md)); a subagent's conversation is skipped (`is_child` in `extensions/agy/subagents.py`, #232) | `$CODEX_HOME/sessions` (default `~/.codex`), depth 3 (`YYYY/MM/DD`), pattern `rollout-*.jsonl` (`extensions/codex/adapter.py`); a subagent's (also the auto-review "guardian") rollout is skipped by `source.subagent` in its head (`is_child` in `extensions/codex/adapter.py`). `.jsonl.zst` (cold compression, feature off) is not read ([codex-column §3](../research/codex-column.md)) | `~/.cursor/projects`, depth 3 (`<slug>/agent-transcripts/<id>/<id>.jsonl`); the full chat is `chats/<md5(cwd)>/<id>/store.db` (read in place, `extensions/cursor/store.py`); a subagent's transcript is at depth 4 and skipped (`extensions/cursor/adapter.py`, `files`) |
+| Sessions root | `~/.claude/projects`, depth 1 (`extensions/claude/adapter.py`) | `~/.omp/agent/sessions`, depth 1 (`extensions/omp/adapter.py`) | `~/.pi/agent/sessions`, depth 1 (`extensions/pi/adapter.py`) | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`, depth 3 ([agy-column §3](../research/agy-column.md)); a subagent's conversation is skipped (`is_child` in `extensions/agy/subagents.py`, #232) | `$CODEX_HOME/sessions` (default `~/.codex`), depth 3 (`YYYY/MM/DD`), pattern `rollout-*.jsonl` (`extensions/codex/adapter.py`); a subagent's (also the auto-review "guardian") rollout is skipped by `source.subagent` in its head (`is_child` in `extensions/codex/adapter.py`). `.jsonl.zst` (cold compression, feature off) is not read ([codex-column §3](../research/codex-column.md)) | `~/.cursor/projects`, depth 3 (`<slug>/agent-transcripts/<id>/<id>.jsonl`); the full chat is `chats/<md5(cwd)>/<id>/store.db` (read in place, `extensions/cursor/store.py`); a subagent's transcript is at depth 4 and skipped (`extensions/cursor/adapter.py`, `files`) |
 | Identity from the head | `sessionId` and `cwd`, first 24 records (`claude_identity`) | `type: session` record: `id`, `cwd` (`omp_identity`) | same as omp | id from the `brain/<id>` directory; **no cwd in any record** (`agy_identity`, [agy-column §3](../research/agy-column.md)) | first record `session_meta`: `payload.id`, `payload.cwd` (`codex_identity`), also in a fork | none in the transcript; the chat id is the folder name, the cwd is `meta.json` (`extensions/cursor/adapter.py`, `_identity`) |
 | Format marker (#154, [agent-format-markers](../research/agent-format-markers.md)) | transcript: `version` of the newest record that has one (the Claude Code release, not a format): 2.1.311 from the CLI, 2.1.293 from claude-agent-acp 0.89.1; a range for each writer. No check today. Measured 2026-12-19 | session header `version` (line 2, after the 256-byte title slot): 3 (`CURRENT_SESSION_VERSION`); daemon `meta.json`: `daemon.state` in omp's 7 states. No check today. omp 18.22.2, 2026-12-19 | session header `version` (line 1): 3. No check today. pi 1.1.0, 2026-12-19 | `conversation_summaries.db` `PRAGMA user_version` 3 (the column check stays the read guard); transcript: the first record's keys `step_index`, `type`, `source`, `status`, `created_at`. agy 1.6.0 and 1.6.1, 2026-12-19 | rollout `session_meta.payload.history_mode` `paginated` (not `cli_version`: codex rewrites old rollouts and keeps it); `session_index.jsonl` last-line keys; `state_5.sqlite` the `codex-state-db` column check; hook trust: `trustStatus` from app-server `hooks/list`. codex-cli 0.172.0, 2026-12-19 | `store.db` `PRAGMA user_version` 1 (read with the WAL; the strict parse stays the read guard); `meta.json` `schemaVersion` 1; transcript: the first record's shape `{message, role}`. cursor-agent 2026.12.04 and 2026.12.15, 2026-12-19 |
 | cwd source | transcript head | transcript head | transcript head | the live process cwd (`handle.cwd`), else `history.jsonl` (`workspace`, `conversationId`), else the first `conversation_summaries.db` `workspace_uris` URI, which also covers `-p` runs ([agy-title-storage](../research/agy-title-storage.md), #111) | transcript head (`session_meta.cwd`, as the process saw it: `/private/tmp/...`), never `state_5.sqlite` (#380) | `meta.json` `cwd` of the chat id, the newest `updatedAtMs` (a copy in another folder keeps the id, fact 5); not the slug |
@@ -1783,7 +1812,7 @@ The surfaces, from the ask-lifecycle map (#60) and map #95 (#99):
 | Hand over (#156): Take over / Move to Herdr / Fork into hage | yes / yes / ACP fork; SIGTERM → exit ≈2.1 s | yes / yes / ACP fork; <0.25 s | with the extension / with a pane start / context handoff; no extension: fork only | yes / yes (`--conversation <id>`) / context handoff; <0.25 s | a `--no-daemon` or `exec` writer: yes (SIGTERM, then `thread/resume`; walked 0.164.0, #384) / yes / `thread/fork`. A daemon thread: none / none / `thread/fork` while the daemon holds the thread (walked 0.164.0, #384); hage never ends the daemon (`session.takeOver` and `session.moveToHerdr` refuse, `sharedWriter` on the row). SIGTERM → exit 0.011 s (`--no-daemon` TUI) | Take over: no. Move to Herdr: yes: SIGTERM (≈0.34 s), then `cursor-agent --resume=<id>` and the mode flag of the terminal's argv (`--force`, `-f`, `--yolo` → auto; `--plan`, `--mode plan` → plan; no flag → default, the gate on, so a flag-less chat never moves with `--force`), kept by pane id (#816). Fork into hage: no (`session/fork` gives `-32601`). Measured 2026-12-01, 2026.11.30-6facbbb ([cursor-herdr Q3](../research/cursor-herdr.md)) |
 | Herdr join (`herdr_join_field`) | `agentSessionId` | `transcript` | `None`, not measured | `agentSessionId` ([agy-column §8](../research/agy-column.md)) | `agentSessionId` (with `--no-daemon`; none on the daemon, [codex-column §13](../research/codex-column.md)) | `agentSessionId`, only for a chat that starts in the pane, with Herdr's cursor integration (`herdr integration install cursor`; doctor row `herdr-cursor-integration`). `sessionStart` fires at start, not on `--resume` or `/clear`, so a resumed chat is not named; hage keeps its pane by pane id. Measured 2026-12-01, 2026.11.30-6facbbb ([cursor-herdr Q1](../research/cursor-herdr.md)) |
 | Writer with no terminal (`Discovered.terminal`, #385) | no: `own` | no: `own` | no: `own` | no: `own` | codex's shared daemon: `none`, so the thread is **live with no known terminal** (`noTerminal`, `sharedWriter` on the row; no tty, no Focus). Its terminal, in this order: a TUI with `codex resume <id>` on its argv (exact, `terminalPid`, `terminal: view`); else the one Herdr pane of kind `codex` with no session in the thread's folder, when it is the folder's one such thread (inferred, labelled; `web/terminal.py` `inferred_panes`); else none | `none` for a persist agent (`--cursor-persist-restore`) and a headless `-p` run; `own` for a TUI |
-| Icon | `extensions/claude/icon.svg` | `extensions/omp/icon.svg` | `extensions/pi/icon.svg` | `extensions/agy/icon.svg` (`https://antigravity.google/favicon.svg`) | `extensions/codex/icon.svg` (the favicon of `https://openai.com/codex/`, saved from a browser: the site answers 403 to `curl`, WebFetch and headless Chrome; black on white, the colours flip in dark mode) | `icon.svg`, from cursor.com's own favicon (SVG, no script, no external reference); a Cursor trademark, for the owner's review (concern 22) |
+| Icon | `extensions/claude/icon.svg` | `extensions/omp/icon.svg` | `extensions/pi/icon.svg` | `extensions/agy/icon.svg` (`https://antigravity.google/favicon.svg`) | `extensions/codex/icon.svg` (the favicon of `https://openai.com/codex/`, saved from a browser: the site answers 403 to `curl`, WebFetch and headless Chrome; black on white, the colours flip in dark mode) | `icon.svg`, from cursor.com's own favicon (SVG, no script, no external reference); a Cursor trademark; the owner accepted this icon ([#787 comment](https://github.com/maxxhuang/hage/issues/787#issuecomment-7655507880), 2026-11-30) |
 | Spawn picker in hage web (#594): Effort control | from the catalog; empty until #591 fills it | from the catalog (#590) | from the catalog (#590) | none: one Model row for each suffixed id | per model (`efforts`, `defaultEffort`) | from the catalog's effort: the `thought_level` option of the session reply (`effort_option_id`), set live with `set_config_option`. `--list-models` names no efforts |
 | `glyph` / `brand` (agent form) | yes (`✳`, `#D97757`) | yes | yes | yes (`◆`, `#3186FF` from the icon) | yes (`◎`, `#000000` from the icon) | `▲` on `#000000` |
 | Subagents (`subagents`, #217, #222, #223; in the fleet tree through `session.list {subagents: true}`, #225) | reader (`extensions/claude/subagents.py`): `meta.json`, task notifications (background), the `Agent` call's `tool_result` (foreground), last step from `agent-<id>.jsonl`; 2.1.293, claude-agent-acp 0.89.1, 2026-10-17; real tests for a background and a foreground subagent | `extensions/omp/subagents.py`: the `task` call's result (`details.progress`, inline: `details.results`), else the call's `arguments.tasks` while an inline call runs (a repeated name gets `-2` on disk, only the result has it); the end from the child's `yield` result in `<stem>/<id>.jsonl` (`success` = done, `aborted` = failed), else an `async-result` message, else its `session_exit` (written at the parent's exit: `kind: signal` = stopped, else ended); last step = `tool_execution_start.data.intent` (not `yield`); times from record `timestamp`s. Over ACP only the `task` card's `rawOutput.details.progress[]` comes, until the turn ends. 17.4.0, 2026-10-17; real test (background); the inline timing measured by hand | none (pi has no subagents) | `extensions/agy/subagents.py`: parent's `.system_generated/subagents/<child>.json` (`subagentDescriptor.role`, `typeName`, `state` `SUBAGENT_STATE_KILLED` = stopped), the child's `conversation_summaries.db` row (`status`, `not_fully_idle`, `killed`; older agy: the row alone, named by `preview`) and its transcript (step = newest `toolSummary`, not `send_message`; `ERROR_MESSAGE` last = failed). Done = row idle and the parent got the child's report near its last step, or "Subagent <id> has gone idle"; else ended. All background. 1.4.0, 2026-10-17; real test. The sweep still adopts each child as a session (#232) | `extensions/codex/subagents.py`: the parent's `item_completed` `SubAgentActivity` (`kind: started`, `id` = the `spawn_agent` call, `agent_thread_id`; `completed` / `interrupted` give the state only while the child has no rollout) and the `spawn_agent` arguments (`task_name` = description, `agent_type` = type, else the head's `agent_role`); the child's own rollout (`source.subagent.thread_spawn`, at the same depth, found by thread id): its newest turn is `running` after `task_started`, `done` at `task_complete`, `failed` at a `task_complete` with `error`, `stopped` at `turn_aborted` (`interrupt_agent`). The rollout starts with a copy of the parent's history (with the parent's `turn_aborted`): records before `subagent_history_start_ordinal` are skipped (0.133 and 0.146 write the file's full length there, so then none is). Last step = the newest call (code mode: the `exec` script's command), else the newest text; `startedAt` = the head's `timestamp`. All background (`spawn_agent` returns at once; `wait_agent` waits). Nested: the grandchild's `SubAgentActivity` is in the child's rollout (`levels`). `close_agent` was not offered. 0.164.0, 2026-10-30; fixture tests (from measured `codex exec` runs) and a real test | `subagents` (#791, `extensions/cursor/subagents.py`): the parent's `Task` call (typed call 19) names its child chat in its result; root `16 subagent_states` lists a child whose call has not ended. State `done` when the call ended, else `ended` (cursor records no other end; no `running` is seen). Type, last step and times come from the child's own store (`subagentInfo`); a child has no `meta.json` and is no session (concern 11). Measured 2026-11-30, cursor-agent 2026.11.22-e9042b2 ([cursor-column §9](../research/cursor-column.md)) |

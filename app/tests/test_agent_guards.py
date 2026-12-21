@@ -679,8 +679,11 @@ def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
     return problems + [f"{problem}; {step}" for problem in docs]
 
 
-# An agent hage can start has a key in `test_real_agents.AGENTS`, or is named here with why not.
-NO_SHARED_REAL_TESTS: dict[str, str] = {}
+NO_SHARED_REAL_TESTS = {
+    "cursor": "cursor-agent writes under HOME, so each cursor test builds its own `CursorAdapter`"
+    " under the scratch HOME of the `cursor_home` fixture; the tests shared through `AGENTS`"
+    " set no HOME"
+}
 
 
 def real_agent_problems(adapters: dict[str, Any], real: dict[str, Any] = REAL_AGENTS) -> list[str]:
@@ -705,8 +708,6 @@ def real_agent_problems(adapters: dict[str, Any], real: dict[str, Any] = REAL_AG
 def binary_env_problems(
     adapters: dict[str, Any], names: tuple[str, ...] = launch_agent.AGENT_ENVS
 ) -> list[str]:
-    """A launchd job does not inherit the shell, so the install carries each binary override
-    in `AGENT_ENVS`; an agent whose override is missing there starts with its default binary."""
     step = follow("'Outside the folder', the core place `AGENT_ENVS` in `launch_agent.py`")
     return [
         f"{key}: the check {check.id!r} names the override {check.fix.override}, which is not in"
@@ -722,7 +723,6 @@ def split_cells(line: str) -> list[str]:
 
 
 def part2_row(label: str, text: str) -> dict[str, str]:
-    """The cells of the Part 2 row `label`, by agent name from the `| Feature |` header above it."""
     lines = text.splitlines()
     at = next(i for i, ln in enumerate(lines) if ln.startswith((f"| {label} |", f"| {label} (")))
     header = next(ln for ln in reversed(lines[:at]) if ln.startswith("| Feature |"))
@@ -985,7 +985,7 @@ def test_an_agent_binary_override_missing_from_agent_envs_fails_the_guard():
     assert DOC in problems[0]
 
 
-def test_every_binary_override_is_an_agent_env_or_names_no_agent_binary():
+def test_agent_envs_is_exactly_the_binary_overrides_of_the_agents():
     overrides = {
         check.fix.override
         for adapter in every_adapter().values()
@@ -1017,7 +1017,8 @@ def test_a_stale_depth_in_the_sessions_root_row_fails_the_guard():
 
 
 def test_an_agent_with_no_readme_prompt_row_fails_the_guard():
-    readme = README.read_text().replace("\n| omp | ", "\n| omx | ", 1)
+    head, mark, tail = README.read_text().partition("\n## Prompt during a turn\n")
+    readme = head + mark + tail.replace("\n| omp | ", "\n| omx | ", 1)
     problems = readme_prompt_rows_problems(every_adapter(), readme)
     assert [p.partition(":")[0] for p in problems] == ["omp"]
 
