@@ -41,6 +41,7 @@ from hage.extensions.agy import hook as agy_hook
 from hage.extensions.agy.adapter import CLI_COMMANDS, AgyAdapter
 from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.codex.adapter import CodexAdapter
+from hage.extensions.cursor.adapter import CursorAdapter
 from hage.extensions.omp.adapter import OmpAdapter
 from hage.extensions.pi.adapter import PiAdapter
 from hage.paths import Paths, default_ledger
@@ -91,6 +92,12 @@ AGENTS = {
         "codex",
         lambda: CodexAdapter(home=os.environ.get("CODEX_HOME") or "~/.codex"),
         {"effort": "low"},
+    ),
+    # Its HOME is read when the test runs: the `cursor_home` fixture sets it.
+    "cursor": Agent(
+        "cursor",
+        lambda: CursorAdapter(command=os.environ.get("HAGE_CURSOR", "cursor-agent")),
+        {"model": CURSOR_TEST_MODEL},
     ),
 }
 
@@ -275,6 +282,8 @@ async def test_a_word_is_recalled_after_the_agent_is_killed_and_resumed(
 ) -> None:
     if name == "codex":
         request.getfixturevalue("codex_home")
+    if name == "cursor":
+        request.getfixturevalue("cursor_home")
     agent = AGENTS[name]
     adapter = agent.adapter()
 
