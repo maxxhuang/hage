@@ -443,8 +443,14 @@ async def test_the_tick_shows_what_the_full_list_showed_without_building_it(
         monkeypatch.setitem(daemon.agents_off, "gone", "off")
         expected = await call(paths, "ext.prprobe.listed", {})
         forms = []
-        built = daemon.extension_sessions
-        monkeypatch.setattr(daemon, "extension_sessions", lambda s: forms.append(s) or built(s))
+        read = extension_host.Backend.sessions
+
+        def spy(backend, session_id):
+            if backend.id == "prprobe":
+                forms.append(session_id)
+            return read(backend, session_id)
+
+        monkeypatch.setattr(extension_host.Backend, "sessions", spy)
         asked = await call(paths, "ext.prprobe.ticked", {})
     assert asked == expected == ["/w/live", "/w/recent"]
     assert forms == []
