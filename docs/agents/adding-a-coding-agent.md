@@ -513,8 +513,8 @@ that explains the member.
     reply) and `async steer(text) -> bool`, False when no turn runs (the daemon then sends a
     prompt). A session is in a turn before the agent names the turn, so `steer` waits for the
     turn id as `cancel` does (`CodexSession`, #1031). A steer through hage's extension:
-    `steers_through_extension = True` on the adapter; the extension answers `session.steer` on its held connection with `queued` or
-    `idle` (`hage_extension.ts`).
+    `steers_through_extension = True` on the adapter; the extension answers `session.steer` on
+    its held connection with `queued` or `idle` (`hage_extension.ts`).
   - The daemon shows the steer itself (`user_message_chunk`, `provenance: "steering"`): add it
     to the agent's stream only if the agent echoes none.
   - `cancel()` returns the text of prompts that the interrupt ended before they ran (agy's
