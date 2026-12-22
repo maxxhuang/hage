@@ -303,6 +303,12 @@ async def awaited_decided(d: Daemon, sid: str) -> None:
     raise AssertionError("an errored turn is still awaited")
 
 
+async def turn_end_work_done(d: Daemon) -> None:
+    await asyncio.gather(*list(d._turn_end_scans))
+    await d.feed.drain()
+    await d.extensions.drain()
+
+
 async def refusal_decided(paths: Paths, sid: str) -> None:
     """A refused turn is open while its ACP end is polled for a store; wait until the poll gives
     up and it is refused (#897). The poll's wait is shortened by the test."""
@@ -364,6 +370,7 @@ async def test_a_journal_read_looks_for_the_store_and_the_journal_off_the_loop(
     paths: Paths, monkeypatch
 ) -> None:
     monkeypatch.setattr("hage.daemon.READ_PATH_MISS_SECONDS", 0.0)
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 0.5)
     adapter = Refusing()
     loop = threading.get_ident()
     looked: list[int] = []
@@ -378,7 +385,7 @@ async def test_a_journal_read_looks_for_the_store_and_the_journal_off_the_loop(
             return real_read(*args, **kwargs)
 
         d.journal.entries = counted
-        await asyncio.sleep(0.2)
+        await turn_end_work_done(d)
         looked.clear()
         await call(paths, "session.read", {"sessionId": sid})
         await call(paths, "session.activity", {"sessionId": sid})
@@ -387,13 +394,16 @@ async def test_a_journal_read_looks_for_the_store_and_the_journal_off_the_loop(
     assert loop not in looked and loop not in journal_threads
 
 
-async def test_a_missed_store_is_not_looked_for_again_on_every_journal_read(paths: Paths) -> None:
+async def test_a_missed_store_is_not_looked_for_again_on_every_journal_read(
+    paths: Paths, monkeypatch
+) -> None:
+    monkeypatch.setattr("hage.daemon.TURN_END_WAIT", 0.5)
     adapter = Refusing()
     looked: list[str] = []
     adapter.read_path_for = lambda chat: looked.append(chat) and None
     async with running_daemon(paths, adapter) as d:
         sid = await refused_first_turn(paths, adapter, d)
-        await asyncio.sleep(0.2)
+        await turn_end_work_done(d)
         looked.clear()
         await call(paths, "session.read", {"sessionId": sid})
         await call(paths, "session.read", {"sessionId": sid})
