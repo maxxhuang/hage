@@ -3,6 +3,7 @@
   "name": "Subagents",
   "description": "A session's subagents: marks on its node's edge, their list, its rows in the Ledger, and the list in its panel",
   "api": 127,
+  "wants": ["background-jobs"],
   "page": "page.js",
   "style": "page.css"
 }

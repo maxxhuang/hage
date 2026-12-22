@@ -432,6 +432,8 @@ records; `hage.call` inside it throws.
 - **Marks on the node's border are `hage.session.edge`** (level 25), not a wrap: a wrap draws
   the face, and an edge is drawn outside every wrap. Draw from the face box `at`; return a
   `measure` only for space under the face (the Rail), as beads and a Tab sit on the border.
+  Edges under the face stack in load order, and `ctx.room.t` is where yours starts. To hang
+  under another extension's edge, put its id in `wants` (`subagents` wants `background-jobs`).
   For room on the node's right (`skills`' Rail) give `side: "right"` (level 31) and have `measure`
   return a width, or `{w, h}` when the edge is taller than the face: the node's box grows, the
   face keeps its width, `at` is still the face box, and `ctx.room` is `{l, t, w, b}`. Core
