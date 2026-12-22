@@ -87,6 +87,11 @@
   ("Measure the lines" below).
 - `fleet-lanes-card-look` (#629): in Lanes, a lane card fills its column and lies flat: an opaque
   `var(--card)` with a thin `var(--rule)` edge, no blur, no lifted shadow ("Lanes card look" below).
+- `fleet-subagent-tab-jobs` (#916): with **Subagent nodes** Tab, the subagent Tab of a session
+  that runs background jobs hangs from the bottom of the job rail: it covers no job pill and no
+  `+N more` line, with one job and with six, in the Constellation, Lanes and the Ledger. The Rail
+  stacks under the job rail, and Beads stay on the face's bottom border ("Subagent Tab under the
+  job rail" below).
 - `fleet-missed-hints` (#733): every row change reaches the page by a hint. After any fleet-page
   check, run `"$VH" hage doctor`: a `missed-hints` row that is not `ok` (a field came only by the
   page's full read, or a hint read failed) fails the check, whatever the screenshots show.
@@ -255,6 +260,26 @@ Preconditions: the baseline in `README.md`.
   child), a real mouse press on the bead (`details-bead-hover.png` shows its hover card) wipes
   the loose end and picks no card (`after-bead-press`: no `.picked`, no bead), **Plain** drops
   them (`details-plain.png`), and a reload keeps `hage.lanes.details`.
+- **Subagent Tab under the job rail (#916).** A codex session in a folder with `git init`,
+  prompted `echo:hi`. Give it a running subagent: append to its rollout
+  (`$HV_ROOT/home/.codex/sessions/**/rollout-*-<agentSessionId>.jsonl`) the two records that codex
+  writes when it spawns one: a `response_item` with `payload` `{"type": "function_call", "name":
+  "spawn_agent", "call_id": "call-<child>", "arguments": "{\"task_name\": \"probe\",
+  \"agent_type\": \"explorer\"}"}`, and an `event_msg` with `payload` `{"type": "item_completed",
+  "thread_id": "<agentSessionId>", "item": {"type": "SubAgentActivity", "kind": "started", "id":
+  "call-<child>", "agent_thread_id": "<child uuid>", "agent_path": "/root/probe"}}`. With no child
+  rollout, the subagent reads `running` in `"$VH" rpc session.list '{"subagents":true}'`. Start
+  the jobs with one prompt each, `job:4201:<label>` (in zsh, write `${i}` before a `:`, as `$i:a`
+  is a path modifier); `"$VH" hage jobs <id>` lists them. Save `PUT /api/settings`
+  `{"subagentNodes":"tab","subagentsTree":"recent"}` with the token. With
+  `scripts/page_steps.mjs`, open `/`, `/?view=lanes.lanes` and `/?view=ledger.ledger` (set
+  `hage.ledger.details` to `full` first) and `read:` the client boxes of
+  `.xedge.ext-subagents[data-sid="<id>"] path.tab` and of
+  `.xedge.ext-background-jobs[data-sid="<id>"]` `rect.jpill, rect.jn-hit`. With one job and with
+  six (four pills and `+2 more`), no Tab box meets a pill box, and `document.elementFromPoint`
+  inside the Tab gives the Tab. Save `rail`, then `beads`, and read again: the first Rail pill
+  starts below the last job pill, and the beads sit on the face's bottom edge, above the job rail.
+  On the code before #916, the Tab box meets the first job pill.
 - **Lanes card look (#629).** The sessions of the Lanes entry, plus eight codex sessions in task
   `billing` with prompt `slow`, so Running holds a long lane. From the skill folder `node
   scripts/lanes_card_look.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" look`: in Columns,
@@ -422,4 +447,8 @@ Preconditions: the baseline in `README.md`.
   `hage discover`, then `hage activity <name>` twice. `session.list` then has its `sessionAsk`.
 - `vh` refuses an adopted session (`origin: "foreign"`) in `hage` and `rpc`: drive it only in the
   page, and do not run `hage activity` on it.
+- The subagent Tab adds no height to its node, so it hangs out below the node's box, with or
+  without jobs: in the Ledger it reaches into the top of the next row, and a badge strip under the
+  node (a held agent message's `✉1`) draws over it (`elementFromPoint` gives `rect.xstrip-bg`).
+  This is not a #916 failure.
 - `session.prompt` takes `text`, not `prompt`. A wrong key gives `KeyError: 'text'`.

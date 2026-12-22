@@ -2800,18 +2800,18 @@ daemon halves changed, the page does not reload.
   Kept per browser (localStorage `hage.ledger.details`), not a Setting.
   `hage extensions off ledger` removes the view; a page on the Ledger then shows the
   Constellation, and goes back to the Ledger when it is on again.
-- **`subagents`** (page half only): a session's subagents. On the session node's edge
-  (`hage.session.edge`) it draws the Tab, the Beads or the Rail (**Subagent nodes**), with
-  their hover card, and the list that a Tab or a `+N` opens (a `popover` layer that follows its
-  Tab; the row of the subagent the panel is open at is lit). Under each session in the Ledger it
-  puts the subagent rows (`hage.session.rows`): a count row for Tab, every row for Beads, four
-  rows and `+N more` for Rail. In the panel it lists the picked session's subagents at the
-  `activity` anchor (after **now**); it reads them with `hage.core.call("session.subagents")`
-  every 5 s while the session is alive, one time else; the rows are in **Subagents** under
-  [The browser view](#the-browser-view). A press on a subagent mark opens the panel with that row
-  lit. `hage extensions off subagents` removes the marks on the node edge, the list, the
-  Ledger's subagent rows and the section; `hage subagents`, the Tray marks and the legend stay,
-  as they are core.
+- **`subagents`** (page half only; wants `background-jobs`): a session's subagents. On the session
+  node's edge (`hage.session.edge`), after the job rail, it draws the Tab, the Beads or the Rail
+  (**Subagent nodes**), with their hover card, and the list that a Tab or a `+N` opens (a
+  `popover` layer that follows its Tab; the row of the subagent the panel is open at is lit).
+  Under each session in the Ledger it puts the subagent rows (`hage.session.rows`): a count row
+  for Tab, every row for Beads, four rows and `+N more` for Rail. In the panel it lists the picked
+  session's subagents at the `activity` anchor (after **now**); it reads them with
+  `hage.core.call("session.subagents")` every 5 s while the session is alive, one time else; the
+  rows are in **Subagents** under [The browser view](#the-browser-view). A press on a subagent
+  mark opens the panel with that row lit. `hage extensions off subagents` removes the marks on the
+  node edge, the list, the Ledger's subagent rows and the section; `hage subagents`, the Tray
+  marks and the legend stay, as they are core.
 - **`skills`** (page half only): a session's skill uses (see **Skills on the node** under
   [The browser view](#the-browser-view)). On the session node's right edge
   (`hage.session.edge` with `side: "right"`) it draws the Rail (name pills) or the Tab (one tab)
@@ -3313,9 +3313,10 @@ daemon halves changed, the page does not reload.
   idle while a background job of it runs: "running a job: <label>", or "running N jobs, newest: <label>" when
   more run, with how long it has run, in the Job glow's colour (`--glow-hue-job`, Settings → Look; mint by
   default). Hover the row to read the label of each running job, newest first, one on each line
-  (also in a narrow panel, where the row shows no job text). The row leaves when the job ends, or while a turn runs; a loose end of the same
-  session keeps its own row. It reads the session form's `jobs` (`ext.background-jobs.running`), so
-  it shows within about 5 s and needs the `background-jobs` extension. A Running row is information only: open it for
+  (also in a narrow panel, where the row shows no job text). The row leaves when the job ends, or
+  while a turn runs; a loose end of the same session keeps its own row. It reads the session
+  form's `jobs` (`ext.background-jobs.running`), so it shows within about 5 s and needs the
+  `background-jobs` extension. A Running row is information only: open it for
   **Open session**; it has no reply, no Dismiss, no seen mark and no acting rule, and it is not in
   the header count, the strip, the Desk or an OS notification. A session in a pane or a foreign
   session gets no row, as hage does not see its turn (its node still glows Running while it
@@ -5535,10 +5536,10 @@ it, and a bead's card says how many it started. The Ledger (in a Plain row), the
 the list that a Tab or `+N` opens show them under it, indented one step per level.
 **Subagent nodes** chooses the shape, in every Lineage style:
 
-- **Tab**: a tab hangs from the plate's bottom-right edge, with a mark and a count
-  per state, and a violet bar while one runs. When the session runs background jobs, the tab
-  hangs under the job rail, so it covers no job pill. A click opens the list. It adds no height
-  to the node.
+- **Tab**: a tab with a mark and a count per state, and a violet bar while one runs. It hangs
+  from the plate's bottom-right edge or, when the session runs background jobs, from the bottom
+  of the job rail, so it covers no job pill. A click opens the list. It adds no height to the
+  node: the tab hangs out below it, and a badge strip under the node draws over the tab.
 - **Beads**: one mark per subagent, set into the plate's bottom edge in start order; a ring round
   a mark means background. When they do not fit, `+N` takes the last seat (running ones always
   stay); a click on it lists the rest. They add no height to the node.
