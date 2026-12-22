@@ -166,18 +166,21 @@ that. hage never writes into `~/.agents/skills`.
 Cursor also reads `~/.claude/skills`. With both files, a new chat lists `hage` once: the
 `~/.cursor/skills` file.
 
-Your other skills in a Cursor chat (cursor-agent 2026.12.04, measured 2026-12-05):
+Your other skills in a Cursor chat (cursor-agent 2026.12.15, measured 2026-12-22):
 
 - Supported: a skill folder linked into `~/.cursor/skills` and `~/.claude/skills` is one skill,
-  and its scripts and files run and read by their paths next to `SKILL.md`. A skill added after a
-  chat started needs a new chat (a resumed chat gets it only as a `/` command).
+  and its scripts and files run and read by their paths next to `SKILL.md`. This holds in a chat
+  hage starts and in a `cursor-agent -p` chat. The Cursor TUI lists the skill and runs a script
+  skill.
+- A `/name` with copies in several skill folders runs the `~/.claude` copy, in all three.
+- A skill added after a chat started needs a new chat. A resumed chat runs it as a `/` command.
 - Unsupported in the chats hage starts: the skills of an enabled Claude Code plugin. Cursor gives
-  them only to a `cursor-agent -p` chat.
+  them only to a `cursor-agent -p` chat and the TUI.
 - Not reported: a `SKILL.md` with invalid YAML (for example an unquoted `: ` in `description`).
   Cursor lists it with no description, or drops it from a plugin, and shows no error. Quote the
   value.
-- A skill that needs a Claude-only tool runs with no warning, and Cursor uses another tool.
-- Not tested: a Cursor TUI chat, and a skill run in a `cursor-agent -p` chat.
+- A skill that needs a Claude-only tool runs with no warning when it loads. Cursor uses another
+  tool; in a `cursor-agent -p` chat the model first gets a Cursor tool error.
 
 When the file is missing or differs from the skill of this hage version, the daemon rewrites it
 at its next start, while the agent's hook is installed. `hage hook status` shows the file, and
