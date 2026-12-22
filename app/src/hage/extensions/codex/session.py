@@ -41,7 +41,7 @@ CONFIG_KEYS = ("model", "effort")
 CLIENT_NAME = "hage"
 EXIT_WAIT = 5.0
 LINE_LIMIT = 64 * 1024 * 1024
-# How long a cancel waits for codex to name the turn it started.
+# How long a cancel or a steer waits for codex to name the turn it started.
 TURN_ID_WAIT = 10.0
 
 COMMAND_APPROVAL = "item/commandExecution/requestApproval"
@@ -176,10 +176,14 @@ class CodexSession(SpawnedProcess):
         self._applied = None
 
     async def steer(self, text: str) -> bool:
-        """Into the running turn; False when none runs."""
+        """Into the running turn, once codex names it; False when none runs or it gets no id."""
         self._caps.require("prompt")
         turn = self._running
-        if turn is None or turn.id is None:
+        if turn is None:
+            return False
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(turn.named.wait(), TURN_ID_WAIT)
+        if turn.id is None:
             return False
         try:
             await self._request(
