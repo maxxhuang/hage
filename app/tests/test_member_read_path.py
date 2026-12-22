@@ -46,16 +46,20 @@ def test_a_member_path_of_a_store_that_is_not_there_has_no_key(tmp_path):
     assert _stat_key(member(tmp_path / "store.db")) is None
 
 
-def test_a_write_to_a_store_changes_the_prose_and_inferred_snapshots_of_its_member_path(tmp_path):
+def test_a_write_to_a_store_changes_the_prose_and_inferred_snapshots_of_a_session_by_its_activity(
+    tmp_path,
+):
     store = tmp_path / "store.db"
     store.write_bytes(b"store")
     prose_ext, inferred_ext = builtin("prose"), builtin("inferred")
     path = member(store)
-    before = (prose_ext._seen(path), inferred_ext._seen(path))
+    before = (prose_ext._seen(path, 1.0), inferred_ext._seen(path, 1.0))
     assert before[0] is not None
+    store.write_bytes(b"store, written by another session")
     (tmp_path / "store.db-wal").write_bytes(b"new writes")
-    assert prose_ext._seen(path) != before[0]
-    assert inferred_ext._seen(path) != before[1]
+    assert (prose_ext._seen(path, 1.0), inferred_ext._seen(path, 1.0)) == before
+    assert prose_ext._seen(path, 2.0) != before[0]
+    assert inferred_ext._seen(path, 2.0) != before[1]
 
 
 async def test_a_member_path_is_found_once_and_kept(paths: Paths, tmp_path):

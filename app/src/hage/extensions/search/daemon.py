@@ -1506,7 +1506,7 @@ def register(hage: Hage) -> None:
         if session_id is not None:
             return not readable(session_id)
         path = index().disk_path(binding) if binding is not None else None
-        return path is None or not os.path.isfile(path)
+        return path is None or not os.path.isfile(store_file(path))
 
     def mark_gone(hits: list[dict[str, Any]]) -> None:
         seen: dict[tuple[str | None, str | None], bool] = {}

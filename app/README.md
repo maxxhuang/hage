@@ -1799,6 +1799,11 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   path. An agent that keeps every session in one store file gives each session the read path
   `<store file>/<key>`; the helper gives the store file for such a path, else the path. Stat or
   size a read path through it.
+  Level 131 adds `stat_with_wal(path)` and `change_key(path, activity_at, plain)` to
+  `hage.extension_api`. The first gives the stat of a read path's file and of its WAL. The second
+  gives what changes when a session changes: for a member path the store's inode and the
+  session's own `activity_at`, else `plain(stat, wal)`; None when the file is not there. Key a
+  cache of a session on it, so a write to another session of the store does not make it stale.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
