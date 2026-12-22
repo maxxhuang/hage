@@ -109,6 +109,9 @@ function edge(hage) {
     const subs = subsOf(x, ctx);
     if (!subs.length) return null;
     const s = ctx.svg, {l, w, sc} = at, style = styleOf(ctx), g = s("g", {class: `subs subs-${style}`});
+    // Beads sit on the face's bottom border; the Rail and the Tab hang under the edges before
+    // them, such as the job rail, as the host stacks their rooms.
+    const b = style === "beads" ? at.b : ctx.room?.t ?? at.b;
     const x0 = l + 0.5 * PH_BASE * sc;
     const node = (sub, ...kids) => ctx.part(s("g", {class: "subn" + (ctx.focus?.subagent === sub.id ? " subn-focus" : ""),
       dataset: {sub: sub.id}}, kids));
@@ -118,7 +121,7 @@ function edge(hage) {
       return el;
     };
     if (style === "beads") {
-      const b = at.b, r = 4.6 * sc, pitch = 13 * sc, seat = r + 1.8 * sc;
+      const r = 4.6 * sc, pitch = 13 * sc, seat = r + 1.8 * sc;
       const cap = Math.max(3, Math.floor((w - (x0 - l) - 34 * sc) / pitch));
       const {shown, more} = T.beads(subs, cap);
       beadsOver.set(x.id, new Set(more.map((m) => m.id)));
@@ -137,8 +140,6 @@ function edge(hage) {
       return g;
     }
     if (style === "rail") {
-      // Under the edges before it, as the host stacks their rooms.
-      const b = ctx.room?.t ?? at.b;
       const ph = 17 * sc, gap = (T.PILL - 17) * sc, pl = x0 + 11 * sc, pw = l + w - pl;
       const {rows, more} = T.rail(subs);
       const cy = (i) => b + T.RAIL_TOP * sc + i * (ph + gap) + ph / 2;
@@ -173,9 +174,7 @@ function edge(hage) {
       }
       return g;
     }
-    // Tab: a mark and a count per state. It hangs from the node's bottom-right border, or under the
-    // edges before it, such as the job rail.
-    const b = ctx.room?.t ?? at.b;
+    // Tab: hangs from the node's bottom-right border, a mark and a count per state.
     const th = 17 * sc, r = 3 * sc, pad = 7 * sc, parts = T.counts(T.top(subs));
     const partW = parts.map(([, n]) => 10 * sc + ctx.text.width(String(n), font(10 * sc, 500)) + 7 * sc);
     const tw = pad + partW.reduce((a, c) => a + c, 0) + 12 * sc;

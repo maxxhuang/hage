@@ -328,7 +328,8 @@ test("with no job, the subagent Tab still hangs from the face's bottom border", 
   const x = session({id: "t_0", jobs: null, subagents: [sub]});
   const {host} = await panel({sid: "t_0", field: fieldOf([x], {subagentNodes: "tab"})});
   const g = node(host, x);
-  assert.equal(g.L.room ?? 0, 0);
+  assert.equal(g.L.room, 0);
+  const faceBottom = g.L.h, tabTop = faceBottom - 1;
   const [tab] = find(g, cls("tab"));
-  assert.equal(pathBox(tab.attrs.d).y, 58 - 1);
+  assert.equal(pathBox(tab.attrs.d).y, tabTop);
 });

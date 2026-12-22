@@ -58,13 +58,13 @@ export const runningRows = (running) => running.map((r) =>
   ({id: `running/${r.sessionId}`, sessionId: r.sessionId, agent: r.agent, kind: "running", tier: 7, at: r.startedAt}));
 
 // A session's background jobs while no real turn runs, as its Job glow (`jobs` is the
-// background-jobs row field). A loose end of the same session keeps its own row.
+// background-jobs row field; `labels` newest first). A loose end of the same session keeps its own row.
 export const jobRows = (forms) => forms.filter((f) => f.jobs && !f.realTurn).map((f) =>
   ({id: `job/${f.id}`, sessionId: f.id, agent: f.agent, kind: "job", tier: 7, at: f.jobs.jobs[0]?.startedAt ?? null,
-    label: f.jobs.newest, count: f.jobs.count, labels: f.jobs.jobs.map((j) => j.label)}));
+    labels: f.jobs.jobs.map((j) => j.label)}));
 
 // The count comes first: the row clips its end.
-export const jobWhat = (row) => (row.count > 1 ? `running ${row.count} jobs, newest: ${row.label}` : `running a job: ${row.label}`);
+export const jobWhat = ({labels}) => (labels.length > 1 ? `running ${labels.length} jobs, newest: ${labels[0]}` : `running a job: ${labels[0]}`);
 
 // The row's hover: every running job's label, newest first, one a line.
 export const jobTitle = (row) => row.labels.join("\n");

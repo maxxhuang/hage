@@ -154,8 +154,7 @@ const jobForm = (id, more = {}) => ({id, agent: "codex", turnRuns: false, realTu
 test("a running job of a session whose turn is idle is a Running row that names the job", async () => {
   const {jobRows, jobWhat, tiers} = await load();
   const rows = jobRows([jobForm("s_j"), {id: "s_none", agent: "claude", turnRuns: false, jobs: null}]);
-  assert.deepEqual(rows, [{id: "job/s_j", sessionId: "s_j", agent: "codex", kind: "job", tier: 7, at: 70, label: "just check", count: 1,
-    labels: ["just check"]}]);
+  assert.deepEqual(rows, [{id: "job/s_j", sessionId: "s_j", agent: "codex", kind: "job", tier: 7, at: 70, labels: ["just check"]}]);
   assert.equal(jobWhat(rows[0]), "running a job: just check");
   const got = tiers([item("o", "offer", 5, {sessionId: "s_j"}), ...rows]);
   assert.deepEqual(got.map((t) => [t.title, t.items.map((i) => i.id)]), [["Offers", ["o"]], ["Running", ["job/s_j"]]]);
