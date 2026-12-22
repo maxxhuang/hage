@@ -16,6 +16,8 @@ Each fact has a tag:
 - **[M2]** measured here with `cursor-agent 2026.12.15-99da7c2` (2026-12-22), model `composer-2.5`.
 - **[S]** read from the installed bundle
   `~/.local/share/cursor-agent/versions/2026.12.04-3564be9/index.js` (minified JavaScript).
+- **[S2]** read from the installed bundle of 2026.12.15-99da7c2 (2026-12-22).
+- **[C]** read from hage's code on main `046539d` (2026-12-22).
 - **[D]** read from the Cursor skills page on 2026-12-06. `https://cursor.com/docs/context/skills`
   now redirects (308) to `https://docs.grok.com/build/agents-window/skills`.
 
@@ -147,8 +149,8 @@ Other facts:
   once and gets Cursor's tool error `Built-in tool "Monitor" not found in namespace "cursor"`, then
   uses the shell. No warning shows when the skill loads [M2]. On 2026.12.04 the driven chat used
   the shell with no error [M].
-- `cursor-agent acp` sends `available_commands_update` about 0.9 s after it answers `session/new`
-  (2026.12.15) [M2].
+- `cursor-agent acp` sends `available_commands_update` after it answers `session/new`: 0.9 s and
+  0.8 s later in two runs (2026.12.15) [M2].
 - `cursor-agent acp` defaults to `auto-smart`, which answered every turn with `Upgrade your plan
   to continue` and `end_turn` on this account; print mode refuses that id.
 - The owner's skill library has files that fail a strict YAML parse (3 files on 2026-12-22). The
@@ -157,7 +159,7 @@ Other facts:
 ## Owner comparison (2026-12-22, paths kept out of the repository)
 
 - The #874 tool, run again: 19 skill roots, 261 unique `SKILL.md` files, 3 fail a strict YAML parse
-  (2026-12-06: 20 roots, 540 files, 4 fail; the library changed). Two are standalone skills and one
+  [M2] (2026-12-06: 20 roots, 540 files, 4 fail; the library changed). Two are standalone skills and one
   is in an enabled Claude plugin. A disabled plugin's file from the 2026-12-06 list is not loaded.
 - A print chat in a scratch `HOME` that links the owner's three skill roots and copies the plugin
   list and `enabledPlugins` listed 221 skills [M2]. Each failing standalone skill is listed once
@@ -169,16 +171,17 @@ Other facts:
 
 In one ACP chat on 2026.12.15 [M2], each turn's store `USER_STARTED` stamp (field 25 of the user
 message, epoch ms) minus the host time at which the client sent `session/prompt` was +0.718 s and
-+0.747 s. The store stamps come from the same clock as the host (within a second, never earlier),
-so a turn's own store stamp is not earlier than hage's prompt time. The `STAMP_SLACK` constant that
-the #899 comment names is not in the code on main; the #899 build keys the awaited end by request,
-not by a stamp window.
++0.747 s. The client was the probe's own ACP client, not hage. So in these two turns the stamp was
+not earlier than the prompt time. The data does not tell a local clock from a server clock that is
+in sync with the host. The `STAMP_SLACK` constant that the #899 comment names is not in the code [C].
+The #899 build keys the awaited end by its request, not by a stamp window [C].
 
 ## hage defects and gaps
 
 - No hage defect in discovery: the driven chat sees what `cursor-agent acp` lists.
 - Fixed here: the real tests passed `--model auto-smart`, which 2026.12.04 refuses.
-- A plan or usage message arrives as a plain reply with `end_turn`; hage shows it as a reply.
+- A plan or usage message arrives as a plain reply with `end_turn`. hage ends such a turn as an
+  error (#877).
 - `/hv-dup` and the other `/` commands work in a hage-driven chat on 2026.12.15 [M2].
 - After `hage stop`, `cursor-agent`'s `worker-server` and a language server it started stay alive
   with the instance's `HAGE_HOME`, so `vh down` stops and names them.
@@ -187,7 +190,7 @@ not by a stamp window.
 
 - Usage-limit ACP frames (#877): the account was not at a usage limit on 2026-12-22 (every turn
   answered), so the state could not be made. The text "reached its usage limit" is not in the
-  2026.12.15 bundle (it comes from the server), so the source cannot settle the ACP form. The
+  2026.12.15 bundle [S2]. The server sends it, so the bundle does not show the ACP form. The
   match in `extensions/cursor/session.py` (`USAGE_LIMIT_REPLY`) stays as built.
 - Out of the scope of #874 and #876: nested skills, `~/.agents/skills` and `~/.codex/skills` as
   user roots, project `.claude/skills` and `.codex/skills` duplicates,

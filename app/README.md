@@ -172,7 +172,8 @@ Your other skills in a Cursor chat (cursor-agent 2026.12.15, measured 2026-12-22
   and its scripts and files run and read by their paths next to `SKILL.md`. This holds in a chat
   hage starts and in a `cursor-agent -p` chat. The Cursor TUI lists the skill and runs a script
   skill.
-- A `/name` with copies in several skill folders runs the `~/.claude` copy, in all three.
+- A `/name` with copies in several skill folders runs the `~/.claude` copy, in a chat hage
+  starts, a `cursor-agent -p` chat and the TUI.
 - A skill added after a chat started needs a new chat. A resumed chat runs it as a `/` command.
 - Unsupported in the chats hage starts: the skills of an enabled Claude Code plugin. Cursor gives
   them only to a `cursor-agent -p` chat and the TUI.
