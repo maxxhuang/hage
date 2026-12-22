@@ -328,3 +328,9 @@ async def test_install_clears_a_daemon_stopped_on_purpose(paths, adapter, fake_l
     async with running(paths, adapter):
         assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
     assert not paths.stopped_marker.exists()
+
+
+def test_the_install_carries_the_opencode_binary_path():
+    assert launch_agent.agent_env({"HAGE_OPENCODE": "/opt/opencode"}) == {
+        "HAGE_OPENCODE": "/opt/opencode"
+    }

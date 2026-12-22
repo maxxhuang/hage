@@ -471,6 +471,14 @@ by walking a directory, so the useful answer is often a session **root**. A ref
 that could only be a single file would rebuild the
 parent-falls-silent-while-children-work blindness by construction.
 
+## Member path
+
+The read path of a session whose agent keeps every session in one store file (opencode):
+`<store file>/<session id>`. No real file lies below a regular file, so it cannot clash with
+one. Core stats the store through `store_file`. A cache keys a session on its own last activity
+and the store's inode, since a write to any session changes the store's stat.
+_Avoid_: transcript path (a member path names no transcript).
+
 ## Process handle
 
 `{pid, argv, cwd, tty, shell_pid}` — what discovery hands an adapter instead of a
