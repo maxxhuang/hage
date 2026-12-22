@@ -157,6 +157,12 @@ access. The points below say what hage protects, and what it stores, opens and r
   in hage's Cursor config folder (`<hage home>/cursor/config`), so a later daemon can end one whose
   acp died. The file holds pids, start times and folders; no session text. A `ps` read that exits
   non-zero ends nothing and drops no worker from the list. hage never signals a process group.
+- **OpenCode store.** hage reads opencode's store, `opencode.db` (`OPENCODE_DB`, else
+  `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`), with the daemon user's permissions.
+  It opens the file read-only (`mode=ro`) and writes nothing to it or beside it. The file holds the
+  messages and tool output of every opencode session of the user, so a session's `read` access
+  level, the search index and the journal see that text as they see any agent's. hage creates or
+  prompts no opencode session and starts no opencode process yet.
 - **`hage uninstall`.** It runs with your user permissions. It sends SIGTERM to a process only
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each
   `web-<port>.pid` file in the hage home. It runs `uv tool uninstall hage` (on the default home

@@ -6,11 +6,16 @@ agent that misses a place fails here rather than showing less in hage.
 
 from __future__ import annotations
 
+import contextlib
+import os
 import re
 import shutil
+import sqlite3
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from conftest import builtin, every_adapter
@@ -120,6 +125,13 @@ UNSTAMPED = {
 }
 
 
+STORE_ENVS = ("OPENCODE_DB", "XDG_DATA_HOME")
+
+
+def store_fixtures(key: str) -> list[Path]:
+    return sorted((FIXTURES / key / "home").rglob("*.sql"))
+
+
 def fixture_problems(adapters: dict[str, Any]) -> list[str]:
     step = follow("step 3, 'Read its transcripts'")
     problems = []
@@ -127,25 +139,75 @@ def fixture_problems(adapters: dict[str, Any]) -> list[str]:
         # Below `fixtures/<agent>/`, the fixture mirrors the agent's layout when its identity
         # comes from the path (agy).
         path = next(iter(sorted((FIXTURES / key).rglob("transcript.jsonl"))), None)
-        if path is None:
+        stores = store_fixtures(key)
+        if path is None and not stores:
             problems.append(
-                f"{key}: no normalizer fixture fixtures/{key}/**/transcript.jsonl; "
-                f"hand-write one in the measured format and {step}"
+                f"{key}: no normalizer fixture fixtures/{key}/**/transcript.jsonl, and no store"
+                f" fixture fixtures/{key}/home/**/*.sql; hand-write one in the measured format"
+                f" and {step}"
             )
             continue
-        problems += [
-            f"{key}: {p}; {step}"
-            for p in contract_breaks(adapter, str(path), stamped=key not in UNSTAMPED)
-        ]
+        if path is not None:
+            problems += [
+                f"{key}: {p}; {step}"
+                for p in contract_breaks(adapter, str(path), stamped=key not in UNSTAMPED)
+            ]
+        for sql in stores:
+            problems += [
+                f"{key}: {p}; {step}"
+                for p in store_breaks(adapter, key, sql, stamped=key not in UNSTAMPED)
+            ]
     return problems
 
 
-def contract_breaks(adapter: Any, path: str, *, stamped: bool = True) -> list[str]:
+@contextlib.contextmanager
+def scratch_store(adapter: Any, key: str, sql: Path) -> Iterator[Any]:
+    relative = sql.relative_to(FIXTURES / key / "home").with_suffix(".db")
+    with tempfile.TemporaryDirectory(prefix="hage-g", dir="/tmp") as home:
+        store = Path(home) / relative
+        store.parent.mkdir(parents=True)
+        connection = sqlite3.connect(store)
+        connection.executescript(sql.read_text())
+        connection.close()
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            for name in STORE_ENVS:
+                os.environ.pop(name, None)
+            yield type(adapter)()
+
+
+def store_breaks(adapter: Any, key: str, sql: Path, *, stamped: bool = True) -> list[str]:
+    with scratch_store(adapter, key, sql) as fresh:
+        return _store_session_breaks(fresh, stamped)
+
+
+def _store_session_breaks(adapter: Any, stamped: bool) -> list[str]:
+    found = list(adapter.enumerate_sessions(None))
+    if not found:
+        return ["the fixture's store lists no session"]
+    breaks, updates = [], []
+    for session in found:
+        path = adapter.read_path_for(session.agent_session_id)
+        if path is None:
+            breaks.append(f"no read path for the listed session {session.agent_session_id!r}")
+            continue
+        breaks += contract_breaks(adapter, path, stamped=stamped, store=True)
+        updates += adapter.read_session(path, None).updates
+    kinds = {u.get("sessionUpdate") for u in updates}
+    for kind, what in (("tool_call", "tool call"), ("turn_end", "turn_end")):
+        if kind not in kinds:
+            breaks.append(f"no session of the fixture has a {what}, so the contract is not checked")
+    return breaks
+
+
+def contract_breaks(
+    adapter: Any, path: str, *, stamped: bool = True, store: bool = False
+) -> list[str]:
     """What other code assumes of a normalizer's output, checked on one transcript."""
     breaks = []
-    session_id, _ = adapter.files.identity(path)
-    if not session_id:
-        breaks.append("the identity function finds no session id in the fixture's head")
+    if not store:
+        session_id, _ = adapter.files.identity(path)
+        if not session_id:
+            breaks.append("the identity function finds no session id in the fixture's head")
     updates = adapter.read_session(path, None).updates
     calls = [u for u in updates if u.get("sessionUpdate") == "tool_call"]
     ended = {
@@ -154,12 +216,17 @@ def contract_breaks(adapter: Any, path: str, *, stamped: bool = True) -> list[st
         if u.get("sessionUpdate") == "tool_call_update"
         and u.get("status") in ("completed", "failed")
     }
-    if not calls:
-        breaks.append("the fixture has no tool call, so the contract is not checked")
+    if store:
+        ends = [i for i, u in enumerate(updates) if u.get("sessionUpdate") == "turn_end"]
+        closed = {id(u) for u in updates[: ends[-1]]} if ends else set()
+    else:
+        closed = {id(u) for u in updates}
+        if not calls:
+            breaks.append("the fixture has no tool call, so the contract is not checked")
     for call in calls:
         if not call.get("toolCallId"):
             breaks.append(f"the tool_call {call.get('title')!r} has no toolCallId")
-        elif call["toolCallId"] not in ended:
+        elif call["toolCallId"] not in ended and id(call) in closed:
             breaks.append(
                 f"the tool_call {call['toolCallId']!r} never gets a tool_call_update "
                 "with completed or failed, so in_flight() reports it running"
@@ -183,7 +250,7 @@ def contract_breaks(adapter: Any, path: str, *, stamped: bool = True) -> list[st
             f"these updates have no _meta.timestamp: {sorted(unstamped)}, so "
             "last_wrote() falls back to the file mtime"
         )
-    breaks += turn_signal_breaks(updates, path)
+    breaks += turn_signal_breaks(updates, path, store=store)
     if not scan_transcript(adapter, path, None, live=False).changed:
         breaks.append(
             "the turn scan finds no turn: an update with no _meta.offset is skipped, so the agent"
@@ -220,7 +287,7 @@ def feed_breaks(calls: list[dict], updates: list[dict]) -> list[str]:
     return breaks
 
 
-def turn_signal_breaks(updates: list[dict], path: str) -> list[str]:
+def turn_signal_breaks(updates: list[dict], path: str, *, store: bool = False) -> list[str]:
     """What the turn scan reads: who wrote each user message, where the agent stopped, and
     the byte each update came from."""
     breaks = []
@@ -235,10 +302,19 @@ def turn_signal_breaks(updates: list[dict], path: str) -> list[str]:
     if unsourced:
         breaks.append(f"user_message_chunk provenance {unsourced} is not one of PROVENANCE")
     reasons = [u.get("reason") for u in updates if u.get("sessionUpdate") == "turn_end"]
-    if not reasons:
+    if not reasons and not store:
         breaks.append("the fixture has no turn_end, so the turn's end is not checked")
     elif not set(reasons) <= set(TURN_END_REASONS):
         breaks.append(f"turn_end reasons {sorted(set(reasons))} are not all TURN_END_REASONS")
+    if store:
+        found = [
+            (u.get("_meta") or {}).get("offset")
+            for u in updates
+            if u.get("sessionUpdate") != "session_info_update"
+        ]
+        if None in found or found != sorted(set(found)):
+            breaks.append("an update's _meta.offset is missing, or does not increase with the read")
+        return breaks
     data = Path(path).read_bytes()
     starts = {0} | {i + 1 for i, b in enumerate(data) if b == ord("\n")}
     if any((u.get("_meta") or {}).get("offset") not in starts for u in updates):
@@ -359,22 +435,33 @@ def handoff_problems(adapters: dict[str, Any]) -> list[str]:
             problems.append(f"{key}: no `records_reader` on the adapter; {step}")
             continue
         path = next(iter(sorted((FIXTURES / key).rglob("transcript.jsonl"))), None)
-        if path and not hasattr(adapters[key], "read_records"):
+        stores = store_fixtures(key)
+        if (path or stores) and not hasattr(adapters[key], "read_records"):
             problems.append(
                 f"{key}: the adapter has no read_records, so the handoff cannot"
                 f" read its sessions; {step}"
             )
             continue
-        entries = (
-            [(e["record"], e["said"]) for e in adapters[key].read_records(str(path))]
-            if path
-            else []
-        )
-        kinds = {kind for kind, _ in reader(entries)}
-        if path and not {"user", "assistant"} <= kinds:
-            problems.append(
-                f"{key}: the handoff reader finds no user and assistant text in its fixture; {step}"
-            )
+        if path:
+            entries = [(e["record"], e["said"]) for e in adapters[key].read_records(str(path))]
+            kinds = {kind for kind, _ in reader(entries)}
+            if not {"user", "assistant"} <= kinds:
+                problems.append(
+                    f"{key}: the handoff reader finds no user and assistant text in its fixture;"
+                    f" {step}"
+                )
+        for sql in stores:
+            with scratch_store(adapters[key], key, sql) as fresh:
+                entries = [
+                    (e["record"], e["said"])
+                    for d in fresh.enumerate_sessions(None)
+                    for e in fresh.read_records(fresh.read_path_for(d.agent_session_id))
+                ]
+            if not {"user", "assistant"} <= {kind for kind, _ in reader(entries)}:
+                problems.append(
+                    f"{key}: the handoff reader finds no user and assistant text in the sessions"
+                    f" of its store fixture; {step}"
+                )
     return problems
 
 
@@ -436,18 +523,24 @@ def question_tool_problems(adapters: dict[str, Any]) -> list[str]:
 WITHOUT = {
     "subagents": {
         "pi": "pi has no subagents",
+        "opencode": "not built: a subagent is a child row of the store (#1015)",
     },
     "background_jobs": {
         "pi": "pi's bash has no background mode (#370)",
+        "opencode": "not built: a background job is a `job` row of the store (#1015)",
     },
-    "skills": {},
+    "skills": {
+        "opencode": "not built: a skill is a call of the `skill` tool (#1015)",
+    },
     "branch": {
         "omp": "omp records no branch (18.20.0, 2026-11-16)",
         "pi": "pi records no branch (1.1.0, 2026-11-16)",
         "agy": "agy: no branch seen, not measured (#575)",
+        "opencode": "opencode records no branch in its store (v2.6.6, 2026-12-21)",
     },
     "plan": {
         "pi": "pi has no plan or todo tool",
+        "opencode": "not built: the plan is the last `todowrite` call (#1015)",
     },
     "fidelity": {
         "claude": "no store fallback: the transcript is the whole record",
@@ -455,12 +548,14 @@ WITHOUT = {
         "pi": "no store fallback: the transcript is the whole record",
         "agy": "no store fallback: the transcript is the whole record",
         "codex": "no store fallback: the rollout is the whole record",
+        "opencode": "no store fallback: the store is the whole record",
     },
     "schedules": {
         "omp": "omp has a turn-paced /loop and no clock schedule (18.22.2, 2026-11-20)",
         "pi": "pi has no scheduler; the user's own extension is not a hage session (1.1.0, 2026-11-20)",
         "codex": "codex has schedules only in its desktop app, not the CLI (0.169.0, 2026-11-20)",
         "cursor": "cursor's schedules (/loop, goals) are not measured (#781)",
+        "opencode": "not built: schedules are not read from the store yet (#1015)",
     },
 }
 
@@ -973,6 +1068,72 @@ def test_a_read_with_no_offsets_fails_the_contract(tmp_path):
 
     breaks = " | ".join(contract_breaks(NoOffsets(), str(FIXTURES / "claude" / "transcript.jsonl")))
     assert "the turn scan finds no turn" in breaks
+
+
+def opencode_store_fixture() -> tuple[Any, Path]:
+    return every_adapter()["opencode"], store_fixtures("opencode")[0]
+
+
+def test_a_store_reader_that_finds_no_turn_fails_the_store_contract():
+    adapter, sql = opencode_store_fixture()
+
+    class NoTurns(type(adapter)):
+        def read_session(self, path: str, cursor: Any, budget: int | None = None) -> Any:
+            result = super().read_session(path, cursor, budget)
+            result.updates.clear()
+            return result
+
+    breaks = " | ".join(store_breaks(NoTurns(), "opencode", sql))
+    assert "the turn scan finds no turn" in breaks
+    assert "no session of the fixture has a tool call" in breaks
+
+
+def test_a_store_reader_that_lists_no_session_fails_the_store_contract():
+    adapter, sql = opencode_store_fixture()
+
+    class Lists(type(adapter)):
+        def enumerate_sessions(self, since: float | None) -> Any:
+            return []
+
+    assert store_breaks(Lists(), "opencode", sql) == ["the fixture's store lists no session"]
+
+
+def test_a_store_reader_with_offsets_that_do_not_increase_fails_the_store_contract():
+    adapter, sql = opencode_store_fixture()
+
+    class Flat(type(adapter)):
+        def read_session(self, path: str, cursor: Any, budget: int | None = None) -> Any:
+            result = super().read_session(path, cursor, budget)
+            for u in result.updates:
+                u["_meta"] = {**u["_meta"], "offset": 1}
+            return result
+
+    assert "does not increase" in " | ".join(store_breaks(Flat(), "opencode", sql))
+
+
+def test_a_store_call_that_never_ends_in_a_finished_turn_fails_the_store_contract():
+    adapter, sql = opencode_store_fixture()
+
+    class Endless(type(adapter)):
+        def read_session(self, path: str, cursor: Any, budget: int | None = None) -> Any:
+            result = super().read_session(path, cursor, budget)
+            result.updates[:] = [
+                u for u in result.updates if u.get("sessionUpdate") != "tool_call_update"
+            ]
+            return result
+
+    assert "never gets a tool_call_update" in " | ".join(store_breaks(Endless(), "opencode", sql))
+
+
+def test_a_store_reader_with_no_records_fails_the_handoff_guard():
+    adapter, _ = opencode_store_fixture()
+
+    class Silent(type(adapter)):
+        def read_records(self, path: str, upto: int | None = None, depth: int = 0) -> Any:
+            return []
+
+    [problem] = handoff_problems({"opencode": Silent()})
+    assert problem.startswith("opencode:") and "store fixture" in problem
 
 
 def test_the_signature_is_a_process_signature():

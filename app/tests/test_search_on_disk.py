@@ -15,6 +15,7 @@ from conftest import call, running_daemon
 from test_message_feed import FeedAdapter, answer, said, write
 
 from hage import extension_host
+from hage.adapters import transcripts
 from hage.adapters.base import Discovered
 from hage.client import RemoteError
 from hage.extension_host import BUILTINS
@@ -306,3 +307,73 @@ async def test_a_new_search_index_reads_the_index_set_again(paths, tmp_path):
         await scanned(paths)
         (hit,) = await indexed_messages(paths, "rounding")
     assert hit["binding"] == "fake/d-1"
+
+
+class SharedStore:
+    def __init__(self, adapter: FeedAdapter, root: Path) -> None:
+        self.store = root / "store.db"
+        self.store.write_bytes(b"store")
+        self.disk = Disk(adapter, root)
+        adapter.read_path_for = lambda sid: f"{self.store}/{sid}"
+        adapter.read_session = lambda path, cursor, budget=None: transcripts.read_delta(
+            str(root / f"{os.path.basename(path)}.jsonl"), cursor, lambda r: [r], budget
+        )
+
+    def add(self, sid: str, *updates) -> Path:
+        path = self.disk.add(sid, *updates)
+        self.disk.rows[-1] = Discovered(
+            sid, None, "/work/billing", self.disk.rows[-1].last_activity_at
+        )
+        return path
+
+    def write(self, sid: str, path: Path, *updates, at: float) -> None:
+        write(path, *updates)
+        self.store.write_bytes(self.store.read_bytes() + b".")
+        self.disk.rows = [
+            Discovered(
+                r.agent_session_id,
+                None,
+                r.cwd,
+                at if r.agent_session_id == sid else r.last_activity_at,
+            )
+            for r in self.disk.rows
+        ]
+
+
+async def test_a_session_in_a_shared_store_is_indexed_and_is_not_gone(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared = SharedStore(adapter, tmp_path)
+    shared.add("d-1", said("the ledger totals are off"), answer("the rounding is wrong"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        (hit,) = await indexed_messages(paths, "rounding")
+        view = await method(paths, "disk")
+    assert (hit["binding"], hit["transcriptGone"]) == ("fake/d-1", False)
+    assert [e["state"] for e in view["indexSet"]] == ["ok"]
+
+
+async def test_a_write_to_another_session_of_the_store_does_not_index_a_session_again(
+    paths, tmp_path
+):
+    adapter = FeedAdapter()
+    shared = SharedStore(adapter, tmp_path)
+    shared.add("d-1", said("the ledger totals are off"))
+    second = shared.add("d-2", said("the invoice dates are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1", "fake/d-2"]})
+        await indexed_messages(paths, "ledger")
+        await indexed_messages(paths, "invoice")
+
+        async def at(key: str) -> float | None:
+            view = await method(paths, "disk")
+            return next(e["indexedAt"] for e in view["indexSet"] if e["key"] == key)
+
+        before = {key: await until(lambda key=key: at(key)) for key in ("fake/d-1", "fake/d-2")}
+        shared.write("d-2", second, answer("the carry column was dropped"), at=time.time() + 5)
+        await scanned(paths)
+        await indexed_messages(paths, "carry column")
+        after = {key: await at(key) for key in before}
+    assert after["fake/d-1"] == before["fake/d-1"]
+    assert after["fake/d-2"] > before["fake/d-2"]

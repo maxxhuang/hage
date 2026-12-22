@@ -58,6 +58,10 @@ __all__ = [
     "Batch",
     "Finds",
     "local_path",
+    "store_file",
+    "stat_with_wal",
+    "change_key",
+    "wal_stat",
     "Caller",
     "CommandCall",
     "CommandResult",
@@ -68,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 129
+API_LEVEL = 131
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -106,6 +110,11 @@ PROCESS_STARTED_LEVEL = 124
 # From this level a session's facts carry `ownTerminal`: hage does not drive the session, and it
 # was started outside hage or runs in a pane, so its own terminal runs it.
 OWN_TERMINAL_LEVEL = 128
+# From this level `store_file` gives the file to stat for a read path.
+STORE_FILE_LEVEL = 130
+# From this level `stat_with_wal` and `change_key` give a read path's stat and the key of its
+# change.
+CHANGE_KEY_LEVEL = 131
 # A prompt that counts as the human's (`hage.sessions.prompt(origin=)`, API level 41): a
 # prepared reply is the human's own turn; an act under an acting rule is sent for the human.
 Origin = Literal["prepared reply", "acting rule"]
@@ -119,6 +128,14 @@ REFUSED_BUSY, REFUSED_TYPING = "busy", "typing"
 REFUSED_NO_CHANNEL, REFUSED_NO_ANSWER = "no-channel", "no-answer"
 
 
+def store_file(path: str) -> str:
+    """The file to stat for a read path. A session of an agent that keeps every session in one
+    store file is read at `<store file>/<key>`: the store file when the path's parent is a
+    regular file (no real file can be under one), else the path itself."""
+    parent = os.path.dirname(path)
+    return parent if parent and os.path.isfile(parent) else path
+
+
 def wal_stat(path: str) -> os.stat_result | None:
     """A SQLite store's write-ahead log, which SQLite writes before the checkpoint: its stat, or
     None when there is none. A cache of the store keys on it with the store's own stat."""
@@ -126,6 +143,32 @@ def wal_stat(path: str) -> os.stat_result | None:
         return os.stat(path + "-wal")
     except OSError:
         return None
+
+
+def stat_with_wal(path: str) -> tuple[os.stat_result, os.stat_result | None]:
+    """The stat of the file behind a read path (`store_file`) and of its WAL. Raises OSError when
+    the file is not there."""
+    file = store_file(path)
+    return os.stat(file), wal_stat(file)
+
+
+def change_key(
+    path: str,
+    activity_at: float | None,
+    plain: Callable[[os.stat_result, os.stat_result | None], list[float]],
+) -> list[float] | None:
+    """What changes when the session at a read path changes: None when its file is not there.
+    A member path shares its store file with other sessions, so a write to any of them changes
+    the store's stat: its key is the store's inode and the session's own `activity_at`. Any other
+    path is keyed by `plain(stat, wal stat)`."""
+    file = store_file(path)
+    try:
+        st = os.stat(file)
+    except OSError:
+        return None
+    if file != path:
+        return [st.st_ino, activity_at or 0.0]
+    return plain(st, wal_stat(file))
 
 
 class NotInRegister(RuntimeError):

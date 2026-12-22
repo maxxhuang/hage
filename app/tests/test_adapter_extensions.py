@@ -599,7 +599,7 @@ def test_cursor_is_the_built_in_cursor_extension(paths: Paths):
     from hage.agents import form, registry
 
     adapters, extension_of = registry(paths)
-    assert list(adapters)[-1] == "cursor"
+    assert list(adapters)[-2:] == ["cursor", "opencode"]
     assert extension_of["cursor"] == "cursor"
     assert form("cursor", adapters["cursor"], "cursor") == {
         "agent": "cursor",
@@ -626,6 +626,39 @@ def test_doctor_keeps_the_ids_of_cursors_checks(paths: Paths):
         "cursor-store",
         "cursor-resume",
     } <= {d.feature.id for d in diagnosis.features}
+
+
+def test_opencode_is_the_built_in_opencode_extension_after_cursor(paths: Paths):
+    from hage.agents import form, registry
+
+    adapters, extension_of = registry(paths)
+    assert list(adapters)[-1] == "opencode"
+    assert extension_of["opencode"] == "opencode"
+    assert form("opencode", adapters["opencode"], "opencode") == {
+        "agent": "opencode",
+        "glyph": "▣",
+        "brand": "#131010",
+        "icon": "/ext/opencode/icon.svg",
+        "paneAsks": None,
+        "hookNote": None,
+        "interruptTitle": None,
+        "steersByPosition": False,
+        "extension": "opencode",
+    }
+
+
+def test_doctor_has_the_ids_of_opencodes_checks_and_features(paths: Paths):
+    diagnosis = preflight.diagnose(paths)
+    assert {"opencode", "opencode-db", "opencode-store"} <= set(diagnosis.found)
+    assert {"opencode-read", "opencode-store", "opencode-version"} <= {
+        d.feature.id for d in diagnosis.features
+    }
+
+
+def test_doctor_says_ok_for_the_opencode_store_when_there_is_none_yet(paths: Paths):
+    diagnosis = preflight.diagnose(paths)
+    assert diagnosis.found["opencode-store"].state == "ok"
+    assert diagnosis.found["opencode-db"].state == "missing"
 
 
 def test_claude_is_the_built_in_claude_extension_with_the_lowest_order(paths: Paths):
