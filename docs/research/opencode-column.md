@@ -162,6 +162,11 @@ null) and on `doorbell = 1`.
   --max-parents=0 HEAD` gave the same 40 hex); for a folder that is not in git, another 40-hex
   value (not the SHA-1 of the path). `project.worktree` is the folder, `project.vcs` is `git` or
   null.
+- `time_updated`: set when a turn starts, not when it writes (measured on three v2.6.6 stores,
+  2026-12-22: in 51 of 53 sessions it is 2-13 ms older than the newest message or part; in one
+  session a 5.6 s turn wrote its messages and set `time_idle` after it). Setting `time_idle` and
+  writing messages and parts do not raise it. A session's last write is the greatest of
+  `time_updated`, `time_idle` and its newest `session_message.time_created`.
 
 ### session_message [M]
 
