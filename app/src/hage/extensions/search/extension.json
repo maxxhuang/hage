@@ -2,7 +2,7 @@
   "id": "search",
   "name": "Search",
   "description": "Find sessions, tasks, messages and artifacts by text, and by meaning with the hage[search] extra, in the ⌘K Palette: their labels, the Session ask, the task names, the text of messages and of artifact files, in search.db (a derived index in the hage home), brought up to date by each search. Also the sessions On disk: their labels from the last scan, the content of the ones the person picked (the index set), read without adopting them, and Resume with a model and effort. Undo after a forget, and Resume and Archive in the session panel",
-  "api": 126,
+  "api": 131,
   "version": 2,
   "daemon": "daemon.py",
   "page": "page.js",

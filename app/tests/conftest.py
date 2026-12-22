@@ -1011,6 +1011,11 @@ def no_real_cursor_roots(tmp_path_factory, monkeypatch):
     monkeypatch.setenv(cursor_hook.HOOKS_ENV, str(empty / "hooks.json"))
 
 
+@pytest.fixture(autouse=True)
+def no_real_opencode_store(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("OPENCODE_DB", str(tmp_path_factory.mktemp("opencode") / "opencode.db"))
+
+
 # The claude channel reads claude's registry to find sockets; a test never reaches a real one.
 @pytest.fixture(autouse=True)
 def no_real_claude_sockets(request, tmp_path_factory, monkeypatch):

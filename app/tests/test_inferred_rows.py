@@ -465,6 +465,54 @@ def test_a_task_that_cannot_be_read_skips_its_session_and_not_the_others(tmp_pat
     assert {key[1] for key in daemon._queue} == set(inferred.KINDS)
 
 
+def test_a_write_to_one_session_of_a_shared_store_makes_only_that_session_stale(
+    tmp_path, monkeypatch
+):
+    store = tmp_path / "store.db"
+    store.write_bytes(b"store")
+    hage = SimpleNamespace(
+        model=object(),
+        tasks=SimpleNamespace(get=lambda task_id: {"description": ""}),
+        state=SimpleNamespace(items=lambda: []),
+        log=logging.getLogger("test"),
+    )
+    monkeypatch.setattr(inferred, "WORKERS", 0)
+
+    def session(sid: str, at: float) -> dict:
+        return {
+            "id": sid,
+            "archived": False,
+            "transcript": f"{store}/{sid}",
+            "live": False,
+            "lastActivityAt": at,
+            "taskId": None,
+        }
+
+    daemon = inferred.Inferred(hage)
+    keyed: dict[tuple[str, str], list] = {}
+    stale = daemon._stale
+
+    def record(key, seen, now, task):
+        keyed[key] = seen
+        return stale(key, seen, now, task)
+
+    daemon._stale = record
+    held = [session("ses_a", 1.0), session("ses_b", 1.0)]
+    daemon._consider(held)
+    assert {key[0] for key in daemon._queue} == {"ses_a", "ses_b"}
+    daemon._queue.clear()
+    daemon._state = {
+        key: {"seen": seen, "task": None, "ran_at": 0.0} for key, seen in keyed.items()
+    }
+
+    daemon._consider(held)
+    assert not daemon._queue
+
+    store.write_bytes(b"store, and a write to ses_b")
+    daemon._consider([session("ses_a", 1.0), session("ses_b", 2.0)])
+    assert {key[0] for key in daemon._queue} == {"ses_b"}
+
+
 def test_a_failure_at_the_back_off_cap_is_reported_on_each_try():
     daemon = inferred.Inferred(None)
     key = ("s_1", "subject")

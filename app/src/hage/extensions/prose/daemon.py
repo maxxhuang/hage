@@ -20,11 +20,11 @@ import re
 import threading
 import time
 from collections import deque
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import RootModel
 
-from hage.extension_api import Hage, wal_stat
+from hage.extension_api import Hage, change_key
 
 TICK = 2.0
 WATCH = 120.0
@@ -101,17 +101,23 @@ def _text(update: dict[str, Any]) -> str:
     return content.get("text") or "" if isinstance(content, dict) else ""
 
 
-def _seen(path: str | None) -> list[int] | None:
-    if not path:
-        return None
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    wal = wal_stat(path)
-    if wal is None:
-        return [st.st_ino, st.st_size, st.st_mtime_ns]
-    return [st.st_ino, st.st_size, st.st_mtime_ns, wal.st_size, wal.st_mtime_ns]
+def _plain(st: os.stat_result, wal: os.stat_result | None) -> list[float]:
+    key = [st.st_ino, st.st_size, st.st_mtime_ns]
+    return key if wal is None else [*key, wal.st_size, wal.st_mtime_ns]
+
+
+def _seen(path: str | None, activity_at: float | None) -> list[float] | None:
+    return change_key(path, activity_at, _plain) if path else None
+
+
+class _Held(NamedTuple):
+    transcript: str | None
+    agent_title: str | None
+    activity_at: float | None
+
+
+def _held(form: dict[str, Any]) -> _Held:
+    return _Held(form["transcript"], form.get("agentTitle"), form.get("lastActivityAt"))
 
 
 class Prose:
@@ -123,10 +129,9 @@ class Prose:
     def __init__(self, hage: Hage) -> None:
         self.hage = hage
         self._lock = threading.Lock()
-        # id → (transcript, agentTitle); None until the first full list.
-        self._sessions: dict[str, tuple[str | None, str | None]] | None = None
+        self._sessions: dict[str, _Held] | None = None
         self._cache: dict[str, dict[str, Any]] | None = None
-        self._failed: dict[str, list[int]] = {}
+        self._failed: dict[str, list[float]] = {}
         self._pushed: dict[str, dict[str, Any]] = {}
         # id → monotonic time until which the timer stats it.
         self._watch: dict[str, float] = {}
@@ -140,7 +145,7 @@ class Prose:
         sessions = self.hage.sessions.list()
         listed = {s["id"] for s in sessions}
         with self._lock:
-            self._sessions = {s["id"]: (s["transcript"], s.get("agentTitle")) for s in sessions}
+            self._sessions = {s["id"]: _held(s) for s in sessions}
             self._watch = {sid: t for sid, t in self._watch.items() if sid in listed}
             gone = [sid for sid in self._loaded() if sid not in listed]
             for sid in gone:
@@ -154,7 +159,7 @@ class Prose:
         s = self.hage.sessions.get(event.sessionId)
         if s:
             with self._lock:
-                self._sessions[s["id"]] = (s["transcript"], s.get("agentTitle"))
+                self._sessions[s["id"]] = _held(s)
                 self._watched(s["id"])
             self._refresh([s["id"]])
 
@@ -184,8 +189,8 @@ class Prose:
                     self._watched(sid)
             ids = [
                 sid
-                for sid, (path, _) in self._sessions.items()
-                if path is None or self._watch.get(sid, 0.0) > now
+                for sid, held in self._sessions.items()
+                if held.transcript is None or self._watch.get(sid, 0.0) > now
             ]
         self._refresh(ids)
         self._work_due()
@@ -231,14 +236,14 @@ class Prose:
         with self._lock:
             if self._sessions is None or sid not in self._sessions:
                 return
-            path, agent_title = self._sessions[sid]
+            path, agent_title, activity_at = self._sessions[sid]
         if path is None:
             # A pane session learns its transcript at the first prompt, with no event.
             form = self.hage.sessions.get(sid)
             if form is None:
                 return
-            path, agent_title = form["transcript"], form.get("agentTitle")
-        seen = _seen(path)
+            path, agent_title, activity_at = _held(form)
+        seen = _seen(path, activity_at)
         with self._lock:
             cached = self._loaded().get(sid)
             failed = self._failed.get(sid) == seen
@@ -250,7 +255,7 @@ class Prose:
             form = self.hage.sessions.get(sid)
             if form is None:
                 return
-            path, agent_title = form["transcript"], form.get("agentTitle")
+            path, agent_title, _ = _held(form)
             try:
                 prose = {"seen": seen, **self._read(sid)}
             except Exception:
@@ -260,7 +265,7 @@ class Prose:
         with self._lock:
             if self._sessions is None or sid not in self._sessions:
                 return
-            self._sessions[sid] = (path, agent_title)
+            self._sessions[sid] = _Held(path, agent_title, activity_at)
             if prose and prose is not cached:
                 self._watched(sid)
                 self._failed.pop(sid, None)

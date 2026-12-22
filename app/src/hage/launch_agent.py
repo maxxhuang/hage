@@ -37,6 +37,7 @@ AGENT_ENVS = (
     "HAGE_CODEX",
     "HAGE_CURSOR",
     "HAGE_OMP",
+    "HAGE_OPENCODE",
     "HAGE_PI",
     "HAGE_PI_ACP",
 )
