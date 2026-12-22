@@ -478,6 +478,72 @@ async def test_extensions_call_public_methods_and_hear_public_events(paths, adap
         assert await call(paths, "ext.friend.heard") == {"got": "tree"}
 
 
+KEYS = """
+from pydantic import RootModel
+
+from hage.extension_api import Hage, change_key, stat_with_wal
+
+
+class Anything(RootModel):
+    root: object = None
+
+
+def size_only(st, wal):
+    return [st.st_size]
+
+
+def key(params, call):
+    return {"key": change_key(params.root["path"], params.root["at"], size_only)}
+
+
+def stat(params, call):
+    try:
+        st, wal = stat_with_wal(params.root["path"])
+    except OSError:
+        return {"missing": True}
+    return {"size": st.st_size, "wal": None if wal is None else wal.st_size}
+
+
+def register(hage: Hage) -> None:
+    hage.rpc("key", key, params=Anything, result=Anything)
+    hage.rpc("stat", stat, params=Anything, result=Anything)
+"""
+
+
+async def test_an_extension_keys_a_read_path_by_its_own_session_at_level_131(
+    paths, adapter, tmp_path
+):
+    write_ext(paths.home / "extensions", "keys", daemon=KEYS, api=131)
+    store = tmp_path / "store.db"
+    store.write_bytes(b"store")
+    plain = tmp_path / "chat.jsonl"
+    plain.write_bytes(b"12345678")
+    member = f"{store}/ses_a"
+    async with running_daemon(paths, adapter):
+        listed = await call(paths, "extensions.list")
+        assert listed["apiLevel"] >= 131
+        assert [r["status"] for r in listed["extensions"] if r["id"] == "keys"] == ["loaded"]
+
+        async def key(path, at):
+            return (await call(paths, "ext.keys.key", {"path": str(path), "at": at}))["key"]
+
+        before = await key(member, 5.0)
+        assert before == [store.stat().st_ino, 5.0]
+        store.write_bytes(b"store, and a write by another session")
+        assert await key(member, 5.0) == before
+        assert await key(member, 6.0) != before
+        assert await key(plain, 5.0) == [8]
+        assert await key(tmp_path / "gone.db/ses_a", 5.0) is None
+
+        async def stat(path):
+            return await call(paths, "ext.keys.stat", {"path": str(path)})
+
+        (tmp_path / "store.db-wal").write_bytes(b"wal")
+        assert await stat(member) == {"size": store.stat().st_size, "wal": 3}
+        assert await stat(plain) == {"size": 8, "wal": None}
+        assert await stat(tmp_path / "gone.db/ses_a") == {"missing": True}
+
+
 async def test_list_contract_and_page_failures(paths, adapter):
     probe(paths, version=2)
     async with running_daemon(paths, adapter):

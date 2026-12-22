@@ -2,7 +2,7 @@
   "id": "inferred",
   "name": "Inferred",
   "description": "Activity and Subject: a model's line on what each session is doing and what it is for; a suggested session name",
-  "api": 62,
+  "api": 131,
   "daemon": "daemon.py",
   "access": {"methods": {"suggestName": "organise"}}
 }
