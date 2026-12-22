@@ -439,6 +439,7 @@ async def test_the_list_reads_each_rows_missing_references_at_most_once(
     await spawn(paths, middle["sessionId"])
     await call(paths, "session.stop", {"sessionId": middle["sessionId"]})
     await call(paths, "session.forget", {"sessionId": middle["sessionId"]})
+    await daemon.extensions.drain()
 
     reads: Counter[str] = Counter()
     missing_references = daemon.store.missing_references
