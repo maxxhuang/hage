@@ -290,6 +290,21 @@ async def test_a_steer_joins_the_running_turn(tmp_path, requests):
         await session.stop()
 
 
+async def test_a_steer_while_the_turn_starts_joins_it(tmp_path, requests):
+    session, _ = await created(tmp_path)
+    try:
+        turn = asyncio.ensure_future(session.prompt("slow"))
+        await asyncio.sleep(0)
+        assert session.in_turn
+        assert await session.steer("early") is True
+        [steer] = sent(requests, "turn/steer")
+        assert steer["input"][0]["text"] == "early"
+        await session.cancel()
+        assert await turn == "cancelled"
+    finally:
+        await session.stop()
+
+
 async def test_cancel_interrupts_only_a_running_turn(tmp_path, requests):
     session, _ = await created(tmp_path)
     try:
