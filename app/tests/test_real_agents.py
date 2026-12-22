@@ -4083,9 +4083,13 @@ async def test_a_driven_cursor_chat_runs_a_script_skill_and_reads_a_linked_skill
         assert stop == "end_turn", said
         return said
 
+    async def listed() -> list[dict[str, Any]]:
+        while not (found := updates("available_commands_update")):
+            await asyncio.sleep(0.2)
+        return found
+
     try:
-        commands = updates("available_commands_update")
-        assert commands, frames
+        commands = await within(30, "cursor-agent", "the command list", listed())
         names = [c["name"] for c in commands[-1]["availableCommands"]]
         assert names.count("hv-dup") == 1, names
         assert {"hv-linked", "hv-script", "hv-script-dep"} <= set(names), names
