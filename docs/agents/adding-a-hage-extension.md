@@ -878,6 +878,10 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 129 adds `data-plate-h` to the `<svg>` of the view `ctx.node`: the plate's height; the
   plate sits at the svg's top left, over the room for the node's strip. The built-in `lanes`
   joins its family lines to the plate with it, as the Constellation's Stack does.
+  Level 130 adds `store_file(path)` to `hage.extension_api`: the file to stat for a session's read
+  path. An agent that keeps every session in one store file gives each session the read path
+  `<store file>/<key>`; the helper gives the store file for such a path, else the path. Stat or
+  size a read path through it.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

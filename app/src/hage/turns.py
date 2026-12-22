@@ -22,6 +22,7 @@ from typing import Any
 
 from .adapters.base import AgentAdapter, Cursor
 from .adapters.transcripts import head_hash, head_window
+from .extension_api import store_file
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -465,14 +466,15 @@ def read_range(
     is gone only when the file behind `inode` was replaced (#861)."""
     want = max(budget if end is None else min(end - start + 1, budget), 1)
     if snapshot is None:
-        st = os.stat(path)
+        file = store_file(path)
+        st = os.stat(file)
         if inode is not None and st.st_ino != inode:
             raise RangeGone(f"{path} was replaced since its turns were read")
         cursor = Cursor(
             offset=start,
             inode=st.st_ino,
             size=st.st_size,
-            head_hash=head_hash(path, head_window(start)),
+            head_hash=head_hash(file, head_window(start)),
         )
         result = adapter.read_session(path, cursor, want)
         if result.reset:

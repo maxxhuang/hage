@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from hage.extension_api import Caller, CommandCall
+from hage.extension_api import Caller, CommandCall, store_file
 
 from .model import Doc, binding_of, card_title, labelled, message_docs
 
@@ -545,14 +545,15 @@ class OnDisk:
             )
         if transcript:
             path = entry.get("path")
-            present = bool(path) and os.path.isfile(path)
+            file = store_file(path) if path else None
+            present = bool(file) and os.path.isfile(file)
             checks.append(
                 _check(
                     "transcript", present, "the conversation is not on disk any more", "Check again"
                 )
             )
             if present:
-                quiet = time.time() - os.stat(path).st_mtime >= QUIET_SECONDS
+                quiet = time.time() - os.stat(file).st_mtime >= QUIET_SECONDS
                 checks.append(
                     _check(
                         "writer",
