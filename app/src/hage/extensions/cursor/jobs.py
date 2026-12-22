@@ -25,6 +25,7 @@ _FOOTER = re.compile(
 # In bytes: up to 4 for each UTF-8 character, so OUTPUT_LIMIT characters and the footer fit.
 _TAIL_BYTES = 4 * OUTPUT_LIMIT + 1024
 _CHUNK = 64 * 1024
+_HEADER_OPEN = b"---\n"
 _HEADER_CLOSE = b"\n---\n"
 
 
@@ -77,9 +78,9 @@ def _terminal(projects: str, job_id: str) -> tuple[str, int | None, float | None
 
 def _past_header(fh: BinaryIO) -> int:
     fh.seek(0)
-    if fh.read(4) != b"---\n":
+    if fh.read(len(_HEADER_OPEN)) != _HEADER_OPEN:
         return 0
-    fh.seek(3)
+    fh.seek(_HEADER_OPEN.index(b"\n"))
     carry = b""
     while chunk := fh.read(_CHUNK):
         window = carry + chunk
