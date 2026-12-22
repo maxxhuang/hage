@@ -61,10 +61,13 @@ export const runningRows = (running) => running.map((r) =>
 // background-jobs row field). A loose end of the same session keeps its own row.
 export const jobRows = (forms) => forms.filter((f) => f.jobs && !f.realTurn).map((f) =>
   ({id: `job/${f.id}`, sessionId: f.id, agent: f.agent, kind: "job", tier: 7, at: f.jobs.jobs[0]?.startedAt ?? null,
-    label: f.jobs.newest, count: f.jobs.count}));
+    label: f.jobs.newest, count: f.jobs.count, labels: f.jobs.jobs.map((j) => j.label)}));
 
 // The count comes first: the row clips its end.
 export const jobWhat = (row) => (row.count > 1 ? `running ${row.count} jobs, newest: ${row.label}` : `running a job: ${row.label}`);
+
+// The row's hover: every running job's label, newest first, one a line.
+export const jobTitle = (row) => row.labels.join("\n");
 
 // How long a turn has run: "42 s", "4 min", "2 h 17 min".
 export function ran(at, now) {
@@ -174,4 +177,4 @@ export function age(at, now) {
 }
 
 // What changed in a row that makes it draw again.
-export const rowSig = (item, open) => JSON.stringify([item.seenAt, item.kind, item.items, item.draft, item.rule, item.at, item.sent, item.refused, item.act, item.acting, open]);
+export const rowSig = (item, open) => JSON.stringify([item.seenAt, item.kind, item.items, item.draft, item.rule, item.at, item.sent, item.refused, item.act, item.acting, item.labels, open]);

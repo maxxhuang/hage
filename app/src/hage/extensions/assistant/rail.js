@@ -10,7 +10,7 @@
 // `(api) → element`), and `folds` (sections under the queue, each `(api) → element | null`).
 
 import {
-  WIDTH, KIND_NAMES, kindCount, tiers, iconKind, isUnseen, whatOf, stripGroups, clampWidth, dragged, age, rowSig, runningRows, jobRows, notQueued, jobWhat, ran, fullSessionTitle,
+  WIDTH, KIND_NAMES, kindCount, tiers, iconKind, isUnseen, whatOf, stripGroups, clampWidth, dragged, age, rowSig, runningRows, jobRows, notQueued, jobWhat, jobTitle, ran, fullSessionTitle,
 } from "./rail-model.js";
 import {icons} from "./icons.js";
 import {cardParts, chatWho, escapeBlurs} from "./card.js";
@@ -250,7 +250,8 @@ export function mountRail(el, ctx, hage, store, parts) {
     const when = h("span", {class: "ai-age ai-ran", title: "how long the job has run", text: item.at === null ? "" : ran(item.at, Date.now() / 1000)});
     if (item.at !== null) ranEls.set(item.id, {el: when, at: item.at});
     const li = h("li", {class: ["ai-row", "k-job", open ? "open" : ""].filter(Boolean).join(" "), dataset: {id: item.id}});
-    li.append(h("button", {class: "ai-rowh", type: "button", "aria-expanded": String(open), onclick: () => openRow(item, !open)},
+    li.append(h("button", {class: "ai-rowh", type: "button", "aria-expanded": String(open), title: jobTitle(item),
+      onclick: () => openRow(item, !open)},
       mark("job", 18),
       h("span", {class: "ai-who", text: titleOf(item.sessionId)}),
       h("span", {class: "ai-what", text: jobWhat(item)}),
