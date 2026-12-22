@@ -41,7 +41,7 @@ CONFIG_KEYS = ("model", "effort")
 CLIENT_NAME = "hage"
 EXIT_WAIT = 5.0
 LINE_LIMIT = 64 * 1024 * 1024
-# How long a cancel waits for codex to name the turn it started.
+# How long a cancel or a steer waits for codex to name the turn it started.
 TURN_ID_WAIT = 10.0
 
 COMMAND_APPROVAL = "item/commandExecution/requestApproval"
