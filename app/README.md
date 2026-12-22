@@ -5535,8 +5535,9 @@ the list that a Tab or `+N` opens show them under it, indented one step per leve
 **Subagent nodes** chooses the shape, in every Lineage style:
 
 - **Tab**: a tab hangs from the plate's bottom-right edge, with a mark and a count
-  per state, and a violet bar while one runs. A click opens the list. It adds no height to
-  the node.
+  per state, and a violet bar while one runs. When the session runs background jobs, the tab
+  hangs under the job rail, so it covers no job pill. A click opens the list. It adds no height
+  to the node.
 - **Beads**: one mark per subagent, set into the plate's bottom edge in start order; a ring round
   a mark means background. When they do not fit, `+N` takes the last seat (running ones always
   stay); a click on it lists the rest. They add no height to the node.
