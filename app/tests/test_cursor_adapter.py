@@ -1218,6 +1218,16 @@ def test_a_long_finished_shell_keeps_its_exit_code_and_output_tail(adapter, root
     assert job["output"] == output.rstrip("\n")[-OUTPUT_LIMIT:]
 
 
+@pytest.mark.parametrize("footer", ["", FINISHED[FINISHED.index("---\nexit_code") :]])
+def test_a_shell_with_a_very_long_command_shows_only_its_output(adapter, roots, footer):
+    chats, projects = roots
+    background_store(chats)
+    header = f'---\npid: 987\ncommand: "cat <<EOF\n{"x" * 70_000}\nEOF"\n---\n'
+    terminal(projects, "419292", header + "out\n" + footer)
+    (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
+    assert job["output"] == "out"
+
+
 async def test_a_created_cursor_chats_rails_read_the_subagent_store(paths, roots, tmp_path):
     chats, projects = roots
     config = tmp_path / "config"
