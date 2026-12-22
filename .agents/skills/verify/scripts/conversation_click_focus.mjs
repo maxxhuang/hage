@@ -1,12 +1,6 @@
-// A click on the Toad input bar gives the shown Toad the keys (#1027), also after a press on a panel
-// resize grip. Three presses, each in a fresh page after a control click:
-// - right: a right-button press on a grip; macOS's context menu takes the release.
-// - lost: a left drag on a grip whose release goes elsewhere (the window lost focus mid-drag).
-// - drag: a left drag on a grip with its release. It must resize the panel and end the drag, and the
-//   size must stay after a reload.
-// In right and lost, Chrome drops the grip's pointer capture at the next move, with no pointerup.
-// After each press: a real CDP click on Toad's prompt row, `say:<tag>`, Enter; the tag must reach the
-// session's thread in the fake codex request log, once.
+// A click on the Toad input bar gives the shown Toad the keys after a press on a panel resize grip
+// (#1027): `right` (a right-button press, no release), `lost` (a left drag, no release) and `drag` (a
+// left drag with its release, which must also resize the panel and keep the size after a reload).
 // Args: <port> <chrome profile dir> <out dir> <fake-codex.jsonl> <sid>
 // Prints one JSON line per step and writes click-focus.json; exits 1 when a check fails.
 import {launchChrome} from "./chrome.mjs";
@@ -27,7 +21,6 @@ let id = 0;
 const waiting = new Map(), errors = [], results = [], failures = [];
 const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({id, method, params})); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// textual.js gives its view to the page, so the script can read Toad's grid and its socket's messages.
 async function paused({requestId, responseStatusCode, responseHeaders}) {
   const r = await send("Fetch.getResponseBody", {requestId});
   let body = r.result.base64Encoded ? Buffer.from(r.result.body, "base64").toString("utf8") : r.result.body;
@@ -58,7 +51,6 @@ async function click(x, y) {
   await mouse("mousePressed", x, y, "left", 1);
   await mouse("mouseReleased", x, y, "left", 0);
 }
-// Keys as a person types them: a keyDown with its text, then a keyUp.
 async function type(text) {
   for (const ch of text) {
     await send("Input.dispatchKeyEvent", {type: "keyDown", key: ch, text: ch, unmodifiedText: ch});
@@ -70,7 +62,7 @@ async function enter() {
   await send("Input.dispatchKeyEvent", {type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13});
 }
 
-// The shown Toad: its prompt row's centre, what the top page has there, and where the focus is.
+const FALLBACK_ROWS_UP = 6;
 const SHOWN = `(() => {
   const hs = [...document.querySelectorAll('.conv-host')].filter((h) => getComputedStyle(h).visibility !== 'hidden');
   const host = hs.length === 1 ? hs[0] : null, f = host?.querySelector('iframe'), v = f?.contentWindow?.__view;
@@ -82,7 +74,7 @@ const SHOWN = `(() => {
     if (l.includes('▊') && !/[▔▁]/.test(l) && l.trim() !== '▊') { row = i; break; }
   }
   const found = row >= 0;
-  if (!found) row = t.rows - 6;
+  if (!found) row = t.rows - ${FALLBACK_ROWS_UP};
   const screen = found ? null : Array.from({length: t.rows}, (_, i) => b.getLine(b.viewportY + i)?.translateToString(true).trimEnd()).slice(-8);
   const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + (row + 0.5) * r.height / t.rows);
   const top = document.elementsFromPoint(x, y)[0];
@@ -95,24 +87,20 @@ const SHOWN = `(() => {
     frameFocus: f.contentDocument.activeElement?.className || null, focusSent: s?.__log?.slice(-2) || []};
 })()`;
 const shown = () => evalJs(SHOWN);
-// The panel size the page draws, and the one this browser keeps for the next load.
 const SIZE = `(() => { const s = document.documentElement.style;
   return {w: s.getPropertyValue('--conv-w'), h: s.getPropertyValue('--conv-h'), kept: localStorage.getItem('hage.convSize')}; })()`;
 const size = () => evalJs(SIZE);
 
-const thread = {};
-// The threads of the fake codex turns whose text is this one, from its own request log.
-function sent(text) {
+let threadId = null;
+function threadsThatGot(text) {
   if (!existsSync(codexLog)) return [];
   return readFileSync(codexLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
     .filter((m) => m.method === "turn/start" && m.params.input.some((i) => i.type === "text" && i.text === text))
     .map((m) => m.params.threadId);
 }
 
-// A person's click on the input bar, then typed text and Enter: it must reach this session once.
 async function clickAndType(step) {
   let before = await shown();
-  // Toad redraws a taken-back view at one row more first; wait for its prompt row, else take 6 rows up.
   for (let t0 = Date.now(); !before?.found && Date.now() - t0 < 5000; await sleep(250)) before = await shown();
   await click(before.x, before.y);
   await sleep(400);
@@ -120,24 +108,23 @@ async function clickAndType(step) {
   const text = `say:${step.replace(/\W+/g, "-")}-${Date.now() % 100000}`;
   await type(text); await enter();
   let got = [];
-  for (let t0 = Date.now(); Date.now() - t0 < 8000; await sleep(200)) if ((got = sent(text)).length) break;
-  check(step, got.length === 1 && got[0] === thread[sid], {text, reached: got, before, after});
+  for (let t0 = Date.now(); Date.now() - t0 < 8000; await sleep(200)) if ((got = threadsThatGot(text)).length) break;
+  check(step, got.length === 1 && got[0] === threadId, {text, reached: got, before, after});
 }
 
 async function openPage(label) {
   await send("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   for (let i = 0; i < 60 && !(await evalJs(`typeof openPanel === 'function' && typeof rowOf === 'function' && !!rowOf(${JSON.stringify(sid)})`).catch(() => false)); i++) await sleep(500);
-  thread[sid] = await evalJs(`rowOf(${JSON.stringify(sid)})?.agentSessionId || null`);
+  threadId = await evalJs(`rowOf(${JSON.stringify(sid)})?.agentSessionId || null`);
   await evalJs(`openPanel(${JSON.stringify(sid)}, null, 'conversation'); 1`);
   let s = null;
   for (let t0 = Date.now(); Date.now() - t0 < 60000; await sleep(250)) if ((s = await shown())?.phase === "ready" && s.found) break;
+  check(`${label}: the view takes input`, s?.phase === "ready", {shown: s});
   await sleep(1500);
-  log({step: `${label}: page open`, thread: thread[sid], shown: await shown(), size: await size()});
+  log({step: `${label}: page open`, thread: threadId, shown: await shown(), size: await size()});
 }
 
-// A press on the panel's first grip. A left press drags 80 px towards the panel's centre, so the
-// panel shrinks on any edge. With no release, the next move has no buttons, and Chrome drops the
-// capture.
+// With no release, the next move has no buttons, and Chrome drops the grip's pointer capture.
 async function gripPress(scenario) {
   const g = await evalJs(`(() => { const g = document.querySelector('.conv-grip'); if (!g) return null;
     const r = g.getBoundingClientRect(), p = g.parentElement.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
