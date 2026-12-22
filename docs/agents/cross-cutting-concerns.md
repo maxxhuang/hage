@@ -651,7 +651,14 @@ do). Some concerns have their own checklist or map; the action then points to it
   offset. Byte code (a channel record, a journal's size) keeps `row.transcript_path` on purpose.
   A store's position at a turn boundary is read by `Daemon._fresh_size` off the loop before the
   sync code that uses it (#869); a new boundary path awaits it first.
-- **Enforced by**: `app/tests/test_cursor_adapter.py`; partly manual
+  An agent that keeps every session in one store file (opencode, #1010) names a session by a
+  member path, `<store file>/<key>`. Core and extensions stat, size and key a read path through
+  `hage.extension_api` (`store_file`, `stat_with_wal`, `change_key`), never `os.stat(path)`. A
+  cache or an index that keys a session on a member path uses `change_key`: the store's inode
+  and the session's own `lastActivityAt`, so a write to another session of the store changes no
+  key. A key on the store's stat makes every session of the store stale at each write.
+- **Enforced by**: `app/tests/test_cursor_adapter.py`, `app/tests/test_member_read_path.py`,
+  `app/tests/test_opencode_adapter.py`; partly manual
 - **Paths**: `app/src/hage/tail.py`, `app/src/hage/journal.py`, `app/src/hage/adapters/transcripts.py`, `app/src/hage/extensions/*/transcripts.py`
 - **Verification**: test append/incremental reads and a rewrite, compaction or replacement where
   the adapter supports one. Check that the cursor resumes without skipping or duplicating content

@@ -81,13 +81,6 @@ def split_member(path: str) -> tuple[str, str]:
     return store, session_id
 
 
-def mtime(path: str) -> float:
-    try:
-        return os.stat(path).st_mtime
-    except OSError:
-        return 0.0
-
-
 # An offset is `(turn + 1) << 32 | message index << 12 | place`: a later row never moves an earlier one.
 def offset_of(turn: int, index: int, place: int) -> int:
     if index >= INDEXES or place >= PLACES:

@@ -34,7 +34,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, RootModel
 
-from hage.extension_api import Hage, ModelUnavailable, store_file, wal_stat
+from hage.extension_api import Hage, ModelUnavailable, change_key, store_file
 
 MIN_INTERVAL = 60.0
 BACKOFF_CAP = 3600.0
@@ -277,14 +277,16 @@ def _tail_hash(path: str, offset: int) -> str:
         return hashlib.sha256(fh.read(min(offset, PREFIX_TAIL))).hexdigest()[:32]
 
 
-def _seen(path: str) -> list[int]:
-    """The file's stat, and a SQLite store's WAL, which is written before the checkpoint."""
-    file = store_file(path)
-    st = os.stat(file)
-    wal = wal_stat(file)
-    if wal is None:
-        return [st.st_ino, st.st_size]
-    return [st.st_ino, st.st_size, wal.st_size, wal.st_mtime_ns]
+def _plain(st: os.stat_result, wal: os.stat_result | None) -> list[float]:
+    key = [st.st_ino, st.st_size]
+    return key if wal is None else [*key, wal.st_size, wal.st_mtime_ns]
+
+
+def _seen(path: str, activity_at: float | None) -> list[float]:
+    key = change_key(path, activity_at, _plain)
+    if key is None:
+        raise FileNotFoundError(path)
+    return key
 
 
 class Inferred:
@@ -361,7 +363,7 @@ class Inferred:
                 if s["id"] in self._gone:
                     continue
                 try:
-                    seen = _seen(s["transcript"])
+                    seen = _seen(s["transcript"], s["lastActivityAt"])
                 except OSError:
                     continue
                 for kind in KINDS:
@@ -464,7 +466,7 @@ class Inferred:
     def _activity(
         self, model: Any, s: dict[str, Any], state: dict[str, Any] | None
     ) -> dict[str, Any]:
-        seen = _seen(s["transcript"])
+        seen = _seen(s["transcript"], s["lastActivityAt"])
         updates = self.hage.transcripts.tail(s["id"], TAIL_BUDGET)["updates"]
         line = activity_line(model, updates)
         at = next(
@@ -487,7 +489,7 @@ class Inferred:
     ) -> dict[str, Any]:
         path = store_file(s["transcript"])
         st = os.stat(path)
-        seen = _seen(path)
+        seen = _seen(s["transcript"], s["lastActivityAt"])
         task, description = _task_of(self.hage, s, {})
         if state and state.get("task") == task and _prefix_holds(path, st, state):
             delta = self.hage.transcripts.read(s["id"], state["seen_cursor"], WHOLE_FILE)

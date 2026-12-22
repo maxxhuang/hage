@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from hage.extension_api import Caller, CommandCall, store_file
+from hage.extension_api import Caller, CommandCall, change_key, store_file
 
 from .model import Doc, binding_of, card_title, labelled, message_docs
 
@@ -93,14 +93,12 @@ def label_doc(entry: dict[str, Any]) -> Doc:
     )
 
 
-def stat_of(path: str | None) -> list[float] | None:
-    if not path:
-        return None
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
+def _mtime_and_size(st: os.stat_result, _wal: os.stat_result | None) -> list[float]:
     return [st.st_mtime, st.st_size]
+
+
+def stat_of(path: str | None, activity_at: float | None = None) -> list[float] | None:
+    return change_key(path, activity_at, _mtime_and_size) if path else None
 
 
 def _check(name: str, ok: bool, reason: str, next_step: str) -> dict[str, Any]:
@@ -299,7 +297,7 @@ class OnDisk:
             item = by_binding.get(binding)
             if item is None or binding in held:
                 continue
-            stat = stat_of(item.get("path"))
+            stat = stat_of(item.get("path"), item.get("lastActivityAt"))
             if stat is None or stat == entry.get("stat"):
                 continue
             with self.lock:
@@ -416,7 +414,9 @@ class OnDisk:
                     "lastActivityAt": entry.get("lastActivityAt"),
                     "indexedAt": entry.get("indexedAt"),
                     "inSnapshot": binding in in_snapshot,
-                    "state": "ok" if stat_of(entry.get("path")) else "gone",
+                    "state": "ok"
+                    if stat_of(entry.get("path"), entry.get("lastActivityAt"))
+                    else "gone",
                 }
                 for binding, entry in sorted(picks.items())
             ],

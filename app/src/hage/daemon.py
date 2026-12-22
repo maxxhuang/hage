@@ -86,8 +86,8 @@ from .extension_api import (
     Call,
     Origin,
     _Model,
+    stat_with_wal,
     store_file,
-    wal_stat,
 )
 from .extension_host import ExtensionHost
 from .feed import MessageFeed, messages_of
@@ -327,12 +327,10 @@ def _stat_key(path: str | None) -> _StatKey | None:
     its WAL first, so the WAL counts too."""
     if not path:
         return None
-    file = store_file(path)
     try:
-        st = os.stat(file)
+        st, wal = stat_with_wal(path)
     except OSError:
         return None
-    wal = wal_stat(file)
     wal_key = None if wal is None else (wal.st_size, wal.st_mtime_ns)
     return (path, st.st_ino, st.st_size, st.st_mtime_ns, wal_key)
 
@@ -1905,15 +1903,14 @@ class Daemon:
                 path = self._read_path(row) if adapter is not None else None
                 if not path:
                     continue
-                file = store_file(path)
-                mtime = os.stat(file).st_mtime
+                st, wal = stat_with_wal(path)
+                mtime = st.st_mtime
                 linger = adapter.resume_linger
             except OSError:
                 continue
             except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
                 log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
                 continue
-            wal = wal_stat(file)
             if wal is not None:
                 mtime = max(mtime, wal.st_mtime)
             if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
@@ -4588,7 +4585,7 @@ class Daemon:
                         "agent": agent,
                         "agentSessionId": row.agent_session_id,
                         "cwd": row.cwd,
-                        "path": row.path,
+                        "path": row.path or _store_of(self.adapters[agent], row),
                         "lastActivityAt": row.last_activity_at,
                         **label,
                     }
@@ -4656,9 +4653,7 @@ class Daemon:
         The same messages the feed gives a session hage holds (no turn numbers)."""
         found = self._snapshot_found(agent, agent_session_id)
         adapter = self.adapters[agent]
-        path = found.path
-        if path is None and adapter.read_path_for is not None:
-            path = adapter.read_path_for(agent_session_id)
+        path = found.path or _store_of(adapter, found)
         if path is None:
             raise OperationUnavailable("session has no transcript on disk")
         read = await asyncio.to_thread(

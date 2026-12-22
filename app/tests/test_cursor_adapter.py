@@ -734,10 +734,10 @@ def test_a_write_to_a_stores_wal_changes_the_prose_and_inferred_snapshots(tmp_pa
     store = tmp_path / "store.db"
     store.write_bytes(b"store")
     prose_ext, inferred_ext = builtin("prose"), builtin("inferred")
-    before = (prose_ext._seen(str(store)), inferred_ext._seen(str(store)))
+    before = (prose_ext._seen(str(store), None), inferred_ext._seen(str(store), None))
     (tmp_path / "store.db-wal").write_bytes(b"new writes")
-    assert prose_ext._seen(str(store)) != before[0]
-    assert inferred_ext._seen(str(store)) != before[1]
+    assert prose_ext._seen(str(store), None) != before[0]
+    assert inferred_ext._seen(str(store), None) != before[1]
 
 
 def test_a_created_chat_has_the_prose_a_foreign_chat_has(tmp_path, roots):
