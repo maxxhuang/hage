@@ -67,7 +67,7 @@ Real-turn sub-features use small prompts in a scratch folder under `$HV_ROOT`. R
   No turn is needed for discovery: read `$HV_ROOT/h/journals/<id>.ndjson` (read-only) and find
   the `available_commands_update`. Expect `hv-dup` once (with the `~/.claude` copy's
   description), `hv-linked`, `hv-script`, `hv-script-dep`, and no `hv-plugin-ok`,
-  `hv-plugin-bad`, `hv-bad` or `hv-bad-claude` (walked 2026-12-06). Then, with model use:
+  `hv-plugin-bad`, `hv-bad` or `hv-bad-claude` (walked 2026-12-06 and 2026-12-22). Then, with model use:
   `"$VH" hage prompt <id> "What is the hv service token? Reply with the token line only."`: the
   reply has `HV-SCRIPT-<token>`, and the session journal has the `python3 …/hv-script/scripts/token.py`
   command (`hage read <id>` shows only the tool titles, `⚙ Read` and `⚙ Shell`, and the reply);
