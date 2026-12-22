@@ -154,7 +154,8 @@ const jobForm = (id, more = {}) => ({id, agent: "codex", turnRuns: false, realTu
 test("a running job of a session whose turn is idle is a Running row that names the job", async () => {
   const {jobRows, jobWhat, tiers} = await load();
   const rows = jobRows([jobForm("s_j"), {id: "s_none", agent: "claude", turnRuns: false, jobs: null}]);
-  assert.deepEqual(rows, [{id: "job/s_j", sessionId: "s_j", agent: "codex", kind: "job", tier: 7, at: 70, label: "just check", count: 1}]);
+  assert.deepEqual(rows, [{id: "job/s_j", sessionId: "s_j", agent: "codex", kind: "job", tier: 7, at: 70, label: "just check", count: 1,
+    labels: ["just check"]}]);
   assert.equal(jobWhat(rows[0]), "running a job: just check");
   const got = tiers([item("o", "offer", 5, {sessionId: "s_j"}), ...rows]);
   assert.deepEqual(got.map((t) => [t.title, t.items.map((i) => i.id)]), [["Offers", ["o"]], ["Running", ["job/s_j"]]]);
@@ -183,13 +184,14 @@ test("the rows that are not queue items are the running and job rows", async () 
   assert.equal(notQueued(item("a", "ask", 1)), false);
 });
 
-test("a job row with more jobs says how many first; a job with no start time has no age", async () => {
-  const {jobRows, jobWhat} = await load();
+test("a job row with more jobs says how many first and names them all on hover; a job with no start time has no age", async () => {
+  const {jobRows, jobWhat, jobTitle} = await load();
   const two = {count: 2, newest: "npm test", jobs: [{id: "b", label: "npm test", startedAt: null, subagentLabel: null},
     {id: "a", label: "just check", startedAt: 40, subagentLabel: null}]};
   const [row] = jobRows([jobForm("s_j", {jobs: two})]);
   assert.equal(row.at, null);
   assert.equal(jobWhat(row), "running 2 jobs, newest: npm test");
+  assert.equal(jobTitle(row), "npm test\njust check");
 });
 
 test("a running job's icon takes the job glow's colour, and the colour falls back when no job glow is set", async () => {

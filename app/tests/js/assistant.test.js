@@ -123,6 +123,7 @@ async function panel({queue = QUEUE, sessions = SESSIONS, acts = [], sent = []} 
       }
       return {};
     }, sessions: () => sessions, tasks: () => [], herdr: () => false, setting: () => null,
+      agentIcon: (agent) => ({href: `/icons/${agent}.svg`, color: "#000", glyph: agent[0]}),
       go: async (sid, opts) => { went.push([sid, opts]); return "centred"; }},
     html: h, svg: h, isElement: (v) => Boolean(v && v.tag), text: {},
   });
@@ -661,4 +662,19 @@ test("Done as you is a fold under the queue, each act a card with Send, Open ses
   find(card, (n) => n.text === "Turn this rule off").attrs.onclick();
   await tick();
   assert.deepEqual(calls.at(-1), ["ext.assistant.ruleOff", {id: "r_push"}]);
+});
+
+test("a hover on a job row shows each running job's label, newest first; its text stays", async () => {
+  const jobs = (...labels) => ({count: labels.length, newest: labels[0],
+    jobs: labels.map((label, k) => ({id: `j${k}`, label, startedAt: 70, subagentLabel: null}))});
+  const s = {...SESSIONS[0], agent: "codex", turnRuns: false, realTurn: false,
+    jobs: jobs("Wait for the four review agents to finish", "npm test", "just check")};
+  const {rail, host} = await panel({queue: [], sessions: [s]});
+  const head = () => find(rowOf(rail(), "job/s_1"), has("ai-rowh"));
+  assert.equal(find(head(), has("ai-what")).textContent, "running 3 jobs, newest: Wait for the four review agents to finish");
+  assert.equal(head().attrs.title, "Wait for the four review agents to finish\nnpm test\njust check");
+  s.jobs = jobs("Wait for the four review agents to finish", "npm test");
+  host.sweep();
+  assert.equal(find(head(), has("ai-what")).textContent, "running 2 jobs, newest: Wait for the four review agents to finish");
+  assert.equal(head().attrs.title, "Wait for the four review agents to finish\nnpm test");
 });
