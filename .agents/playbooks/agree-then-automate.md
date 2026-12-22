@@ -105,8 +105,8 @@ When the pull request reads merged, whoever merged it:
 
 #### Changes to the bundled steps
 
-- **Before** "`how` over the affected subsystem." Run phases 1 to 4. Build only the tickets that pass the readiness gate, and only the spec's tickets.
-- **Replace** "`architect` for parallel design exploration." The spec's Implementation Decisions and the signed checkpoint sketch settle the design. A design question that they do not settle and that changes what a user sees is an escalation.
+- **Before** "Trace the affected subsystem." Run phases 1 to 4. Build only the tickets that pass the readiness gate, and only the spec's tickets.
+- **Replace** "`architect` for the shape." The spec's Implementation Decisions and the signed checkpoint sketch settle the design. A design question that they do not settle and that changes what a user sees is an escalation.
 - **In** "Write the throughput checkpoint as four todo items." Make a spec branch `spec/<N>-<slug>` from a fresh `origin/main`. Give each ticket one owner on its own branch from the spec branch, in its own worktree. The blocking edges from `/to-tickets` set the order. Tickets with no open blocker run in parallel.
 - **In** "Delegate code-writing to a subagent using your configured feature model" The brief names the ticket, its acceptance check, the agreed test seams and the **tdd** skill at those seams. It also says: run brake 1 of the proof chain, put `timeout N` on every command, never end the turn while a background command runs, and hand back once, when the commit is made and the touched tests pass.
 - **In** "Verify on the matching surface." The surface is the `verify` skill (`vh`), never the live `~/.hage` daemon. Here run only brake 1 of the proof chain. Brakes 2 to 4 run after every ticket merges into the spec branch.
@@ -115,16 +115,16 @@ When the pull request reads merged, whoever merged it:
 - **In** "Verify on the same surface. The original repro now passes." Run brake 1 of the proof chain here. Then merge the fix into the spec branch and run brakes 2 to 4.
 - **In** "Stage the commits so the failing repro lands before the fix in git history." Use a new commit for each step, not an amend.
 - **In** "Run **Opening a PR**." Open one pull request per spec, from the spec branch, after brakes 2 to 4 pass.
-- **Replace** "**Reply:** what you built, what you chose and why, the throughput checkpoint, open decisions." Reply with the hand-off.
-- **Replace** "**Reply:** what was broken, root cause, fix, how you verified." Reply with the hand-off. In the item, name the root cause and quote the repro's failing and passing output.
-- **In** "**Worktree.** Work from a git worktree off main." Never work in the main tree, because other sessions use it. Copy `.verify-evidence/` out of a worktree before you remove it.
-- **Replace** "Rebase into small, ordered commits before opening PRs." Keep the merge history of the spec branch. Do not rebase it.
-- **Replace** "Amend when the fix belongs in a just-made commit." Make a new commit; do not amend. Name the issue as `(#N)`. Never write a close keyword (`fix`, `close`, `resolve` with `#N`) in a commit message or the pull request body. Tickets close after the merge, with a comment.
-- **After** "`## Verification`: 1–3 bullets, each a real run path and its outcome." In Verification, add the done check's output before the change (failing) and after it (passing), trimmed to the decisive lines, as the `pr` skill asks. After the sections, add `## Agent and model` from the repository's pull request template.
-- **Replace** "Prefer five narrow PRs to one large PR." Open one pull request per spec. Make the specs and tickets narrow instead.
-- **Replace** "Rebase on trunk before substantial stack work." Merge `origin/main` into the spec branch when it falls behind.
-- **In** "**Readiness.** Open every PR ready, never as a draft." Before you create the pull request, make sure the owner approved public text for this spec (phase 2).
-- **Replace** "Opening a PR does not start a babysit. Post the URL and keep building. Finish the phase or stack first. Run a separate babysit pass only when the user asks for one after the whole stack exists. A babysit for each new PR stalls the build and spends checks on commits later waves restart." The spec's pull request carries the whole spec, so start the Babysit steps in `drive` mode when it opens.
+- **After** "Run **Opening a PR**." In Feature, reply with the hand-off instead of the **Reply:** paragraph.
+- **After** "Run **Opening a PR**." In Bug fix, reply with the hand-off instead of the **Reply:** paragraph. In the item, name the root cause and quote the repro's failing and passing output.
+- **In** "Work from a git worktree off trunk, and keep unrelated work out of it." Never work in the main tree, because other sessions use it. Copy `.verify-evidence/` out of a worktree before you remove it.
+- **Replace** "Rebase into small, landable commits." Keep the merge history of the spec branch. Do not rebase it.
+- **In** "Run `/deslop` over the diff before commit." Make a new commit; do not amend. Name the issue as `(#N)`. Never write a close keyword (`fix`, `close`, `resolve` with `#N`) in a commit message or the pull request body. Tickets close after the merge, with a comment.
+- **After** "`## Blast Radius`, `## Verification`." In Verification, add the done check's output before the change (failing) and after it (passing), trimmed to the decisive lines, as the `pr` skill asks. After the sections, add `## Agent and model` from the repository's pull request template.
+- **In** "Stack follow-ups by base branch." Open one pull request per spec. Make the specs and tickets narrow, not the pull request.
+- **In** "Stack follow-ups by base branch." Merge `origin/main` into the spec branch when it falls behind.
+- **In** "Open PRs ready, through the run's PR tool with `draft: false`." Before you create the pull request, make sure the owner approved public text for this spec (phase 2).
+- **Replace** "Opening a PR does not start a babysit." The spec's pull request carries the whole spec, so start the Babysit steps in `drive` mode when it opens.
 - **Replace** "A conflict and the watcher's `behind-base` gate are the two blockers you report rather than resolve. For a conflict, say which branch needs the rebase. For `behind-base`, the base branch requires an up-to-date head, so say which branch needs its base brought in. Then stop." The coordinator owns the spec branch, so it resolves a conflict or `behind-base` itself: merge `origin/main` into the spec branch (hage merges, it does not rebase), run the touched tests, push, and send the pull request back to the Shipping verdict.
 - **In** "**Resolve the forge, then verify each PR independently before it lands.**" Run this step and step 3 without landing authority, before the hand-off. The verifier runs the spec's done check and each ticket's acceptance check with `vh`. Record the verdict in the hand-off and the decision trail. Post it on the pull request only with the owner's approval.
 - **In** "**Land bottom-up, one PR at a time.**" Run this step only after the owner says "land it" for this pull request. Otherwise stop at merge-ready with the verdict, and the owner merges.
