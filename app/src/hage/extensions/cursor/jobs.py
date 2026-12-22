@@ -11,7 +11,7 @@ from __future__ import annotations
 import glob
 import os
 import re
-from typing import Any
+from typing import Any, BinaryIO
 
 from hage.agent_api import job_row, one_line, stamp
 
@@ -19,12 +19,13 @@ from .store import TOOL_ID, TOOL_SHELL, TOOL_STARTED, Store, calls_of, ms_to_s, 
 
 SHELL_ID, SHELL_PID = 9, 11
 OUTPUT_LIMIT = 16 * 1024
-_HEADER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 _FOOTER = re.compile(
     r"---\nexit_code: (?P<code>-?\d+)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z"
 )
 # In bytes: up to 4 for each UTF-8 character, so OUTPUT_LIMIT characters and the footer fit.
 _TAIL_BYTES = 4 * OUTPUT_LIMIT + 1024
+_CHUNK = 64 * 1024
+_HEADER_CLOSE = b"\n---\n"
 
 
 def background_jobs(store: Store, projects: str) -> list[dict[str, Any]]:
@@ -62,18 +63,31 @@ def _terminal(projects: str, job_id: str) -> tuple[str, int | None, float | None
         return "ended", None, None, None
     try:
         with open(found[0], "rb") as fh:
-            start = max(0, fh.seek(0, os.SEEK_END) - _TAIL_BYTES)
-            fh.seek(start)
+            fh.seek(max(_past_header(fh), fh.seek(0, os.SEEK_END) - _TAIL_BYTES))
             body = fh.read().decode("utf-8", errors="replace")
     except OSError:
         return "ended", None, None, None
-    rest = _HEADER.sub("", body, count=1) if start == 0 else body
-    footer = _FOOTER.search(rest)
+    footer = _FOOTER.search(body)
     if footer is None:
-        return "running", None, None, _clip(rest)
+        return "running", None, None, _clip(body)
     code = int(footer["code"])
     state = "done" if code == 0 else "failed"
-    return state, code, stamp(footer["at"]), _clip(rest[: footer.start()])
+    return state, code, stamp(footer["at"]), _clip(body[: footer.start()])
+
+
+def _past_header(fh: BinaryIO) -> int:
+    fh.seek(0)
+    if fh.read(4) != b"---\n":
+        return 0
+    fh.seek(3)
+    carry = b""
+    while chunk := fh.read(_CHUNK):
+        window = carry + chunk
+        at = window.find(_HEADER_CLOSE)
+        if at >= 0:
+            return fh.tell() - len(window) + at + len(_HEADER_CLOSE)
+        carry = window[1 - len(_HEADER_CLOSE) :]
+    return 0
 
 
 def _clip(output: str) -> str:
