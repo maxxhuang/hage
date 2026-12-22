@@ -452,7 +452,7 @@ async def test_the_list_reads_each_rows_missing_references_at_most_once(
             reads[session_id] += 1
         return missing_references(session_id)
 
-    async def listed(params: dict, send: object) -> dict:
+    async def counted_list(params: dict, send: object) -> dict:
         token = listing.set(True)
         try:
             return await session_list(params, send)
@@ -460,7 +460,7 @@ async def test_the_list_reads_each_rows_missing_references_at_most_once(
             listing.reset(token)
 
     monkeypatch.setattr(daemon.store, "missing_references", counting)
-    monkeypatch.setattr(daemon, "_rpc_session_list", listed)
+    monkeypatch.setattr(daemon, "_rpc_session_list", counted_list)
     rows = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
 
     assert len(rows) == 2
