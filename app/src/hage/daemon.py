@@ -86,7 +86,8 @@ from .extension_api import (
     Call,
     Origin,
     _Model,
-    wal_stat,
+    stat_with_wal,
+    store_file,
 )
 from .extension_host import ExtensionHost
 from .feed import MessageFeed, messages_of
@@ -327,10 +328,9 @@ def _stat_key(path: str | None) -> _StatKey | None:
     if not path:
         return None
     try:
-        st = os.stat(path)
+        st, wal = stat_with_wal(path)
     except OSError:
         return None
-    wal = wal_stat(path)
     wal_key = None if wal is None else (wal.st_size, wal.st_mtime_ns)
     return (path, st.st_ino, st.st_size, st.st_mtime_ns, wal_key)
 
@@ -1903,14 +1903,14 @@ class Daemon:
                 path = self._read_path(row) if adapter is not None else None
                 if not path:
                     continue
-                mtime = os.stat(path).st_mtime
+                st, wal = stat_with_wal(path)
+                mtime = st.st_mtime
                 linger = adapter.resume_linger
             except OSError:
                 continue
             except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
                 log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
                 continue
-            wal = wal_stat(path)
             if wal is not None:
                 mtime = max(mtime, wal.st_mtime)
             if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
@@ -3715,7 +3715,7 @@ class Daemon:
         if reader is None:
             return
         try:
-            mtime = os.stat(path).st_mtime
+            mtime = os.stat(store_file(path)).st_mtime
         except OSError:
             return
         last = self._records_read_at.get(session_id)
@@ -4585,7 +4585,7 @@ class Daemon:
                         "agent": agent,
                         "agentSessionId": row.agent_session_id,
                         "cwd": row.cwd,
-                        "path": row.path,
+                        "path": row.path or _store_of(self.adapters[agent], row),
                         "lastActivityAt": row.last_activity_at,
                         **label,
                     }
@@ -4644,8 +4644,6 @@ class Daemon:
         found = _inventory_row(scan.result()[0], agent, agent_session_id)
         if found is None:
             raise OperationUnavailable("session is not in the last inventory: scan again")
-        if found.path is None:
-            raise OperationUnavailable("session has no transcript on disk")
         return found
 
     async def _disk_read(
@@ -4654,14 +4652,18 @@ class Daemon:
         """The messages of an On disk session, read from its transcript without adopting it.
         The same messages the feed gives a session hage holds (no turn numbers)."""
         found = self._snapshot_found(agent, agent_session_id)
+        adapter = self.adapters[agent]
+        path = found.path or _store_of(adapter, found)
+        if path is None:
+            raise OperationUnavailable("session has no transcript on disk")
         read = await asyncio.to_thread(
-            self.adapters[agent].read_session,
-            found.path,
+            adapter.read_session,
+            path,
             Cursor(**cursor) if cursor else None,
             budget,
         )
         return {
-            "path": found.path,
+            "path": path,
             "cwd": found.cwd,
             "messages": messages_of(read.updates, turns=[], cwd=found.cwd),
             "cursor": asdict(read.cursor),
@@ -7246,7 +7248,7 @@ class Daemon:
         held = self._read_paths.get(key)
         if held is not None:
             path, at = held
-            if path is not None and os.path.exists(path):
+            if path is not None and os.path.exists(store_file(path)):
                 return path
             if path is None and now - at < READ_PATH_MISS_SECONDS:
                 return None
@@ -7292,7 +7294,8 @@ class Daemon:
         if not self.journal.exists(row.session_id):
             return False
         path = self._read_path(row)
-        return not path or (os.path.isfile(path) and os.path.getsize(path) == 0)
+        file = store_file(path) if path else None
+        return not file or (os.path.isfile(file) and os.path.getsize(file) == 0)
 
     def _journal_read(
         self,
