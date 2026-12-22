@@ -533,7 +533,7 @@ async def test_doctor_says_how_many_models_hage_knows_and_how_old_they_are(bin_d
 async def test_doctor_has_one_models_line_for_each_agent_that_is_on(bin_dir, home, capsys):
     lines = await _doctor_models(bin_dir, home, capsys)
     agents = [line.split("models known for ")[1].split(":")[0] for line in lines if "for " in line]
-    assert agents == ["claude", "omp", "pi", "agy", "codex", "cursor"]
+    assert agents == ["claude", "omp", "pi", "agy", "codex", "cursor", "opencode"]
     claude = next(line for line in lines if "for claude:" in line)
     assert "it fills from driven sessions" in claude
 

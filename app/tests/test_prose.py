@@ -391,9 +391,9 @@ async def test_the_sweep_leaves_every_transcript_check_to_the_tick(
         scope = _tick(d).__globals__
         seen = scope["_seen"]
 
-        def recorded(p):
+        def recorded(p, at):
             stack_of_each_stat.append({f.name for f in traceback.extract_stack()})
-            return seen(p)
+            return seen(p, at)
 
         monkeypatch.setitem(scope, "_seen", recorded)
         with open(path, "a") as fh:
