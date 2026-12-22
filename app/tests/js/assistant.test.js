@@ -664,7 +664,9 @@ test("Done as you is a fold under the queue, each act a card with Send, Open ses
   assert.deepEqual(calls.at(-1), ["ext.assistant.ruleOff", {id: "r_push"}]);
 });
 
-test("a hover on a job row shows each running job's label, newest first; its text stays", async () => {
+test("a hover on a job row shows each running job's label, newest first; its text stays", async (t) => {
+  // A job row's age ticks; a real interval would keep the test process alive.
+  t.mock.timers.enable({apis: ["setInterval"]});
   const jobs = (...labels) => ({count: labels.length, newest: labels[0],
     jobs: labels.map((label, k) => ({id: `j${k}`, label, startedAt: 70, subagentLabel: null}))});
   const s = {...SESSIONS[0], agent: "codex", turnRuns: false, realTurn: false,
