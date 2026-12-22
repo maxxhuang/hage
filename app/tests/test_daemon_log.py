@@ -14,7 +14,9 @@ from conftest import call
 FAKE = Path(__file__).parent / "fake_codex.py"
 
 # The daemon's start asks each installed agent for its model catalog: these are not installed.
-NO_LISTS = {name: "/nonexistent/agent" for name in ("HAGE_OMP", "HAGE_PI", "HAGE_AGY")}
+NO_LISTS = {
+    name: "/nonexistent/agent" for name in ("HAGE_OMP", "HAGE_PI", "HAGE_AGY", "HAGE_CURSOR")
+}
 
 
 async def test_the_daemon_log_has_the_final_text_length_of_each_told_turn_end(paths, tmp_path):
