@@ -563,6 +563,10 @@ For a daemon plist that you write yourself, write one in `~/Library/LaunchAgents
   Without them, the next `hage` command starts it, as it does with no plist.
 - `StandardOutPath` and `StandardErrorPath`: these get only what comes before the log is set up.
   The daemon's log is `$HAGE_HOME/daemon.log` all the same. `hage web` logs to its stderr.
+- `SoftResourceLimits` → `NumberOfFiles`: not needed. launchd starts a job with a soft limit of
+  256 open files, and each agent session holds several. At start, on macOS and Linux, the daemon
+  raises its own soft limit to 4096 (to the hard limit if that is lower), and `daemon.log` shows the
+  old and the new value. It does not lower a limit that is already higher.
 
 A `hage` command in `~/.hage` that finds no daemon, while `com.hage.daemon` is loaded, runs
 `launchctl kickstart` on that job and waits for the socket (about 15 s). It starts no daemon of
