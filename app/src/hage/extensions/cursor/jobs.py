@@ -3,7 +3,8 @@
 A shell call that moves to the background has a result with the shell id (field 9) and its pid
 (field 11). Its output goes to `projects/<slug>/terminals/<n>.txt`: a header between `---` lines,
 the output, and a footer with `exit_code`, `elapsed_ms` and `ended_at` once it ends. Measured on
-cursor-agent 2026.11.22-e9042b2 (`docs/research/cursor-column.md` §9).
+cursor-agent 2026.11.22-e9042b2 (`docs/research/cursor-column.md` §9). A killed job's footer has
+`exit_code: unknown` (cursor-agent 2026.12.15, #1033).
 """
 
 from __future__ import annotations
@@ -13,14 +14,14 @@ import os
 import re
 from typing import Any, BinaryIO
 
-from hage.agent_api import job_row, one_line, stamp
+from hage.agent_api import is_alive, job_row, one_line, stamp
 
 from .store import TOOL_ID, TOOL_SHELL, TOOL_STARTED, Store, calls_of, ms_to_s, turns
 
 SHELL_ID, SHELL_PID = 9, 11
 OUTPUT_LIMIT = 16 * 1024
 _FOOTER = re.compile(
-    r"---\nexit_code: (?P<code>-?\d+)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z"
+    r"---\nexit_code: (?P<code>-?\d+|unknown)\nelapsed_ms: \d+\nended_at: (?P<at>\S+)\n---\s*\Z"
 )
 # In bytes: up to 4 for each UTF-8 character, so OUTPUT_LIMIT characters and the footer fit.
 _TAIL_BYTES = 4 * OUTPUT_LIMIT + 1024
@@ -51,14 +52,16 @@ def background_jobs(store: Store, projects: str) -> list[dict[str, Any]]:
                 "how": "moved",
                 "startedAt": ms_to_s(call.varint(TOOL_STARTED)),
             }
-            state, code, ended_at, output = _terminal(projects, job_id)
+            state, code, ended_at, output = _terminal(projects, job_id, variant.varint(SHELL_PID))
             jobs.append(job_row(job, state, code, ended_at, output))
     return jobs
 
 
-def _terminal(projects: str, job_id: str) -> tuple[str, int | None, float | None, str | None]:
-    """The job's state from its terminal file: `running` until the footer, then by exit code.
-    No file: `ended`, as nothing records the job."""
+def _terminal(
+    projects: str, job_id: str, pid: int | None
+) -> tuple[str, int | None, float | None, str | None]:
+    """No footer: `running` while the pid runs or is unknown, else `ended`. Footer: by exit code,
+    `unknown` = `stopped`. No file: `ended`, as nothing records the job."""
     found = glob.glob(os.path.join(glob.escape(projects), "*", "terminals", f"{job_id}.txt"))
     if not found:
         return "ended", None, None, None
@@ -70,10 +73,14 @@ def _terminal(projects: str, job_id: str) -> tuple[str, int | None, float | None
         return "ended", None, None, None
     footer = _FOOTER.search(body)
     if footer is None:
-        return "running", None, None, _clip(body)
+        state = "ended" if pid is not None and not is_alive(pid) else "running"
+        return state, None, None, _clip(body)
+    output = _clip(body[: footer.start()])
+    if footer["code"] == "unknown":
+        return "stopped", None, stamp(footer["at"]), output
     code = int(footer["code"])
     state = "done" if code == 0 else "failed"
-    return state, code, stamp(footer["at"]), _clip(body[: footer.start()])
+    return state, code, stamp(footer["at"]), output
 
 
 def _past_header(fh: BinaryIO) -> int:
