@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -1134,11 +1135,17 @@ def test_a_subagent_is_not_read_for_a_chat_with_no_store(adapter, roots):
 
 
 def background_store(
-    chats: Path, shell_id: str = "419292", *, chat: str = CHAT, meta_extra: dict | None = None
+    chats: Path,
+    shell_id: str = "419292",
+    *,
+    chat: str = CHAT,
+    meta_extra: dict | None = None,
+    pid: int | None = None,
 ) -> Path:
-    """A shell call that moved to the background: its result names the terminal and the pid."""
+    """A shell call that moved to the background: its result names the terminal and the pid,
+    by default one that runs."""
     args = text(1, "sleep 8") + text(15, "Sleep 8s")
-    result = raw(1, num(9, int(shell_id)) + num(11, 987))
+    result = raw(1, num(9, int(shell_id)) + num(11, os.getpid() if pid is None else pid))
     return build_store(
         chats,
         chat,
@@ -1188,6 +1195,26 @@ def test_a_background_shell_without_its_footer_is_running(adapter, roots):
     terminal(projects, "419292", "---\npid: 987\n---\nstill going\n")
     (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
     assert job["state"] == "running" and job["exitCode"] is None
+
+
+def test_a_background_shell_whose_process_is_gone_without_its_footer_has_ended(adapter, roots):
+    chats, projects = roots
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    background_store(chats, pid=gone.pid)
+    terminal(projects, "419292", f"---\npid: {gone.pid}\n---\nstill going\n")
+    (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
+    assert job["state"] == "ended" and job["exitCode"] is None and job["output"] == "still going"
+
+
+def test_a_killed_background_shell_is_stopped(adapter, roots):
+    chats, projects = roots
+    background_store(chats)
+    footer = "---\nexit_code: unknown\nelapsed_ms: 24221\nended_at: 2026-12-22T09:37:14.404Z\n---\n"
+    terminal(projects, "419292", "---\npid: 312\nstatus: failed\n---\nslept\n\n" + footer)
+    (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
+    assert job["state"] == "stopped" and job["exitCode"] is None and job["endedAt"] > 0
+    assert job["output"] == "slept"
 
 
 def long_output(lines: int) -> str:
