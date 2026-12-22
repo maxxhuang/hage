@@ -5188,6 +5188,10 @@ The page also acts:
   the agent sent it Ctrl-C is `stopped` too. codex
   keeps the output in memory only, so a codex job has no output file. A `turn/interrupt` (hage's
   Cancel) does not stop it.
+  cursor has a reader: a shell call that cursor moved to the background, with its state, exit
+  code and output from cursor's terminal file (`projects/<slug>/terminals/<n>.txt`). A job that
+  was killed is `stopped`, with no exit code. A job with no end whose process is gone (seen
+  after a chat was resumed) is `ended`.
   pi has no background jobs.
   A running job is a signal of its own, apart from the turn: a claude session that started
   `just check` with `run_in_background` and ended its turn is `turn: idle`, and its job still
@@ -5200,7 +5204,7 @@ The page also acts:
   changes while the turn is idle, and goes within about 5 s after the job ends. It is in memory
   only: after a daemon start, it comes back at the first read (a session active in the last
   day is read once, so an omp process that outlived its session shows again). claude, codex,
-  omp and agy have it; pi has no jobs. `hage ls --json` shows it in each row's `ext`.
+  omp, agy and cursor have it; pi has no jobs. `hage ls --json` shows it in each row's `ext`.
 - **Skills**: after **background jobs**, the Activity tab lists the skill uses of the session when it
   has at least one, with the count in the heading (the built-in extension `skills`). Each row: the
   short name, who started it (`human`, `model`, `scheduled`, with the mark of the node's Rail), the
