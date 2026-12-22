@@ -22,9 +22,30 @@ INDEXES = 1 << (TURN_SHIFT - INDEX_SHIFT)
 TURN_SPAN = 1 << TURN_SHIFT
 SESSION_LIMIT = 2000
 
+# `time_updated` is the turn start; the newest write is a message or `time_idle`.
+ACTIVITY = (
+    "max(coalesce(s.time_updated, 0), coalesce(s.time_idle, 0), coalesce((select"
+    " max(m.time_created) from session_message m where m.session_id = s.id), 0))"
+)
+SESSIONS_SQL = (
+    f"select id, directory, title, activity from (select s.id, s.directory, s.title,"
+    f" s.parent_id, {ACTIVITY} as activity from session_v2 s)"
+    " where parent_id is null and activity >= ?"
+    " order by activity desc, id desc limit ?"
+)
+SESSION_SQL = f"select s.id, s.directory, s.title, {ACTIVITY} from session_v2 s where s.id = ?"
+
 REQUIRED = {
     "migration": ("id",),
-    "session_v2": ("id", "parent_id", "directory", "title", "time_created", "time_updated"),
+    "session_v2": (
+        "id",
+        "parent_id",
+        "directory",
+        "title",
+        "time_created",
+        "time_updated",
+        "time_idle",
+    ),
     "session_message": (
         "id",
         "session_id",
@@ -56,7 +77,7 @@ class SessionRow:
     id: str
     directory: str
     title: str | None
-    updated_ms: int
+    activity_ms: int
 
 
 def store_path() -> str | None:
@@ -133,19 +154,11 @@ class Store:
 
     def sessions(self, since_ms: int | None = None, limit: int | None = None) -> list[SessionRow]:
         """A row with a `parent_id` is a subagent's session."""
-        rows = self._rows(
-            "select id, directory, title, time_updated from session_v2"
-            " where parent_id is null and time_updated >= ?"
-            " order by time_updated desc, id desc limit ?",
-            since_ms or 0,
-            -1 if limit is None else limit,
-        )
+        rows = self._rows(SESSIONS_SQL, since_ms or 0, -1 if limit is None else limit)
         return [SessionRow(r[0], r[1] or "", session_title(r[2]), r[3] or 0) for r in rows]
 
     def session(self, session_id: str) -> SessionRow | None:
-        rows = self._rows(
-            "select id, directory, title, time_updated from session_v2 where id = ?", session_id
-        )
+        rows = self._rows(SESSION_SQL, session_id)
         return (
             SessionRow(rows[0][0], rows[0][1] or "", session_title(rows[0][2]), rows[0][3] or 0)
             if rows

@@ -11,6 +11,7 @@ from hage.adapters.base import Discovered
 from hage.agent_api import Cursor, OperationUnavailable, UnsupportedOperation
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.store import (
+    SESSIONS_SQL,
     TESTED_MARKER,
     TURN_SPAN,
     Store,
@@ -78,6 +79,12 @@ class Db:
 
     def touch(self, sid: str, at: int) -> None:
         self.db.execute("update session_v2 set time_updated = ? where id = ?", (at, sid))
+
+    def set_session_times(self, sid: str, *, updated: int, idle: int | None = None) -> None:
+        self.db.execute(
+            "update session_v2 set time_updated = ?, time_idle = ? where id = ?",
+            (updated, idle, sid),
+        )
 
     def turn(self, sid: str, n: int, prompt: str, reply: str, *, tool: str | None = None) -> None:
         at = T0 + n * 10_000
@@ -166,6 +173,61 @@ def test_a_listing_holds_the_top_level_sessions_newest_first_with_their_folder(d
         ("ses_old", "/work/old", None),
     ]
     assert found[0].last_activity_at == (T0 + 5000) / 1000
+
+
+def started_then_written(db: Db, sid: str, *, started: int = T0, wrote: int = T0 + 5600) -> None:
+    db.session(sid)
+    db.message(sid, f"{sid}-u", "user", {"text": "go", "files": []}, started)
+    db.message(sid, f"{sid}-i", "idle", {"outcome": "succeeded"}, wrote)
+    db.set_session_times(sid, updated=started)
+
+
+def test_a_session_is_as_recent_as_its_newest_message_when_its_turn_started_earlier(db):
+    started_then_written(db, "ses_a")
+    [found] = adapter_of(db).inventory_sessions()
+    assert found.last_activity_at == (T0 + 5600) / 1000
+
+
+def test_a_session_is_as_recent_as_its_idle_time_when_that_is_the_newest_value(db):
+    started_then_written(db, "ses_a")
+    db.set_session_times("ses_a", updated=T0, idle=T0 + 5700)
+    [found] = adapter_of(db).inventory_sessions()
+    assert found.last_activity_at == (T0 + 5700) / 1000
+
+
+def test_a_sweep_since_a_time_inside_a_turn_still_holds_the_session_that_writes(db):
+    started_then_written(db, "ses_a")
+    since = (T0 + 3000) / 1000
+    assert [d.agent_session_id for d in adapter_of(db).enumerate_sessions(since)] == ["ses_a"]
+    assert list(adapter_of(db).enumerate_sessions((T0 + 5601) / 1000)) == []
+
+
+def test_a_listing_puts_the_session_with_the_newest_write_first(db):
+    started_then_written(db, "ses_late_start", started=T0 + 4000, wrote=T0 + 4500)
+    started_then_written(db, "ses_early_start", started=T0, wrote=T0 + 9000)
+    assert [d.agent_session_id for d in adapter_of(db).inventory_sessions()] == [
+        "ses_early_start",
+        "ses_late_start",
+    ]
+
+
+def test_a_new_message_moves_the_activity_of_its_session_and_no_other(db):
+    started_then_written(db, "ses_a")
+    started_then_written(db, "ses_b")
+    adapter = adapter_of(db)
+    before = {d.agent_session_id: d.last_activity_at for d in adapter.inventory_sessions()}
+    db.message("ses_a", "ses_a-n", "user", {"text": "more", "files": []}, T0 + 8000)
+    db.set_session_times("ses_a", updated=T0)
+    after = {d.agent_session_id: d.last_activity_at for d in adapter.inventory_sessions()}
+    assert after["ses_a"] == (T0 + 8000) / 1000 != before["ses_a"]
+    assert after["ses_b"] == before["ses_b"]
+
+
+def test_the_newest_message_of_a_session_is_found_by_its_index(db):
+    started_then_written(db, "ses_a")
+    plan = " ".join(row[3] for row in db.db.execute("explain query plan " + SESSIONS_SQL, (0, -1)))
+    assert "session_message_session_time_created_id_idx" in plan
+    assert "SCAN session_message" not in plan
 
 
 def test_an_inventory_holds_a_session_of_any_date_and_a_sweep_holds_the_recent_ones(db):

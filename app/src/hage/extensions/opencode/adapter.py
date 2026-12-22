@@ -185,7 +185,7 @@ class OpencodeAdapter(AgentAdapter):
             self._warn(path, exc)
             return []
         self._titles = {row.id: row.title for row in every}
-        return [Discovered(r.id, None, r.directory, r.updated_ms / 1000) for r in rows]
+        return [Discovered(r.id, None, r.directory, r.activity_ms / 1000) for r in rows]
 
     def inventory_label(self, found: Discovered) -> dict[str, str | None]:
         title = _excerpt(self._titles.get(found.agent_session_id))
