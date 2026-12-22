@@ -24,7 +24,7 @@ from typing import Any
 
 from pydantic import RootModel
 
-from hage.extension_api import Hage, wal_stat
+from hage.extension_api import Hage, store_file, wal_stat
 
 TICK = 2.0
 WATCH = 120.0
@@ -104,11 +104,12 @@ def _text(update: dict[str, Any]) -> str:
 def _seen(path: str | None) -> list[int] | None:
     if not path:
         return None
+    file = store_file(path)
     try:
-        st = os.stat(path)
+        st = os.stat(file)
     except OSError:
         return None
-    wal = wal_stat(path)
+    wal = wal_stat(file)
     if wal is None:
         return [st.st_ino, st.st_size, st.st_mtime_ns]
     return [st.st_ino, st.st_size, st.st_mtime_ns, wal.st_size, wal.st_mtime_ns]

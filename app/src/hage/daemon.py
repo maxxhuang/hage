@@ -86,6 +86,7 @@ from .extension_api import (
     Call,
     Origin,
     _Model,
+    store_file,
     wal_stat,
 )
 from .extension_host import ExtensionHost
@@ -326,11 +327,12 @@ def _stat_key(path: str | None) -> _StatKey | None:
     its WAL first, so the WAL counts too."""
     if not path:
         return None
+    file = store_file(path)
     try:
-        st = os.stat(path)
+        st = os.stat(file)
     except OSError:
         return None
-    wal = wal_stat(path)
+    wal = wal_stat(file)
     wal_key = None if wal is None else (wal.st_size, wal.st_mtime_ns)
     return (path, st.st_ino, st.st_size, st.st_mtime_ns, wal_key)
 
@@ -1903,14 +1905,15 @@ class Daemon:
                 path = self._read_path(row) if adapter is not None else None
                 if not path:
                     continue
-                mtime = os.stat(path).st_mtime
+                file = store_file(path)
+                mtime = os.stat(file).st_mtime
                 linger = adapter.resume_linger
             except OSError:
                 continue
             except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
                 log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
                 continue
-            wal = wal_stat(path)
+            wal = wal_stat(file)
             if wal is not None:
                 mtime = max(mtime, wal.st_mtime)
             if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
@@ -3715,7 +3718,7 @@ class Daemon:
         if reader is None:
             return
         try:
-            mtime = os.stat(path).st_mtime
+            mtime = os.stat(store_file(path)).st_mtime
         except OSError:
             return
         last = self._records_read_at.get(session_id)
@@ -4644,8 +4647,6 @@ class Daemon:
         found = _inventory_row(scan.result()[0], agent, agent_session_id)
         if found is None:
             raise OperationUnavailable("session is not in the last inventory: scan again")
-        if found.path is None:
-            raise OperationUnavailable("session has no transcript on disk")
         return found
 
     async def _disk_read(
@@ -4654,14 +4655,20 @@ class Daemon:
         """The messages of an On disk session, read from its transcript without adopting it.
         The same messages the feed gives a session hage holds (no turn numbers)."""
         found = self._snapshot_found(agent, agent_session_id)
+        adapter = self.adapters[agent]
+        path = found.path
+        if path is None and adapter.read_path_for is not None:
+            path = adapter.read_path_for(agent_session_id)
+        if path is None:
+            raise OperationUnavailable("session has no transcript on disk")
         read = await asyncio.to_thread(
-            self.adapters[agent].read_session,
-            found.path,
+            adapter.read_session,
+            path,
             Cursor(**cursor) if cursor else None,
             budget,
         )
         return {
-            "path": found.path,
+            "path": path,
             "cwd": found.cwd,
             "messages": messages_of(read.updates, turns=[], cwd=found.cwd),
             "cursor": asdict(read.cursor),
@@ -7246,7 +7253,7 @@ class Daemon:
         held = self._read_paths.get(key)
         if held is not None:
             path, at = held
-            if path is not None and os.path.exists(path):
+            if path is not None and os.path.exists(store_file(path)):
                 return path
             if path is None and now - at < READ_PATH_MISS_SECONDS:
                 return None
@@ -7292,7 +7299,8 @@ class Daemon:
         if not self.journal.exists(row.session_id):
             return False
         path = self._read_path(row)
-        return not path or (os.path.isfile(path) and os.path.getsize(path) == 0)
+        file = store_file(path) if path else None
+        return not file or (os.path.isfile(file) and os.path.getsize(file) == 0)
 
     def _journal_read(
         self,

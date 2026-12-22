@@ -34,7 +34,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, RootModel
 
-from hage.extension_api import Hage, ModelUnavailable, wal_stat
+from hage.extension_api import Hage, ModelUnavailable, store_file, wal_stat
 
 MIN_INTERVAL = 60.0
 BACKOFF_CAP = 3600.0
@@ -279,8 +279,9 @@ def _tail_hash(path: str, offset: int) -> str:
 
 def _seen(path: str) -> list[int]:
     """The file's stat, and a SQLite store's WAL, which is written before the checkpoint."""
-    st = os.stat(path)
-    wal = wal_stat(path)
+    file = store_file(path)
+    st = os.stat(file)
+    wal = wal_stat(file)
     if wal is None:
         return [st.st_ino, st.st_size]
     return [st.st_ino, st.st_size, wal.st_size, wal.st_mtime_ns]
@@ -484,7 +485,7 @@ class Inferred:
     def _subject(
         self, model: Any, s: dict[str, Any], state: dict[str, Any] | None
     ) -> dict[str, Any]:
-        path = s["transcript"]
+        path = store_file(s["transcript"])
         st = os.stat(path)
         seen = _seen(path)
         task, description = _task_of(self.hage, s, {})

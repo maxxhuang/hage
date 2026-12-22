@@ -339,7 +339,7 @@ async def test_agent_list_says_which_hand_overs_each_agent_offers(paths):
         assert fake["moveToHerdr"] is False
 
 
-def test_pi_has_no_move_to_herdr_and_the_others_do():
+def test_pi_and_opencode_have_no_move_to_herdr_and_the_others_do():
     from conftest import every_adapter
 
     from hage.daemon import Daemon
@@ -352,6 +352,7 @@ def test_pi_has_no_move_to_herdr_and_the_others_do():
         "pi": False,
         "codex": True,
         "cursor": True,
+        "opencode": False,
     }
 
 

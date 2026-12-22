@@ -58,6 +58,7 @@ __all__ = [
     "Batch",
     "Finds",
     "local_path",
+    "store_file",
     "Caller",
     "CommandCall",
     "CommandResult",
@@ -68,7 +69,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 129
+API_LEVEL = 130
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -106,6 +107,8 @@ PROCESS_STARTED_LEVEL = 124
 # From this level a session's facts carry `ownTerminal`: hage does not drive the session, and it
 # was started outside hage or runs in a pane, so its own terminal runs it.
 OWN_TERMINAL_LEVEL = 128
+# From this level `store_file` gives the file to stat for a read path.
+STORE_FILE_LEVEL = 130
 # A prompt that counts as the human's (`hage.sessions.prompt(origin=)`, API level 41): a
 # prepared reply is the human's own turn; an act under an acting rule is sent for the human.
 Origin = Literal["prepared reply", "acting rule"]
@@ -117,6 +120,14 @@ REFUSED_ACTING_OFF = "acting-off"
 CHANNEL_SENT, CHANNEL_QUEUED = "sent", "queued"
 REFUSED_BUSY, REFUSED_TYPING = "busy", "typing"
 REFUSED_NO_CHANNEL, REFUSED_NO_ANSWER = "no-channel", "no-answer"
+
+
+def store_file(path: str) -> str:
+    """The file to stat for a read path. A session of an agent that keeps every session in one
+    store file is read at `<store file>/<key>`: the store file when the path's parent is a
+    regular file (no real file can be under one), else the path itself."""
+    parent = os.path.dirname(path)
+    return parent if parent and os.path.isfile(parent) else path
 
 
 def wal_stat(path: str) -> os.stat_result | None:

@@ -57,6 +57,7 @@ from hage.extension_api import (
     Found,
     Hage,
     LookedBack,
+    store_file,
 )
 
 from . import artifacts
@@ -1420,7 +1421,7 @@ def register(hage: Hage) -> None:
         """The transcript is there; no byte of it is read."""
         form = hage.sessions.get(sid)
         path = form.get("transcript") if form else None
-        return bool(path) and os.path.isfile(path)
+        return bool(path) and os.path.isfile(store_file(path))
 
     def extract(batch: Batch, store: Finds) -> None:
         store_batch(index(), hage.sessions.get(batch.session_id), batch)

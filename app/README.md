@@ -92,6 +92,7 @@ node`).
 | `agy` | the Antigravity CLI, on `PATH` (or set `HAGE_AGY`) | no new, resumed or reopened agy sessions |
 | `codex` | `brew install --cask codex` or `npm install -g @openai/codex` (or set `HAGE_CODEX`) | no new, resumed, forked or reopened codex sessions; hage still finds and reads them |
 | `cursor-agent` (optional) | `curl https://cursor.com/install -fsS \| bash` (or set `HAGE_CURSOR`), signed in with `cursor-agent login` | no new, resumed or reopened cursor-agent sessions (creating and resuming need `cursor-agent acp`, and a sign-in); hage still finds and reads them. hage's own sessions keep their Cursor settings in `<hage home>/cursor/config`, not in `~/.cursor`. A plan that a session in plan mode makes is a Question ask (approve or reject). A model the list of `cursor-agent --list-models` does not name is refused before the start, and leaves no session row. A session hage created is read from its own store (`acp-sessions/<id>/store.db`), so its turns, Activity, artifacts, branch and handoff work as for a foreign chat; a turn ends when its ACP prompt ends. A turn that Cursor answers only with its plan refusal (`Upgrade your plan to continue`) or its usage limit (`Your team has reached its usage limit …`) ends as an error, not as a reply: the row shows the error, and `hage watch` shows Cursor's text. Cursor writes no store for a refused turn, so `hage read`, `hage activity` and `hage watch` show it from hage's journal: its prompt and Cursor's text, in its place between the stored turns. A driven chat with no model starts on Cursor's default, which a plan can refuse; give it a model the plan can use. Reading needs no binary: the chats are in `$CURSOR_CONFIG_DIR` (else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`) and the transcripts in `$CURSOR_DATA_DIR` (else `~/.cursor`). Subagents, background jobs, the plan, the branch and skill uses are read from the chat's store; a store in a format hage does not read (`hage doctor`, `cursor-store`), or no store at all, shows none of them, and its chats show the transcript only, marked "reduced fidelity" in `hage ls`, `hage read` and the web session panel. On Linux (measured on cursor-agent 2026.12.02 in a container, no sign-in: [cursor-linux](../docs/research/cursor-linux.md)) the paths are the same; sign-in is the file `~/.config/cursor/auth.json` unless a desktop session has a keyring. A running Cursor chat is not matched to its process (`hage doctor`, `cursor-live`), so it shows as not live. |
+| `opencode` (optional) | `curl -fsSL https://opencode.ai/install \| bash` (or set `HAGE_OPENCODE`) | hage cannot say when the installed opencode is newer than the one it was tested with. It reads the sessions in opencode's store, `opencode.db`, with no binary (see "hage extensions", `opencode`). hage creates, prompts and resumes no opencode session yet |
 | `claude` (optional) | `npm install -g @anthropic-ai/claude-code` | no Subject, Activity, History text or artifact descriptions, no reopening claude sessions (or set `HAGE_INFERENCE=off`) |
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
 | `herdr integration install cursor` (optional, with `herdr`) | Herdr's cursor hook, in `~/.cursor/hooks.json` (`herdr integration status` lists cursor as `current`) | **Focus in Herdr** does not find a cursor-agent chat that starts in a pane; hage still starts and moves one there |
@@ -217,6 +218,7 @@ nothing else: no feature becomes unavailable.
 | agy | not tested yet | |
 | codex | not tested yet | |
 | cursor | not tested yet | |
+| opencode | not tested yet | |
 
 ### Upgrade
 
@@ -516,7 +518,7 @@ On macOS, `hage daemon install` writes a LaunchAgent for the daemon and loads it
 `~/Library/LaunchAgents/com.hage.daemon.plist` (`HAGE_LAUNCH_AGENTS_DIR` names another folder). The
 job runs `python -m hage daemon`, so the daemon starts at login and comes back after a crash. The
 plist holds the `PATH` of the shell that ran the install, and the paths of the agent binaries that
-shell sets: `HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_PI_ACP` and `HAGE_PI`. A
+shell sets: `HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_OPENCODE`, `HAGE_PI_ACP` and `HAGE_PI`. A
 launchd job does not inherit the shell's environment, so the daemon would not see them otherwise.
 No other `HAGE_*` variable is written: set it in the plist yourself if you need it.
 
@@ -549,7 +551,7 @@ For a daemon plist that you write yourself, write one in `~/Library/LaunchAgents
 
 - `EnvironmentVariables` → `PATH`: launchd gives a short `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`).
   Put the folders of the agent binaries, `node` and `claude` on it, or set the `HAGE_*` paths of
-  the agents (`HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_PI_ACP`, `HAGE_PI`;
+  the agents (`HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_OPENCODE`, `HAGE_PI_ACP`, `HAGE_PI`;
   see "Configuration"). Set `HAGE_HOME` only for a home other than `~/.hage`. Then run
   `hage doctor` with the same environment.
 - `ProcessType` → `Interactive`, for `hage web` only (`hage web install` writes it): the job and
@@ -1327,6 +1329,7 @@ can and says which (`session.prompt` returns `sent`):
 | pi | **queued** as the next turn (pi-acp) |
 | codex | **steers** the running turn (`turn/steer`, in hage's own app-server session) once the turn's id is known; when no turn runs, or its id is not known yet, hage starts a turn, and codex's own queue can hold it behind the running turn |
 | cursor | **queued** as the next turn (hage holds it; cursor cancels a running turn on a second prompt, so hage never sends one) |
+| opencode | none: hage prompts no opencode session yet |
 
 A plain prompt into a running claude turn can fold into it, so hage never sends one. A steer is no
 turn: it shows inside the running turn, marked **steered** in the History, and the agent does not
@@ -1414,6 +1417,8 @@ one writer: two processes on it never see each other's turns and damage its reco
 | `HAGE_AGY` | Path to `agy` if it is not on `PATH`. |
 | `HAGE_CODEX` | Path to `codex` if it is not on `PATH`; hage runs `codex app-server` from it. |
 | `HAGE_CURSOR` | Path to `cursor-agent` if it is not on `PATH`. |
+| `HAGE_OPENCODE` | Path to `opencode` if it is not on `PATH`. |
+| `OPENCODE_DB` | opencode's own variable: the store hage reads opencode's sessions from. A relative name is in opencode's data folder; `:memory:` is no file, so hage reads no session. Unset, hage reads `$XDG_DATA_HOME/opencode/opencode.db`, else `~/.local/share/opencode/opencode.db`. |
 | `HAGE_PI_ACP` | Path to `pi-acp` if it is not on `PATH`. |
 | `HAGE_PI` | Path to the `pi` (0.81 or later) that pi-acp runs, if it is not on `PATH`. |
 | `HAGE_CODEX_QUEUE_HOME` | For a custom hage home, set this to `CODEX_HOME` to permit queue sends; tests set both to a scratch directory. |
@@ -1790,6 +1795,10 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 129 adds `data-plate-h` to the `<svg>` of the view `ctx.node`: the height of the node's
   plate, which sits at the svg's top left; the rest of the svg's height is the room for the
   node's strip. The built-in `lanes` joins its family lines to the plate with it.
+  Level 130 adds `store_file(path)` to `hage.extension_api`: the file to stat for a session's read
+  path. An agent that keeps every session in one store file gives each session the read path
+  `<store file>/<key>`; the helper gives the store file for such a path, else the path. Stat or
+  size a read path through it.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2551,6 +2560,16 @@ daemon halves changed, the page does not reload.
   hage's omp extension (`hage hook install --agent omp`). Its `hage doctor` group is `omp`
   (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`). `hage extensions off omp` switches omp
   off at the next daemon start.
+
+- **`opencode`** (daemon half only, an adapter extension, `order` 70): the opencode coding agent,
+  read only. hage lists every top-level session of opencode's store (`opencode.db`, found by
+  `OPENCODE_DB`, else `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`) with its folder
+  and title, and shows its turns and tool calls, a running call included. A subagent's child
+  session is not listed. hage opens the store read-only, in place. hage creates, prompts and
+  resumes no opencode session, and shows no live opencode session, yet. Its `hage doctor` group is
+  `opencode` (`opencode`, `opencode-db`, `opencode-store`): `opencode-store` says `broken` for a
+  store hage cannot read, and warns when the store is newer than the one hage was tested with
+  (hage then reads on). `hage extensions off opencode` switches it off at the next daemon start.
 
 - **`pi`** (daemon half only, an adapter extension): the pi coding agent. hage drives pi through
   `pi-acp` and sees a pi it did not start through hage's pi extension (`hage hook install
