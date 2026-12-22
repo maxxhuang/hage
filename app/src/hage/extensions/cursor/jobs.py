@@ -3,7 +3,8 @@
 A shell call that moves to the background has a result with the shell id (field 9) and its pid
 (field 11). Its output goes to `projects/<slug>/terminals/<n>.txt`: a header between `---` lines,
 the output, and a footer with `exit_code`, `elapsed_ms` and `ended_at` once it ends. Measured on
-cursor-agent 2026.11.22-e9042b2 (`docs/research/cursor-column.md` §9).
+cursor-agent 2026.11.22-e9042b2 (`docs/research/cursor-column.md` §9). A killed job's footer has
+`exit_code: unknown` (cursor-agent 2026.12.15, #1033).
 """
 
 from __future__ import annotations
@@ -59,8 +60,8 @@ def background_jobs(store: Store, projects: str) -> list[dict[str, Any]]:
 def _terminal(
     projects: str, job_id: str, pid: int | None
 ) -> tuple[str, int | None, float | None, str | None]:
-    """A footer with `exit_code: unknown` is a killed job.
-    No file: `ended`, as nothing records the job."""
+    """No footer: `running` while the pid runs or is unknown, else `ended`. Footer: by exit code,
+    `unknown` = `stopped`. No file: `ended`, as nothing records the job."""
     found = glob.glob(os.path.join(glob.escape(projects), "*", "terminals", f"{job_id}.txt"))
     if not found:
         return "ended", None, None, None

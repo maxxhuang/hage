@@ -1213,7 +1213,8 @@ def test_a_killed_background_shell_is_stopped(adapter, roots):
     footer = "---\nexit_code: unknown\nelapsed_ms: 24221\nended_at: 2026-12-22T09:37:14.404Z\n---\n"
     terminal(projects, "419292", "---\npid: 312\nstatus: failed\n---\nslept\n\n" + footer)
     (job,) = adapter.background_jobs(str(transcript(projects, CHAT)), CHAT)
-    assert job["state"] == "stopped" and job["exitCode"] is None and job["endedAt"] > 0
+    assert job["state"] == "stopped" and job["exitCode"] is None
+    assert job["endedAt"] == datetime(2026, 12, 22, 9, 37, 14, 404000, tzinfo=UTC).timestamp()
     assert job["output"] == "slept"
 
 
