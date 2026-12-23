@@ -4193,7 +4193,7 @@ async def test_a_cursor_chat_moved_to_a_pane_resumes_the_same_chat_after_sigterm
         pytest.skip("cursor-agent or tmux: not found")
     adapter = CursorAdapter()
     first, second = (f"hage816-{uuid.uuid4().hex[:8]}" for _ in range(2))
-    argv = ["cursor-agent", "--trust", "--force"]
+    argv = ["cursor-agent", "--trust", "--force", "--model", CURSOR_TEST_MODEL]
     _tmux(first, "new-session", "-d", "-x", "200", "-y", "50", "-c", str(workdir), shlex.join(argv))
     pid = int(_tmux(first, "display-message", "-p", "#{pane_pid}").strip())
     reaper.track_tree(pid)
