@@ -68,13 +68,14 @@ from .store import (
     STORE_KEY,
     TESTED_MARKER,
     TURN_SPAN,
+    SignIn,
     Store,
     StoreFormatError,
-    has_credential,
     holds_session,
     member_path,
     next_turn_offset,
     session_updates,
+    sign_in_of,
     snapshot,
     split_member,
     store_path,
@@ -179,6 +180,11 @@ UNGATED_NOTE = (
     "hage sets no policy: OpenCode's own rules decide, and a call it does not ask about runs"
 )
 SIGN_IN = "{env} {command} auth login --standalone"
+NO_SIGN_IN = {
+    SignIn.NO_STORE: "hage's OpenCode store does not exist yet",
+    SignIn.NONE: "hage's OpenCode store has no active sign-in",
+    SignIn.UNREADABLE: "hage could not read the sign-ins of its OpenCode store",
+}
 LOGIN_NOTE = (
     "warn: {why}. Sign in with `{login}`; a provider that a config file or an environment"
     " variable sets is not seen here"
@@ -827,19 +833,16 @@ class OpencodeAdapter(AgentAdapter):
     def _login_found(self, paths: Any) -> Found:
         looked_for = "a sign-in in hage's OpenCode store"
         home = OpencodeHome.under(getattr(paths, "home", None) or self.hage_home)
-        signed = has_credential(str(home.store))
-        if signed:
+        signed = sign_in_of(str(home.store))
+        if signed is SignIn.SIGNED_IN:
             return Found("ok", looked_for, "signed in")
         login = SIGN_IN.format(
             env=" ".join(f"{k}={shlex.quote(v)}" for k, v in home.env().items()),
             command=shlex.quote(self.command),
         )
-        why = (
-            "hage's OpenCode store does not exist yet"
-            if signed is None
-            else "hage's OpenCode store has no active sign-in"
+        return Found(
+            "unknown", looked_for, reason=LOGIN_NOTE.format(why=NO_SIGN_IN[signed], login=login)
         )
-        return Found("unknown", looked_for, reason=LOGIN_NOTE.format(why=why, login=login))
 
 
 async def _answered(

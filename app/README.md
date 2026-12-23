@@ -2628,10 +2628,10 @@ daemon halves changed, the page does not reload.
   session, and hage's claude hook does not load there. Its `hage doctor` group is `opencode`
   (`opencode`, `opencode-db`, `opencode-store`, `opencode-login`): `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
-  (hage then reads on); `opencode-login` warns when hage's store has no active sign-in, and
-  prints the command (a provider set only by an environment variable or a config file is not in
-  the store, and the warning says so). `hage extensions off opencode` switches it off at the
-  next daemon start.
+  (hage then reads on); `opencode-login` warns when hage's store has no active sign-in, does not
+  exist yet or cannot be read (the warning says which), and prints the command (a provider set
+  only by an environment variable or a config file is not in the store, and the warning says so).
+  `hage extensions off opencode` switches it off at the next daemon start.
 
 - **`pi`** (daemon half only, an adapter extension): the pi coding agent. hage drives pi through
   `pi-acp` and sees a pi it did not start through hage's pi extension (`hage hook install

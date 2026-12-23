@@ -1039,6 +1039,24 @@ def test_doctor_warns_when_hage_has_no_opencode_store_yet(tmp_path):
     assert not adapter.home.root.exists()
 
 
+@pytest.mark.parametrize(
+    "store", ["not a database", None], ids=["not sqlite", "no credential table"]
+)
+def test_doctor_says_when_hages_store_cannot_be_read_for_a_sign_in(tmp_path, store):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    adapter.hage_home = tmp_path / "hage"
+    adapter.home.store.parent.mkdir(parents=True)
+    if store is None:
+        sqlite3.connect(adapter.home.store).close()
+    else:
+        adapter.home.store.write_text(store)
+    found = adapter._login_found(None)
+    assert found.state == "unknown"
+    assert "could not read the sign-ins" in found.reason
+    assert "does not exist yet" not in found.reason
+    assert "opencode auth login --standalone" in found.reason
+
+
 def test_the_login_check_uses_the_home_the_doctor_is_given(tmp_path):
     adapter = OpencodeAdapter(str(tmp_path / "none.db"))
     other = tmp_path / "other"
