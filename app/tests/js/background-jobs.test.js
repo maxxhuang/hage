@@ -289,3 +289,47 @@ test("the +N more line's hover card lists the folded jobs", async () => {
   const text = host.edgePart(more).card().map((n) => n.textContent).join(" | ");
   assert.match(text, /^2 more jobs \| job 4 · job 5 \| click: open its session at Activity$/);
 });
+
+// The box of a path made of M, V, H and Q steps, as the Tab draws it.
+function pathBox(d) {
+  const xs = [], ys = [];
+  for (const [, cmd, args] of d.matchAll(/([MVHQ])([^MVHQ]*)/g)) {
+    const n = args.trim().split(/[\s,]+/).map(Number);
+    if (cmd === "V") ys.push(...n);
+    else if (cmd === "H") xs.push(...n);
+    else n.forEach((v, i) => (i % 2 ? ys : xs).push(v));
+  }
+  return {x: Math.min(...xs), y: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys)};
+}
+const rectBox = (a) => ({x: a.x, y: a.y, r: a.x + a.width, b: a.y + a.height});
+const meets = (p, q) => p.x < q.r && q.x < p.r && p.y < q.b && q.y < p.b;
+
+test("the subagent Tab covers no job pill and no +N more line, for one job and for six", async () => {
+  const sub = {id: "a1", state: "running", startedAt: 1, description: "probe"};
+  for (const [sid, n] of [["t_1", 1], ["t_5", 5], ["t_6", 6]]) {
+    const jobs = Array.from({length: n}, (_, i) => job(`j${i}`, `a long job label number ${i}`, 300 + i));
+    const x = session({id: sid, jobs: running(...jobs), subagents: [sub]});
+    const {host} = await panel({sid, field: fieldOf([x], {subagentNodes: "tab"})});
+    for (const sc of [1, 2]) {
+      const g = node(host, x, sc);
+      const [tab] = find(g, cls("tab"));
+      assert.ok(tab, `${n} jobs at ${sc}: no Tab`);
+      const tb = pathBox(tab.attrs.d);
+      const [rail] = jobRail(g);
+      const marks = [...find(rail, cls("jpill")), ...find(rail, cls("jn-hit"))].map((r) => rectBox(r.attrs));
+      assert.equal(marks.length, n > 5 ? 5 : n);
+      for (const m of marks) assert.ok(!meets(tb, m), `${n} jobs at ${sc}: Tab ${JSON.stringify(tb)} covers ${JSON.stringify(m)}`);
+    }
+  }
+});
+
+test("with no job, the subagent Tab still hangs from the face's bottom border", async () => {
+  const sub = {id: "a1", state: "running", startedAt: 1, description: "probe"};
+  const x = session({id: "t_0", jobs: null, subagents: [sub]});
+  const {host} = await panel({sid: "t_0", field: fieldOf([x], {subagentNodes: "tab"})});
+  const g = node(host, x);
+  assert.equal(g.L.room, 0);
+  const faceBottom = g.L.h, tabTop = faceBottom - 1;
+  const [tab] = find(g, cls("tab"));
+  assert.equal(pathBox(tab.attrs.d).y, tabTop);
+});

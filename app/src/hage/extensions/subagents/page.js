@@ -108,7 +108,10 @@ function edge(hage) {
   function draw(x, at, ctx) {
     const subs = subsOf(x, ctx);
     if (!subs.length) return null;
-    const s = ctx.svg, {l, b, w, sc} = at, style = styleOf(ctx), g = s("g", {class: `subs subs-${style}`});
+    const s = ctx.svg, {l, w, sc} = at, style = styleOf(ctx), g = s("g", {class: `subs subs-${style}`});
+    // Beads sit on the face's bottom border; the Rail and the Tab hang under the edges before
+    // them, such as the job rail, as the host stacks their rooms.
+    const b = style === "beads" ? at.b : ctx.room?.t ?? at.b;
     const x0 = l + 0.5 * PH_BASE * sc;
     const node = (sub, ...kids) => ctx.part(s("g", {class: "subn" + (ctx.focus?.subagent === sub.id ? " subn-focus" : ""),
       dataset: {sub: sub.id}}, kids));
@@ -137,8 +140,6 @@ function edge(hage) {
       return g;
     }
     if (style === "rail") {
-      // Under the edges before it, as the host stacks their rooms.
-      const b = ctx.room?.t ?? at.b;
       const ph = 17 * sc, gap = (T.PILL - 17) * sc, pl = x0 + 11 * sc, pw = l + w - pl;
       const {rows, more} = T.rail(subs);
       const cy = (i) => b + T.RAIL_TOP * sc + i * (ph + gap) + ph / 2;

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
 from hage.extension_api import API_LEVEL
-from hage.extension_host import ExtensionHost
+from hage.extension_host import BUILTINS, ExtensionHost
 from hage.paths import Paths
 
 
@@ -191,6 +192,26 @@ def test_wants_load_after_the_wanted_one_when_it_is_there_and_drop_nothing_when_
         "gone": ("off", None),
     }
     assert {r["id"]: r["wants"] for r in host.rows()}["mail"] == ["zeta"]
+
+
+def test_subagents_loads_after_background_jobs_so_its_node_marks_hang_under_the_job_rail(
+    paths: Paths, tmp_path: Path
+):
+    """Page edges stack in load order: the subagent Tab and Rail sit under the job rail (#916)."""
+    host = ExtensionHost(paths)
+    host.load()
+    loaded = list(host.current.loaded)
+    assert loaded.index("background-jobs") < loaded.index("subagents")
+
+    builtins = tmp_path / "builtins"
+    shutil.copytree(BUILTINS / "subagents", builtins / "subagents")
+    shutil.copytree(BUILTINS / "background-jobs", paths.home / "extensions" / "background-jobs")
+    host = host_for(paths, builtins)
+    host.load()
+    assert list(host.current.loaded) == ["background-jobs", "subagents"]
+    host.set_disabled("background-jobs", True)
+    host.load()
+    assert list(host.current.loaded) == ["subagents"]
 
 
 def test_wants_is_a_list_of_ids(paths: Paths):
