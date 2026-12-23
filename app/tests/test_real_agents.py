@@ -3480,9 +3480,8 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
     isolated, workdir, cursor_home
 ) -> None:
     """A chat hage creates over ACP keeps its turns in its store (#860, #861, #866). Its turn ends
-    at the ACP turn's end, and a read after a resume gives each turn the resume added, with the
-    reply text the agent streamed. The run's HOME is the scratch `cursor_home`; compaction is not
-    measured here (a gap, #867)."""
+    at the ACP turn's end, and a read after a resume gives the turn the resume added. The run's
+    HOME is the scratch `cursor_home`; compaction is not measured here (a gap, #867)."""
     from hage.extensions.cursor import store as cursor_store
     from hage.extensions.cursor.adapter import CursorAdapter
     from hage.turns import PendingEnd, scan_transcript
