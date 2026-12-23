@@ -1,10 +1,3 @@
-"""Claude Code sessions that OpenCode's `claude-agent` provider drives are not claude sessions (#1012).
-
-Claude Code records the program that drives it (`CLAUDE_CODE_ENTRYPOINT`) as `entrypoint` on each
-transcript record that has a `cwd` and in its heartbeat file. Measured with claude 2.1.311: the
-provider's child has the value `opencode`.
-"""
-
 from __future__ import annotations
 
 import json

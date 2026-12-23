@@ -9,11 +9,11 @@
 #   Exit 0 only on "DONE CHECK: PASS"; 1 on a failed check; 2 when the walk could not be set up,
 #   or when a process of the instance is left over at the end.
 #
-# `claude` runs with the instance HOME, never signs in and makes no model call. It always gets
-# CLAUDE_CODE_ENTRYPOINT explicitly. The script stops only the pids it recorded.
+# `claude` runs with the instance HOME, never signs in and makes no model call.
+# The script stops only the pids it recorded.
 set -uo pipefail
 
-usage() { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '6,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 CL="${CLAUDE_BIN:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -71,7 +71,7 @@ opencode_argv() {
     --tools= --setting-sources= --strict-mcp-config --permission-mode=dontAsk \
     --include-partial-messages "--session-id=$1" --settings '{"disableAllHooks":true}'
 }
-# Fills the array named $1 with opencode_argv "$2" (bash 3.2 has no mapfile).
+# bash 3.2 has no mapfile.
 read_argv() {
   local line
   eval "$1=()"
@@ -79,11 +79,9 @@ read_argv() {
 }
 claude_env() { env -i PATH="$CL_PATH" HOME="$CH" CLAUDE_CODE_ENTRYPOINT="$1" TERM=dumb LANG=en_US.UTF-8 "${@:2}"; }
 
-# The transcript that holds the marker text, else empty.
 transcript_with() { grep -rlF --include='*.jsonl' "$1" "$PROJECTS" 2>/dev/null | head -1; }
 
-# Sweeps, then writes the `hage ls` rows to $OUT/ls-<n>.json. Sets UNATTRIBUTED (claude processes
-# hage cannot name; the machine's own claude processes count too, so only a change is read).
+# The machine's own claude processes count in UNATTRIBUTED, so only a change is read.
 SWEEPS=0
 sweep() {
   SWEEPS=$((SWEEPS + 1))
@@ -92,7 +90,6 @@ sweep() {
   UNATTRIBUTED=$(sed -n 's/^ *\([0-9][0-9]*\) live claude process(es) could not be matched.*/\1/p' "$OUT/discover-$SWEEPS.txt" | head -1)
   UNATTRIBUTED=${UNATTRIBUTED:-0}
 }
-# The row of the claude session $1 in the last sweep: "live", "listed" (a row, not live) or "none".
 row_of() {
   python3 - "$OUT/ls-$SWEEPS.json" "$1" <<'PY'
 import json, sys
@@ -143,7 +140,6 @@ say "instance: $HV_ROOT; evidence: $EVIDENCE"
 grep -q 'hage-permission-request' "$CH/.claude/settings.json" || setup_fail "hage's claude hook is not in the instance's user settings"
 say "hage's claude hook is installed in $CH/.claude/settings.json"
 
-# --- A: the reader ---------------------------------------------------------------------------
 MARK_OC="hv-ca-opencode-$$-$RANDOM"
 MARK_CTL="hv-ca-control-$$-$RANDOM"
 SID_RUN=$(python3 -c 'import uuid; print(uuid.uuid4())')
@@ -181,22 +177,19 @@ else
   fail "A2 reader: the OpenCode transcript $ID_OC (entrypoint opencode) is a claude row ($STATE_OC)"
 fi
 
-# --- C: the hook -----------------------------------------------------------------------------
-# hage's answer to SessionStart is its standing text: claude records it as a hook_additional_context
-# attachment. The control run has it; the OpenCode-argv run (--setting-sources=) has none.
-STANDING="hage message send"
-if grep -q '"hook_additional_context"' "$T_CTL" && grep -qF "$STANDING" "$T_CTL"; then
+# The OpenCode-argv run (--setting-sources=) loads no user settings, so it has none.
+STANDING_TEXT="hage message send"
+if grep -q '"hook_additional_context"' "$T_CTL" && grep -qF "$STANDING_TEXT" "$T_CTL"; then
   pass "C1 hook: the control run's transcript holds hage's SessionStart answer (hook_additional_context with the standing text)"
 else
   fail "C1 hook: the control run's transcript has no hook_additional_context with hage's standing text"
 fi
-if ! grep -q '"hook_additional_context"' "$T_OC" && ! grep -qF "$STANDING" "$T_OC"; then
+if ! grep -q '"hook_additional_context"' "$T_OC" && ! grep -qF "$STANDING_TEXT" "$T_OC"; then
   pass "C2 hook: the OpenCode-argv run's transcript holds no answer from hage's hook"
 else
   fail "C2 hook: the OpenCode-argv run's transcript holds an answer from hage's hook"
 fi
 
-# --- B: the process scan -----------------------------------------------------------------------
 sweep
 BASE=$UNATTRIBUTED
 say "B: baseline before the live processes: $BASE live claude process(es) hage cannot name (the machine's own)"

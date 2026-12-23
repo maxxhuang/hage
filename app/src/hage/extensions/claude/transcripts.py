@@ -40,8 +40,7 @@ OPENCODE_ENTRYPOINT = "opencode"
 def claude_identity(path: str) -> tuple[str | None, str | None]:
     """`sessionId` is in the first record; `cwd` is not, and the directory slug cannot
     be reversed — the encoding replaces `.` and `_` as well as `/`. So read on until a
-    record carries a real one. A transcript that OpenCode's provider drove names no
-    session: OpenCode's own session shows the same turns (#1012)."""
+    record carries a real one."""
     session_id = cwd = None
     for record in head_records(path, limit=24):
         if record.get("entrypoint") == OPENCODE_ENTRYPOINT:

@@ -187,8 +187,7 @@ def driven_by_opencode(beat: dict[str, Any] | None) -> bool:
 
 
 class ClaudeSignature(ProcessSignature):
-    """hage's own model calls run `claude` with `NO_SESSION_PERSISTENCE`: no session's process.
-    OpenCode's provider drives a `claude` that is no session of hage's either (#1012)."""
+    """hage's own model calls run `claude` with `NO_SESSION_PERSISTENCE`: no session's process."""
 
     def matches(self, handle: ProcessHandle) -> bool:
         return (
