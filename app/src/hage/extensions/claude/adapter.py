@@ -74,13 +74,13 @@ from . import schedules as claude_schedules
 from . import skills as claude_skills
 from . import subagents as claude_subagents
 from .transcripts import (
-    OPENCODE_ENTRYPOINT,
     claude_branch,
     claude_identity,
     claude_records,
     claude_reported_model,
     claude_scheduled_prompt,
     claude_updates,
+    driven_by_opencode,
 )
 
 log = logging.getLogger(__name__)
@@ -173,17 +173,13 @@ def _dialog(paths: Any) -> Found:
     return Found("ok", looked_for, state["settings"])
 
 
-def heartbeat(pid: int) -> dict[str, Any] | None:
-    path = Path(os.path.expanduser(HEARTBEAT_ROOT)) / f"{pid}.json"
-    try:
-        beat = json.loads(path.read_text())
-    except OSError, ValueError:
-        return None
-    return beat if isinstance(beat, dict) else None
+def _heartbeat(pid: int) -> dict[str, Any] | None:
+    return claude_channel.entry(Path(os.path.expanduser(HEARTBEAT_ROOT)), pid)
 
 
-def driven_by_opencode(beat: dict[str, Any] | None) -> bool:
-    return beat is not None and beat.get("entrypoint") == OPENCODE_ENTRYPOINT
+def _opencode_process(pid: int) -> bool:
+    beat = _heartbeat(pid)
+    return beat is not None and driven_by_opencode(beat)
 
 
 class ClaudeSignature(ProcessSignature):
@@ -193,7 +189,7 @@ class ClaudeSignature(ProcessSignature):
         return (
             super().matches(handle)
             and NO_SESSION_PERSISTENCE not in handle.argv
-            and not driven_by_opencode(heartbeat(handle.pid))
+            and not _opencode_process(handle.pid)
         )
 
 
@@ -764,7 +760,7 @@ class ClaudeAdapter(AgentAdapter):
         """
         if NO_SESSION_PERSISTENCE in handle.argv:
             return None
-        beat = heartbeat(handle.pid)
+        beat = _heartbeat(handle.pid)
         if beat is None or driven_by_opencode(beat):
             return None
         session_id = beat.get("sessionId")

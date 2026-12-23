@@ -79,7 +79,7 @@ def test_the_inventory_leaves_out_a_transcript_the_opencode_provider_wrote(home)
 
 
 @pytest.mark.parametrize("entrypoint", ["cli", "sdk-cli", "sdk-ts", None])
-def test_a_process_of_another_program_is_a_claude_session(home, entrypoint):
+def test_a_claude_whose_entrypoint_is_not_opencode_is_a_claude_session(home, entrypoint):
     write_heartbeat(home, 321, "ses-1", entrypoint)
     handle = ProcessHandle(pid=321, argv=("claude",))
     adapter = ClaudeAdapter()
