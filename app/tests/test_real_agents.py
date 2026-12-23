@@ -3523,23 +3523,36 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
     assert turn["end_reason"] == "completed" and turn["end_offset"] is not None
     assert "ALPHA" in (turn["final_text"] or "")
 
+    replies: list[str] = []
+
+    def collect_reply(frame: dict[str, Any]) -> None:
+        update = frame.get("update") or {}
+        if update.get("sessionUpdate") == "agent_message_chunk":
+            replies[-1] += (update.get("content") or {}).get("text") or ""
+
     resumed = await adapter().resume_session(
         agent_session_id=chat_id,
         cwd=str(workdir),
         mode="default",
         config={"model": CURSOR_TEST_MODEL},
-        on_update=lambda frame: None,
+        on_update=collect_reply,
         on_permission=allow,
         hage_session_id="cursor-store-real",
     )
     try:
-        stop = await within(
-            TURN_LIMIT,
-            "cursor-agent",
-            "one turn after a resume",
-            resumed.prompt("Reply with the single word BRAVO, and nothing else."),
-        )
-        assert stop == "end_turn"
+        # cursor-agent can end a later turn with thoughts and no reply text, in its ACP stream and
+        # its store alike (measured on cursor-agent 2026.12.04 and 2026.12.15, #1069), so the turn is asked again.
+        for _ in range(3):
+            replies.append("")
+            stop = await within(
+                TURN_LIMIT,
+                "cursor-agent",
+                "one turn after a resume",
+                resumed.prompt("Reply with the single word BRAVO, and nothing else."),
+            )
+            assert stop == "end_turn"
+            if replies[-1].strip():
+                break
     finally:
         await resumed.stop()
     two = scan_transcript(adapter(), store, one.state, live=False, pendings=[ended])
@@ -3548,9 +3561,10 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
         for u in cursor_store.chat_updates(store, chat_id)
         if u["sessionUpdate"] == "user_message_chunk"
     ]
-    assert len(prompts) == 2 and "BRAVO" in prompts[1]
+    assert len(prompts) == 1 + len(replies) and "BRAVO" in prompts[-1]
     newest = [t for t in two.changed if t["start_offset"] > turn["start_offset"]]
-    assert newest and "BRAVO" in (newest[-1]["final_text"] or "")
+    assert [(t["final_text"] or "").strip() for t in newest] == [r.strip() for r in replies]
+    assert replies[-1].strip()
     assert newest[-1]["end_reason"] == "completed"
 
 
