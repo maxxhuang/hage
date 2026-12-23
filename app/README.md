@@ -4075,7 +4075,8 @@ in** hage.
   resumed with `--resume=<id>` and keeps its pane by pane id; a flag-less terminal chat moves
   gated, with no `--force`). A new cursor chat refuses a model or effort: its `--model` would change
   the default model of the user's own Cursor. A moved chat keeps its own model and effort, so its
-  resume takes none. The trust dialog is answered in the pane. A first prompt with a line break
+  resume takes none. The trust dialog is answered in the pane; a folder that a gated Cursor
+  session hage drives has used is already trusted, so no dialog shows. A first prompt with a line break
   waits until Herdr says the chat is named (after the dialog is answered), up to 60 s, then is
   typed in. With no Herdr cursor integration it is not typed at all: it stays unsent at once. pi stays greyed out. For omp and agy the id is learned: the row waits until Herdr
   says which session the agent in its pane named. hage names that agent `hage-<session id>`,
@@ -4094,7 +4095,7 @@ in** hage.
   fork into a pane and Move to Herdr put the same flags on the resume (cursor's resume takes none: the chat keeps its own); the resume command
   (`terminal.resume`, **Open in Herdr**) restates the stored `model` and `effort` too (pi
   `--model`, `--thinking`), and leaves out a key with no flag.
-- **Dialogs.** hage never answers a trust dialog. Until the agent is seen running, the row says
+- **Dialogs.** hage never answers a trust dialog in a pane. Until the agent is seen running, the row says
   **starting in its pane**, or **waiting in its pane** when Herdr reports the pane blocked; the
   panel has **Focus in Herdr**.
 - **Asks** are shown as for a foreign session: claude's can be answered here or in the pane, and
@@ -5744,7 +5745,11 @@ though listed as available, is **refused from every state and through both chann
 inheriting it, which is the one thing the app must not do. Pass `--mode default` for a
 mode that actually gates. That is claude and omp. cursor's `auto` is `cursor-agent --force`
 (no ask at all); its `default` gates a shell command, a write outside the folder and a web
-fetch. agy has two modes, `accept-edits` (the
+fetch. cursor's `default` and `plan` start as `cursor-agent --trust acp`: without a trust flag,
+cursor-agent refuses to start in a folder that Cursor has not trusted. `--trust` marks the folder
+trusted in your Cursor data folder (`$CURSOR_DATA_DIR`, else `~/.cursor`), so a `cursor-agent`
+that you start there later shows no trust dialog. `--force` trusts the folder for its process
+only. agy has two modes, `accept-edits` (the
 default) and `plan`, and neither changes its gate: hage asks about the tools on its list
 (see below).
 

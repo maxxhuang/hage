@@ -80,6 +80,10 @@ Nothing blocks the plan. The model decision is the one new question.
   command" [D]). Root flags go **before** `acp`; the action reads them (`--force`, `--yolo`,
   `--workspace`, `--worktree`, `--trust`, `--api-key`, `--endpoint`) [S] (`index.js`, the `acp`
   command action).
+- Workspace trust [M] (cursor-agent 2026.12.15-99da7c2, 2026-12-23, #1057): with no trust flag,
+  `session/new` in a folder that Cursor has not trusted fails `-32600` "Workspace Trust Required:
+  <folder> is not trusted. ... start the ACP server with --trust, --yolo, or -f". hage starts a
+  gated process (`default`, `plan`) with `--trust` and an ungated one with `--force`.
 - `initialize` replies in 0.3 s [M]:
 
   ```json
@@ -101,7 +105,10 @@ Nothing blocks the plan. The model decision is the one new question.
 - Config folders [S][M]: `CURSOR_CONFIG_DIR` (else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`)
   holds `cli-config.json`, `acp-config.json`, `acp-sessions/` and `chats/`. `CURSOR_DATA_DIR`
   (else `~/.cursor`) holds `projects/<slug>/` (workspace trust, CLI transcripts, and the ACP
-  project hooks file). Sign-in survives a scratch `CURSOR_CONFIG_DIR` [M]. A scratch `HOME`
+  project hooks file). `--trust acp` writes `projects/<slug>/.workspace-trusted` there, and
+  the marker stays: a later interactive cursor-agent in that folder shows no
+  trust dialog. `--force acp` writes no marker and trusts the folder for its process only. A
+  refused `session/new` writes nothing [M] (2026.12.15-99da7c2, 2026-12-23, #1057). Sign-in survives a scratch `CURSOR_CONFIG_DIR` [M]. A scratch `HOME`
   loses it (`-32000` at `session/new`) [M]. For a test home (concerns 6 and 19): set both
   variables, never `HOME`.
 - Timing [M]: `session/new` 4 to 6 s; `session/load` about 4 s; the first reply of a one-word
