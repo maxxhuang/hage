@@ -291,7 +291,9 @@ allowlist in `~/.cursor/cli-config.json` applies (not measured here).
   writes a plan file and takes it as accepted [S]. So plan approval is a Question ask for hage,
   as omp's plan approval; a client that does not know the method gets an auto-accept.
 - Other Cursor notifications [S][D]: `cursor/update_todos`, `cursor/task`,
-  `cursor/generate_image`. hage can ignore them.
+  `cursor/generate_image`. hage can ignore them. Measured 2026-12-22 (#1022): `cursor/task` came
+  as a request with an id. The subagent ran on with a `-32601` reply and with an empty result
+  (hage's `ext_method` answers `{}`).
 
 ## 5. Standing text, commands, skills
 
@@ -310,11 +312,17 @@ allowlist in `~/.cursor/cli-config.json` applies (not measured here).
   sends the non-standard updates `subagent_spawned {subagentSessionId, name, task}` and
   `subagent_state_update {subagentSessionId, state}` (`completed`, `failed`, `cancelled`,
   `disconnected`), with `_meta.cursor {toolCallId, agentId, model}`, and streams each
-  subagent's own updates under its own session id. Not measured.
+  subagent's own updates under its own session id. Measured 2026-12-22 (cursor-agent
+  2026.12.15-99da7c2, #1022): with the `subagents` client capability, a background subagent sent
+  no `subagent_spawned` update. It came as a `task` tool call (`rawOutput.isBackground: true`)
+  and a `cursor/task` request. The turn ended while the subagent ran.
 - **Background shells** [S] (`background-completion-drain.ts`): after a turn, the prompt stays
   open while a "watched" shell runs, with a `Watching: <reason>` tool card; a completion runs a
   follow-up inside the same `session/prompt`. So a background job does not start a turn that
-  ACP does not show. Not measured.
+  ACP does not show. Measured 2026-12-22 (cursor-agent 2026.12.15-99da7c2, #1022): a watched job
+  kept the open `session/prompt` until it ended, with no `Watching` card and no update in
+  between, and the follow-up came in that prompt. An unwatched job did not keep the prompt open,
+  and no update came when it ended.
 
 ## 6. Models
 
@@ -438,9 +446,9 @@ For the hooks (#783):
 
 ## Not measured
 
+- Foreground subagent frames (`subagent_spawned`, `subagent_state_update`).
 - A fork made by copying `acp-sessions/<id>/` under a new id.
 - Many sessions in one process; a model change seen by a second open session.
-- Subagent frames (`subagent_spawned`) and background-shell follow-ups.
 - Web fetch, web search, MCP and delete asks (source only).
 - `--force` when a team admin turns Run Everything off.
 - The user's live allowlist under ACP.
