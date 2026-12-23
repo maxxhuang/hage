@@ -20,13 +20,14 @@ async def _new(paths: Paths) -> str:
     return (await call(paths, "session.new", {"agent": "fake", "cwd": "/w"}))["sessionId"]
 
 
-async def _held_turn(paths: Paths, adapter: FakeAdapter, sid: str) -> None:
-    adapter.created[-1].hold_turn()
+async def _held_turn(paths: Paths, adapter: FakeAdapter, sid: str) -> asyncio.Future[str]:
+    turn = adapter.created[-1].hold_turn()
     await call(paths, "session.prompt", {"sessionId": sid, "text": "long", "wait": False})
     for _ in range(100):
         if adapter.created[-1].prompts:
-            return
+            break
         await asyncio.sleep(0.01)
+    return turn
 
 
 async def test_a_daemon_stop_marks_each_session_it_drove_and_the_cut_turn(paths: Paths):
@@ -42,6 +43,54 @@ async def test_a_daemon_stop_marks_each_session_it_drove_and_the_cut_turn(paths:
         assert (await _row(paths, idle))["interrupted"]["turnCut"] is False
         assert (await _row(paths, busy))["interrupted"]["turnCut"] is True
         assert (await _row(paths, stopped))["interrupted"] is None, "a person stopped it"
+
+
+async def test_an_agent_that_exits_while_the_daemon_stops_is_marked_not_crashed(paths: Paths):
+    """A system restart stops the daemon and its agents together: an exit seen mid-stop is the
+    stop's, and a turn the lost connection failed first is still a cut turn."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        idle = await _new(paths)
+        idle_agent = adapter.created[-1]
+        busy = await _new(paths)
+        busy_agent = adapter.created[-1]
+        turn = await _held_turn(paths, adapter, busy)
+        close_models = d.models.close
+
+        async def agents_exit_mid_stop() -> None:
+            turn.set_exception(ConnectionError("Connection closed"))
+            for _ in range(5):
+                await asyncio.sleep(0)
+            for agent in (idle_agent, busy_agent):
+                agent.emit({"sessionUpdate": "session_exit", "reason": "exited (code 0)"})
+            await close_models()
+
+        d.models.close = agents_exit_mid_stop
+
+    async with running_daemon(paths, adapter):
+        for sid, cut in ((idle, False), (busy, True)):
+            row = await _row(paths, sid)
+            assert row["liveness"] != "exited-crashed"
+            assert row["interrupted"]["turnCut"] is cut
+
+
+async def test_a_session_a_person_stops_while_the_daemon_stops_is_not_marked(paths: Paths):
+    """The server still takes requests while it stops: Resume all must not start it again."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid = await _new(paths)
+        close_models = d.models.close
+
+        async def person_stops_mid_stop() -> None:
+            await call(paths, "session.stop", {"sessionId": sid})
+            await close_models()
+
+        d.models.close = person_stops_mid_stop
+
+    async with running_daemon(paths, adapter):
+        row = await _row(paths, sid)
+        assert row["liveness"] == "exited-clean"
+        assert row["interrupted"] is None, "a person stopped it"
 
 
 async def test_a_crashed_daemon_s_sessions_are_found_at_the_next_start(paths: Paths):
