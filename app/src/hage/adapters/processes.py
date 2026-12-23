@@ -1,9 +1,7 @@
 """The identity of a process and how to end one: PID and start time, never a name.
 
-An agent that starts child processes records them while its own process lives and ends what is
-left after it exits (concern 43). A PID alone can be reused, so every process is known by its PID
-and the start time `ps` gives it, and it is signalled only while both, and its command, still
-match.
+A PID alone can be reused, so a process is signalled only while its PID, the start time `ps` gives
+it and its command all still match.
 """
 
 from __future__ import annotations
@@ -87,7 +85,6 @@ def descendants(procs: Iterable[Proc], root: int) -> list[Proc]:
 
 
 def alive(procs: Sequence[Proc], table_now: Sequence[Proc]) -> list[Proc]:
-    """The `procs` that `table_now` still holds under the same PID, start time and command."""
     now = {proc.key: proc for proc in table_now}
     return [
         proc for proc in procs if (seen := now.get(proc.key)) is not None and seen.argv == proc.argv
@@ -119,7 +116,6 @@ async def end(
 
 
 def read_record(path: Path) -> dict[str, object]:
-    """A process record, or `{}` when the file is missing or not a JSON object."""
     try:
         stored = json.loads(path.read_text())
     except OSError, ValueError:

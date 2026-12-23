@@ -1,5 +1,4 @@
-"""The daemon drives OpenCode sessions (#1013): `hage new --agent opencode`, a prompt into a running
-turn, the gate's asks, a question, a cancel, a stop and a resume, over the fake `opencode acp`."""
+"""The daemon drives OpenCode sessions over the fake `opencode acp`."""
 
 from __future__ import annotations
 

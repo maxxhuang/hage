@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for `opencode acp` 2.6.6 (#1013): ACP over stdio, one JSON-RPC message per line.
-
-It has the facts hage's driven path depends on, as measured in `docs/research/opencode-acp.md`:
-`ses_` ids, a refused second prompt (`-32603`), `_session/steering` (`injected` in a turn,
-`promptRequired` when idle), a cancel that ends the held prompt `cancelled` and withdraws an open
-ask with `$/cancel_request`, form elicitation, and the `fork`, `load` and `resume` calls. A
-session lives in `--state` (a folder of JSON files), so a second process can load it.
+"""A stand-in for `opencode acp` 2.6.6, with the facts measured in `docs/research/opencode-acp.md`.
 
 Prompts, by their text:
   `hold`           runs until a cancel (`cancelled`) or a steer (`steered <text>`, then `end_turn`)
@@ -17,15 +11,12 @@ Prompts, by their text:
 
 Options:
   --log=PATH         append each message it reads to PATH, one JSON line each, and a `fake` line
-                     for each fact only it can see (`env`, `eof`)
-  --state=DIR        where sessions are kept (default: a folder under the temp dir of this pid)
+                     for each fact only it can see (`env`, `standing`, `eof`)
+  --state=DIR        where sessions are kept, so a second process can load them
   --tree=PATH        write `acp|child|grandchild <pid>` lines to PATH when the process starts a
                      child that starts a grandchild; they outlive this process
   --no-steering      do not offer `_session/steering`
-  --cancel-delay=S   answer a cancel after S seconds
   --ignore-cancel    never answer a cancel
-  --hold-eof=S       after stdin ends, stay S seconds (a process that does not leave)
-  --no-fork          answer `session/fork` with -32601
 """
 
 from __future__ import annotations
@@ -299,7 +290,6 @@ async def run_prompt(request: dict) -> None:
 async def cancel(session_id: str) -> None:
     if "ignore-cancel" in options:
         return
-    await asyncio.sleep(float(options.get("cancel-delay") or 0))
     if session_id in open_asks:
         send({"method": "$/cancel_request", "params": {"requestId": open_asks[session_id]}})
     gate = turns.get(session_id)
@@ -355,8 +345,6 @@ def handle(request: dict) -> dict | None:
                 )
         return {"configOptions": config_options()}
     if method == "session/fork":
-        if "no-fork" in options:
-            return {"error": {"code": -32601, "message": "not found"}}
         found = recall(params["sessionId"])
         if found is None:
             return {"error": no_session(params["sessionId"])}
@@ -433,8 +421,6 @@ async def main() -> None:
         elif "id" in message:
             spawn(answer(message))
     log({"fake": "eof", "in_turn": bool(turns)})
-    if "hold-eof" in options:
-        await asyncio.sleep(float(options["hold-eof"]))
 
 
 if options.get("role") == "child":

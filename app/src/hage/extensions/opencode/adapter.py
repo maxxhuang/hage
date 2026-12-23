@@ -2,17 +2,9 @@
 `opencode acp` (#1013).
 
 Measured on OpenCode 2.6.6 (`docs/research/opencode-column.md`, `docs/research/opencode-acp.md`).
-What differs from the other agents:
-
-- **Two stores.** A session hage creates is in hage's own store, `<hage home>/opencode/data/
-  opencode/opencode.db`; the user's sessions are in the user's store. Both are read, and only a
-  session in hage's store is driven: its `opencode acp` has the four XDG folders of hage's home.
-- **A process for each session.** An `opencode acp` has its own `serve` and its own pty daemon
-  (nothing is shared), so a stop ends the session's whole tree (`tree.py`).
-- **The gate is its config.** `OPENCODE_CONFIG_CONTENT` carries a policy that makes every tool ask,
-  and it is fixed when the process starts (`session.py`). A Deny ends the whole turn.
-- **No terminal command.** A session in hage's store is not the user's: `opencode -s` would not
-  find it.
+A session hage creates is in hage's own store, `<hage home>/opencode/data/opencode/opencode.db`; the
+user's sessions are in the user's store. Both are read, and only a session in hage's store is
+driven. The gate is in `session.py`, and the process tree of a session is in `tree.py`.
 """
 
 from __future__ import annotations
@@ -176,8 +168,7 @@ PROCESS_CLEANUP = Feature(
     (needs("ps"),),
 )
 QUESTION_TOOL = "question"
-# A session hage created is hidden from discovery this long: its row is in hage's store from
-# `session/new`, and the daemon binds it only after the create returns.
+# Hidden from discovery: the row exists from `session/new`, before the daemon binds the session.
 CREATE_GRACE = 30.0
 SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 GATED_NOTE = (
@@ -260,7 +251,6 @@ class OpencodeAdapter(AgentAdapter):
 
     @property
     def home(self) -> OpencodeHome:
-        """hage's own OpenCode folders: the store, config and state of the sessions it creates."""
         return OpencodeHome.under(self.hage_home)
 
     @property
@@ -277,7 +267,6 @@ class OpencodeAdapter(AgentAdapter):
         return self.static_capabilities
 
     def gate(self, mode: str | None) -> Gate:
-        """A foreign session has no mode and no gate hage can see; a driven one has its mode."""
         if mode is None:
             return Gate(
                 coverage="unobserved",
@@ -289,15 +278,14 @@ class OpencodeAdapter(AgentAdapter):
         return Gate(coverage="partial", note=GATED_NOTE)
 
     def question_tool(self, origin: Origin) -> str | None:
-        # A form elicitation over ACP, the gate's own policy lets it through (`session.py`).
         return QUESTION_TOOL if origin == "created" else None
 
     def has_conversation(self, agent_session_id: str, transcript_path: str | None) -> bool:
         return True
 
     def resume_argv(self, row: dict[str, Any]) -> list[str] | None:
-        """A session in hage's store is not the user's: `opencode -s` would not find it. Without
-        `--standalone`, `-s` opens a session of the user's store in the shared background service."""
+        """`opencode -s` finds only a session of the user's store. Without `--standalone`, `-s`
+        opens the session in the shared background service."""
         if self._owns(row["agentSessionId"]):
             return None
         return ["opencode", "-s", row["agentSessionId"]]
@@ -321,8 +309,8 @@ class OpencodeAdapter(AgentAdapter):
 
     def recognize_processes(self, handle: ProcessHandle) -> list[Discovered]:
         """The store names no writer, so a server that holds it writes every busy top-level
-        session in it. Only the user's store: a session in hage's store is live while its own
-        `opencode acp` process lives, which hage holds."""
+        session in it. Only the user's store is read: hage holds the `opencode acp` of each
+        session in hage's store."""
         found = invocation(handle.argv)
         if found is None:
             return []
@@ -366,8 +354,6 @@ class OpencodeAdapter(AgentAdapter):
             raise OperationUnavailable(not_found(CREATE, OPENCODE, command))
 
     async def sweep_processes(self) -> None:
-        """The daemon's timer: records what the live sessions started, and ends what a closed or
-        dead one left."""
         await self._records.sweep()
 
     async def create_session(
@@ -405,8 +391,7 @@ class OpencodeAdapter(AgentAdapter):
         standing: str | None = None,
         hage_session_id: str | None = None,
     ) -> opencode_session.OpencodeSession:
-        """A new process that attaches the session: `session/load` replays the history before it
-        replies, and is used only when the replay is wanted; `session/resume` does not."""
+        """`session/load` replays the history before it replies; `session/resume` does not."""
 
         async def attach(conn: Any, client: opencode_session.OpencodeClient) -> tuple[str, Any]:
             if not replay:
@@ -442,8 +427,7 @@ class OpencodeAdapter(AgentAdapter):
         standing: str | None = None,
         hage_session_id: str | None = None,
     ) -> opencode_session.OpencodeSession:
-        """`session/fork` of a session in hage's store. A parent that runs a turn is refused:
-        the copy would carry the open turn."""
+        """A busy parent is refused: the copy would carry its open turn."""
         if parent.busy:
             raise OperationUnavailable(
                 "the session runs a turn now; fork it when the turn has ended"
@@ -486,14 +470,13 @@ class OpencodeAdapter(AgentAdapter):
         *,
         new: bool = False,
     ) -> opencode_session.OpencodeSession:
-        """Starts the process, attaches the session with `attach`, and states the model, the
-        effort and the mode. A failure ends the process."""
-        self.probe()
+        await asyncio.to_thread(self.probe)
         launch = opencode_session.launch(cwd, mode, config, hage_session_id)
         stack = AsyncExitStack()
         try:
-            self.home.make()
-            standing_file = _write_standing(self.home, standing, launch.hage_session_id, stack)
+            standing_file = await asyncio.to_thread(self._prepare, standing, launch.hage_session_id)
+            if standing_file is not None:
+                stack.callback(standing_file.unlink, missing_ok=True)
             launch = replace(launch, standing_file=standing_file)
             link, client = await self._connect(stack, launch, on_update, on_permission)
             agent_session_id, reply = await attach(link.conn, client)
@@ -514,6 +497,10 @@ class OpencodeAdapter(AgentAdapter):
         except Exception:
             await stack.aclose()
             raise
+
+    def _prepare(self, standing: str | None, hage_session_id: str | None) -> Path | None:
+        self.home.make()
+        return _write_standing(self.home, standing, hage_session_id)
 
     async def _connect(
         self,
@@ -560,8 +547,8 @@ class OpencodeAdapter(AgentAdapter):
         launch: opencode_session.Launch,
         reply: Any,
     ) -> None:
-        """The model first, always: the catalog can grow after the start, and the model the agent
-        shows now is the one a later list could change. Each model has its own effort."""
+        """The model is pinned even when none was asked for: the catalog can grow after the start
+        and change the default. The effort comes after it, as each model has its own."""
         options = getattr(reply, "config_options", None)
         model = launch.config.get("model") or opencode_session.current_value(options, "model")
         if model:
@@ -571,7 +558,6 @@ class OpencodeAdapter(AgentAdapter):
         await session.set_mode(launch.mode)
 
     def _owns(self, agent_session_id: str) -> bool:
-        """Whether the session is in hage's store, which only a session hage created is."""
         own = str(self.home.store)
         return self._where.get(agent_session_id) == own or holds_session(own, agent_session_id)
 
@@ -597,7 +583,6 @@ class OpencodeAdapter(AgentAdapter):
         return self._listed(None, None)
 
     def _stores(self) -> list[str]:
-        """The user's store, then hage's: those that exist."""
         paths: list[str] = []
         for path in (self.store, str(self.home.store)):
             if path and path not in paths and os.path.isfile(path):
@@ -812,7 +797,6 @@ class OpencodeAdapter(AgentAdapter):
         return Found("ok", looked_for, path)
 
     def _store_found(self, _: Any) -> Found:
-        """Each store hage reads, the user's and hage's: the first that is not readable counts."""
         looked_for = "the tables hage reads and the newest migration of opencode.db"
         newest = None
         for path in self._stores():
@@ -842,8 +826,6 @@ class OpencodeAdapter(AgentAdapter):
         return Found("ok", looked_for, f"readable, newest migration {newest}")
 
     def _login_found(self, paths: Any) -> Found:
-        """The stored sign-in of hage's store, read without a process: a session hage starts uses
-        hage's folders, not the user's."""
         looked_for = "a sign-in in hage's OpenCode store"
         home = OpencodeHome.under(getattr(paths, "home", None) or self.hage_home)
         signed = has_credential(str(home.store))
@@ -856,7 +838,7 @@ class OpencodeAdapter(AgentAdapter):
         why = (
             "hage's OpenCode store does not exist yet"
             if signed is None
-            else ("hage's OpenCode store has no active sign-in")
+            else "hage's OpenCode store has no active sign-in"
         )
         return Found("unknown", looked_for, reason=LOGIN_NOTE.format(why=why, login=login))
 
@@ -864,8 +846,6 @@ class OpencodeAdapter(AgentAdapter):
 async def _answered(
     client: opencode_session.OpencodeClient, awaiting: Awaitable[Any], method: str
 ) -> Any:
-    """The reply to `method`, within `SPAWN_WAIT`. A refusal, or no answer in time, is an error
-    that carries the process's stderr."""
     wait = opencode_session.SPAWN_WAIT
     try:
         return await asyncio.wait_for(awaiting, wait)
@@ -881,18 +861,16 @@ async def _refusal(client: opencode_session.OpencodeClient, reason: str) -> Oper
 
 
 def _no_intercept(_: dict[str, Any]) -> None:
-    """A frame can be larger than the SDK's line limit (a replayed tool output): `spawn` reads
-    with a large limit when it is given an intercept, and this one takes no request."""
-    return None
+    """An intercept makes `spawn` read with a large line limit: a replayed tool output can exceed
+    the SDK's default."""
 
 
 def _write_standing(
-    home: OpencodeHome, text: str | None, hage_session_id: str | None, stack: AsyncExitStack
+    home: OpencodeHome, text: str | None, hage_session_id: str | None
 ) -> Path | None:
-    """The standing text in a file for the life of the process: `instructions` of the content
-    config names it, and OpenCode reads it at each prompt. The name is the hage session's, so a
-    resume names the same path: OpenCode adds a message to the conversation when the path of an
-    instructions file changes. Two processes of one hage session never run at once."""
+    """OpenCode reads the file at each prompt, and adds a message to the conversation when its
+    path changes: the name is the hage session's, so a resume names the same path. One hage
+    session never runs two processes at once."""
     if not text:
         return None
     home.standing.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -902,7 +880,6 @@ def _write_standing(
     with os.fdopen(fd, "w") as f:
         os.fchmod(f.fileno(), 0o600)
         f.write(text)
-    stack.callback(path.unlink, missing_ok=True)
     return path
 
 

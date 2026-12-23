@@ -3,9 +3,7 @@
 Usage: opencode_fakemodel.py <logfile>. It binds a free port on 127.0.0.1 and prints it on the
 first line of stdout. Rules on the last user message of a request that offers tools:
 `RUN:<cmd>` answers one `shell` tool call; `ASK:` answers one `question` tool call; after a tool
-result it answers `done: <output head>`; any other request gets the text `ok`. Each request adds a
-line to the log: the decision, the requested model, the offered tool names (`offered`) and the
-texts of the user messages (`users`, cut to 200 characters except a `<system-update>` message).
+result it answers `done: <output head>`; any other request gets the text `ok`.
 """
 
 import http.server

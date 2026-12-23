@@ -1,9 +1,8 @@
-"""An `opencode acp` process that hage drives: one process per session (#1013).
+"""An `opencode acp` process that hage drives: one process per session.
 
-OpenCode's gate is its config, fixed when the process starts: `OPENCODE_CONFIG_CONTENT` carries a
-policy that makes every tool ask, so a live change of it is refused, as omp's. OpenCode refuses a
-second `session/prompt` while one runs, so hage steers into the running turn when it can and holds
-any other prompt behind it, in order.
+The gate is a policy in `OPENCODE_CONFIG_CONTENT`, fixed when the process starts. OpenCode refuses
+a second `session/prompt` while one runs, so hage steers into the running turn when it can and
+queues any other prompt behind it.
 """
 
 from __future__ import annotations
@@ -32,15 +31,13 @@ from hage.agent_api import (
 log = logging.getLogger(__name__)
 
 PLAN = "plan"
-# hage mode -> (OpenCode agent, the gate is on). `plan` is an agent; the gate stays.
 MODES: dict[str, tuple[str, bool]] = {
     "auto": ("build", False),
     "default": ("build", True),
     PLAN: ("plan", True),
 }
-# The permissive default, as cursor, omp and the rest (`auto` sets no policy).
 DEFAULT_MODE = "auto"
-# Allow and Deny only: OpenCode's "always" writes a `permission` row to the store.
+# OpenCode's "always" writes a `permission` row to the store.
 GATE_KINDS = {"allow_once": "Allow", "reject_once": "Deny"}
 # `experimental.tool.auto` deny makes every tool ask over user rules and saved rows. The
 # `question` tool then asks only through its form: the statement after the deny wins (measured).
@@ -51,7 +48,7 @@ GATE_POLICIES = (
 )
 # `_session/steering`; the SDK's `ext_method` adds the leading underscore.
 STEER_METHOD = "session/steering"
-# How long a stop waits for the prompt reply of a cancelled turn: OpenCode replies in 12 to 26 ms.
+# OpenCode replies to the prompt of a cancelled turn in 12 to 26 ms.
 STOP_WAIT = 10.0
 SPAWN_WAIT = 30.0
 STDERR_LINES = 20
@@ -72,9 +69,6 @@ def resolve_mode(mode: str | None, default: str = DEFAULT_MODE) -> tuple[str, bo
 
 @dataclass(frozen=True)
 class Launch:
-    """What a process starts with: its folder, its mode (and so its gate), the model and effort
-    (`model`, `effort`), hage's session id and the file of the standing text."""
-
     cwd: str
     mode: str
     gate_on: bool
@@ -97,7 +91,6 @@ def launch(
 
 
 def content_config(gate_on: bool, standing_file: Path | None) -> dict[str, Any]:
-    """The `OPENCODE_CONFIG_CONTENT` JSON: the gate's policies, and the standing text's file."""
     config: dict[str, Any] = {}
     if gate_on:
         config["policies"] = [dict(p) for p in GATE_POLICIES]
@@ -107,14 +100,13 @@ def content_config(gate_on: bool, standing_file: Path | None) -> dict[str, Any]:
 
 
 def offers_steering(initialized: Any) -> bool:
-    """`initialize` offers `_session/steering` in its top-level `_meta`."""
+    """OpenCode offers `_session/steering` in the top-level `_meta` of `initialize`."""
     meta = getattr(initialized, "field_meta", None) or {}
     steering = meta.get("steering") if isinstance(meta, dict) else None
     return isinstance(steering, dict) and steering.get("supported") is True
 
 
 def effort_option_id(options: Any) -> str | None:
-    """The id of the thought-level option (hage's effort), from a `configOptions` list."""
     for option in options or ():
         data = option if isinstance(option, dict) else _dumped(option)
         if data.get("category") == "thought_level" and data.get("type", "select") == "select":
@@ -135,8 +127,7 @@ def _dumped(option: Any) -> dict[str, Any]:
 
 
 def prompt_error(exc: Exception) -> Exception:
-    """A failed provider call is a JSON-RPC error on the prompt with `data.errorName`
-    (`provider.free-limit`): the usage-limit reply, with its name."""
+    """OpenCode fails a provider call as a prompt error with `data.errorName`."""
     data = getattr(exc, "data", None)
     name = data.get("errorName") if isinstance(data, dict) else None
     if isinstance(name, str) and name:
@@ -145,16 +136,13 @@ def prompt_error(exc: Exception) -> Exception:
 
 
 class OpencodeClient(AcpClient):
-    """The ACP client of an OpenCode process. The gate offers Allow and Deny only."""
-
     def __init__(self, on_update: UpdateSink, on_permission: PermissionGate | None = None) -> None:
         super().__init__(on_update, on_permission)
         self._stderr: deque[str] = deque(maxlen=STDERR_LINES)
         self._stderr_ended = asyncio.Event()
 
     async def watch_stderr(self, proc: Any) -> None:
-        """Reads the process's stderr, so that a full pipe never stops it, and keeps the last lines
-        for the error of a refused start."""
+        """Drains stderr so that a full pipe never blocks the process."""
         try:
             if proc.stderr is None:
                 return
@@ -184,9 +172,6 @@ class OpencodeClient(AcpClient):
 
 @dataclass
 class Link:
-    """A spawned `opencode acp` process: its ACP connection, the process, and the stack that
-    stops both."""
-
     conn: Any
     proc: Any
     stack: AsyncExitStack
@@ -237,16 +222,13 @@ class OpencodeSession(SpawnedProcess):
         return self._current is not None
 
     def learn(self, reply: Any, new: bool = False) -> None:
-        """Keeps what a reply says: hage's effort option's id, and the catalog it reports. `new`
-        for the reply of a `session/new`, whose model is the agent's own default."""
+        """`new` marks the reply of a `session/new`, whose model is the agent's own default."""
         options = getattr(reply, "config_options", None)
         if options:
             self._effort_id = effort_option_id(options)
         self._report(reply, new)
 
     async def prompt(self, text: str) -> str:
-        """Prompts run one at a time, in order: OpenCode refuses a second prompt while one runs,
-        so hage holds the later one behind the turn."""
         self._caps.require("prompt")
         if self._dead:
             raise OperationUnavailable(self._dead)
@@ -278,8 +260,6 @@ class OpencodeSession(SpawnedProcess):
             self._start_next()
 
     async def steer(self, text: str) -> bool:
-        """Into the running turn; False when no turn runs. A second `session/prompt` during a
-        turn is refused, so a steer is the only way into it."""
         self._caps.require("prompt")
         if self._current is None:
             return False
@@ -294,8 +274,6 @@ class OpencodeSession(SpawnedProcess):
         return (reply or {}).get("outcome") == "injected"
 
     async def cancel(self) -> list[str]:
-        """Stops the running turn. The prompts queued behind it never ran: they end
-        `cancelled`, and their texts come back (as codex's `notSent`)."""
         self._caps.require("cancel")
         not_sent = self._drop_queue()
         if self._current is not None:
@@ -348,9 +326,9 @@ class OpencodeSession(SpawnedProcess):
         self.learn(reply)
 
     async def stop(self) -> None:
-        """Ends a running turn before the process goes: stdin EOF or a kill during a turn leaves
-        the store row busy, and a service on that store takes it up later. The wait is bounded,
-        and `session/close` is not used: a close of a session with no message deletes it."""
+        """Cancels a running turn first: stdin EOF or a kill during a turn leaves the store row
+        busy, and a service on that store takes it up later. No `session/close`: it deletes a
+        session with no message."""
         self._dead = "the session was stopped"
         self._drop_queue()
         running = self._running

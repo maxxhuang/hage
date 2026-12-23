@@ -1,8 +1,5 @@
-"""hage's own OpenCode folders (#1013).
-
-A session hage creates runs `opencode acp` with the four XDG folders under `<hage home>/opencode/`,
-so that its saved "always" rows, its config and its store are never the user's. The user's own
-OpenCode folders are read, never written.
+"""hage's own OpenCode folders: a session hage creates runs `opencode acp` with the four XDG
+folders under `<hage home>/opencode/`, so its saved rows, config and store are never the user's.
 """
 
 from __future__ import annotations
@@ -28,7 +25,6 @@ class OpencodeHome:
 
     @classmethod
     def under(cls, hage_home: Path | None) -> OpencodeHome:
-        """The folders in `hage_home`, which the daemon sets on the adapter; else the default."""
         return cls(Path(hage_home or default_home()) / "opencode")
 
     @property
@@ -73,8 +69,7 @@ class OpencodeHome:
 
 
 def process_env(base: Mapping[str, str], home: OpencodeHome, content: str) -> dict[str, str]:
-    """The environment of an `opencode acp` process: the caller's, with every `OPENCODE_*`
-    variable removed (an inherited `OPENCODE_DB` or `OPENCODE_CONFIG_CONTENT` would point the
-    process at the user's store or config), hage's four folders, and hage's config content."""
+    """Drops every inherited `OPENCODE_*` variable: `OPENCODE_DB` or `OPENCODE_CONFIG_CONTENT`
+    would point the process at the user's store or config."""
     kept = {k: v for k, v in base.items() if not k.startswith(PREFIX)}
     return {**kept, **home.env(), CONTENT: content}

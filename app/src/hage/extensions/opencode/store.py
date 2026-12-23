@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -103,39 +104,23 @@ def store_path() -> str | None:
 
 
 def holds_session(path: str, session_id: str) -> bool:
-    """Whether the store at `path` has a session row: false when it is missing or unreadable."""
     try:
-        db = sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)
+        with closing(sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)) as db:
+            row = db.execute("select 1 from session_v2 where id = ?", (session_id,)).fetchone()
     except sqlite3.Error:
         return False
-    try:
-        return (
-            db.execute("select 1 from session_v2 where id = ?", (session_id,)).fetchone()
-            is not None
-        )
-    except sqlite3.Error:
-        return False
-    finally:
-        db.close()
+    return row is not None
 
 
 def has_credential(path: str) -> bool | None:
-    """Whether the store has a stored sign-in; None when it is missing or cannot be read. A
-    provider that the environment or a config file names is not a row, so it does not count."""
     if not os.path.isfile(path):
         return None
     try:
-        db = sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)
+        with closing(sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)) as db:
+            row = db.execute("select 1 from credential where active = 1 limit 1").fetchone()
     except sqlite3.Error:
         return None
-    try:
-        return (
-            db.execute("select 1 from credential where active = 1 limit 1").fetchone() is not None
-        )
-    except sqlite3.Error:
-        return None
-    finally:
-        db.close()
+    return row is not None
 
 
 def member_path(store: str, session_id: str) -> str:

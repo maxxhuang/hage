@@ -1,8 +1,5 @@
-"""OpenCode's control path (#1013): the adapter drives `opencode acp` over real stdio.
-
-`fake_opencode_acp.py` stands in for the process and writes each message it reads to a log, so a
-test reads what the process was sent and what it saw (its environment, its standing file). The
-real binary is driven by `test_real_agents.py` and `vh`.
+"""The adapter drives `fake_opencode_acp.py` over real stdio. The real binary is driven by
+`test_real_agents.py` and `vh`.
 """
 
 from __future__ import annotations
@@ -11,6 +8,7 @@ import asyncio
 import json
 import os
 import stat
+import threading
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
@@ -33,7 +31,6 @@ async def rig(tmp_path: Path) -> AsyncIterator[Rig]:
 
 @pytest.fixture
 def rig_with(tmp_path: Path) -> Callable[..., Rig]:
-    """A rig whose fake has options, such as `--ignore-cancel`; its sessions end with the test."""
     made: list[Rig] = []
 
     def build(*options: str) -> Rig:
@@ -96,8 +93,6 @@ async def test_the_standing_text_is_a_private_file_for_the_life_of_the_process(r
 
 
 async def test_a_resume_names_the_same_standing_file_as_the_create(rig: Rig) -> None:
-    """OpenCode adds a message to the conversation when the path of an instructions file changes,
-    so every process of one hage session names one path, and the text is written again."""
     first = await rig.create(mode="auto", standing="First text.")
     agent_id = first.agent_session_id
     await first.stop()
@@ -131,6 +126,22 @@ async def test_a_standing_file_that_a_dead_process_left_is_written_again(rig: Ri
     assert stale.read_text() == "Fresh text."
     assert stat.S_IMODE(os.stat(stale).st_mode) == 0o600
     await session.stop()
+
+
+async def test_the_folder_and_file_work_of_a_create_never_runs_on_the_daemon_loop(
+    rig: Rig, monkeypatch
+) -> None:
+    loop_thread = threading.get_ident()
+    ran_on: list[int] = []
+    for name in ("probe", "_prepare"):
+        real = getattr(rig.adapter, name)
+        monkeypatch.setattr(
+            rig.adapter,
+            name,
+            lambda *args, real=real: ran_on.append(threading.get_ident()) or real(*args),
+        )
+    await rig.create(mode="auto", standing="Some text.")
+    assert len(ran_on) == 2 and loop_thread not in ran_on
 
 
 async def test_a_prompt_streams_the_turn_and_returns_its_stop_reason(rig: Rig) -> None:

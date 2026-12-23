@@ -1,5 +1,5 @@
-"""A rig for the tests of OpenCode's control path (#1013): an adapter that drives
-`fake_opencode_acp.py` over real stdio, and the log of what that process was sent and saw."""
+"""An adapter that drives `fake_opencode_acp.py` over real stdio, and the log of what the fake
+was sent and saw."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ WAIT = 20.0
 
 
 async def until(found: Callable[[], Any], what: str) -> Any:
-    """Waits on an observable condition, never on a fixed time."""
     async with asyncio.timeout(WAIT):
         while not (value := found()):
             await asyncio.sleep(0.02)

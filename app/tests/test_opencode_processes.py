@@ -1,10 +1,4 @@
-"""What an `opencode acp` process leaves behind (#1013, concern 43).
-
-An acp has its own `serve` and pty daemon, and they outlive it when it dies. hage records the
-processes under each acp while it lives and ends what is left after it has gone: at the stop, at a
-sweep, or at the next daemon's sweep. A process is ended only under its own PID, start time and
-command, and a failed `ps` read ends nothing and drops no record.
-"""
+"""What an `opencode acp` process leaves behind is ended after it has gone."""
 
 from __future__ import annotations
 
@@ -26,7 +20,6 @@ from hage.extensions.opencode.tree import Records
 
 @pytest.fixture
 async def treed(tmp_path: Path) -> AsyncIterator[tuple[Rig, Path]]:
-    """A rig whose acp starts a child that starts a grandchild, listed in the returned file."""
     listed = tmp_path / "tree.txt"
     made = make_rig(tmp_path, f"--tree={listed}")
     yield made, listed

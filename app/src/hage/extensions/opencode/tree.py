@@ -1,11 +1,8 @@
-"""The processes an `opencode acp` process started, ended by PID and start time (#1013, concern 43).
+"""The processes an `opencode acp` started, ended after it has gone.
 
-Each `opencode acp` has its own `opencode serve` and its own `opencode-pty daemon` under it
-(measured: no two acp processes share one). They end with the acp when it leaves cleanly, but not
-when it dies, so hage records the processes under each acp while it lives, in `processes.json`
-under its OpenCode folder, and ends what is left after the acp is gone: at its stop, by the
-daemon's sweep, or by the next daemon. A process is ended only under its own PID, start time and
-command, never by name or process group, and a failed `ps` read ends nothing and drops no record.
+Each acp has its own `opencode serve` and `opencode-pty daemon` (measured: no two acp processes
+share one). They end with the acp when it leaves cleanly, but not when it dies, so hage records
+them while the acp lives and ends what is left: at its stop, by the sweep, or by the next daemon.
 """
 
 from __future__ import annotations
@@ -44,8 +41,6 @@ def _loaded(item: Any) -> Proc | None:
 
 
 class Records:
-    """The persisted record: each live or dead acp (its key) with the processes seen under it."""
-
     def __init__(self, path: Callable[[], Path]) -> None:
         self._path = path
         self._sweeping = asyncio.Lock()
@@ -60,7 +55,6 @@ class Records:
         self._live.discard(tree)
 
     async def sweep(self) -> None:
-        """Records what the live acps started, and ends what the dead ones left."""
         async with self._sweeping:
             procs = await asyncio.to_thread(process_table)
             if not procs:
@@ -124,9 +118,8 @@ class Records:
 
 
 class Tree:
-    """The processes one `opencode acp` started. The exit stack records them before the acp
-    closes and ends what is left after it has gone: a child is reparented once its parent
-    has gone, so the tree can no longer be walked then."""
+    """Records the acp's descendants before it closes: once it has gone, they are reparented
+    and the tree can no longer be walked."""
 
     def __init__(self, records: Records, stack: AsyncExitStack) -> None:
         self._records = records

@@ -1,8 +1,7 @@
-"""Changes the mode of a live session through hage's ACP proxy, as an ACP client such as Toad does.
+"""Changes the mode of a live session through `hage acp-proxy`, as an ACP client such as Toad does.
 
-Usage: opencode_set_mode.py <vh> <hage session id> <mode>. It runs `<vh> hage acp-proxy <id>`,
-attaches (`session/new`), sends `session/set_mode` and prints one line: `ok <mode>` when the proxy
-answered with no error, else `error ...`. Exit 0 on `ok`, 1 otherwise.
+Usage: opencode_set_mode.py <vh> <hage session id> <mode>. Through the proxy, `session/new`
+attaches to the hage session. Prints `ok <mode>` and exits 0, or `error ...` and exits 1.
 """
 
 import json

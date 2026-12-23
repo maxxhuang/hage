@@ -1,5 +1,5 @@
-"""The process helpers every agent shares (concern 43): a process is known by its PID, its start
-time and its command, and only a process that still matches all three is ever signalled."""
+"""The process helpers every agent shares: only a process that still matches its PID, start time
+and command is ever signalled."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from hage.agent_api import (
 )
 
 
-async def test_a_process_under_another_start_time_is_not_ended(tmp_path) -> None:
+async def test_a_process_under_another_start_time_is_not_ended() -> None:
     sleeper = subprocess.Popen(["sleep", "30"])
     try:
         me = next(proc for proc in process_table() if proc.pid == sleeper.pid)

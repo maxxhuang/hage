@@ -105,7 +105,6 @@ AGENTS = {
         lambda: CursorAdapter(command=os.environ.get("HAGE_CURSOR", "cursor-agent")),
         {"model": CURSOR_TEST_MODEL},
     ),
-    # Its folders are hage's own, under the test home: the `opencode_home` fixture signs in there.
     "opencode": Agent(
         "opencode",
         lambda: OpencodeAdapter(command=os.environ.get("HAGE_OPENCODE", "opencode")),
@@ -240,8 +239,6 @@ def _opencode_models_saved(store: Path) -> bool:
 
 
 def _opencode_warm_up(command: str, home: OpencodeHome, cwd: Path, reaper: Reaper) -> bool:
-    """Starts one `opencode acp` session in the test home and waits until the model list is saved,
-    then ends the process by closing its input. False when the list is not saved in time."""
     acp = subprocess.Popen(
         [command, "acp"],
         cwd=cwd,
@@ -281,10 +278,9 @@ def _opencode_warm_up(command: str, home: OpencodeHome, cwd: Path, reaper: Reape
 
 @pytest.fixture
 def opencode_home(isolated: Paths, workdir: Path, reaper: Reaper) -> OpencodeHome:
-    """hage's own OpenCode folders under the test home, signed in to the `claude-agent` provider
-    with the Claude Code login, and warm: OpenCode lists that provider's models only after one
-    session has run there. The user's `~/.local/share/opencode` and its service are never
-    touched: every command runs with these four folders and no `OPENCODE_*` variable."""
+    """hage's OpenCode folders under the test home, signed in with the Claude Code login and warm.
+    Every command runs with these folders and no `OPENCODE_*` variable, so the user's own
+    OpenCode store and service are never touched."""
     command = os.environ.get("HAGE_OPENCODE", "opencode")
     if shutil.which(command) is None:
         pytest.skip(f"opencode: {command} not found on PATH (set HAGE_OPENCODE)")
@@ -354,7 +350,6 @@ async def new_session(paths: Paths, agent: Agent, cwd: Path, mode: str) -> dict:
 
 
 def use_agent_home(request: pytest.FixtureRequest, name: str) -> None:
-    """The agents that keep their login or state in a home of their own run in a scratch one."""
     fixture = {"codex": "codex_home", "cursor": "cursor_home", "opencode": "opencode_home"}.get(
         name
     )
@@ -889,8 +884,7 @@ async def test_a_created_claude_asks_with_ask_user_question_and_reads_the_answer
 @pytest.mark.parametrize("name", ["omp", "pi", "opencode"])
 async def test_a_bash_ask_denied_is_not_run(name, isolated, workdir, reaper, request) -> None:
     """omp never gates a file write, so its gated ask is a shell command. pi's gate is
-    hage's extension, through pi-acp. opencode's gate is a policy in its config: a Deny
-    ends the whole turn."""
+    hage's extension, through pi-acp."""
     use_agent_home(request, name)
     agent = AGENTS[name]
     adapter = agent.adapter()

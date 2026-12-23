@@ -12,7 +12,7 @@ import pytest
 from hage.adapters.base import Discovered, ProcessHandle
 from hage.agent_api import Cursor, OperationUnavailable
 from hage.extensions.opencode.adapter import OpencodeAdapter
-from hage.extensions.opencode.home import OpencodeHome as OpencodeHomeFor
+from hage.extensions.opencode.home import OpencodeHome
 from hage.extensions.opencode.store import (
     SESSIONS_SQL,
     TESTED_MARKER,
@@ -912,23 +912,17 @@ def test_a_store_without_the_busy_columns_is_a_format_error_and_doctor_says_brok
 
 
 class Stores:
-    """The user's store and hage's own, as an adapter with a hage home reads them."""
-
     def __init__(self, tmp_path: Path) -> None:
-        self.user = Db(tmp_path / "user" / "opencode.db") if _mkdir(tmp_path / "user") else None
+        (tmp_path / "user").mkdir(parents=True, exist_ok=True)
+        self.user = Db(tmp_path / "user" / "opencode.db")
         self.adapter = OpencodeAdapter(self.user.path)
         self.adapter.hage_home = tmp_path / "hage"
-        _mkdir(self.adapter.home.store.parent)
+        self.adapter.home.store.parent.mkdir(parents=True, exist_ok=True)
         self.own = Db(self.adapter.home.store)
 
     def close(self) -> None:
         self.user.close()
         self.own.close()
-
-
-def _mkdir(path: Path) -> bool:
-    path.mkdir(parents=True, exist_ok=True)
-    return True
 
 
 @pytest.fixture
@@ -1048,5 +1042,5 @@ def test_doctor_warns_when_hage_has_no_opencode_store_yet(tmp_path):
 def test_the_login_check_uses_the_home_the_doctor_is_given(tmp_path):
     adapter = OpencodeAdapter(str(tmp_path / "none.db"))
     other = tmp_path / "other"
-    credentials(OpencodeHomeFor.under(other).store, ("claude-agent", 1))
+    credentials(OpencodeHome.under(other).store, ("claude-agent", 1))
     assert adapter._login_found(SimpleNamespace(home=other)).state == "ok"
