@@ -174,17 +174,6 @@ async def test_a_resumed_session_after_a_stop_ends_its_own_worker(fake, tmp_path
     assert not alive(again["child"][-1])
 
 
-async def test_a_process_under_another_start_time_is_not_ended(tmp_path) -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        await processes.end([replace(me, started="Mon Jan  1 00:00:00 2001")], "test")
-        assert sleeper.poll() is None
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
 @pytest.mark.parametrize(
     ("argv", "agent", "worker"),
     [
@@ -195,17 +184,8 @@ async def test_a_process_under_another_start_time_is_not_ended(tmp_path) -> None
 )
 def test_a_process_is_an_agent_or_a_worker_by_its_argv(argv, agent, worker) -> None:
     proc = processes.Proc(1, 0, "Sun Dec  6 20:19:00 2026", argv)
-    assert proc.is_agent is agent
-    assert proc.is_worker is worker
-
-
-def test_descendants_come_parents_first() -> None:
-    def proc(pid: int, ppid: int) -> processes.Proc:
-        return processes.Proc(pid, ppid, "t", ())
-
-    procs = [proc(2, 1), proc(3, 2), proc(4, 3), proc(5, 2), proc(9, 1)]
-    assert [p.pid for p in processes.descendants(procs, 2)] == [3, 5, 4]
-    assert processes.descendants(procs, 99) == []
+    assert processes.is_agent(proc) is agent
+    assert processes.is_worker(proc) is worker
 
 
 async def until_dead(pid: int) -> None:
@@ -359,33 +339,6 @@ def test_a_process_folder_is_its_working_folder() -> None:
     assert processes.folder_of(os.getpid()) == os.path.realpath(os.getcwd())
 
 
-async def test_a_process_ended_is_logged_with_its_command_and_why(caplog) -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        with caplog.at_level("INFO", logger="hage.extensions.cursor.processes"):
-            await processes.end([me], "a test reason")
-        assert f"ending pid {sleeper.pid} (sleep 30): a test reason" in caplog.text
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
-async def test_a_process_is_not_signalled_once_it_is_no_longer_free() -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-
-    async def shared() -> bool:
-        return False
-
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        await processes.end([me], "test", still_free=shared)
-        assert sleeper.poll() is None
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
 async def test_a_record_that_cannot_be_written_is_logged_and_does_not_fail(tmp_path, caplog):
     blocked = tmp_path / "blocked"
     blocked.write_text("a file where the record's folder should be")
@@ -396,21 +349,6 @@ async def test_a_record_that_cannot_be_written_is_logged_and_does_not_fail(tmp_p
         with caplog.at_level("WARNING", logger="hage.extensions.cursor.processes"):
             await reaper.record_worker(me, str(tmp_path))
         assert any(record.levelname == "WARNING" for record in caplog.records)
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
-async def test_a_process_whose_command_changed_is_not_signalled(monkeypatch) -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        reused = replace(me, argv=("cursor-agent", "acp"))
-        monkeypatch.setattr(processes, "table", lambda: [reused])
-        signalled: list[int] = []
-        monkeypatch.setattr(processes.os, "kill", lambda pid, sig: signalled.append(pid))
-        await processes.end([me], "test")
-        assert signalled == []
     finally:
         sleeper.kill()
         sleeper.wait()
@@ -427,27 +365,6 @@ async def test_a_recorded_pid_that_is_no_longer_a_worker_is_not_ended(tmp_path, 
     finally:
         sleeper.kill()
         sleeper.wait()
-
-
-def test_the_start_time_is_read_in_the_c_locale(monkeypatch) -> None:
-    seen: dict[str, str] = {}
-    real = subprocess.run
-
-    def spy(argv, **kwargs):
-        seen.update(kwargs.get("env") or {})
-        return real(argv, **kwargs)
-
-    monkeypatch.setattr(processes.subprocess, "run", spy)
-    assert processes.table()
-    assert seen["LC_ALL"] == "C"
-
-
-def test_a_failed_process_listing_is_an_empty_table(monkeypatch) -> None:
-    def broken(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, 20)
-
-    monkeypatch.setattr(processes.subprocess, "run", broken)
-    assert processes.table() == []
 
 
 def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_fails(

@@ -2,7 +2,7 @@
   "id": "cursor",
   "name": "cursor",
   "description": "The cursor-agent (Cursor CLI) coding agent: hage reads its chats and shows them in the fleet. hage creates, prompts, cancels and resumes its sessions over `cursor-agent acp`. A change takes effect at the next daemon start.",
-  "api": 115,
+  "api": 132,
   "daemon": "daemon.py",
   "agents": ["cursor"]
 }

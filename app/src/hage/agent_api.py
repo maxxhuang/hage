@@ -5,7 +5,7 @@ subclasses `AgentAdapter`, registers it in `register(hage)` with
 `hage.agents.register(adapter, order=n)`, and declares its doctor checks with
 `hage.doctor.declare`. A change here is an API change, as in `hage.extension_api`.
 
-What is here: the adapter contract, the model catalog, the normalized update vocabulary and
+What is here: the adapter contract, the model catalog, the process helpers (PID and start time), the normalized update vocabulary and
 the generic transcript readers, the handoff record helpers, the ACP client, the omp/pi
 agent-extension installer (`ExtensionHook`), the helpers of an agent hook's files, the hage skill
 (`AgentSkill`), the subagent and background-job readers, the doctor helpers, and the schedule time helpers
@@ -93,6 +93,15 @@ from .adapters.pi_family import (
 )
 from .adapters.pi_family_skills import skill_uses as pi_family_skill_uses
 from .adapters.plan_progress import checklist, plan_progress
+from .adapters.processes import PS_TIMEOUT as PROCESS_LIST_TIMEOUT
+from .adapters.processes import Key as ProcessKey
+from .adapters.processes import Proc
+from .adapters.processes import alive as still_running
+from .adapters.processes import descendants as descendants_of
+from .adapters.processes import end as end_processes
+from .adapters.processes import read_record as read_process_record
+from .adapters.processes import table as process_table
+from .adapters.processes import write_record as write_process_record
 from .adapters.records import (
     NOT_SAID,
     Entry,
@@ -329,6 +338,16 @@ __all__ = [
     "is_default_home",
     # the hage skill in the agent's own skill root (#532)
     "AgentSkill",
+    # a process by PID and start time, and how to end a tree of them (level 132, concern 43)
+    "PROCESS_LIST_TIMEOUT",
+    "Proc",
+    "ProcessKey",
+    "descendants_of",
+    "end_processes",
+    "process_table",
+    "read_process_record",
+    "still_running",
+    "write_process_record",
     # process and request helpers
     "is_alive",
     "new_request_id",

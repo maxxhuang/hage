@@ -72,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 131
+API_LEVEL = 132
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -115,6 +115,9 @@ STORE_FILE_LEVEL = 130
 # From this level `stat_with_wal` and `change_key` give a read path's stat and the key of its
 # change.
 CHANGE_KEY_LEVEL = 131
+# From this level `hage.agent_api` exports the process helpers: `Proc`, `ProcessKey`,
+# `process_table`, `descendants_of`, `end_processes` and the process record readers (concern 43).
+PROCESS_HELPERS_LEVEL = 132
 # A prompt that counts as the human's (`hage.sessions.prompt(origin=)`, API level 41): a
 # prepared reply is the human's own turn; an act under an acting rule is sent for the human.
 Origin = Literal["prepared reply", "acting rule"]
