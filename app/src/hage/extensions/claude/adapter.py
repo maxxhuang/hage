@@ -74,6 +74,7 @@ from . import schedules as claude_schedules
 from . import skills as claude_skills
 from . import subagents as claude_subagents
 from .transcripts import (
+    OPENCODE_ENTRYPOINT,
     claude_branch,
     claude_identity,
     claude_records,
@@ -172,11 +173,28 @@ def _dialog(paths: Any) -> Found:
     return Found("ok", looked_for, state["settings"])
 
 
+def heartbeat(pid: int) -> dict[str, Any] | None:
+    path = Path(os.path.expanduser(HEARTBEAT_ROOT)) / f"{pid}.json"
+    try:
+        beat = json.loads(path.read_text())
+    except OSError, ValueError:
+        return None
+    return beat if isinstance(beat, dict) else None
+
+
+def driven_by_opencode(beat: dict[str, Any] | None) -> bool:
+    return beat is not None and beat.get("entrypoint") == OPENCODE_ENTRYPOINT
+
+
 class ClaudeSignature(ProcessSignature):
     """hage's own model calls run `claude` with `NO_SESSION_PERSISTENCE`: no session's process."""
 
     def matches(self, handle: ProcessHandle) -> bool:
-        return super().matches(handle) and NO_SESSION_PERSISTENCE not in handle.argv
+        return (
+            super().matches(handle)
+            and NO_SESSION_PERSISTENCE not in handle.argv
+            and not driven_by_opencode(heartbeat(handle.pid))
+        )
 
 
 def fork_point(path: str) -> str | None:
@@ -746,10 +764,8 @@ class ClaudeAdapter(AgentAdapter):
         """
         if NO_SESSION_PERSISTENCE in handle.argv:
             return None
-        path = Path(os.path.expanduser(HEARTBEAT_ROOT)) / f"{handle.pid}.json"
-        try:
-            beat = json.loads(path.read_text())
-        except OSError, ValueError:
+        beat = heartbeat(handle.pid)
+        if beat is None or driven_by_opencode(beat):
             return None
         session_id = beat.get("sessionId")
         if not session_id:
