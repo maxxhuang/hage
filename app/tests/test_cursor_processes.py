@@ -320,8 +320,7 @@ async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_fai
 
 
 @pytest.fixture
-async def unrelated() -> AsyncIterator[tuple[int, int]]:
-    """A process that is not hage's, and its child: (pid, child pid)."""
+async def foreign_process_and_child() -> AsyncIterator[tuple[int, int]]:
     other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
     try:
         for _ in range(100):
@@ -338,9 +337,9 @@ async def unrelated() -> AsyncIterator[tuple[int, int]]:
 
 
 async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
-    tmp_path, folder, monkeypatch, unrelated
+    tmp_path, folder, monkeypatch, foreign_process_and_child
 ) -> None:
-    pid, child = unrelated
+    pid, child = foreign_process_and_child
     reaper = processes.Reaper(lambda: tmp_path / "processes.json")
     async with contextlib.AsyncExitStack() as stack:
         tree = processes.Tree(reaper, stack, folder)
@@ -353,9 +352,9 @@ async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
 
 
 async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_spawn(
-    tmp_path, folder, monkeypatch, unrelated
+    tmp_path, folder, monkeypatch, foreign_process_and_child
 ) -> None:
-    pid, child = unrelated
+    pid, child = foreign_process_and_child
     before = processes.table()
     loop = asyncio.get_running_loop()
     reaper = processes.Reaper(lambda: tmp_path / "processes.json")
