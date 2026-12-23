@@ -18,6 +18,7 @@ import sys
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import call, running_daemon
@@ -276,6 +277,72 @@ def path_with_ps_that_drops_then_fails(directory: Path, missing_pid: int) -> str
     )
     script.chmod(0o755)
     return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+def path_with_failing_ps(directory: Path) -> str:
+    script = directory / "failing" / "ps"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 1\n")
+    script.chmod(0o755)
+    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+async def test_a_stop_ends_the_worker_when_the_process_read_at_the_start_failed(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_failing_ps(tmp_path))
+        session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+
+    await session.stop()
+    assert not alive(found["worker"][0])
+    assert not alive(found["child"][0])
+
+
+async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_failed(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_failing_ps(tmp_path))
+        session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    await adapter.sweep_processes()
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    await adapter_for(fake, tmp_path).sweep_processes()
+    assert not alive(found["worker"][0]), "a later daemon knows the worker"
+    assert not alive(found["child"][0])
+    await session.stop()
+
+
+async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
+    tmp_path, folder, monkeypatch
+) -> None:
+    other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
+    try:
+        for _ in range(100):
+            children = [proc for proc in processes.table() if proc.ppid == other.pid]
+            if children:
+                break
+            await asyncio.sleep(0.05)
+        assert children
+        reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+        async with contextlib.AsyncExitStack() as stack:
+            tree = processes.Tree(reaper, stack, folder)
+            acp = SimpleNamespace(pid=other.pid, returncode=None)
+            with monkeypatch.context() as broken:
+                broken.setattr(processes, "table", lambda: [])
+                await tree.spawned(acp)
+            acp.returncode = 0
+        assert alive(children[0].pid)
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(other.pid, signal.SIGKILL)
+        other.wait()
 
 
 async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_worker(
