@@ -1606,7 +1606,7 @@ class ExtensionHost:
 
     def _register(self, r: Row, reg: Loaded) -> str | None:
         m = r.manifest
-        name = f"hage_ext_{m.id.replace('-', '_')}_{next(_imports)}"
+        name = f"hage.ext.{m.id.replace('-', '_')}_{next(_imports)}"
         spec = importlib.util.spec_from_file_location(
             name, m.folder / m.daemon, submodule_search_locations=[str(m.folder)]
         )

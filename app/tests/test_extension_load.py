@@ -315,7 +315,7 @@ def test_a_replaced_or_closed_copy_leaves_no_modules_behind(paths: Paths):
     host = host_for(paths)
 
     def imported() -> list[str]:
-        return sorted(k for k in sys.modules if k.startswith("hage_ext_replaced_"))
+        return sorted(k for k in sys.modules if k.startswith("hage.ext.replaced_"))
 
     host.load()
     host.load()
