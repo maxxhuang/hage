@@ -231,10 +231,11 @@ class Reaper:
         """Records the workers of the live acps, and ends each folder's workers that no
         cursor-agent uses."""
         async with self._sweeping:
+            adopted_before_read = list(self._live_trees)
             procs = await asyncio.to_thread(table)
             if not procs:
                 return
-            for tree in list(self._live_trees):
+            for tree in adopted_before_read:
                 await tree.record(procs)
             for folder in {worker.folder for worker in (await self._recorded()).values()}:
                 await self._end_idle_workers(folder, set())

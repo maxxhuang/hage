@@ -1768,6 +1768,14 @@ class Daemon:
         if self._stopped:
             return
         self._stopped = True
+        # Before the first await: a system stop ends the agents too, and their exits and lost
+        # connections must not decide which sessions the stop ended or which turns it cut.
+        for live in self.live.values():
+            if live.agent is not None:
+                with contextlib.suppress(Exception):
+                    self.store.set_interrupted(
+                        live.session_id, {"at": time.time(), "turnCut": bool(live.turns)}
+                    )
         # Every open ask, hook, gate or observed, loses its route here. Recorded first, so
         # the agent exits that follow cannot record a cause other than the stop.
         # A gate too: an ACP connection that closes waits on its parked handler.
@@ -1805,10 +1813,7 @@ class Daemon:
         await self.history.close()
         for live in list(self.live.values()):
             if live.agent is not None:
-                with contextlib.suppress(Exception):
-                    self.store.set_interrupted(
-                        live.session_id, {"at": time.time(), "turnCut": bool(live.turns)}
-                    )
+                self._restamp_interrupted(live)
                 with contextlib.suppress(Exception):
                     await live.agent.stop()
             live.close_watchers()
@@ -2519,9 +2524,20 @@ class Daemon:
             note=f"{self._agent_of(live)} exited while this ask was open: {reason}",
         )
         live.close_watchers()
+        if self._stopped:
+            self._restamp_interrupted(live)
+            return
         self.store.mark_exited(
             live.session_id, liveness="exited-crashed", reason=reason, exited_at=time.time()
         )
+
+    def _restamp_interrupted(self, live: LiveSession) -> None:
+        """The stop's mark, dated when the agent stopped: a later write is a resume elsewhere.
+        A turn the stop found running stays cut."""
+        with contextlib.suppress(Exception):
+            mark = self.store.get(live.session_id).interrupted or {}
+            cut = bool(mark.get("turnCut")) or bool(live.turns)
+            self.store.set_interrupted(live.session_id, {"at": time.time(), "turnCut": cut})
 
     def _turn_ended(self, live: LiveSession, turn: asyncio.Future[str]) -> None:
         """No ask outlives its turn. One raised before the oldest turn still in flight
@@ -6338,6 +6354,8 @@ class Daemon:
         self, session_id: str, live: LiveSession, reason: str, *, stopped: bool = False
     ) -> str:
         self.live.pop(session_id)
+        # A daemon stop under way may have marked it already. This stop is not the daemon's.
+        self.store.set_interrupted(session_id, None)
         self._forget_position(session_id)
         self._forget_turn_end(session_id)
         self.asks.cancel_session(live.session_id, "the session was stopped")

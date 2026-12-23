@@ -775,8 +775,9 @@ hage name <session> docs-refresh       # set the name of that session (as before
 
 A daemon stop (a restart, an upgrade, a crash) ends the process of every session hage drives.
 The conversation stays. hage marks each such session **interrupted** (`session.list`:
-`interrupted: {at, turnCut}`): a clean stop marks them as it stops, and the next start marks
-what a crash left. Only sessions that hage drives get the mark: a pane session or a foreign
+`interrupted: {at, turnCut}`): a clean stop marks them as it stops, also a session whose agent
+exits while the daemon stops (a system restart ends both), and the next start marks what a crash
+left. Only sessions that hage drives get the mark: a pane session or a foreign
 session gets none. `turnCut` says a turn was running: it did not finish, and its prompt is never
 sent again, because the agent could run the same tool calls twice. Check it before you go on.
 
