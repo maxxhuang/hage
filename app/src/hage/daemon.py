@@ -1914,16 +1914,16 @@ class Daemon:
                 if not path:
                     continue
                 st, wal = stat_with_wal(path)
-                mtime = st.st_mtime
+                mtime: float | None = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
+                if adapter.member_written_at is not None and store_file(path) != path:
+                    mtime = adapter.member_written_at(path)
                 linger = adapter.resume_linger
             except OSError:
                 continue
             except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
                 log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
                 continue
-            if wal is not None:
-                mtime = max(mtime, wal.st_mtime)
-            if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
+            if mtime is not None and mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
                 written.append(row.session_id)
         return written
 

@@ -583,6 +583,10 @@ class OpencodeAdapter(AgentAdapter):
         path = self._store_of(agent_session_id)
         return member_path(path, agent_session_id) if path else None
 
+    def member_written_at(self, path: str) -> float | None:
+        row = self._quietly(path, lambda store, session_id, _: store.session(session_id))
+        return None if row is None else row.activity_ms / 1000
+
     def enumerate_sessions(self, since: float | None) -> Iterable[Discovered]:
         return self._listed(None if since is None else int(since * 1000), SESSION_LIMIT)
 

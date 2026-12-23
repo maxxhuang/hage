@@ -785,10 +785,11 @@ one session or all). A resume in a terminal also ends it: the sweep clears the m
 the session's process started after the stop. A conversation continued outside hage after the
 stop ends it too, also when that run ended before the daemon saw it: the next daemon start, or
 the next sweep, clears the mark when the conversation was written after the stop, later than the
-stopped agent still writes (its resume linger and 3 s). A start clears it before it resumes
-anything, so `hage update` does not resume such a session. After a crash, the mark gets the
-time of the next start, so a conversation continued while the daemon was down does not clear
-it. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
+stopped agent still writes (its resume linger and 3 s). For an agent that keeps every session in
+one store, only a write by that session counts, not one by another session of the store. A start
+clears it before it resumes anything, so `hage update` does not resume such a session. After a
+crash, the mark gets the time of the next start, so a conversation continued while the daemon was
+down does not clear it. `hage ls` counts them; `hage ls --interrupted` lists them and `hage resume
 --interrupted` resumes them. hage web shows them as one problem in **Needs you** (see "The browser
 view"), with **Resume all** and a **×** that is the store's dismiss (the mark goes, for
 `hage ls` too), and keeps them in view in every span; each row says **stopped with the daemon**
@@ -1818,7 +1819,10 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 132 adds the process helpers to `hage.agent_api`: `Proc` and `ProcessKey` (a process by its
   PID and its start time), `process_table`, `descendants_of`, `still_running`, `end_processes`,
   `PROCESS_LIST_TIMEOUT` (the seconds a `ps` read may take), and `read_process_record` /
-  `write_process_record` for a record of the processes an agent started.
+  `write_process_record` for a record of the processes an agent started. It also adds the optional
+  `AgentAdapter.member_written_at(path)`: when the session at a member path last wrote. The check
+  for a conversation written after a daemon stop asks it for a member path, so a write by another
+  session of the store does not clear the mark; without it, the file's and its WAL's mtime count.
   An agent that starts child processes records them while its own process lives and ends what is
   left after it exits, each only while its PID, start time and command still match (concern 43).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it

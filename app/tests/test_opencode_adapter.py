@@ -232,6 +232,24 @@ def test_a_new_message_moves_the_activity_of_its_session_and_no_other(db):
     assert after["ses_b"] == before["ses_b"]
 
 
+def test_a_member_path_gives_the_last_write_of_its_own_session_and_none_when_it_has_none(
+    db, tmp_path
+):
+    started_then_written(db, "ses_a")
+    started_then_written(db, "ses_b")
+    adapter = adapter_of(db)
+    path_a, path_b = f"{db.path}/ses_a", f"{db.path}/ses_b"
+    assert adapter.member_written_at(path_a) == (T0 + 5600) / 1000
+    db.message("ses_b", "ses_b-n", "user", {"text": "more", "files": []}, T0 + 8000)
+    assert adapter.member_written_at(path_b) == (T0 + 8000) / 1000
+    assert adapter.member_written_at(path_a) == (T0 + 5600) / 1000
+    db.set_session_times("ses_a", updated=T0, idle=T0 + 9000)
+    assert adapter.member_written_at(path_a) == (T0 + 9000) / 1000
+    assert adapter.member_written_at(f"{db.path}/ses_none") is None
+    (tmp_path / "no.db").write_bytes(b"not a database, " * 100)
+    assert adapter.member_written_at(f"{tmp_path}/no.db/ses_a") is None
+
+
 def test_the_newest_message_of_a_session_is_found_by_its_index(db):
     started_then_written(db, "ses_a")
     plan = " ".join(row[3] for row in db.db.execute("explain query plan " + SESSIONS_SQL, (0, -1)))
