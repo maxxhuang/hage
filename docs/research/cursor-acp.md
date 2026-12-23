@@ -109,7 +109,7 @@ Nothing blocks the plan. The model decision is the one new question.
   the marker stays: a later `acp` with no trust flag in that folder passes `session/new` [M]; a
   later TUI shows no trust dialog (inferred, the same marker). `--force acp` writes no marker and
   trusts the folder for its process only: a later `acp` with no flag is refused [M]. A refused
-  `session/new` writes nothing [M] (2026.12.15-99da7c2, 2026-12-23, #1057). Sign-in survives a
+  `session/new` writes no marker and no session [M] (2026.12.15-99da7c2, 2026-12-23, #1057). Sign-in survives a
   scratch `CURSOR_CONFIG_DIR` [M]. A scratch `HOME`
   loses it (`-32000` at `session/new`) [M]. For a test home (concerns 6 and 19): set both
   variables, never `HOME`.

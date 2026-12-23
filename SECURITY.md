@@ -151,12 +151,13 @@ access. The points below say what hage protects, and what it stores, opens and r
   started in `default` or `plan` asks for a shell command, a write outside the folder and similar
   calls. hage starts such a gated session with `--trust`, because cursor-agent refuses to start a
   session in a folder that Cursor has not trusted. Thus in every mode, cursor-agent trusts the
-  session's folder and loads its project hooks, rules and MCP servers. `--force` trusts the folder
-  for that process only. `--trust` also writes a marker that stays,
-  `projects/<slug>/.workspace-trusted`, in your Cursor data folder (`$CURSOR_DATA_DIR`, else
-  `~/.cursor`), not in hage's config folder. After that, a cursor-agent that you start in that
-  folder does not show its trust dialog. Start a Cursor session only in a folder whose project
-  files you trust.
+  session's folder, so Cursor can load the folder's project hooks, rules and MCP servers (Cursor's
+  trust model; hage did not measure it). `--force` trusts the folder for that process only.
+  `--trust` also writes the marker `projects/<slug>/.workspace-trusted` in your Cursor data folder
+  (`$CURSOR_DATA_DIR`, else `~/.cursor`), not in hage's config folder. The marker stays: a later
+  `cursor-agent acp` in that folder starts with no trust flag (measured), and a later
+  `cursor-agent` in a terminal shows no trust dialog (inferred). Start a Cursor session only in a
+  folder whose project files you trust.
 - **Cursor processes.** A stopped or dead driven cursor-agent session ends the `worker-server`
   and the processes it started, by SIGTERM then SIGKILL, each under its pid and start time as `ps`
   showed them. hage ends only a process that is a cursor worker, or that is under one, and only when
