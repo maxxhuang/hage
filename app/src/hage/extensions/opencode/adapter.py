@@ -440,7 +440,7 @@ class OpencodeAdapter(AgentAdapter):
             raise OperationUnavailable(
                 "the session runs a turn now; fork it when the turn has ended"
             )
-        if not self._owns(parent.agent_session_id):
+        if not await asyncio.to_thread(self._owns, parent.agent_session_id):
             raise OperationUnavailable(
                 "this OpenCode session is not in hage's store, so hage cannot fork it"
             )

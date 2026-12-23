@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from conftest import call, running_daemon
 from opencode_rig import Rig, until
+
+from hage.extensions.opencode import adapter as opencode_adapter
 
 
 def daemon_with(paths, adapter, rig: Rig):
@@ -154,3 +158,46 @@ async def test_a_stop_during_a_turn_leaves_no_turn_running(
         methods = [e.get("method") or e.get("fake") for e in rig.entries()]
         assert methods.index("session/cancel") < methods.index("eof")
         assert rig.fact("eof")[0]["in_turn"] is False
+
+
+def hold_in_store(rig: Rig, *agent_session_ids: str) -> None:
+    """Puts the sessions in hage's OpenCode store, as OpenCode would have written them."""
+    store = rig.adapter.home.store
+    store.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(store)) as db:
+        db.execute("create table if not exists session_v2 (id text primary key)")
+        db.executemany(
+            "insert or ignore into session_v2 values (?)", [(i,) for i in agent_session_ids]
+        )
+        db.commit()
+
+
+async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
+    paths, adapter, tmp_path, opencode_rigs, monkeypatch
+) -> None:
+    """A daemon that restarted knows no store of the session yet: the lookup opens one. The
+    feed's own tasks may look on the loop; the fork's lookup must not."""
+    rig = opencode_rigs(root=tmp_path / "rig")
+    forking = asyncio.current_task()
+    looked_by: list[asyncio.Task | None] = []
+    real = opencode_adapter.holds_session
+
+    def look(*args):
+        try:
+            looked_by.append(asyncio.current_task())
+        except RuntimeError:
+            looked_by.append(None)
+        return real(*args)
+
+    monkeypatch.setattr(opencode_adapter, "holds_session", look)
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path)
+        await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
+        hold_in_store(rig, made["agentSessionId"])
+        d._read_paths.clear()
+        rig.adapter._where.clear()
+        looked_by.clear()
+        source = await d._fork_source(d.store.get(made["sessionId"]), {}, True)
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+    assert source.agent_session_id == made["agentSessionId"]
+    assert looked_by and forking not in looked_by

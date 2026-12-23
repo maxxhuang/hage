@@ -132,6 +132,24 @@ async def test_the_folder_and_file_work_of_a_create_never_runs_on_the_daemon_loo
     assert len(ran_on) == 2 and loop_thread not in ran_on
 
 
+async def test_the_store_lookup_of_a_fork_never_runs_on_the_daemon_loop(
+    rig: Rig, monkeypatch
+) -> None:
+    parent = await rig.create(mode="auto")
+    loop_thread = threading.get_ident()
+    ran_on: list[int] = []
+    real = rig.adapter._owns
+    monkeypatch.setattr(
+        rig.adapter, "_owns", lambda *args: ran_on.append(threading.get_ident()) or real(*args)
+    )
+    source = ForkSource(parent.agent_session_id, str(rig.root / "work"), "unused", busy=False)
+    child = await rig.adapter.fork_session(
+        parent=source, mode="auto", on_update=rig.frames.append
+    )
+    rig.sessions.append(child)
+    assert len(ran_on) == 1 and loop_thread not in ran_on
+
+
 async def test_a_prompt_streams_the_turn_and_returns_its_stop_reason(rig: Rig) -> None:
     session = await rig.create()
     assert await session.prompt("hello") == "end_turn"
