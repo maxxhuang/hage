@@ -6,7 +6,7 @@ import asyncio
 from pathlib import Path
 
 from conftest import call, running_daemon
-from opencode_rig import Rig, make_rig, until
+from opencode_rig import Rig, until
 
 
 def daemon_with(paths, adapter, rig: Rig):
@@ -40,8 +40,10 @@ async def new_session(paths, tmp_path: Path, mode: str | None = None) -> dict:
     return await call(paths, "session.new", {**params, **({"mode": mode} if mode else {})})
 
 
-async def test_the_daemon_creates_steers_cancels_and_resumes(paths, adapter, tmp_path) -> None:
-    rig = make_rig(tmp_path / "rig")
+async def test_the_daemon_creates_steers_cancels_and_resumes(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
     async with daemon_with(paths, adapter, rig) as d:
         made = await new_session(paths, tmp_path)
         assert (made["mode"], made["gate"]["coverage"]) == ("auto", "none")
@@ -75,9 +77,9 @@ async def test_the_daemon_creates_steers_cancels_and_resumes(paths, adapter, tmp
 
 
 async def test_a_prompt_a_process_cannot_steer_is_queued_and_a_cancel_gives_it_back(
-    paths, adapter, tmp_path
+    paths, adapter, tmp_path, opencode_rigs
 ) -> None:
-    rig = make_rig(tmp_path / "rig", "--no-steering")
+    rig = opencode_rigs("--no-steering", root=tmp_path / "rig")
     async with daemon_with(paths, adapter, rig):
         sid = (await new_session(paths, tmp_path))["sessionId"]
         held = asyncio.create_task(
@@ -95,9 +97,9 @@ async def test_a_prompt_a_process_cannot_steer_is_queued_and_a_cancel_gives_it_b
 
 
 async def test_a_gated_session_asks_in_hage_with_allow_and_deny_only(
-    paths, adapter, tmp_path
+    paths, adapter, tmp_path, opencode_rigs
 ) -> None:
-    rig = make_rig(tmp_path / "rig")
+    rig = opencode_rigs(root=tmp_path / "rig")
     async with daemon_with(paths, adapter, rig) as d:
         made = await new_session(paths, tmp_path, mode="default")
         assert made["gate"]["coverage"] == "partial"
@@ -117,8 +119,10 @@ async def test_a_gated_session_asks_in_hage_with_allow_and_deny_only(
         await call(paths, "session.stop", {"sessionId": sid})
 
 
-async def test_a_question_is_answered_with_hage_answer(paths, adapter, tmp_path) -> None:
-    rig = make_rig(tmp_path / "rig")
+async def test_a_question_is_answered_with_hage_answer(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
     async with daemon_with(paths, adapter, rig) as d:
         sid = (await new_session(paths, tmp_path, mode="default"))["sessionId"]
         turn = asyncio.create_task(
@@ -135,8 +139,10 @@ async def test_a_question_is_answered_with_hage_answer(paths, adapter, tmp_path)
         await call(paths, "session.stop", {"sessionId": sid})
 
 
-async def test_a_stop_during_a_turn_leaves_no_turn_running(paths, adapter, tmp_path) -> None:
-    rig = make_rig(tmp_path / "rig")
+async def test_a_stop_during_a_turn_leaves_no_turn_running(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
     async with daemon_with(paths, adapter, rig):
         sid = (await new_session(paths, tmp_path))["sessionId"]
         turn = asyncio.create_task(

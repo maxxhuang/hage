@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 import tested_with
+from opencode_rig import Rig, make_rig
 
 from hage.adapters import elicitation
 from hage.adapters.base import (
@@ -1124,6 +1125,20 @@ async def live_pid():
     with contextlib.suppress(ProcessLookupError):
         process.kill()
     await process.wait()
+
+
+@pytest.fixture
+async def opencode_rigs(tmp_path):
+    """Makes rigs of the fake `opencode acp`. Each rig stops its sessions at the end of the test,
+    and the test fails when a fake process of the rig is left."""
+    async with contextlib.AsyncExitStack() as stack:
+
+        def build(*options: str, root: Path | None = None, seen=None) -> Rig:
+            made = make_rig(root or tmp_path, *options, seen=seen)
+            stack.push_async_callback(made.close)
+            return made
+
+        yield build
 
 
 def path_with_failing_ps(directory: Path) -> str:

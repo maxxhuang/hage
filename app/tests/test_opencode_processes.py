@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import path_with_failing_ps
-from opencode_rig import Rig, make_rig, until
+from opencode_rig import Rig, until
 
 from hage.agent_api import process_table, read_process_record, write_process_record
 from hage.extensions.opencode import tree as opencode_tree
@@ -23,12 +23,9 @@ from hage.extensions.opencode.tree import Records, Tree
 
 
 @pytest.fixture
-async def treed(tmp_path: Path) -> AsyncIterator[tuple[Rig, Path]]:
+async def treed(opencode_rigs, tmp_path: Path) -> AsyncIterator[tuple[Rig, Path]]:
     listed = tmp_path / "tree.txt"
-    made = make_rig(tmp_path, f"--tree={listed}")
-    yield made, listed
-    for session in made.sessions:
-        await session.stop()
+    yield opencode_rigs(f"--tree={listed}"), listed
     for pid in _pids(listed).values():
         if _running(pid):
             os.kill(pid, signal.SIGKILL)

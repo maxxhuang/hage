@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import signal
 import stat
 import sys
 from collections.abc import Callable
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from hage.adapters.models import ModelsSeen
+from hage.agent_api import process_table
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.session import OpencodeSession
 
@@ -62,6 +64,26 @@ class Rig:
             for f in self.frames
             if f["update"].get("sessionUpdate") == "agent_message_chunk"
         ]
+
+    def running(self) -> list[int]:
+        """The pids of this rig's fake acp processes that are still alive, by the pid each wrote
+        into the log and its command line under this rig's folder."""
+        started = {entry["pid"] for entry in self.fact("env")}
+        return [
+            proc.pid
+            for proc in process_table()
+            if proc.pid in started and str(self.root) in " ".join(proc.argv)
+        ]
+
+    async def close(self) -> None:
+        """Stops every session of the rig, and fails when a fake acp process outlives that."""
+        for session in self.sessions:
+            await session.stop()
+        try:
+            await until(lambda: not self.running(), "the fake acp processes to end")
+        finally:
+            for pid in self.running():
+                os.kill(pid, signal.SIGKILL)
 
     async def create(
         self,

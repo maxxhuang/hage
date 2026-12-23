@@ -9,12 +9,12 @@ import json
 import os
 import stat
 import threading
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from opencode_rig import WAIT, Rig, make_rig, until
+from opencode_rig import WAIT, Rig, until
 
 from hage.adapters.base import Choice, ForkSource, OperationUnavailable
 from hage.adapters.models import ModelCatalog
@@ -23,22 +23,8 @@ from hage.extensions.opencode.adapter import OpencodeAdapter
 
 
 @pytest.fixture
-async def rig(tmp_path: Path) -> AsyncIterator[Rig]:
-    made = make_rig(tmp_path)
-    yield made
-    for session in made.sessions:
-        await session.stop()
-
-
-@pytest.fixture
-def rig_with(tmp_path: Path) -> Callable[..., Rig]:
-    made: list[Rig] = []
-
-    def build(*options: str) -> Rig:
-        made.append(make_rig(tmp_path, *options))
-        return made[-1]
-
-    return build
+def rig(opencode_rigs: Callable[..., Rig]) -> Rig:
+    return opencode_rigs()
 
 
 @pytest.fixture(autouse=True)
@@ -183,8 +169,8 @@ async def test_a_steer_with_no_turn_sends_nothing(rig: Rig) -> None:
     assert rig.sent("_session/steering") == []
 
 
-async def test_a_process_with_no_steering_does_not_claim_it(rig_with) -> None:
-    rig = rig_with("--no-steering")
+async def test_a_process_with_no_steering_does_not_claim_it(opencode_rigs) -> None:
+    rig = opencode_rigs("--no-steering")
     session = await rig.create(mode="auto")
     assert session.can_steer is False
 
@@ -260,8 +246,10 @@ async def test_a_stop_cancels_a_running_turn_before_the_process_ends(rig: Rig) -
     assert "session/close" not in methods
 
 
-async def test_a_stop_is_bounded_when_the_process_never_answers_the_cancel(rig_with) -> None:
-    rig = rig_with("--ignore-cancel")
+async def test_a_stop_is_bounded_when_the_process_never_answers_the_cancel(
+    opencode_rigs,
+) -> None:
+    rig = opencode_rigs("--ignore-cancel")
     session = await rig.create(mode="auto")
     held = asyncio.ensure_future(session.prompt("hold"))
     await until(lambda: rig.prompts() == ["hold"], "the prompt")
@@ -415,9 +403,9 @@ async def test_a_fork_is_a_new_session_that_starts_from_the_parent(rig: Rig) -> 
     assert await child.prompt("and the child this") == "end_turn"
 
 
-async def test_a_fork_reply_is_not_the_agents_default_model(tmp_path: Path) -> None:
+async def test_a_fork_reply_is_not_the_agents_default_model(opencode_rigs) -> None:
     catalogs: list[ModelCatalog] = []
-    made = make_rig(tmp_path, seen=lambda agent, catalog: catalogs.append(catalog))
+    made = opencode_rigs(seen=lambda agent, catalog: catalogs.append(catalog))
     parent = await made.create(mode="auto", config={"model": "fake/other"})
     source = ForkSource(parent.agent_session_id, str(made.root / "work"), "unused", busy=False)
     reported = len(catalogs)
@@ -439,8 +427,10 @@ async def test_a_busy_parent_is_not_forked(rig: Rig) -> None:
     assert rig.sent("session/fork") == []
 
 
-async def test_a_session_that_is_not_in_hages_store_is_not_forked(tmp_path: Path) -> None:
-    other = make_rig(tmp_path / "other")
+async def test_a_session_that_is_not_in_hages_store_is_not_forked(
+    opencode_rigs, tmp_path: Path
+) -> None:
+    other = opencode_rigs(root=tmp_path / "other")
     source = ForkSource("ses_theirs", str(tmp_path), "unused", busy=False)
     with pytest.raises(OperationUnavailable, match="not in hage's store"):
         await other.adapter.fork_session(parent=source, mode="auto", on_update=lambda f: None)

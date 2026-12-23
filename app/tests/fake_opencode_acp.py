@@ -11,7 +11,7 @@ Prompts, by their text:
 
 Options:
   --log=PATH         append each message it reads to PATH, one JSON line each, and a `fake` line
-                     for each fact only it can see (`env`, `standing`, `eof`)
+                     for each fact only it can see (`env` with its pid, `standing`, `eof`)
   --state=DIR        where sessions are kept, so a second process can load them
   --tree=PATH        write `acp|child|grandchild <pid>` lines to PATH when the process starts a
                      child that starts a grandchild; they outlive this process
@@ -390,6 +390,7 @@ async def main() -> None:
     log(
         {
             "fake": "env",
+            "pid": os.getpid(),
             "XDG_DATA_HOME": os.environ.get("XDG_DATA_HOME"),
             "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME"),
             "XDG_STATE_HOME": os.environ.get("XDG_STATE_HOME"),
