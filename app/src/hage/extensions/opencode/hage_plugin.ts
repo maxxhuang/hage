@@ -102,7 +102,7 @@ function replyFor(stdout) {
 // one state per process, and the first instance reports.
 const STATE = Symbol.for(`hage.opencode.plugin:${SOCKET}`);
 
-function shared() {
+function sharedState() {
   return (globalThis[STATE] ??= {
     members: new Map(),
     sessions: new Map(),
@@ -114,8 +114,8 @@ function shared() {
   });
 }
 
-function leads(S, member) {
-  return S.members.keys().next().value === member;
+function leads(state, member) {
+  return state.members.keys().next().value === member;
 }
 
 function line(id, method, params) {
@@ -146,41 +146,43 @@ function connect() {
   return socket;
 }
 
-async function infoOf(S, ctx, id) {
-  const known = S.sessions.get(id);
+async function infoOf(state, ctx, id) {
+  const known = state.sessions.get(id);
   if (known) return known;
-  try {
-    const got = await ctx.session.get({ sessionID: id });
-    const info = { parentID: got?.parentID, cwd: got?.location?.directory, agent: got?.agent };
-    remember(S.sessions, id, info);
-    return info;
-  } catch {
-    return {};
+  for (const asked of [ctx, ...[...state.members.values()].filter((other) => other !== ctx)]) {
+    try {
+      const got = await asked.session.get({ sessionID: id });
+      if (!got) continue;
+      const info = { parentID: got.parentID, cwd: got.location?.directory, agent: got.agent };
+      remember(state.sessions, id, info);
+      return info;
+    } catch {}
   }
+  return {};
 }
 
-async function rootOf(S, ctx, id) {
-  let top = id;
-  let info = await infoOf(S, ctx, top);
+async function rootOf(state, ctx, id) {
+  let rootId = id;
+  let info = await infoOf(state, ctx, rootId);
   for (let hops = 0; info.parentID && hops < 16; hops++) {
-    top = info.parentID;
-    info = await infoOf(S, ctx, top);
+    rootId = info.parentID;
+    info = await infoOf(state, ctx, rootId);
   }
-  return { top, info };
+  return { rootId, info };
 }
 
-function identity(top, info) {
-  return { sessionId: top, sessionFile: memberPath(storePath(process.env, process.env.HOME || homedir()), top),
+function identityOf(rootId, info) {
+  return { sessionId: rootId, sessionFile: memberPath(storePath(process.env, process.env.HOME || homedir()), rootId),
     cwd: info.cwd || process.cwd(), pid: process.pid, server: serverKind(process.argv) };
 }
 
-function startTurn(S, top, who) {
-  if (S.dead) return undefined;
-  const known = S.turns.get(top);
+function startTurn(state, rootId, identity) {
+  if (state.dead) return undefined;
+  const known = state.turns.get(rootId);
   if (known) return known;
-  const turn = { top, who, conn: undefined, queue: Promise.resolve(), replies: new Map(), next: 1,
+  const turn = { rootId, identity, conn: undefined, queue: Promise.resolve(), replies: new Map(), next: 1,
     over: false, retry: undefined };
-  S.turns.set(top, turn);
+  state.turns.set(rootId, turn);
   hold(turn);
   return turn;
 }
@@ -191,7 +193,7 @@ function hold(turn) {
   if (turn.over) return;
   const socket = connect();
   turn.conn = socket;
-  socket.on("connect", () => socket.write(event(turn.next++, "session.execution.started", turn.who)));
+  socket.on("connect", () => socket.write(event(turn.next++, "session.execution.started", turn.identity)));
   lines(socket, (message) => turn.replies.get(message.id)?.(message));
   socket.on("close", () => {
     if (turn.conn !== socket) return;
@@ -218,7 +220,7 @@ function send(turn, name, extra) {
           resolve();
         }
         turn.replies.set(id, done);
-        socket.write(event(id, name, { ...turn.who, ...extra }));
+        socket.write(event(id, name, { ...turn.identity, ...extra }));
       };
       if (!socket.connecting) return write();
       socket.once("connect", write);
@@ -227,29 +229,29 @@ function send(turn, name, extra) {
   }).catch(() => {});
 }
 
-function finishTurn(S, turn, name) {
-  S.turns.delete(turn.top);
+function finishTurn(state, turn, name) {
+  state.turns.delete(turn.rootId);
   turn.over = true;
   clearTimeout(turn.retry);
   send(turn, name, {});
-  turn.queue = turn.queue.then(() => turn.conn?.end());
-  for (const [key, item] of S.open) {
-    if (item.top !== turn.top) continue;
-    forget(S, key);
+  turn.queue = turn.queue.then(() => turn.conn?.end()).catch(() => {});
+  for (const [key, item] of state.open) {
+    if (item.rootId !== turn.rootId) continue;
+    forget(state, key);
     item.socket?.destroy();
   }
 }
 
-function forget(S, key) {
-  const item = S.open.get(key);
+function forget(state, key) {
+  const item = state.open.get(key);
   if (!item) return;
-  S.open.delete(key);
-  if (item.toolCallId) S.byTool.delete(item.toolCallId);
+  state.open.delete(key);
+  if (item.toolCallId) state.byTool.delete(item.toolCallId);
 }
 
-function track(S, key, item) {
-  S.open.set(key, item);
-  if (item.toolCallId) S.byTool.set(item.toolCallId, key);
+function track(state, key, item) {
+  state.open.set(key, item);
+  if (item.toolCallId) state.byTool.set(item.toolCallId, key);
 }
 
 function askDaemon(item, payload) {
@@ -269,10 +271,10 @@ function askDaemon(item, payload) {
   });
 }
 
-async function answer(S, item, key, payload) {
+async function answer(state, item, key, payload) {
   const decision = replyFor(await askDaemon(item, payload));
-  if (!decision || !S.open.has(key)) return;
-  for (const ctx of S.members.values()) {
+  if (!decision || !state.open.has(key)) return;
+  for (const ctx of state.members.values()) {
     try {
       await ctx.permission.reply({ sessionID: item.session, requestID: key, decision });
       return;
@@ -283,45 +285,45 @@ async function answer(S, item, key, payload) {
 const ENDS = ["permission.replied", "form.cancelled", "session.tool.success", "session.tool.failed"];
 
 // The ask's own connection stays open: the daemon closes it once it has this end.
-function end(S, type, key, item, said) {
-  const turn = S.turns.get(item.top);
-  if (turn) send(turn, type, { ...said.extra, callKey: key });
-  forget(S, key);
+function end(state, type, key, item, described) {
+  const turn = state.turns.get(item.rootId);
+  if (turn) send(turn, type, { ...described.extra, callKey: key });
+  forget(state, key);
 }
 
-function ask(S, top, who, said, key, asker) {
-  const item = { session: said.session, top, toolCallId: said.extra.toolCallId };
-  track(S, key, item);
-  answer(S, item, key, { ...who, ...said.extra, callKey: key, ...asker }).catch(() => {});
+function ask(state, rootId, identity, described, key, asker) {
+  const item = { session: described.session, rootId, toolCallId: described.extra.toolCallId };
+  track(state, key, item);
+  answer(state, item, key, { ...identity, ...described.extra, callKey: key, ...asker }).catch(() => {});
 }
 
-async function onEvent(S, ctx, ev) {
+async function onEvent(state, ctx, ev) {
   const type = ev?.type;
-  if (type === "session.created") return learn(S.sessions, ev.data);
-  const said = describe(type, ev.data);
-  if (!said) return;
-  const key = said.key ?? S.byTool.get(said.toolCallId);
-  const item = key ? S.open.get(key) : undefined;
-  if (ENDS.includes(type)) return item ? end(S, type, key, item, said) : undefined;
-  const { top, info } = await rootOf(S, ctx, said.session);
-  const who = identity(top, info);
-  const asker = said.session === top ? {} : {
-    subagent: { id: said.session, type: (await infoOf(S, ctx, said.session)).agent } };
+  if (type === "session.created") return learn(state.sessions, ev.data);
+  const described = describe(type, ev.data);
+  if (!described) return;
+  const key = described.key ?? state.byTool.get(described.toolCallId);
+  const item = key ? state.open.get(key) : undefined;
+  if (ENDS.includes(type)) return item ? end(state, type, key, item, described) : undefined;
+  const { rootId, info } = await rootOf(state, ctx, described.session);
+  const identity = identityOf(rootId, info);
+  const asker = described.session === rootId ? {} : {
+    subagent: { id: described.session, type: (await infoOf(state, ctx, described.session)).agent } };
   if (type === "session.execution.started") {
-    if (top === said.session) startTurn(S, top, who);
+    if (rootId === described.session) startTurn(state, rootId, identity);
   } else if (TURN_ENDS.includes(type)) {
-    const turn = S.turns.get(top);
-    if (turn && top === said.session) finishTurn(S, turn, type);
+    const turn = state.turns.get(rootId);
+    if (turn && rootId === described.session) finishTurn(state, turn, type);
   } else if (key && !item) {
-    const turn = startTurn(S, top, who);
+    const turn = startTurn(state, rootId, identity);
     if (!turn) return;
-    if (type === "permission.asked") return ask(S, top, who, said, key, asker);
-    track(S, key, { session: said.session, top, toolCallId: said.extra.toolCallId });
-    send(turn, type, { ...said.extra, callKey: key, ...asker });
+    if (type === "permission.asked") return ask(state, rootId, identity, described, key, asker);
+    track(state, key, { session: described.session, rootId, toolCallId: described.extra.toolCallId });
+    send(turn, type, { ...described.extra, callKey: key, ...asker });
   }
 }
 
-function askStanding(who) {
+function askStanding(identity) {
   return new Promise((resolve) => {
     const socket = connect();
     let settled = false;
@@ -334,34 +336,34 @@ function askStanding(who) {
     };
     const timer = setTimeout(() => settle(undefined), STANDING_MS);
     socket.on("connect", () => socket.write(line(1, "hook.standing",
-      { agent: AGENT, payload: who, hageHome: process.env.HAGE_HOME })));
+      { agent: AGENT, payload: identity, hageHome: process.env.HAGE_HOME })));
     lines(socket, (message) => settle(message.result?.stdout?.text));
     socket.on("close", () => settle(undefined));
   });
 }
 
-async function standingFor(S, ctx, sessionID) {
-  const { top, info } = await rootOf(S, ctx, sessionID);
-  const kept = S.standing.get(top);
+async function standingFor(state, ctx, sessionID) {
+  const { rootId, info } = await rootOf(state, ctx, sessionID);
+  const kept = state.standing.get(rootId);
   if (kept?.pending) return kept.pending;
   if (kept && (kept.text || Date.now() - kept.at < NO_STANDING_MS)) return kept.text;
-  const pending = askStanding(identity(top, info)).then((text) => {
-    remember(S.standing, top, { text, at: Date.now() });
+  const pending = askStanding(identityOf(rootId, info)).then((text) => {
+    remember(state.standing, rootId, { text, at: Date.now() });
     return text;
   });
-  remember(S.standing, top, { pending, at: Date.now() });
+  remember(state.standing, rootId, { pending, at: Date.now() });
   return pending;
 }
 
-async function addStanding(S, ctx, e) {
-  const text = await standingFor(S, ctx, e.sessionID);
-  if (!text || !Array.isArray(e.system) || !e.system.length) return;
+async function addStanding(state, ctx, context) {
+  const text = await standingFor(state, ctx, context.sessionID);
+  if (!text || !Array.isArray(context.system) || !context.system.length) return;
   // A second hage file (another home's) or a reload finds the text already there.
-  if (e.system.some((part) => String(part?.text ?? "").includes(text))) return;
-  e.system.push({ ...e.system[e.system.length - 1], text });
+  if (context.system.some((part) => String(part?.text ?? "").includes(text))) return;
+  context.system.push({ ...context.system[context.system.length - 1], text });
 }
 
-async function follow(S, ctx, member) {
+async function follow(state, ctx, member) {
   const iterator = ctx.event.subscribe()[Symbol.asyncIterator]();
   member.stop = () => {
     member.alive = false;
@@ -370,24 +372,24 @@ async function follow(S, ctx, member) {
   while (member.alive) {
     const { value, done } = await iterator.next();
     if (done) break;
-    if (!leads(S, member)) continue;
-    try { await onEvent(S, ctx, value); } catch {}
+    if (!leads(state, member)) continue;
+    try { await onEvent(state, ctx, value); } catch {}
   }
 }
 
-function leave(S, member) {
+function leave(state, member) {
   try {
     member.stop?.();
-    S.members.delete(member);
-    if (S.members.size) return;
-    S.dead = true;
-    for (const turn of S.turns.values()) {
+    state.members.delete(member);
+    if (state.members.size) return;
+    state.dead = true;
+    for (const turn of state.turns.values()) {
       turn.over = true;
       clearTimeout(turn.retry);
       turn.conn?.destroy();
     }
-    for (const item of S.open.values()) item.socket?.destroy();
-    if (globalThis[STATE] === S) delete globalThis[STATE];
+    for (const item of state.open.values()) item.socket?.destroy();
+    if (globalThis[STATE] === state) delete globalThis[STATE];
   } catch {}
 }
 
@@ -399,16 +401,16 @@ export default {
   setup: async (ctx) => {
     try {
       if (stepsAside(process.env, process.argv)) return () => {};
-      const S = shared();
+      const state = sharedState();
       const member = { alive: true };
-      S.members.set(member, ctx);
+      state.members.set(member, ctx);
       try {
-        await ctx.session.hook("context", async (e) => {
-          try { await addStanding(S, ctx, e); } catch {}
+        await ctx.session.hook("context", async (context) => {
+          try { await addStanding(state, ctx, context); } catch {}
         });
       } catch {}
-      follow(S, ctx, member).catch(() => {}).finally(() => leave(S, member));
-      return () => leave(S, member);
+      follow(state, ctx, member).catch(() => {}).finally(() => leave(state, member));
+      return () => leave(state, member);
     } catch {
       return () => {};
     }

@@ -4,15 +4,21 @@
 //   {cmd: "setup", instance}            set up one more instance of the plugin (one for each project folder)
 //   {cmd: "cleanup", instance}          run that instance's cleanup
 //   {cmd: "emit", type, data}           put an event on the bus every instance listens to
-//   {cmd: "session", id, info}          what `ctx.session.get` returns for a session
+//   {cmd: "session", id, info[, instance]}   what `ctx.session.get` returns for a session; with an
+//                                        instance, only that instance's ctx finds it
 //   {cmd: "context", instance, sessionID, system}   run the instance's `session.context` hooks
-//   {cmd: "fail", get, reply, hook}     make `ctx.session.get`, `ctx.permission.reply` or `ctx.session.hook` throw
+//   {cmd: "fail", get, reply, hook, end}   make `ctx.session.get`, `ctx.permission.reply`, `ctx.session.hook`
+//                                        or a socket's `end()` throw
 //   {cmd: "pure", name, args}           call a pure function of the plugin
-// Each result is one JSON line on stdout: {setup}, {cleanup}, {reply}, {context, gets}, {pure}.
+// Each result is one JSON line on stdout: {setup}, {cleanup}, {reply}, {context, gets}, {pure},
+// {ended} (a socket `end()` that was made to throw) and {unhandled} (a rejection nobody handled).
 // @ts-nocheck
+
+import net from "node:net";
 
 const plugin = (await import(process.argv[2])).default;
 const out = (value) => console.log(JSON.stringify(value));
+process.on("unhandledRejection", (reason) => out({ unhandled: String(reason) }));
 
 const streams = new Set();
 function subscribe() {
@@ -42,7 +48,14 @@ function subscribe() {
 }
 
 const sessions = new Map();
-const failing = { get: false, reply: false, hook: false };
+const scopes = new Map();
+const failing = { get: false, reply: false, hook: false, end: false };
+const realEnd = net.Socket.prototype.end;
+net.Socket.prototype.end = function (...args) {
+  if (!failing.end) return realEnd.apply(this, args);
+  out({ ended: true });
+  throw new Error("end failed");
+};
 let gets = 0;
 const instances = new Map();
 
@@ -58,7 +71,10 @@ function makeCtx(instance) {
       },
       get: async ({ sessionID }) => {
         gets++;
-        if (failing.get || !sessions.has(sessionID)) throw new Error("no such session");
+        const scope = scopes.get(sessionID);
+        if (failing.get || !sessions.has(sessionID) || (scope !== undefined && scope !== instance)) {
+          throw new Error("no such session");
+        }
         return sessions.get(sessionID);
       },
     },
@@ -92,8 +108,10 @@ for await (const chunk of Bun.stdin.stream()) {
       for (const stream of streams) stream.push({ type: command.type, data: command.data });
     } else if (cmd === "session") {
       sessions.set(command.id, command.info);
+      if (instance != null) scopes.set(command.id, instance);
     } else if (cmd === "fail") {
-      Object.assign(failing, { get: !!command.get, reply: !!command.reply, hook: !!command.hook });
+      Object.assign(failing, { get: !!command.get, reply: !!command.reply, hook: !!command.hook,
+        end: !!command.end });
     } else if (cmd === "context") {
       const event = { sessionID: command.sessionID, system: command.system };
       for (const fn of instances.get(instance)?.ctx.hooks ?? []) await fn(event);
