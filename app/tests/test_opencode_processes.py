@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import os
 import signal
 import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from conftest import path_with_failing_ps
 from opencode_rig import Rig, make_rig, until
 
 from hage.agent_api import process_table, read_process_record, write_process_record
 from hage.extensions.opencode import tree as opencode_tree
 from hage.extensions.opencode.adapter import OpencodeAdapter
-from hage.extensions.opencode.tree import Records
+from hage.extensions.opencode.tree import Records, Tree
 
 
 @pytest.fixture
@@ -128,3 +132,75 @@ async def test_a_failed_ps_read_ends_nothing_and_drops_no_record(tmp_path, monke
         if left.poll() is None:
             left.kill()
         left.wait()
+
+
+async def test_a_stop_ends_what_the_session_started_when_the_process_read_at_the_start_failed(
+    treed, tmp_path, monkeypatch
+) -> None:
+    rig, listed = treed
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_failing_ps(tmp_path))
+        session = await rig.create(mode="auto")
+    await session.prompt("tree")
+    pids = await until(lambda: _whole(listed), "the child and the grandchild")
+
+    await session.stop()
+    assert not any(_running(pid) for pid in pids.values())
+
+
+async def test_a_sweep_records_the_live_tree_when_the_process_read_at_the_start_failed(
+    treed, tmp_path, monkeypatch
+) -> None:
+    rig, listed = treed
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_failing_ps(tmp_path))
+        session = await rig.create(mode="auto")
+    await session.prompt("tree")
+    pids = await until(lambda: _whole(listed), "the child and the grandchild")
+    await rig.adapter.sweep_processes()
+    os.kill(session.pid, signal.SIGKILL)
+    await until(lambda: not _running(pids["acp"]), "the acp to be gone")
+
+    later = OpencodeAdapter(command=str(rig.root / "opencode"))
+    later.hage_home = rig.adapter.hage_home
+    await later.sweep_processes()
+    assert not _running(pids["child"]) and not _running(pids["grandchild"])
+
+
+async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
+    tmp_path, monkeypatch, foreign_process_and_child
+) -> None:
+    pid, child = foreign_process_and_child
+    records = Records(lambda: tmp_path / "processes.json")
+    async with contextlib.AsyncExitStack() as stack:
+        tree = Tree(records, stack)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+        with monkeypatch.context() as broken:
+            broken.setattr(opencode_tree, "process_table", lambda: [])
+            await tree.spawned(acp)
+        acp.returncode = 0
+    assert _running(child)
+
+
+async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_spawn(
+    tmp_path, monkeypatch, foreign_process_and_child
+) -> None:
+    pid, child = foreign_process_and_child
+    before = process_table()
+    loop = asyncio.get_running_loop()
+    records = Records(lambda: tmp_path / "processes.json")
+    async with contextlib.AsyncExitStack() as stack:
+        tree = Tree(records, stack)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+
+        def read_while_the_acp_spawns() -> list:
+            with monkeypatch.context() as broken:
+                broken.setattr(opencode_tree, "process_table", lambda: [])
+                asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
+            return before
+
+        with monkeypatch.context() as racing:
+            racing.setattr(opencode_tree, "process_table", read_while_the_acp_spawns)
+            await records.sweep()
+        acp.returncode = 0
+    assert _running(child), "the PID was another process's when that table was read"

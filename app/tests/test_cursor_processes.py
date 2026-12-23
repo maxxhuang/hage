@@ -18,9 +18,10 @@ import sys
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from conftest import call, running_daemon
+from conftest import call, path_with_failing_ps, running_daemon
 
 from hage.adapters.base import OperationUnavailable
 from hage.extensions.cursor import processes
@@ -256,6 +257,77 @@ def path_with_ps_that_drops_then_fails(directory: Path, missing_pid: int) -> str
     )
     script.chmod(0o755)
     return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+async def test_a_stop_ends_the_worker_when_the_process_read_at_the_start_failed(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_failing_ps(tmp_path))
+        session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+
+    await session.stop()
+    assert not alive(found["worker"][0])
+    assert not alive(found["child"][0])
+
+
+async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_failed(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    adapter = adapter_for(fake, tmp_path)
+    with monkeypatch.context() as broken:
+        broken.setenv("PATH", path_with_failing_ps(tmp_path))
+        session = await adapter.create_session(cwd=folder, mode="auto", on_update=lambda _: None)
+    found = await until_child(tmp_path)
+    await adapter.sweep_processes()
+    os.kill(found["acp"][0], signal.SIGKILL)
+    await until_dead(found["acp"][0])
+
+    await adapter_for(fake, tmp_path).sweep_processes()
+    assert not alive(found["worker"][0]), "a later daemon knows the worker"
+    assert not alive(found["child"][0])
+    await session.stop()
+
+
+async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
+    tmp_path, folder, monkeypatch, foreign_process_and_child
+) -> None:
+    pid, child = foreign_process_and_child
+    reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+    async with contextlib.AsyncExitStack() as stack:
+        tree = processes.Tree(reaper, stack, folder)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+        with monkeypatch.context() as broken:
+            broken.setattr(processes, "table", lambda: [])
+            await tree.spawned(acp)
+        acp.returncode = 0
+    assert alive(child)
+
+
+async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_spawn(
+    tmp_path, folder, monkeypatch, foreign_process_and_child
+) -> None:
+    pid, child = foreign_process_and_child
+    before = processes.table()
+    loop = asyncio.get_running_loop()
+    reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+    async with contextlib.AsyncExitStack() as stack:
+        tree = processes.Tree(reaper, stack, folder)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+
+        def read_while_the_acp_spawns() -> list[processes.Proc]:
+            with monkeypatch.context() as broken:
+                broken.setattr(processes, "table", lambda: [])
+                asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
+            return before
+
+        with monkeypatch.context() as racing:
+            racing.setattr(processes, "table", read_while_the_acp_spawns)
+            await reaper.sweep()
+        acp.returncode = 0
+    assert alive(child), "the PID was another process's when that table was read"
 
 
 async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_worker(

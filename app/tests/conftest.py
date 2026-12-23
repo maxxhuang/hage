@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,7 @@ from hage.adapters.base import (
     read_only,
 )
 from hage.adapters.transcripts import read_records
+from hage.agent_api import process_table
 from hage.client import AUTOSTART_ENV, SUPERVISOR_ENV
 from hage.daemon import Daemon
 from hage.discovery import stop_process
@@ -1122,6 +1124,32 @@ async def live_pid():
     with contextlib.suppress(ProcessLookupError):
         process.kill()
     await process.wait()
+
+
+def path_with_failing_ps(directory: Path) -> str:
+    script = directory / "failing" / "ps"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 1\n")
+    script.chmod(0o755)
+    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.fixture
+async def foreign_process_and_child():
+    """A process that is no acp, and its child: a PID the process-record tests can wrongly claim."""
+    other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
+    try:
+        for _ in range(100):
+            children = [proc for proc in process_table() if proc.ppid == other.pid]
+            if children:
+                break
+            await asyncio.sleep(0.05)
+        assert children
+        yield other.pid, children[0].pid
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(other.pid, signal.SIGKILL)
+        other.wait()
 
 
 @pytest.fixture

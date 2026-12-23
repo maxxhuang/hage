@@ -56,10 +56,11 @@ class Records:
 
     async def sweep(self) -> None:
         async with self._sweeping:
+            adopted_before_read = list(self._live)
             procs = await asyncio.to_thread(process_table)
             if not procs:
                 return
-            for tree in list(self._live):
+            for tree in adopted_before_read:
                 await tree.record(procs)
             running = {proc.key for proc in procs}
             for root, owned in list((await self._recorded()).items()):
@@ -124,23 +125,23 @@ class Tree:
     def __init__(self, records: Records, stack: AsyncExitStack) -> None:
         self._records = records
         self._stack = stack
+        self._acp: asyncio.subprocess.Process | None = None
         self._root: Proc | None = None
         self._owned: dict[ProcessKey, Proc] = {}
         stack.push_async_callback(self._end_after_exit)
 
-    async def spawned(self, pid: int) -> None:
-        procs = await asyncio.to_thread(process_table)
-        self._root = next((proc for proc in procs if proc.pid == pid), None)
+    async def spawned(self, acp: asyncio.subprocess.Process) -> None:
+        self._acp = acp
+        await self.record()
         self._records.adopt(self)
         self._stack.push_async_callback(self.record)
-        await self.record(procs)
 
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
-        if self._root is None:
-            return
         if procs is None:
             procs = await asyncio.to_thread(process_table)
-        if self._root.key not in {proc.key for proc in procs}:
+        if self._root is None and self._acp is not None and self._acp.returncode is None:
+            self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
+        if self._root is None or self._root.key not in {proc.key for proc in procs}:
             return
         for proc in descendants_of(procs, self._root.pid):
             self._owned.setdefault(proc.key, proc)

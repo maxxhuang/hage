@@ -526,7 +526,7 @@ class OpencodeAdapter(AgentAdapter):
             env=env,
             intercept=_no_intercept,
         )
-        await tree.spawned(proc.pid)
+        await tree.spawned(proc)
         stderr = asyncio.create_task(client.watch_stderr(proc))
         stack.callback(stderr.cancel)
         initialized = await _answered(

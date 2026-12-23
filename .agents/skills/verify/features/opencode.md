@@ -15,6 +15,9 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `opencode-resume-fork`: a resume starts a new acp on the same OpenCode session and the model sees the earlier turns; a fork (`hage new --parent <id> --start fork`) is a new session with `fork_session_id` set.
 - `opencode-model-mode`: `hage config <id> --model <m>` changes the model of the next turn; a live change from `default` to `plan` (through `hage acp-proxy`, as Toad does) makes OpenCode's agent `plan`. A change across the gate (`auto` and a gated mode) is refused.
 - `opencode-question`: the `question` tool is a Question ask (`hage answer <ask> 1=Blue`), and the answer reaches the model.
+- `claude-agent-reader`: a Claude Code transcript that OpenCode's `claude-agent` provider wrote (`entrypoint: "opencode"`) is no claude row in `hage ls` (#1012).
+- `claude-agent-process`: a live `claude` that OpenCode's `claude-agent` provider started is no live claude session and no unmatched claude process (#1012).
+- `claude-agent-hook`: hage's claude hook does not answer in that `claude` (#1012).
 
 ## How to get to it (user POV)
 
@@ -65,8 +68,23 @@ It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a 
 
 On main at ef745f8 (before #1013) it fails at step A: `hage new --agent opencode` says `unsupported operation: opencode cannot start sessions; its sessions can only be read`.
 
+### The claude-agent provider (#1012)
+
+```sh
+.agents/skills/verify/scripts/claude_agent_sessions.sh [--claude PATH]
+```
+
+No OpenCode runs. The script starts a real `claude` (tested with 2.1.311) under the instance `HOME`, with no sign-in and no model call, and sets `CLAUDE_CODE_ENTRYPOINT` for each one. OpenCode's argv is in `docs/research/opencode-column.md` section 13. It installs hage's claude hook in the instance first (`hage hook install --agent claude`). Checks:
+
+- A1, A2: an OpenCode-argv `claude` (stream-json, one message on stdin) and a control `claude -p` each write a transcript. After a sweep, `hage ls --all --temp --json` has a claude row for the control (A1) and none for the OpenCode one (A2).
+- C1, C2: hage answers the SessionStart of the control run with its standing text, which claude keeps in the transcript as a `hook_additional_context` attachment (C1). The OpenCode-argv run has none (C2): `--setting-sources=` leaves out the user settings that hold hage's hook.
+- B1, B2, B3: two live stream-json `claude` processes, each held on a fifo: the control is a live claude session (B1), the OpenCode one is no claude row (B2), and the count of claude processes that hage cannot name stays at its baseline (B3). The machine's own claude processes are in that count, so the check compares and never expects 0. Each process ends by its exact pid.
+
+On main at ef745f8 (before #1012) it fails A2 and B2: the OpenCode transcript and the live process are claude sessions. C and B3 pass there too. Evidence is in `<evidence>/claude-agent/`.
+
 ## Gotchas
 
+- `claude -p` and a stream-json `claude` record their entrypoint as `sdk-cli` whatever `CLAUDE_CODE_ENTRYPOINT=cli` says. Only `opencode` is kept as set.
 - Never start an OpenCode service in a scratch home before `opencode service set port <p>`: the default port 49374 is the user's own service. `opencode models` with no flag also starts a detached service.
 - Never read either `service.json`: the one under `XDG_STATE_HOME` and the one under `XDG_CONFIG_HOME` hold the service password. `opencode service get port` reads only the port.
 - The OpenCode shell tool runs `/bin/zsh -c` and reads `~/.zshenv`. With the instance `HOME` it reads none, but never run `env`, `printenv` or `set` through it.

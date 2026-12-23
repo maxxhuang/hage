@@ -125,10 +125,11 @@ class Reaper:
         """Records the workers of the live acps, and ends each folder's workers that no
         cursor-agent uses."""
         async with self._sweeping:
+            adopted_before_read = list(self._live_trees)
             procs = await asyncio.to_thread(table)
             if not procs:
                 return
-            for tree in list(self._live_trees):
+            for tree in adopted_before_read:
                 await tree.record(procs)
             for folder in {worker.folder for worker in (await self._recorded()).values()}:
                 await self._end_idle_workers(folder, set())
@@ -232,22 +233,23 @@ class Tree:
         self._reaper = reaper
         self._stack = stack
         self._folder = os.path.realpath(folder)
+        self._acp: asyncio.subprocess.Process | None = None
         self._root: Proc | None = None
         self._owned: dict[Key, Proc] = {}
         stack.push_async_callback(self._end_after_exit)
 
-    async def spawned(self, pid: int) -> None:
-        procs = await asyncio.to_thread(table)
-        self._root = next((proc for proc in procs if proc.pid == pid), None)
+    async def spawned(self, acp: asyncio.subprocess.Process) -> None:
+        self._acp = acp
+        await self.record()
         self._reaper.adopt(self)
         self._stack.push_async_callback(self.record)
 
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
-        if self._root is None:
-            return
         if procs is None:
             procs = await asyncio.to_thread(table)
-        if self._root.key not in {proc.key for proc in procs}:
+        if self._root is None and self._acp is not None and self._acp.returncode is None:
+            self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
+        if self._root is None or self._root.key not in {proc.key for proc in procs}:
             return
         for proc in descendants(procs, self._root.pid):
             self._owned.setdefault(proc.key, proc)

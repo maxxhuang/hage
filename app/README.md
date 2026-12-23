@@ -2622,8 +2622,11 @@ daemon halves changed, the page does not reload.
   did not create stays read only: hage's folders cannot see your store. A stop cancels a
   running turn first, so the row is left idle, and ends the processes under the `opencode acp`
   (its server, the provider's process and a pty daemon) by pid and start time; the daemon's 30 s
-  sweep and a later daemon end what a dead `opencode acp` left. Its `hage doctor` group is `opencode` (`opencode`,
-  `opencode-db`, `opencode-store`, `opencode-login`): `opencode-store` says `broken` for a
+  sweep and a later daemon end what a dead `opencode acp` left. A Claude Code session that
+  opencode's `claude-agent` provider runs (its transcript and its `claude` process say
+  `entrypoint: "opencode"`) is not a claude session in hage: its turns show in the opencode
+  session, and hage's claude hook does not load there. Its `hage doctor` group is `opencode`
+  (`opencode`, `opencode-db`, `opencode-store`, `opencode-login`): `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
   (hage then reads on); `opencode-login` warns when hage's store has no active sign-in, and
   prints the command (a provider set only by an environment variable or a config file is not in
