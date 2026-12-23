@@ -112,6 +112,10 @@ do). Some concerns have their own checklist or map; the action then points to it
   session with no prompt sent.
 - A daemon stop left open asks as `pending`. The next start made them `lost`, with no time. (#68)
   Rule: a stop and the next start end every open ask as `unreachable`, with a time.
+- A system restart stops the daemon and its agents together. Agents that exited before the stop
+  marked them were stored `exited-crashed`, not interrupted, and missed Resume all. Rule: a stop
+  takes its marks before its first await, and an exit seen while it stops is the stop's. A
+  `session.stop` that the server takes while the daemon stops clears the mark.
 - The end of a schedule session lived only in memory. A daemon stop before the settle left the
   per-run session open. (#852) Rule: keep pending work that must survive a stop in the store.
   Finish it at the first start.
