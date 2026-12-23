@@ -38,9 +38,11 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
 - Each codex test runs in a scratch `CODEX_HOME` (`/tmp/hage-ra-codex-*`) with only a copy of
   `auth.json` and a small `config.toml`: your codex hooks, config and sessions folder are not
   read or written. The folder is removed after.
+- The cursor recall test runs under the scratch HOME of the `cursor_home` fixture (a Keychains link
+  and a read-only copy of the CLI state), with `--model` `HAGE_CURSOR_TEST_MODEL`.
 
 What they do, for `claude` (through `claude-agent-acp`), `omp`, `pi` (through `pi-acp`),
-`agy` and `codex` (through `codex app-server`):
+`agy`, `codex` (through `codex app-server`) and, for the recall test, `cursor`:
 
 | Test | Proves |
 |---|---|

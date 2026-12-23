@@ -774,11 +774,7 @@ def version_claim_problems(adapters: dict[str, Any]) -> list[str]:
     return problems + [f"{problem}; {step}" for problem in docs]
 
 
-NO_SHARED_REAL_TESTS = {
-    "cursor": "cursor's real tests build their own `CursorAdapter` (some under the `cursor_home`"
-    " scratch HOME), so the tests shared over `AGENTS` do not run for cursor; adding it there needs"
-    " a scratch HOME in its `Agent` entry and a real run (#1023)"
-}
+NO_SHARED_REAL_TESTS: dict[str, str] = {}
 
 
 def real_agent_problems(adapters: dict[str, Any], real: dict[str, Any] = REAL_AGENTS) -> list[str]:
@@ -1190,9 +1186,10 @@ def test_an_agent_with_no_real_test_and_no_reason_fails_the_real_agent_guard():
     assert [p.partition(":")[0] for p in problems] == ["codex"]
 
 
-def test_an_agent_in_both_the_real_tests_and_the_reasons_fails_the_real_agent_guard():
-    problems = real_agent_problems(every_adapter(), {**REAL_AGENTS, "cursor": object()})
-    assert [p.partition(":")[0] for p in problems] == ["cursor"]
+def test_an_agent_in_both_the_real_tests_and_the_reasons_fails_the_real_agent_guard(monkeypatch):
+    monkeypatch.setitem(NO_SHARED_REAL_TESTS, "codex", "a reason")
+    problems = real_agent_problems(every_adapter())
+    assert [p.partition(":")[0] for p in problems] == ["codex"]
     assert "NO_SHARED_REAL_TESTS says" in problems[0]
 
 
