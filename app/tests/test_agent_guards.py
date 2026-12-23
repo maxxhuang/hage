@@ -625,7 +625,7 @@ PROCESS_START: dict[str, str] = {}
 def session_classes(key: str) -> list[type]:
     """The agent's driven session classes, as its extension's modules define them."""
     ext = EXTENSION_OF.get(key, key)
-    prefixes = (f"hage.extensions.{ext}.", f"hage_ext_{ext}_")
+    prefixes = (f"hage.extensions.{ext}.", f"hage.ext.{ext}_")
     found, todo = [], list(SpawnedProcess.__subclasses__())
     while todo:
         cls = todo.pop()
