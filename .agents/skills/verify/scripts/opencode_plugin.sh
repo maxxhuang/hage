@@ -159,6 +159,7 @@ ask_ended() {
   out=$("$VH" hage show "${1:-}" 2>&1)
   grep -q "^ask " <<< "$out" && ! grep -q "^ask .*(pending)" <<< "$out"
 }
+adopted_count() { grep -c "from a permission hook" "$HAGE_HOME_DIR/daemon.log" 2>/dev/null || true; }
 is_live() { [[ "$(row_field "${1:-}" live)" == True ]]; }
 is_not_live() { local v; v=$(row_field "${1:-}" live); [[ "$v" == False ]]; }
 acp_step() { grep -Eq "\"step\": \"${2:-}\"" "${1:-}/acp.jsonl" 2>/dev/null; }
@@ -288,6 +289,7 @@ verdict S1 "the scripted model got hage's standing text in its system text" \
   'grep -q "\"seen\": \[\"$STANDING\"\]" "$MODEL_LOG"'
 MARK=$(wc -l < "$MODEL_LOG" | tr -d ' ')
 
+ADOPTED_BEFORE=$(adopted_count)
 (cd "$WORK" && "${OC_ENV[@]}" HAGE_STARTED=1 OC="$OC" HV_PROMPT_WAIT=120 \
   "$PY" "$ACP_CLIENT" "$ACP2_DIR" "$WORK" hvfake/scripted "RUN:echo hvask3") \
   > "$HV_ROOT/acp2.out" 2>&1 < /dev/null &
@@ -299,7 +301,8 @@ SID2=$(acp_session "$ACP2_DIR")
 ABSENCE_WAIT=$((3 + 2 * (SEEN_AFTER > 10 ? 10 : SEEN_AFTER)))
 sleep "$ABSENCE_WAIT"
 verdict H1 "with HAGE_STARTED the ACP client got the ask and hage pending shows none" '(( ASKED_H == 0 )) && [[ "$(pending_count)" == 0 ]]'
-verdict H2 "with HAGE_STARTED hage ls does not show the session live (row live: $(row_field "$SID2" live))" '(( ASKED_H == 0 )) && ! is_live "$SID2"'
+verdict H2 "with HAGE_STARTED the plugin adopted no session in hage (adoptions $ADOPTED_BEFORE before, $(adopted_count) after)" \
+  '(( ASKED_H == 0 )) && [[ "$(adopted_count)" == "$ADOPTED_BEFORE" ]]'
 echo once > "$ACP2_DIR/answer.1"
 wait_for "acp_step $ACP2_DIR exit" 90; EXITED_H=$?
 verdict H3 "with HAGE_STARTED the model got no standing text" \
