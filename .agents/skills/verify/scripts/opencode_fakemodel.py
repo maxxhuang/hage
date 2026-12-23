@@ -1,9 +1,10 @@
 """A scripted OpenAI-compatible chat model for OpenCode walks: no real model is called.
 
-Usage: opencode_fakemodel.py <logfile>. It binds a free port on 127.0.0.1 and prints it on the
-first line of stdout. Rules on the last user message of a request that offers tools:
-`RUN:<cmd>` answers one `shell` tool call; after a tool result it answers `done: <output head>`;
-any other request gets the text `ok`.
+Usage: opencode_fakemodel.py <logfile> [<marker> ...]. It binds a free port on 127.0.0.1 and
+prints it on the first line of stdout. Rules on the last user message of a request that offers
+tools: `RUN:<cmd>` answers one `shell` tool call; after a tool result it answers
+`done: <output head>`; any other request gets the text `ok`. Each log line lists, in `seen`, the
+markers that the request's system text contains.
 """
 
 import http.server
@@ -14,6 +15,7 @@ import sys
 import time
 
 LOG = sys.argv[1]
+MARKERS = sys.argv[2:]
 count = [0]
 
 
@@ -23,6 +25,13 @@ def text_of(content):
     if isinstance(content, list):
         return "\n".join(x.get("text", "") for x in content if isinstance(x, dict))
     return ""
+
+
+def seen_in_system(body):
+    system = "\n".join(
+        text_of(m.get("content")) for m in body.get("messages", []) if m.get("role") == "system"
+    )
+    return [marker for marker in MARKERS if marker in system]
 
 
 def decide(body):
@@ -66,7 +75,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         count[0] += 1
         decision = decide(body)
         with open(LOG, "a") as f:
-            f.write(json.dumps({"t": time.time(), "n": count[0], "decision": decision}) + "\n")
+            f.write(
+                json.dumps(
+                    {
+                        "t": time.time(),
+                        "n": count[0],
+                        "decision": decision,
+                        "seen": seen_in_system(body),
+                    }
+                )
+                + "\n"
+            )
         cid = f"chatcmpl-hv{count[0]}"
         if decision[0] == "tool":
             call = {
