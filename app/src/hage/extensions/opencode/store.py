@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 from urllib.parse import quote
 
@@ -100,6 +102,33 @@ def store_path() -> str | None:
     if override:
         return override if os.path.isabs(override) else os.path.join(folder, override)
     return os.path.join(folder, STORE)
+
+
+def holds_session(path: str, session_id: str) -> bool:
+    try:
+        with closing(sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)) as db:
+            row = db.execute("select 1 from session_v2 where id = ?", (session_id,)).fetchone()
+    except sqlite3.Error:
+        return False
+    return row is not None
+
+
+class SignIn(Enum):
+    SIGNED_IN = "signed in"
+    NONE = "no active sign-in"
+    NO_STORE = "no store"
+    UNREADABLE = "unreadable"
+
+
+def sign_in_of(path: str) -> SignIn:
+    if not os.path.isfile(path):
+        return SignIn.NO_STORE
+    try:
+        with closing(sqlite3.connect(f"file:{quote(path)}?mode=ro", uri=True)) as db:
+            row = db.execute("select 1 from credential where active = 1 limit 1").fetchone()
+    except sqlite3.Error:
+        return SignIn.UNREADABLE
+    return SignIn.NONE if row is None else SignIn.SIGNED_IN
 
 
 def member_path(store: str, session_id: str) -> str:

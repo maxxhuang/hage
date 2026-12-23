@@ -11,59 +11,43 @@ ended only under its own PID, with the start time it had when it was found.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
 import logging
 import os
-import signal
 import subprocess
-import tempfile
-from collections import deque
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import asdict, dataclass
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import NamedTuple
+
+from hage.agent_api import (
+    PROCESS_LIST_TIMEOUT,
+    Proc,
+    read_process_record,
+    write_process_record,
+)
+from hage.agent_api import ProcessKey as Key
+from hage.agent_api import descendants_of as descendants
+from hage.agent_api import end_processes as end
+from hage.agent_api import process_table as table
 
 log = logging.getLogger(__name__)
 
 VERSIONS_INDEX = "*/cursor-agent/versions/*/index.js"
 WORKER = "worker-server"
-GRACE = 2.0
-POLL = 0.1
-PS_TIMEOUT = 20
 
 
-class Key(NamedTuple):
-    """A process's identity: its PID and the start time `ps` gives it (`LC_ALL=C`)."""
-
-    pid: int
-    started: str
+def _runs_index(proc: Proc) -> bool:
+    return any(fnmatch(word, VERSIONS_INDEX) for word in proc.argv[:6])
 
 
-@dataclass(frozen=True)
-class Proc:
-    pid: int
-    ppid: int
-    started: str
-    argv: tuple[str, ...]
+def is_agent(proc: Proc) -> bool:
+    """A cursor-agent process that holds a chat: the TUI, a headless run, an `acp`."""
+    return _runs_index(proc) and WORKER not in proc.argv
 
-    @property
-    def key(self) -> Key:
-        return Key(self.pid, self.started)
 
-    def _runs_index(self) -> bool:
-        return any(fnmatch(word, VERSIONS_INDEX) for word in self.argv[:6])
-
-    @property
-    def is_agent(self) -> bool:
-        """A cursor-agent process that holds a chat: the TUI, a headless run, an `acp`."""
-        return self._runs_index() and WORKER not in self.argv
-
-    @property
-    def is_worker(self) -> bool:
-        return self._runs_index() and WORKER in self.argv
+def is_worker(proc: Proc) -> bool:
+    return _runs_index(proc) and WORKER in proc.argv
 
 
 @dataclass(frozen=True)
@@ -79,44 +63,6 @@ class Worker:
         return Key(self.pid, self.started)
 
 
-def table() -> list[Proc]:
-    """The live processes. An empty list means `ps` failed, not that nothing runs. A zombie
-    has ended, and nothing can end it again."""
-    try:
-        ps = subprocess.run(
-            ["ps", "-ax", "-ww", "-o", "pid=,ppid=,stat=,lstart=,command="],
-            capture_output=True,
-            text=True,
-            timeout=PS_TIMEOUT,
-            check=False,
-            env={**os.environ, "LC_ALL": "C"},
-        )
-    except subprocess.TimeoutExpired, OSError:
-        return []
-    if ps.returncode != 0:
-        return []
-    procs = []
-    for line in ps.stdout.splitlines():
-        words = line.split()
-        if len(words) >= 9 and not words[2].startswith("Z"):
-            procs.append(Proc(int(words[0]), int(words[1]), " ".join(words[3:8]), tuple(words[8:])))
-    return procs
-
-
-def descendants(procs: Iterable[Proc], root: int) -> list[Proc]:
-    """The processes under `root`, parents before children."""
-    children: dict[int, list[Proc]] = {}
-    for proc in procs:
-        children.setdefault(proc.ppid, []).append(proc)
-    found: list[Proc] = []
-    queue = deque([root])
-    while queue:
-        for child in children.get(queue.popleft(), []):
-            found.append(child)
-            queue.append(child.pid)
-    return found
-
-
 def folder_of(pid: int) -> str | None:
     """The working folder of a process, or None when neither /proc nor `lsof` says."""
     try:
@@ -128,7 +74,7 @@ def folder_of(pid: int) -> str | None:
             ["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
             capture_output=True,
             text=True,
-            timeout=PS_TIMEOUT,
+            timeout=PROCESS_LIST_TIMEOUT,
             check=False,
         ).stdout
     except OSError, subprocess.TimeoutExpired:
@@ -149,58 +95,6 @@ def _used_elsewhere(clients: Sequence[Proc], folder: str) -> bool:
             if not procs or any(proc.key == client.key for proc in procs):
                 return True
     return False
-
-
-async def end(
-    procs: Sequence[Proc], why: str, still_free: Callable[[], Awaitable[bool]] | None = None
-) -> None:
-    """SIGTERM, then SIGKILL after `GRACE`, each process still under its PID and start time.
-    `procs` lists parents before children; children are signalled first. `still_free` is asked
-    before each signal: when it says no, nothing more is signalled."""
-    targets = list(reversed(procs))
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        living = _alive(targets, await asyncio.to_thread(table))
-        if not living:
-            return
-        if still_free is not None and not await still_free():
-            log.info("kept %d cursor process(es): %s", len(living), why)
-            return
-        for proc in living:
-            log.info("ending pid %d (%s): %s", proc.pid, " ".join(proc.argv), why)
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(proc.pid, sig)
-        for _ in range(round(GRACE / POLL)):
-            await asyncio.sleep(POLL)
-            if not _alive(living, await asyncio.to_thread(table)):
-                return
-
-
-def _alive(procs: Sequence[Proc], table_now: Sequence[Proc]) -> list[Proc]:
-    now = {proc.key: proc for proc in table_now}
-    return [
-        proc for proc in procs if (seen := now.get(proc.key)) is not None and seen.argv == proc.argv
-    ]
-
-
-def _read_record(path: Path) -> dict[str, object]:
-    try:
-        stored = json.loads(path.read_text())
-    except OSError, ValueError:
-        return {}
-    return stored if isinstance(stored, dict) else {}
-
-
-def _write_record(path: Path, data: object) -> None:
-    """Replaces `path` in one step: a reader sees the old file or the new one."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f, indent=2)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
 
 
 class Reaper:
@@ -231,10 +125,11 @@ class Reaper:
         """Records the workers of the live acps, and ends each folder's workers that no
         cursor-agent uses."""
         async with self._sweeping:
+            adopted_before_read = list(self._live_trees)
             procs = await asyncio.to_thread(table)
             if not procs:
                 return
-            for tree in list(self._live_trees):
+            for tree in adopted_before_read:
                 await tree.record(procs)
             for folder in {worker.folder for worker in (await self._recorded()).values()}:
                 await self._end_idle_workers(folder, set())
@@ -249,7 +144,7 @@ class Reaper:
                 return
             if await self._used_by_others(folder, procs, own):
                 keep: set[Key] = set()
-                for worker in (proc for proc in owned if proc.is_worker):
+                for worker in (proc for proc in owned if is_worker(proc)):
                     keep.add(worker.key)
                     keep.update(proc.key for proc in descendants(owned, worker.pid))
                 await end([proc for proc in owned if proc.key not in keep], "its acp closed")
@@ -262,7 +157,7 @@ class Reaper:
             await self._end_idle_workers(folder, own)
 
     async def _used_by_others(self, folder: str, procs: Sequence[Proc], own: set[Key]) -> bool:
-        clients = [proc for proc in procs if proc.is_agent and proc.key not in own]
+        clients = [proc for proc in procs if is_agent(proc) and proc.key not in own]
         return await asyncio.to_thread(_used_elsewhere, clients, folder)
 
     async def _free(self, folder: str, own: set[Key]) -> bool:
@@ -288,7 +183,7 @@ class Reaper:
             ending: list[Key] = []
             for worker in in_folder:
                 proc = live[worker.key]
-                if proc.is_worker:
+                if is_worker(proc):
                     targets += [proc, *descendants(procs, proc.pid)]
                     ending.append(worker.key)
                 else:
@@ -310,7 +205,7 @@ class Reaper:
     async def _recorded(self) -> dict[Key, Worker]:
         async with self._file_lock:
             if self._workers is None:
-                stored = await asyncio.to_thread(_read_record, self._path())
+                stored = await asyncio.to_thread(read_process_record, self._path())
                 self._workers = {}
                 for item in stored.get("workers") or []:
                     try:
@@ -324,7 +219,7 @@ class Reaper:
         async with self._file_lock:
             data = {"workers": [asdict(worker) for worker in self._workers.values()]}
             try:
-                await asyncio.to_thread(_write_record, self._path(), data)
+                await asyncio.to_thread(write_process_record, self._path(), data)
             except OSError as exc:
                 log.warning("cursor process record %s not written: %s", self._path(), exc)
 
@@ -338,26 +233,27 @@ class Tree:
         self._reaper = reaper
         self._stack = stack
         self._folder = os.path.realpath(folder)
+        self._acp: asyncio.subprocess.Process | None = None
         self._root: Proc | None = None
         self._owned: dict[Key, Proc] = {}
         stack.push_async_callback(self._end_after_exit)
 
-    async def spawned(self, pid: int) -> None:
-        procs = await asyncio.to_thread(table)
-        self._root = next((proc for proc in procs if proc.pid == pid), None)
+    async def spawned(self, acp: asyncio.subprocess.Process) -> None:
+        self._acp = acp
+        await self.record()
         self._reaper.adopt(self)
         self._stack.push_async_callback(self.record)
 
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
-        if self._root is None:
-            return
         if procs is None:
             procs = await asyncio.to_thread(table)
-        if self._root.key not in {proc.key for proc in procs}:
+        if self._root is None and self._acp is not None and self._acp.returncode is None:
+            self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
+        if self._root is None or self._root.key not in {proc.key for proc in procs}:
             return
         for proc in descendants(procs, self._root.pid):
             self._owned.setdefault(proc.key, proc)
-            if proc.is_worker:
+            if is_worker(proc):
                 await self._reaper.record_worker(proc, self._folder)
 
     async def _end_after_exit(self) -> None:

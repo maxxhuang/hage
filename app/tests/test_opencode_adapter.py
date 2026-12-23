@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from hage.adapters.base import Discovered, ProcessHandle
-from hage.agent_api import Cursor, OperationUnavailable, UnsupportedOperation
+from hage.agent_api import Cursor, OperationUnavailable
 from hage.extensions.opencode.adapter import OpencodeAdapter
+from hage.extensions.opencode.home import OpencodeHome
 from hage.extensions.opencode.store import (
     SESSIONS_SQL,
     TESTED_MARKER,
@@ -485,8 +488,22 @@ def test_a_newer_migration_is_a_warning_and_hage_reads_on(db):
 
 def test_the_checks_name_the_binary_the_store_and_the_features_that_need_them():
     checks, features = OpencodeAdapter().checks()
-    assert [c.id for c in checks] == ["opencode", "opencode-db", "opencode-store"]
-    assert {f.id for f in features} == {"opencode-read", "opencode-store", "opencode-version"}
+    assert [c.id for c in checks] == [
+        "opencode",
+        "opencode-db",
+        "opencode-store",
+        "opencode-login",
+    ]
+    assert {f.id: f.level for f in features} == {
+        "opencode-read": "optional",
+        "opencode-store": "optional",
+        "opencode-version": "optional",
+        "opencode-create": "required",
+        "opencode-login": "optional",
+        "opencode-standing": "optional",
+        "opencode-question": "optional",
+        "opencode-process-cleanup": "optional",
+    }
     assert checks[0].fix.override == "HAGE_OPENCODE"
 
 
@@ -599,12 +616,45 @@ def test_a_compaction_that_has_not_finished_is_no_cut(db):
     assert adapter.latest_compaction(path) is None
 
 
-async def test_hage_creates_resumes_and_forks_no_opencode_session():
+def test_a_session_hage_created_is_driven_and_a_foreign_one_is_only_read():
     adapter = OpencodeAdapter()
-    for operation in (adapter.create_session, adapter.resume_session, adapter.fork_session):
-        with pytest.raises(UnsupportedOperation):
-            await operation()
-    assert not adapter.session_capabilities("foreign").prompt
+    created = adapter.session_capabilities("created")
+    assert all(
+        getattr(created, name)
+        for name in (
+            "create",
+            "prompt",
+            "cancel",
+            "set_mode",
+            "load",
+            "resume",
+            "set_config",
+            "fork",
+        )
+    )
+    foreign = adapter.session_capabilities("foreign")
+    assert not any(
+        getattr(foreign, name)
+        for name in ("create", "prompt", "cancel", "set_mode", "resume", "set_config", "fork")
+    )
+
+
+def test_a_mode_names_its_gate():
+    adapter = OpencodeAdapter()
+    assert adapter.modes == ("auto", "default", "plan")
+    assert adapter.default_mode == "auto"
+    assert adapter.gate(None).coverage == "unobserved"
+    assert adapter.gate("auto").coverage == "none"
+    for mode in ("default", "plan"):
+        gate = adapter.gate(mode)
+        assert gate.coverage == "partial"
+        assert "ends the whole turn" in gate.note
+
+
+def test_only_a_created_session_has_a_question_tool():
+    adapter = OpencodeAdapter()
+    assert adapter.question_tool("created") == "question"
+    assert adapter.question_tool("foreign") is None
 
 
 def test_hage_reads_no_reported_model_from_a_store():
@@ -691,6 +741,15 @@ def test_a_server_of_another_store_or_with_no_store_writes_nothing_here(db, tmp_
     assert adapter.recognize_processes(process(41, *argv, files=(other.path,))) == []
     assert adapter.recognize_processes(process(41, *argv)) == []
     other.close()
+
+
+def test_a_driven_sessions_own_processes_are_not_read_as_a_server_of_the_users_store(stores):
+    stores.own.session("ses_ours", busy=T0 + 20)
+    adapter = stores.adapter
+    private = ("opencode", "serve", "--stdio", "--port", "0")
+    held = (str(adapter.home.store),)
+    assert adapter.recognize_processes(process(41, *private, files=held)) == []
+    assert adapter.recognize_processes(process(40, "opencode", "acp", files=held)) == []
 
 
 def test_a_server_holds_the_store_by_its_real_path_when_hage_reaches_it_through_a_link(
@@ -850,3 +909,156 @@ def test_a_store_without_the_busy_columns_is_a_format_error_and_doctor_says_brok
         Store(db.path)
     adapter = adapter_of(db)
     assert adapter._store_found(None).state == "broken"
+
+
+class Stores:
+    def __init__(self, tmp_path: Path) -> None:
+        (tmp_path / "user").mkdir(parents=True, exist_ok=True)
+        self.user = Db(tmp_path / "user" / "opencode.db")
+        self.adapter = OpencodeAdapter(self.user.path)
+        self.adapter.hage_home = tmp_path / "hage"
+        self.adapter.home.store.parent.mkdir(parents=True, exist_ok=True)
+        self.own = Db(self.adapter.home.store)
+
+    def close(self) -> None:
+        self.user.close()
+        self.own.close()
+
+
+@pytest.fixture
+def stores(tmp_path):
+    made = Stores(tmp_path)
+    yield made
+    made.close()
+
+
+def test_a_listing_reads_the_users_store_and_hages_own_newest_first(stores):
+    stores.user.session("ses_theirs", cwd="/work/theirs", title="Theirs", updated=T0)
+    stores.own.session("ses_ours", cwd="/work/ours", title="Ours", updated=T0 + 5000)
+    adapter = stores.adapter
+    found = list(adapter.inventory_sessions())
+    assert [(d.agent_session_id, d.cwd) for d in found] == [
+        ("ses_ours", "/work/ours"),
+        ("ses_theirs", "/work/theirs"),
+    ]
+    assert adapter.reported_title("ses_ours") == "Ours"
+    assert adapter.reported_title("ses_theirs") == "Theirs"
+    swept = list(adapter.enumerate_sessions(None))
+    assert {d.agent_session_id for d in swept} == {"ses_ours", "ses_theirs"}
+
+
+def test_a_session_is_read_from_the_store_that_holds_it(stores):
+    two_turns(stores.own, "ses_ours")
+    two_turns(stores.user, "ses_theirs")
+    adapter = stores.adapter
+    assert adapter.read_path_for("ses_ours") == f"{adapter.home.store}/ses_ours"
+    assert adapter.read_path_for("ses_theirs") == f"{stores.user.path}/ses_theirs"
+    assert len(read(adapter, "ses_ours").updates) == 9
+    assert len(read(adapter, "ses_theirs").updates) == 9
+
+
+def test_hages_store_alone_is_listed_when_the_user_has_none(tmp_path):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    adapter.hage_home = tmp_path / "hage"
+    adapter.home.store.parent.mkdir(parents=True)
+    own = Db(adapter.home.store)
+    own.session("ses_ours")
+    assert [d.agent_session_id for d in adapter.inventory_sessions()] == ["ses_ours"]
+    own.close()
+
+
+def test_only_a_session_outside_hages_store_has_a_terminal_command(stores):
+    stores.own.session("ses_ours")
+    stores.user.session("ses_theirs")
+    adapter = stores.adapter
+    assert adapter.resume_argv({"agentSessionId": "ses_ours"}) is None
+    assert adapter.resume_argv({"agentSessionId": "ses_theirs"}) == [
+        "opencode",
+        "-s",
+        "ses_theirs",
+    ]
+
+
+def test_a_session_that_is_still_being_created_is_not_listed_until_the_grace_ends(stores):
+    stores.own.session("ses_ours")
+    adapter = stores.adapter
+    adapter._fresh["ses_ours"] = time.monotonic() + 30
+    assert list(adapter.enumerate_sessions(None)) == []
+    adapter._fresh["ses_ours"] = time.monotonic() - 1
+    assert [d.agent_session_id for d in adapter.enumerate_sessions(None)] == ["ses_ours"]
+    assert adapter._fresh == {}
+
+
+def test_doctor_reads_both_stores_and_names_the_one_it_cannot_read(stores):
+    stores.own.db.execute("alter table session_part rename to session_part_gone")
+    found = stores.adapter._store_found(None)
+    assert found.state == "broken"
+    assert found.found == stores.adapter.home.store.as_posix()
+
+
+def credentials(path: Path, *rows: tuple[str, int]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute(
+        "create table credential (integration_id text, label text, method_id text, active integer)"
+    )
+    db.executemany("insert into credential values (?, 'label', null, ?)", rows)
+    db.commit()
+    db.close()
+
+
+def test_doctor_says_signed_in_when_hages_store_has_an_active_credential(tmp_path):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    adapter.hage_home = tmp_path / "hage"
+    credentials(adapter.home.store, ("claude-agent", 1))
+    found = adapter._login_found(None)
+    assert found.state == "ok"
+
+
+@pytest.mark.parametrize("rows", [(), (("claude-agent", 0),)], ids=["no credential", "inactive"])
+def test_doctor_warns_with_the_exact_login_command_when_there_is_no_active_credential(
+    tmp_path, rows
+):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    adapter.hage_home = tmp_path / "hage"
+    credentials(adapter.home.store, *rows)
+    found = adapter._login_found(None)
+    assert found.state == "unknown"
+    assert found.reason.startswith("warn:")
+    for name in ("data", "config", "state", "cache"):
+        assert f"{adapter.home.root / name}" in found.reason
+    assert "opencode auth login --standalone" in found.reason
+
+
+def test_doctor_warns_when_hage_has_no_opencode_store_yet(tmp_path):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    adapter.hage_home = tmp_path / "hage"
+    found = adapter._login_found(None)
+    assert found.state == "unknown"
+    assert "does not exist yet" in found.reason
+    assert not adapter.home.root.exists()
+
+
+@pytest.mark.parametrize(
+    "store", ["not a database", None], ids=["not sqlite", "no credential table"]
+)
+def test_doctor_says_when_hages_store_cannot_be_read_for_a_sign_in(tmp_path, store):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    adapter.hage_home = tmp_path / "hage"
+    adapter.home.store.parent.mkdir(parents=True)
+    if store is None:
+        sqlite3.connect(adapter.home.store).close()
+    else:
+        adapter.home.store.write_text(store)
+    found = adapter._login_found(None)
+    assert found.state == "unknown"
+    assert "could not read the sign-ins" in found.reason
+    assert "does not exist yet" not in found.reason
+    assert "opencode auth login --standalone" in found.reason
+
+
+def test_the_login_check_uses_the_home_the_doctor_is_given(tmp_path):
+    adapter = OpencodeAdapter(str(tmp_path / "none.db"))
+    other = tmp_path / "other"
+    credentials(OpencodeHome.under(other).store, ("claude-agent", 1))
+    assert adapter._login_found(SimpleNamespace(home=other)).state == "ok"

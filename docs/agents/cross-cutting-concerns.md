@@ -122,8 +122,12 @@ do). Some concerns have their own checklist or map; the action then points to it
   session folders.
 - **Action**: give the write a `HAGE_*` override for tests, and make a test home never replace the
   live one's files (as `hage-<hash>.ts` does). Add the variable to README "Configuration".
-- **Enforced by**: `app/tests/conftest.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
-- **Paths**: `app/src/hage/paths.py`, `app/src/hage/adapters/hook_files.py`, `app/src/hage/extensions/*/hook.py`
+- **Action**: when hage runs an agent in folders under `HAGE_HOME` (opencode: the four XDG folders
+  in `<hage home>/opencode/`), remove each inherited variable that points the agent at the user's
+  store or config (every `OPENCODE_*`, `process_env`), and clear it in the test fixture too
+  (`no_real_opencode_store`).
+- **Enforced by**: `app/tests/conftest.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`, `app/tests/test_opencode_session.py`; partly manual
+- **Paths**: `app/src/hage/paths.py`, `app/src/hage/adapters/hook_files.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/opencode/home.py`
 
 ### 7. Settings and configuration
 
@@ -351,7 +355,10 @@ do). Some concerns have their own checklist or map; the action then points to it
   `noTerminal`): never end or signal it for one session, and never take its tty as the
   session's. A terminal that only shows a session (`view`, the row's `terminalPid`) is its
   terminal, not its writer: its exit ends no ask and no liveness. Say what the feature does for
-  a session **live with no known terminal** (`GLOSSARY.md`).
+  a session **live with no known terminal** (`GLOSSARY.md`). A server that holds a store file
+  writes every busy session in it (opencode's `serve`): match it only against the store it
+  holds. The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no
+  writer of a user's session; a created session is live while its own acp lives.
 - **Action** (a per-session value in a process's environment, such as `HAGE_SESSION_ID`,
   #583): never put it on a process that runs many sessions, or that starts a shared one (a
   codex TUI starts codex's daemon, which keeps that environment). Put `HAGE_HOME` beside it:
@@ -359,7 +366,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   so it only picks one session of the nearest agent process above the command; the parent
   walk decides (`_resolve_caller` in `daemon.py`). A lookup from a process to its session
   fails when the process runs more than one and nothing picks one: it never guesses.
-- **Enforced by**: `app/tests/test_own_session.py`; partly manual
+- **Enforced by**: `app/tests/test_own_session.py`, `app/tests/test_opencode_adapter.py`; partly manual
 - **Paths**: `app/src/hage/discovery.py`, `app/src/hage/exitwatch.py`
 
 ### 19. The verification map
@@ -870,8 +877,13 @@ do). Some concerns have their own checklist or map; the action then points to it
   ends. A sweep and a later daemon start end the recorded targets whose owner died. Log each end,
   sweeps included, with its PID, command and reason. Describe the signal path in
   [`SECURITY.md`](../../SECURITY.md) (concern 25). Import only `hage.agent_api` (concern 12).
+- **Action**: build on the process helpers that `hage.agent_api` exports from
+  `adapters/processes.py` (`ProcessKey`, `Proc`, `process_table`, `descendants_of`,
+  `end_processes`, `still_running`, `read_process_record`, `write_process_record`), never on a
+  `ps` reader of the extension's own. cursor keeps its worker rules on them; opencode records the
+  whole tree of each `opencode acp` (`extensions/opencode/tree.py`).
 - **Action**: a failed `ps` read (concern 10) ends nothing and drops no record: an entry leaves
   the record only when a good read shows that its process ended or is no longer the process
   recorded.
-- **Enforced by**: `app/tests/test_cursor_processes.py`; partly manual
-- **Paths**: `app/src/hage/extensions/cursor/processes.py`, `app/tests/test_cursor_processes.py`
+- **Enforced by**: `app/tests/test_cursor_processes.py`, `app/tests/test_opencode_processes.py`; partly manual
+- **Paths**: `app/src/hage/adapters/processes.py`, `app/src/hage/extensions/cursor/processes.py`, `app/src/hage/extensions/opencode/tree.py`, `app/tests/test_cursor_processes.py`, `app/tests/test_opencode_processes.py`

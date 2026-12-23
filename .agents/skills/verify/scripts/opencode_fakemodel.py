@@ -2,8 +2,8 @@
 
 Usage: opencode_fakemodel.py <logfile>. It binds a free port on 127.0.0.1 and prints it on the
 first line of stdout. Rules on the last user message of a request that offers tools:
-`RUN:<cmd>` answers one `shell` tool call; after a tool result it answers `done: <output head>`;
-any other request gets the text `ok`.
+`RUN:<cmd>` answers one `shell` tool call; `ASK:` answers one `question` tool call; after a tool
+result it answers `done: <output head>`; any other request gets the text `ok`.
 """
 
 import http.server
@@ -32,11 +32,38 @@ def decide(body):
         return ("text", "done: " + text_of(last.get("content"))[:300].replace("\n", " | "))
     users = [m for m in msgs if m.get("role") == "user"]
     said = text_of(users[-1].get("content")) if users else ""
+    if "ASK:" in said and body.get("tools"):
+        q = {
+            "question": "Which color do you prefer, red or blue?",
+            "header": "Color",
+            "options": [
+                {"label": "Red", "description": "Choose red"},
+                {"label": "Blue", "description": "Choose blue"},
+            ],
+        }
+        return ("tool", "question", {"questions": [q]})
     run = re.search(r"RUN:(.+)", said)
     # A side call (the title) offers no tools; it gets text.
     if run and body.get("tools"):
         return ("tool", "shell", {"command": run.group(1).strip()})
     return ("text", "ok")
+
+
+def clip(text):
+    return text if text.startswith("<system-update>") else text[:200]
+
+
+def log_line(body, decision):
+    users = [clip(text_of(m.get("content"))) for m in body.get("messages", []) if m.get("role") == "user"]
+    offered = ",".join(sorted(t.get("function", {}).get("name", "?") for t in body.get("tools") or []))
+    return {
+        "t": time.time(),
+        "n": count[0],
+        "decision": decision,
+        "model": body.get("model"),
+        "offered": offered,
+        "users": users,
+    }
 
 
 def chunk(cid, delta, finish=None):
@@ -66,7 +93,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         count[0] += 1
         decision = decide(body)
         with open(LOG, "a") as f:
-            f.write(json.dumps({"t": time.time(), "n": count[0], "decision": decision}) + "\n")
+            f.write(json.dumps(log_line(body, decision)) + "\n")
         cid = f"chatcmpl-hv{count[0]}"
         if decision[0] == "tool":
             call = {
