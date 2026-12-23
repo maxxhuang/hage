@@ -2582,8 +2582,9 @@ daemon halves changed, the page does not reload.
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
   none. The store names no writer: while any server holds the store, every busy row reads live,
   also one whose own private server was killed; only the next service start continues such a
-  turn. hage creates, prompts and resumes no opencode session yet. Its
-  `hage doctor` group is
+  turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
+  command has no `--standalone`, so it opens the session in the user's shared service. hage itself
+  creates, prompts and resumes no opencode session yet (#1013). Its `hage doctor` group is
   `opencode` (`opencode`, `opencode-db`, `opencode-store`): `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
   (hage then reads on). `hage extensions off opencode` switches it off at the next daemon start.

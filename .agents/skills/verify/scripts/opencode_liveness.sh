@@ -7,12 +7,13 @@
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OC_LIVE_WAIT (s, default 15) for a live state, HV_OC_WAIT (s, default 40)
 #   for every other condition. Exit 0 only on "DONE CHECK: PASS"; 1 on a failed check; 2 when the
-#   walk could not be set up.
+#   walk could not be set up, or when a process of the instance is left over at the end.
 #
 # The OpenCode processes get the instance HOME and XDG folders, so the store is the one the vh
 # daemon reads, the shell tool reads no real ~/.zshenv, and `opencode run` joins only the scratch
-# service (its own port, never 49374). The model is opencode_fakemodel.py. Every process this
-# script starts is stopped by its exact pid.
+# service (its own port, never 49374). The model is opencode_fakemodel.py. The script stops only the
+# pids it recorded (with the descendants it saw) and never signals another process of the instance:
+# it reports it as left over.
 set -uo pipefail
 
 usage() { sed -n '5,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -55,12 +56,12 @@ OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
   OPENCODE_DISABLE_AUTOUPDATE=1 TMPDIR="$HV_ROOT/tmp" LANG=en_US.UTF-8 TERM=dumb)
 FAKEMODEL_PID="" SERVICE_STARTED="" SERVICE_PID="" RUN_A="" RUN_B=""
-FAILS=0
+FAILS=0 LEFT_OVER=0
 
 say() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 oc() { local t="$1"; shift; (cd "$WORK" && "${OC_ENV[@]}" timeout "$t" "$OC" "$@"); }
 alive() { kill -0 "$1" 2>/dev/null; }
-argv_of() { ps -o command= -p "$1" 2>/dev/null; }
+argv_of() { ps -ww -o command= -p "$1" 2>/dev/null; }
 children() { ps -A -o pid=,ppid= | awk -v p="$1" '$2 == p {print $1}'; }
 descendants() { local c; for c in $(children "$1"); do descendants "$c"; echo "$c"; done; }
 setup_fail() { say "SETUP FAIL: $*"; exit 2; }
@@ -155,39 +156,52 @@ PY
   fi
 }
 
-kill_tree() {
-  local root="$1" p
-  [[ -n "$root" ]] || return 0
-  for p in $(descendants "$root") "$root"; do alive "$p" && kill -TERM "$p" 2>/dev/null; done
-  sleep 1
-  for p in $(descendants "$root") "$root"; do alive "$p" && kill -KILL "$p" 2>/dev/null; done
+started() { ps -ww -o lstart= -p "$1" 2>/dev/null; }
+RECORDED=()
+# Start times are kept so a reused pid is never signalled.
+record_tree() {
+  local p
+  for p in $(descendants "$1") "$1"; do RECORDED+=("$p|$(started "$p")"); done
+}
+stop_recorded() {
+  local entry p
+  for entry in ${RECORDED[@]+"${RECORDED[@]}"}; do
+    p=${entry%%|*}
+    alive "$p" && [[ "$(started "$p")" == "${entry#*|}" ]] && kill "-$1" "$p" 2>/dev/null
+  done
   return 0
+}
+
+instance_processes() {
+  ps eww -ww -A -o pid=,command= | grep -F "XDG_DATA_HOME=$OCH/.local/share " | grep -v grep | awk '{print $1}'
 }
 
 cleanup() {
   local rc=$? p
   trap - EXIT
   say "cleanup"
-  kill_tree "$RUN_A"
-  kill_tree "$RUN_B"
   if [[ -n "$SERVICE_STARTED" ]]; then
     oc 30 service stop > "$OUT/service-stop.txt" 2>&1
     if [[ -n "$SERVICE_PID" ]] && alive "$SERVICE_PID" && argv_of "$SERVICE_PID" | grep -q 'serve --service'; then
       wait_for "! alive $SERVICE_PID" 10 || kill -TERM "$SERVICE_PID"
     fi
   fi
-  [[ -n "$FAKEMODEL_PID" ]] && alive "$FAKEMODEL_PID" && kill -TERM "$FAKEMODEL_PID"
-  # Anything left that runs with this instance's OpenCode folders (its path is unique to this run).
-  for p in $(ps eww -A -o pid=,command= | grep -F "XDG_DATA_HOME=$OCH/.local/share " | grep -v grep | awk '{print $1}'); do
+  [[ -n "$RUN_A" ]] && record_tree "$RUN_A"
+  [[ -n "$RUN_B" ]] && record_tree "$RUN_B"
+  stop_recorded TERM
+  sleep 1
+  stop_recorded KILL
+  for p in $(instance_processes); do
     [[ "$p" == "$DAEMON_PID" || "$p" == "$WEB_PID" || "$p" == "$$" ]] && continue
-    say "left over, stopping: $(ps -o pid=,ppid=,command= -p "$p")"
-    kill -TERM "$p" 2>/dev/null
+    say "left over, not signalled: $(ps -ww -o pid=,ppid=,command= -p "$p")"
+    LEFT_OVER=1
   done
   cp "$OCH/.config/opencode/opencode.json" "$OUT/" 2>/dev/null
   # OpenCode's own log, without any line that names a password.
   grep -iv 'password' "$OCH/.local/share/opencode/log/opencode.log" > "$OUT/opencode.log" 2>/dev/null
   cp "$HV_ROOT"/oc-*.out "$HV_ROOT/oc-fakemodel.jsonl" "$OUT/" 2>/dev/null
   "$VH" down
+  (( LEFT_OVER )) && { say "SETUP FAIL: a process of this instance is left over; stop it by hand"; rc=2; }
   exit "$rc"
 }
 trap cleanup EXIT
@@ -201,6 +215,7 @@ ln -s "$OC" "$HV_ROOT/bin/opencode"
 
 python3 "$FAKEMODEL" "$HV_ROOT/oc-fakemodel.jsonl" > "$HV_ROOT/oc-fakemodel.port" 2> "$HV_ROOT/oc-fakemodel.out" &
 FAKEMODEL_PID=$!
+record_tree "$FAKEMODEL_PID"
 wait_for "[[ -s '$HV_ROOT/oc-fakemodel.port' ]]" 10 || setup_fail "the scripted model did not start"
 MODEL_PORT=$(head -1 "$HV_ROOT/oc-fakemodel.port")
 cat > "$OCH/.config/opencode/opencode.json" <<JSON
@@ -231,15 +246,17 @@ say "service start: $(cat "$OUT/service-start.txt")"
 wait_for '[[ -n "$(store_writers)" ]]' "$WAIT" || setup_fail "no OpenCode process holds $DB"
 SERVICE_PID=$(store_writers | head -1)
 argv_of "$SERVICE_PID" | grep -q 'serve --service' || setup_fail "the store writer is not the service: $(argv_of "$SERVICE_PID")"
-say "store writer: $(ps -o pid=,ppid=,command= -p "$SERVICE_PID")"
+say "store writer: $(ps -ww -o pid=,ppid=,command= -p "$SERVICE_PID")"
 
 "${OC_ENV[@]}" timeout 120 "$OC" run --auto "RUN:sleep 25" > "$HV_ROOT/oc-a-run.out" 2>&1 < /dev/null &
 RUN_A=$!
 SID_A=""
 wait_for 'SID_A=$(newest_busy_session); [[ -n "$SID_A" ]]' "$WAIT" || setup_fail "turn A never made a busy row"
 wait_for 'grep -q "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl" 2>/dev/null' "$WAIT" || setup_fail "turn A never called the shell tool"
+record_tree "$RUN_A"
+record_tree "$SERVICE_PID"
 say "A: session $SID_A busy; writers: $(store_writers | tr '\n' ' ')"
-{ ps -A -o pid=,ppid=,command= | awk -v a="$RUN_A" -v s="$SERVICE_PID" '$1==a || $2==a || $1==s || $2==s'; } > "$OUT/A-processes.txt"
+{ ps -ww -A -o pid=,ppid=,command= | awk -v a="$RUN_A" -v s="$SERVICE_PID" '$1==a || $2==a || $1==s || $2==s'; } > "$OUT/A-processes.txt"
 check A "shared service turn" "$SID_A" live "$LIVE_WAIT" '[[ "$(store_state "$SID_A")" == busy ]]'
 
 # --- C: the same session after its turn ends cleanly ------------------------------------------
@@ -268,11 +285,12 @@ argv_of "$CLIENT_B" | grep -q ' run ' || setup_fail "no run client under $RUN_B"
 [[ "$(store_writers | wc -l | tr -d ' ')" == 1 ]] || setup_fail "more than one writer: $(store_writers | tr '\n' ' ')"
 argv_of "$WRITER_B" | grep -q 'serve --stdio' || setup_fail "the writer is not serve --stdio: $(argv_of "$WRITER_B")"
 [[ "$(ps -o ppid= -p "$WRITER_B" | tr -d ' ')" == "$CLIENT_B" ]] || setup_fail "the writer $WRITER_B is not a child of the run client $CLIENT_B"
-say "B: session $SID_B busy; run client $CLIENT_B; its only writer: $(ps -o pid=,ppid=,command= -p "$WRITER_B")"
-{ ps -A -o pid=,ppid=,command= | awk -v a="$RUN_B" -v c="$CLIENT_B" -v w="$WRITER_B" '$1==a || $2==a || $2==c || $2==w'; } > "$OUT/B-processes.txt"
+say "B: session $SID_B busy; run client $CLIENT_B; its only writer: $(ps -ww -o pid=,ppid=,command= -p "$WRITER_B")"
+{ ps -ww -A -o pid=,ppid=,command= | awk -v a="$RUN_B" -v c="$CLIENT_B" -v w="$WRITER_B" '$1==a || $2==a || $2==c || $2==w'; } > "$OUT/B-processes.txt"
 check B1 "private writer turn" "$SID_B" live "$LIVE_WAIT" '[[ "$(store_state "$SID_B")" == busy ]]'
 
 argv_of "$WRITER_B" | grep -q 'serve --stdio' || setup_fail "pid $WRITER_B is no longer the writer"
+record_tree "$RUN_B"
 say "B: kill -9 $WRITER_B ($(argv_of "$WRITER_B"))"
 kill -9 "$WRITER_B"
 wait_for "! alive $WRITER_B" 10 || setup_fail "the writer $WRITER_B did not end"

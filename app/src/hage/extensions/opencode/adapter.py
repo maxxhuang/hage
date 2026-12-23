@@ -31,7 +31,7 @@ from hage.agent_api import (
     read_only,
 )
 
-from .processes import NAMES, STORE_FILES, OpencodeSignature
+from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
 from .store import (
     SESSION_LIMIT,
     STORE_KEY,
@@ -161,13 +161,15 @@ class OpencodeAdapter(AgentAdapter):
     def recognize_processes(self, handle: ProcessHandle) -> list[Discovered]:
         """The store names no writer, so a server that holds it writes every busy top-level
         session in it."""
+        found = invocation(handle.argv)
+        if found is None:
+            return []
         signature = self.process_signature
-        found = signature.invocation(handle)
         path = signature.store
-        if found is None or path is None or not os.path.isfile(path):
+        if path is None or not os.path.isfile(path):
             return []
         server = found.kind == "server" and signature.holds_store(handle)
-        client = found.kind in ("tui", "run") and found.session is not None
+        client = found.session is not None
         if not (server or client):
             return []
         try:

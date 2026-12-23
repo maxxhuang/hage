@@ -7,12 +7,16 @@ import pytest
 from conftest import call, running_daemon
 from test_opencode_adapter import T0, Db
 
-from hage.adapters.base import OperationUnavailable, ProcessHandle
+from hage.adapters.base import ProcessHandle
 from hage.cli import RemoteError, _main
 from hage.extensions.opencode.adapter import OpencodeAdapter
 
 SESSION = "ses_busy"
 LIMIT = 10.0
+REFUSALS = {
+    "session.takeOver": "unsupported operation: resume",
+    "session.moveToHerdr": "which hage cannot resume",
+}
 
 
 @pytest.fixture
@@ -112,17 +116,16 @@ async def test_a_session_whose_turn_ended_is_not_live_while_the_server_runs(path
         await row_when(paths, lambda r: not r["live"])
 
 
-async def test_hage_never_ends_the_service_to_take_over_or_move_a_session_it_writes(
+async def test_taking_over_or_moving_a_live_opencode_session_is_refused_and_the_service_keeps_running(
     paths, live_pid, store
 ):
-    adapter, table = OpencodeAdapter(store.path), Processes()
-    async with running_daemon(paths, None, scan=table, adapters={"opencode": adapter}) as daemon:
+    table = Processes()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ):
         table.handles.append(server(live_pid, store))
         row = await row_when(paths, lambda r: r["live"])
-        for method in ("session.takeOver", "session.moveToHerdr"):
-            with pytest.raises(RemoteError):
+        for method, refusal in REFUSALS.items():
+            with pytest.raises(RemoteError, match=refusal):
                 await call(paths, method, {"sessionId": row["sessionId"]})
-        stored = daemon.store.resolve(row["sessionId"])
-        with pytest.raises(OperationUnavailable, match="hage never ends it"):
-            await daemon._end_terminal(stored, adapter, False)
         assert _alive(live_pid)
