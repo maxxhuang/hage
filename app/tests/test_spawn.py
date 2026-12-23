@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from contextvars import ContextVar
 
 import pytest
 from conftest import FakeAdapter, call
@@ -441,13 +442,25 @@ async def test_the_list_reads_each_rows_missing_references_at_most_once(
     await call(paths, "session.forget", {"sessionId": middle["sessionId"]})
 
     reads: Counter[str] = Counter()
+    listing: ContextVar[bool] = ContextVar("listing", default=False)
     missing_references = daemon.store.missing_references
+    session_list = daemon._rpc_session_list
 
     def counting(session_id: str) -> dict:
-        reads[session_id] += 1
+        # Extension handlers and timers read rows too, outside this call's context.
+        if listing.get():
+            reads[session_id] += 1
         return missing_references(session_id)
 
+    async def counted_list(params: dict, send: object) -> dict:
+        token = listing.set(True)
+        try:
+            return await session_list(params, send)
+        finally:
+            listing.reset(token)
+
     monkeypatch.setattr(daemon.store, "missing_references", counting)
+    monkeypatch.setattr(daemon, "_rpc_session_list", counted_list)
     rows = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
 
     assert len(rows) == 2
