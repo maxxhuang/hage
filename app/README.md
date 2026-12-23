@@ -222,7 +222,7 @@ nothing else: no feature becomes unavailable.
 | agy | not tested yet | |
 | codex | not tested yet | |
 | cursor | not tested yet | |
-| opencode | not tested yet | |
+| opencode | `opencode` 2.6.6 | 2026-12-24 |
 
 ### Upgrade
 
