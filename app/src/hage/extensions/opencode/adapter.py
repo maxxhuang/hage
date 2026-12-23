@@ -291,8 +291,10 @@ class OpencodeAdapter(AgentAdapter):
 
     def resume_argv(self, row: dict[str, Any]) -> list[str] | None:
         """`opencode -s` finds only a session of the user's store. Without `--standalone`, `-s`
-        opens the session in the shared background service."""
-        if self._owns(row["agentSessionId"]):
+        opens the session in the shared background service. The row's path names the store that
+        holds the session, so no store is opened here: hage web asks for every row on its loop."""
+        path = row.get("transcript")
+        if path and split_member(path)[0] == str(self.home.store):
             return None
         return ["opencode", "-s", row["agentSessionId"]]
 

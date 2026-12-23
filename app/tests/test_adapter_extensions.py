@@ -434,6 +434,18 @@ def test_doctor_keeps_the_ids_of_pis_checks(paths: Paths):
     }
 
 
+def test_every_agent_of_the_registry_works_in_the_home_it_was_given(paths: Paths):
+    """The registry builds the agents for a process outside the daemon (hage web, `hage
+    update-companions`); the daemon sets each one's home, and so must the registry."""
+    from hage.agents import registry
+
+    adapters, _ = registry(paths)
+    assert {name: a.hage_home for name, a in adapters.items()} == {
+        name: paths.home for name in adapters
+    }
+    assert Path(adapters["cursor"].config_dir).is_relative_to(paths.home)
+
+
 def test_omp_is_the_built_in_omp_extension(paths: Paths):
     from hage.agents import form, registry
 
