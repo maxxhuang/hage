@@ -3415,6 +3415,11 @@ async def test_a_sweep_whose_process_read_fails_keeps_the_record_for_the_next_sw
         await end_group(leader, members)
 
 
+async def test_a_ps_read_that_fails_after_its_first_rows_measures_nothing(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", path_with_broken_ps(tmp_path, "killed"))
+    assert await retention.process_table() == ""
+
+
 async def test_a_live_hage_web_of_the_same_home_keeps_its_servers(paths, monkeypatch):
     monkeypatch.setenv("HAGE_CONV_SWEEP", "1")
     other_web = await real_sleep()
