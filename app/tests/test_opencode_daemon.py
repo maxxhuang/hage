@@ -7,9 +7,11 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pytest
 from conftest import call, running_daemon
 from opencode_rig import Rig, until
 
+from hage.cli import RemoteError
 from hage.extensions.opencode import adapter as opencode_adapter
 
 
@@ -170,6 +172,63 @@ def hold_in_store(rig: Rig, *agent_session_ids: str) -> None:
             "insert or ignore into session_v2 values (?)", [(i,) for i in agent_session_ids]
         )
         db.commit()
+
+
+async def row_of(paths, session_id: str) -> dict:
+    return (await call(paths, "session.list", {"ids": [session_id]}))["sessions"][0]
+
+
+async def test_the_daemon_forks_a_session_that_goes_on_apart_from_its_parent(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path, mode="default")
+        parent = made["sessionId"]
+        await call(paths, "session.prompt", {"sessionId": parent, "text": "the parent said this"})
+        hold_in_store(rig, made["agentSessionId"])
+        d._read_paths.clear()
+
+        fork = await call(paths, "session.new", {"parent": parent, "start": "fork"})
+        child = fork["sessionId"]
+        assert child != parent and fork["agentSessionId"] != made["agentSessionId"]
+        assert [e["params"]["sessionId"] for e in rig.sent("session/fork")] == [
+            made["agentSessionId"]
+        ]
+        listed = await row_of(paths, child)
+        assert (listed["forked"], listed["mode"], listed["agent"]) == (True, "default", "opencode")
+        assert (await row_of(paths, parent))["agentSessionId"] == made["agentSessionId"]
+
+        done = await call(paths, "session.prompt", {"sessionId": child, "text": "the child says"})
+        assert done["stopReason"] == "end_turn"
+        assert "echo the child says" in journal_text(d, child)
+        done = await call(paths, "session.prompt", {"sessionId": parent, "text": "and the parent"})
+        assert done["stopReason"] == "end_turn"
+        assert "the child says" not in journal_text(d, parent)
+        for sid in (child, parent):
+            await call(paths, "session.stop", {"sessionId": sid})
+
+
+async def test_the_daemon_refuses_to_fork_a_parent_that_runs_a_turn(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path)
+        sid = made["sessionId"]
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "hello"})
+        hold_in_store(rig, made["agentSessionId"])
+        d._read_paths.clear()
+        turn = asyncio.create_task(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "hold"})
+        )
+        await until(lambda: rig.prompts()[-1:] == ["hold"], "the held turn")
+        with pytest.raises(RemoteError, match="turn"):
+            await call(paths, "session.new", {"parent": sid, "start": "fork"})
+        assert rig.sent("session/fork") == []
+        await call(paths, "session.cancel", {"sessionId": sid})
+        assert (await turn)["stopReason"] == "cancelled"
+        await call(paths, "session.stop", {"sessionId": sid})
 
 
 async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
