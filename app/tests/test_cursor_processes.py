@@ -18,6 +18,7 @@ import sys
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import call, running_daemon
@@ -318,7 +319,7 @@ async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_fai
     await session.stop()
 
 
-async def test_a_later_read_takes_no_process_but_a_cursor_agent_at_the_acp_pid(
+async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
     tmp_path, folder, monkeypatch
 ) -> None:
     other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
@@ -332,9 +333,11 @@ async def test_a_later_read_takes_no_process_but_a_cursor_agent_at_the_acp_pid(
         reaper = processes.Reaper(lambda: tmp_path / "processes.json")
         async with contextlib.AsyncExitStack() as stack:
             tree = processes.Tree(reaper, stack, folder)
+            acp = SimpleNamespace(pid=other.pid, returncode=None)
             with monkeypatch.context() as broken:
                 broken.setattr(processes, "table", lambda: [])
-                await tree.spawned(other.pid)
+                await tree.spawned(acp)
+            acp.returncode = 0
         assert alive(children[0].pid)
     finally:
         with contextlib.suppress(ProcessLookupError, PermissionError):

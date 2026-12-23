@@ -175,10 +175,6 @@ async def end(
                 return
 
 
-def _agent_at(procs: Iterable[Proc], pid: int | None) -> Proc | None:
-    return next((proc for proc in procs if proc.pid == pid and proc.is_agent), None)
-
-
 def _alive(procs: Sequence[Proc], table_now: Sequence[Proc]) -> list[Proc]:
     now = {proc.key: proc for proc in table_now}
     return [
@@ -342,23 +338,22 @@ class Tree:
         self._reaper = reaper
         self._stack = stack
         self._folder = os.path.realpath(folder)
-        self._pid: int | None = None
+        self._acp: asyncio.subprocess.Process | None = None
         self._root: Proc | None = None
         self._owned: dict[Key, Proc] = {}
         stack.push_async_callback(self._end_after_exit)
 
-    async def spawned(self, pid: int) -> None:
-        self._pid = pid
-        procs = await asyncio.to_thread(table)
-        self._root = next((proc for proc in procs if proc.pid == pid), None)
+    async def spawned(self, acp: asyncio.subprocess.Process) -> None:
+        self._acp = acp
+        await self.record()
         self._reaper.adopt(self)
         self._stack.push_async_callback(self.record)
 
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
         if procs is None:
             procs = await asyncio.to_thread(table)
-        if self._root is None:
-            self._root = _agent_at(procs, self._pid)
+        if self._root is None and self._acp is not None and self._acp.returncode is None:
+            self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
         if self._root is None or self._root.key not in {proc.key for proc in procs}:
             return
         for proc in descendants(procs, self._root.pid):
