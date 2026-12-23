@@ -11,6 +11,12 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `claude-agent-reader`: a Claude Code transcript that OpenCode's `claude-agent` provider wrote (`entrypoint: "opencode"`) is no claude row in `hage ls` (#1012).
 - `claude-agent-process`: a live `claude` that OpenCode's `claude-agent` provider started is no live claude session and no unmatched claude process (#1012).
 - `claude-agent-hook`: hage's claude hook does not answer in that `claude` (#1012).
+- `opencode-plugin-install`: `hage hook install --agent opencode` writes one file, `hage.ts` (`hage-<8 hex>.ts` in another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` and keeps every other entry (#1014).
+- `opencode-plugin-doctor`: `hage doctor` reads the plugin `ok`, and `too old` (a `warn` row, `hage's shim is out of date; reinstall`) once its text differs from a fresh render (#1014).
+- `opencode-plugin-live`: a foreign `opencode acp` session is live in `hage ls` while its turn runs, and not live after it, with its process still running (#1014).
+- `opencode-plugin-ask`: a foreign session's ask is in `hage pending`; `hage allow` runs the call and OpenCode withdraws its ACP dialog (`$/cancel_request`); an answer at the dialog first ends the ask in hage as `ended-elsewhere`, `endedBy` `dialog` (#1014).
+- `opencode-plugin-standing`: the model of a foreign session gets hage's standing text in its system text (#1014).
+- `opencode-plugin-aside`: with `HAGE_STARTED=1` in the OpenCode process the plugin does nothing: no ask in hage, no standing text, no live row (#1014).
 
 ## How to get to it (user POV)
 
@@ -37,6 +43,28 @@ It prints one `PASS`/`FAIL` line per check with the `hage ls` state and the row'
 
 On main at 7dcad39 (before #1011) it fails A and B1: the rows read `unknown`, and `hage discover` says `2 live opencode process(es) could not be matched to a session`.
 
+### The plugin (#1014)
+
+```sh
+.agents/skills/verify/scripts/opencode_plugin.sh [--opencode PATH]
+```
+
+One walk with a real `opencode acp` (tested with v2.6.6), driven by `scripts/opencode_acp_client.py`, and the scripted model, which now also lists in its log (`seen`) which marker strings the request's system text holds. The OpenCode processes run under `env -i` with the instance `HOME` and the four XDG folders inside it, so the plugins folder is the one `hage hook install --agent opencode` writes to. A permission rule in the instance's `opencode.json` (`"permissions": [{"action": "shell", "resource": "echo hvask*", "effect": "ask"}]`) makes `RUN:echo hvask1` ask. No `HAGE_STARTED` is set, so the session is one hage did not start. Steps, one `PASS`/`FAIL` line each:
+
+- I1: the install wrote one hage file next to a `herdr-opencode.ts` it left byte-identical. D1: `hage doctor` reads `ok`.
+- A1, A2: `hage pending` shows the first ask, and `hage ls --all --temp --json` shows the session live (the work folder is under a temp folder, so `--temp`).
+- B1, B2: the ACP client answers its dialog first: the ask ends in hage, `ended-elsewhere`, `ended by: dialog`, `result: ran`.
+- C1 to C6: the second ask: `hage allow` answers it; the ACP client gets `$/cancel_request` (its `params.requestId`, not `id`); the scripted model sees the shell output; `hage show` says `(answered)` and nothing is pending; an answer the client still sends after the cancel (`HV_ANSWER_AFTER_CANCEL=1`) changes nothing: no notification, the ask stays answered.
+- L1, L2: with the `opencode acp` process still running (`HV_HOLD`) after both turns, the session is not live; the client then ends with exit code 0.
+- S1: the model's system text had hage's standing text. H1 to H3: a second `opencode acp` with `HAGE_STARTED=1`: its ACP client gets the ask, `hage pending` shows none, the row is not live, and the model got no standing text.
+- O1: after one line is appended to the plugin file, `hage doctor` says `too old`.
+
+It prints `DONE CHECK: PASS` only when every check passed (exit 0), `DONE CHECK: FAIL (<n>)` (exit 1) otherwise, and exit 2 when the walk could not be set up or a process of the instance is left over. Evidence is in `<evidence>/opencode-plugin/`: `journey.txt`, `acp1/` and `acp2/` (`acp.jsonl`, and `raw.jsonl` with every line OpenCode sent), the scripted model's log, the plugin file as installed, and the `hage show`, `ls` and `doctor` outputs. `HV_OC_WAIT` (default 40 s) is the wait for each condition.
+
+Negative control (2026-12-24): with `stepsAside` always true in `hage_plugin.ts`, the walk fails A1, A2, B1 to B2, C1 to C6, L1, L2 and S1 and stops at H with a setup failure.
+
+A guard note: `vh_guard.py` refuses a foreign session's ask for `hage allow`, `deny`, `answer`, `handback` and `show` unless that session's process runs with the instance's `HOME` (here the `opencode acp` process, whose `HOME` is the instance's). An ask that has ended is not in `hage pending`, so `hage show` of it is not checked.
+
 ### The claude-agent provider (#1012)
 
 ```sh
@@ -57,6 +85,6 @@ On main at ef745f8 (before #1012) it fails A2 and B2: the OpenCode transcript an
 - Never start an OpenCode service in a scratch home before `opencode service set port <p>`: the default port 49374 is the user's own service. `opencode models` with no flag also starts a detached service.
 - Never read either `service.json`: the one under `XDG_STATE_HOME` and the one under `XDG_CONFIG_HOME` hold the service password. `opencode service get port` reads only the port.
 - The OpenCode shell tool runs `/bin/zsh -c` and reads `~/.zshenv`. With the instance `HOME` it reads none, but never run `env`, `printenv` or `set` through it.
-- `vh` refuses `session.takeOver`, so "hage never ends the service" is proven by a daemon test, not by this walk.
+- `vh` refuses `session.takeOver`, so "hage never ends the service" is proven by a daemon test, not by this walk. The same holds for the plugin: that no hage action signals the process of a held plugin connection is proven by `test_no_hage_action_signals_the_process_of_a_held_plugin_connection` and, with the adapter's capabilities allowed, by the `_end_terminal` and hand-over tests next to it. The order of an ask and its end is proven by `test_an_ask_that_hage_opens_after_its_end_arrived_still_ends_at_the_dialog`.
 - The first turn of a new home downloads `opencode-pty` into `XDG_CACHE_HOME` (a few seconds, needs the network).
 - `hage discover` in an instance also counts the user's own `claude` and `cursor-agent` processes as unmatched. Do not report them as part of this walk.

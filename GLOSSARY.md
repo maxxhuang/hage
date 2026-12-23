@@ -1052,7 +1052,7 @@ _Avoid_: plugin (Claude Code uses that word); plate (the code name of the sessio
 ## Agent extension
 
 Code that hage installs **into a coding agent** so that hage can see the agent or control it,
-such as the `hage.ts` file in omp or pi. It extends the agent, not hage. It is not a
+such as the `hage.ts` file in omp, pi or OpenCode (OpenCode calls it a plugin). It extends the agent, not hage. It is not a
 **hage extension**.
 
 ## Adapter extension

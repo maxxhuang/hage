@@ -6,7 +6,8 @@ can still appear, and it can be a real conversation. A call that drives it adds 
 Usage:
   vh_guard.py cli <sessions.json> <asks.json> <arg>...   (`hage ls --json`, `hage pending --json`)
   vh_guard.py rpc <sessions.json> <asks.json> <method> <params-json>   (web `session.list`, `ask.pending`)
-The rpc check reads the instance's HOME from HV_HOME and its daemon's pid from HV_DAEMON_PID.
+The rpc check and an ask check read the instance's HOME from HV_HOME and its daemon's pid from
+HV_DAEMON_PID.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 
@@ -67,15 +68,19 @@ def process_home(pid: int) -> str | None:
     return homes[-1] if homes else None
 
 
+def runs_in_instance(row: dict, instance_home: str | None, daemon_pid: str | None) -> bool:
+    # A chat hage drives is written by a child of its daemon, which runs with the instance's HOME.
+    hage_driven = row.get("origin") == "created" and row.get("drives")
+    pid = row.get("pid") or (int(daemon_pid) if hage_driven and daemon_pid else None)
+    return bool(instance_home and pid and process_home(pid) == instance_home)
+
+
 def check_own_process(session_id: str | None, sessions: list[dict], instance_home: str | None,
                       daemon_pid: str | None) -> None:
     row = next((r for r in sessions if r.get("sessionId") == session_id), None)
     if row is None:
         refuse(f"{session_id!r} is not a session this instance lists")
-    # A chat hage drives is written by a child of its daemon, which runs with the instance's HOME.
-    hage_driven = row.get("origin") == "created" and row.get("drives")
-    pid = row.get("pid") or (int(daemon_pid) if hage_driven and daemon_pid else None)
-    if not (instance_home and pid and process_home(pid) == instance_home):
+    if not runs_in_instance(row, instance_home, daemon_pid):
         refuse(f"{session_id} runs a process outside this instance's HOME")
 
 
@@ -84,6 +89,18 @@ def ask_session(ask_id: str, asks: list[dict]) -> str | None:
         if ask.get("askId", "").startswith(ask_id) or ask.get("id", "").startswith(ask_id):
             return ask.get("sessionId")
     return None
+
+
+def check_ask(ask_id: str, asks: list[dict], sessions: list[dict], created: set[str]) -> None:
+    """A walk may answer the asks of a foreign agent it started: its process has the instance's
+    HOME."""
+    sid = ask_session(ask_id, asks)
+    if not sid or sid in created:
+        return
+    row = next((r for r in sessions if r.get("sessionId") == sid), None)
+    if row and runs_in_instance(row, os.environ.get("HV_HOME"), os.environ.get("HV_DAEMON_PID")):
+        return
+    refuse(f"ask {ask_id} belongs to {sid}, a session this instance did not create")
 
 
 def main() -> None:
@@ -97,9 +114,7 @@ def main() -> None:
         for a in args:
             check_handle(a, handles)
         if rest and rest[0] in ASK_VERBS and len(args) > 1:
-            sid = ask_session(args[1], asks)
-            if sid and sid not in created:
-                refuse(f"ask {args[1]} belongs to {sid}, a session this instance did not create")
+            check_ask(args[1], asks, sessions, created)
     else:
         method, params_json = rest
         if method in NEVER_RPC:
@@ -115,9 +130,7 @@ def main() -> None:
         for sid in params.get("sessionIds") or []:
             check_handle(sid, handles)
         if method in ("ask.answer", "ask.handBack", "ask.show") and params.get("askId"):
-            sid = ask_session(params["askId"], asks)
-            if sid and sid not in created:
-                refuse(f"ask {params['askId']} belongs to {sid}, a session this instance did not create")
+            check_ask(params["askId"], asks, sessions, created)
 
 
 if __name__ == "__main__":
