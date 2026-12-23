@@ -492,3 +492,26 @@ Measured 2026-11-30 on `cursor-agent 2026.11.22-e9042b2`, scratch config folders
   instruction in the reply).
 - **Live model change** [M]: `set_config_option` with `model` `auto` was refused "Invalid params";
   the value must be one the session's own picker offers (its `session/new` reply), not a flat list id. The user's `~/.cursor/cli-config.json` kept its mtime through these runs.
+
+## 10. A turn at the team usage limit (#1049)
+
+Measured 2026-12-23 03:51-03:53 UTC on `cursor-agent 2026.12.15-99da7c2`, scratch `HOME`, prompt
+`Reply OK.`, while the team account was at its usage limit (the TUI said "Your team has reached
+its usage limit ... return on 1/1/2027 when your usage resets", `spendLimitHit: true`).
+
+- **No `--model`** [M]: `session/new` reported `currentModelId`
+  `auto-smart[optimize_for=balanced]` ("Auto Balance"). The turn sent these frames, then nothing:
+
+  ```json
+  {"sessionUpdate": "session_info_update", "title": "Simple Chat Acknowledgment"}
+  {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "\n\nUpgrade your plan to continue"}}
+  {"jsonrpc": "2.0", "id": 3, "result": {"stopReason": "end_turn"}}
+  ```
+
+  So over ACP the team usage limit has the plan-refusal form. No frame and no stderr line has the
+  usage-limit text or `spendLimitHit`. hage's `PLAN_REFUSAL` match fails the prompt with
+  `Upgrade your plan to continue` (the real-agent test
+  `test_a_driven_cursor_chat_with_no_model_shows_a_plan_refusal_as_an_error` passed on this
+  account, same date).
+- **`--model composer-2.5`** [M]: not limited; the turn answered `OK.` with `end_turn`.
+- The `USAGE_LIMIT_REPLY` match stays: it is the print-mode text, and no ACP turn has sent it yet.
