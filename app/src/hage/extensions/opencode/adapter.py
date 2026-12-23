@@ -24,7 +24,6 @@ from hage.agent_api import (
     Origin,
     PaneStart,
     ProcessHandle,
-    ProcessSignature,
     ReadResult,
     UnsupportedOperation,
     binary,
@@ -32,6 +31,7 @@ from hage.agent_api import (
     read_only,
 )
 
+from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
 from .store import (
     SESSION_LIMIT,
     STORE_KEY,
@@ -96,7 +96,6 @@ class OpencodeAdapter(AgentAdapter):
     agent_type = "opencode"
     records_reader = staticmethod(opencode_records)
     send_during_turn = "queue"
-    process_signature = ProcessSignature(names=("opencode",))
     session_env = "OPENCODE_SESSION_ID"
     standing_route = None
     herdr_join_field = None
@@ -121,6 +120,10 @@ class OpencodeAdapter(AgentAdapter):
     def store(self) -> str | None:
         return self._store or store_path()
 
+    @property
+    def process_signature(self) -> OpencodeSignature:
+        return OpencodeSignature(names=NAMES, live_files=(STORE_FILES,), store=self.store)
+
     def session_capabilities(self, origin: Origin) -> Capabilities:
         return read_only(self.static_capabilities)
 
@@ -135,7 +138,8 @@ class OpencodeAdapter(AgentAdapter):
         return True
 
     def resume_argv(self, row: dict[str, Any]) -> list[str] | None:
-        return None
+        """Without `--standalone`, `-s` opens the session in the shared background service."""
+        return ["opencode", "-s", row["agentSessionId"]]
 
     def pane_start(
         self,
@@ -152,7 +156,44 @@ class OpencodeAdapter(AgentAdapter):
         return None
 
     def recognize_process(self, handle: ProcessHandle) -> Discovered | None:
-        return None
+        return next(iter(self.recognize_processes(handle)), None)
+
+    def recognize_processes(self, handle: ProcessHandle) -> list[Discovered]:
+        """The store names no writer, so a server that holds it writes every busy top-level
+        session in it."""
+        found = invocation(handle.argv)
+        if found is None:
+            return []
+        signature = self.process_signature
+        path = signature.store
+        if path is None or not os.path.isfile(path):
+            return []
+        server = found.kind == "server" and signature.holds_store(handle)
+        client = found.session is not None
+        if not (server or client):
+            return []
+        try:
+            with Store(path) as store:
+                if server:
+                    rows = store.busy_sessions()
+                else:
+                    row = store.top_level_session(found.session)
+                    rows = [row] if row else []
+        except StoreFormatError as exc:
+            self._warn(path, exc)
+            return []
+        terminal = "none" if server else "view"
+        return [
+            Discovered(
+                r.id,
+                member_path(path, r.id),
+                r.directory,
+                r.activity_ms / 1000,
+                handle.pid,
+                terminal,
+            )
+            for r in rows
+        ]
 
     async def create_session(self, **kwargs: object) -> Any:
         raise UnsupportedOperation("hage only reads OpenCode sessions")
