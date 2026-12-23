@@ -41,6 +41,7 @@ REQUIRED_BINARIES = (
     "agy",
     "codex",
     "cursor-agent",
+    "opencode",
     "ps",
     "lsof",
 )
@@ -445,6 +446,18 @@ async def test_doctor_exits_non_zero_when_a_required_feature_is_unavailable(bin_
     assert "without it, you cannot create or resume claude sessions" in out
     assert "npm install -g @agentclientprotocol/claude-agent-acp" in out
     assert not (home / "daemon.sock").exists()
+
+
+async def test_doctor_exits_non_zero_when_opencode_is_missing_and_names_the_install(
+    bin_dir, home, capsys
+):
+    for name in REQUIRED_BINARIES:
+        if name != "opencode":
+            script(bin_dir, name)
+    assert await _main(["--home", str(home), "doctor"]) == 1
+    out = capsys.readouterr().out
+    assert "without it, you cannot create or resume OpenCode sessions" in out
+    assert "curl -fsSL https://opencode.ai/install | bash" in out
 
 
 async def test_doctor_lists_features_by_group(bin_dir, home, capsys):
