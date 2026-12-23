@@ -90,8 +90,7 @@ def option(option_id: str, kind: str) -> PermissionOption:
     ],
 )
 def test_the_root_flags_go_before_acp(mode: str, flag: str) -> None:
-    """A gated process trusts its folder, so `session/new` runs in a folder Cursor has not
-    trusted (#1057); an ungated one has `--force`, which trusts it already."""
+    """Without a trust flag, `session/new` fails in a folder Cursor has not trusted (#1057)."""
     _, gate_on = cursor_session.resolve_mode(mode)
     assert cursor_session.argv("cursor-agent", gate_on, None) == ("cursor-agent", flag, "acp")
     assert cursor_session.argv("cursor-agent", gate_on, "gpt-5.5") == (
