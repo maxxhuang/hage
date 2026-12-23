@@ -3525,7 +3525,7 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
 
     replies: list[str] = []
 
-    def said(frame: dict[str, Any]) -> None:
+    def collect_reply(frame: dict[str, Any]) -> None:
         update = frame.get("update") or {}
         if update.get("sessionUpdate") == "agent_message_chunk":
             replies[-1] += (update.get("content") or {}).get("text") or ""
@@ -3535,13 +3535,13 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
         cwd=str(workdir),
         mode="default",
         config={"model": CURSOR_TEST_MODEL},
-        on_update=said,
+        on_update=collect_reply,
         on_permission=allow,
         hage_session_id="cursor-store-real",
     )
     try:
         # cursor-agent can end a later turn with thoughts and no reply text, in its ACP stream and
-        # its store alike (measured on 2026.12.04 and 2026.12.15, #1069), so the turn is asked again.
+        # its store alike (measured on cursor-agent 2026.12.04 and 2026.12.15, #1069), so the turn is asked again.
         for _ in range(3):
             replies.append("")
             stop = await within(
