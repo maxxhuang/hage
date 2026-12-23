@@ -14,23 +14,24 @@ STORE_FILES = "*/opencode*.db"
 DESKTOP = "opencode-cli"
 CLIENTS = ("tui", "run", "acp")
 # `opencode --help` (2.6.6). Any other first word is the TUI's `[<directory>]`.
-SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp"}
+SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp", "mini": "tui"}
 OTHER_SUBCOMMANDS = frozenset(
-    "upgrade update uninstall api debug auth mcp plugin models stats mini session service"
+    "upgrade update uninstall api debug auth mcp plugin models stats session service"
     " reload machine pair".split()
 )
 VALUE_FLAGS = frozenset(
     {"--server", "--session", "-s", "--prompt", "-p", "--log-level", "--completions"}
 )
 SESSION_FLAGS = ("-s", "--session")
+FORK_FLAG = "--fork"
 # hage splits `ps` args on spaces, so the desktop's `…/Application Support/…/opencode-cli` is in pieces.
 SPLIT_PATH_PIECES = 4
 
 
 @dataclass(frozen=True)
 class Invocation:
-    """A server holds the store; a client (the TUI, `run`, `acp`) holds none and names a
-    session only with `-s <id>`."""
+    """A server holds the store; a client (the TUI, `mini`, `run`, `acp`) holds none and names a
+    session only with `-s <id>`, and not with `--fork`, which makes a new session."""
 
     kind: Kind
     session: str | None = None
@@ -79,6 +80,8 @@ def _kind(args: Sequence[str]) -> Kind:
 
 
 def _session(args: Sequence[str]) -> str | None:
+    if FORK_FLAG in args:
+        return None
     for i, token in enumerate(args):
         if token in SESSION_FLAGS:
             return args[i + 1] if i + 1 < len(args) else None
