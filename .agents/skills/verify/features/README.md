@@ -51,6 +51,7 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Model choice](./model-choice.md): the model catalog, a model and effort at spawn and on a live session, and the reported model on the CLI and the page.
 - [Plan progress](./plan.md): the agent's plan as done of total and the current item, in `hage plan`, `session.plan` and `plan` on each `session.list` row.
 - [cursor](./cursor.md): hage reads cursor-agent chats from its folders (the full chat from `store.db`, the transcript when the store fails its guard), and creates, prompts, gates and stops its own cursor sessions.
+- [OpenCode](./opencode.md): which OpenCode sessions are live (the shared service, a private writer, a killed writer, an idle session), in one script, `scripts/opencode_liveness.sh`.
 - [Install channel](./install-channel.md): `hage --version` says release, source (branch, commit, dirty) or unmanaged, and the doctor install row shows the same label.
 - [Install script](./install-sh.md): `install.sh` installs the release with uv, checks uv's version, repairs a release install and refuses a source install.
 - [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.

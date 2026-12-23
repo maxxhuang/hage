@@ -1,0 +1,125 @@
+"""A scripted OpenAI-compatible chat model for OpenCode walks: no real model is called.
+
+Usage: opencode_fakemodel.py <logfile>. It binds a free port on 127.0.0.1 and prints it on the
+first line of stdout. Rules on the last user message of a request that offers tools:
+`RUN:<cmd>` answers one `shell` tool call; after a tool result it answers `done: <output head>`;
+any other request gets the text `ok`.
+"""
+
+import http.server
+import json
+import re
+import socketserver
+import sys
+import time
+
+LOG = sys.argv[1]
+count = [0]
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(x.get("text", "") for x in content if isinstance(x, dict))
+    return ""
+
+
+def decide(body):
+    msgs = body.get("messages", [])
+    last = msgs[-1] if msgs else {}
+    if last.get("role") == "tool":
+        return ("text", "done: " + text_of(last.get("content"))[:300].replace("\n", " | "))
+    users = [m for m in msgs if m.get("role") == "user"]
+    said = text_of(users[-1].get("content")) if users else ""
+    run = re.search(r"RUN:(.+)", said)
+    # A side call (the title) offers no tools; it gets text.
+    if run and body.get("tools"):
+        return ("tool", "shell", {"command": run.group(1).strip()})
+    return ("text", "ok")
+
+
+def chunk(cid, delta, finish=None):
+    return {
+        "id": cid,
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": "scripted",
+        "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+    }
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = json.dumps({"object": "list", "data": [{"id": "scripted", "object": "model"}]})
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_POST(self):
+        size = int(self.headers.get("content-length", 0))
+        body = json.loads(self.rfile.read(size) or b"{}")
+        count[0] += 1
+        decision = decide(body)
+        with open(LOG, "a") as f:
+            f.write(json.dumps({"t": time.time(), "n": count[0], "decision": decision}) + "\n")
+        cid = f"chatcmpl-hv{count[0]}"
+        if decision[0] == "tool":
+            call = {
+                "index": 0,
+                "id": f"call_hv{count[0]}",
+                "type": "function",
+                "function": {"name": decision[1], "arguments": json.dumps(decision[2])},
+            }
+            parts = [
+                chunk(cid, {"role": "assistant", "tool_calls": [call]}),
+                chunk(cid, {}, "tool_calls"),
+            ]
+            message = {"role": "assistant", "content": None, "tool_calls": [call]}
+            finish = "tool_calls"
+        else:
+            parts = [
+                chunk(cid, {"role": "assistant", "content": decision[1]}),
+                chunk(cid, {}, "stop"),
+            ]
+            message = {"role": "assistant", "content": decision[1]}
+            finish = "stop"
+        usage = {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
+        if body.get("stream"):
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+            tail = {**chunk(cid, {}), "choices": [], "usage": usage}
+            for part in [*parts, tail]:
+                self.wfile.write(b"data: " + json.dumps(part).encode() + b"\n\n")
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            return
+        out = {
+            "id": cid,
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": "scripted",
+            "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+            "usage": usage,
+        }
+        data = json.dumps(out).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+
+server = Server(("127.0.0.1", 0), Handler)
+print(server.server_address[1], flush=True)
+server.serve_forever()

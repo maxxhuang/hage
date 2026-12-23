@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from . import (
     agent_schedules,
@@ -1022,6 +1022,11 @@ def _writes(adapter: AgentAdapter, handle: Any, agent_session_id: str) -> Discov
     return next(
         (f for f in found if f.agent_session_id == agent_session_id and f.terminal != "view"), None
     )
+
+
+class Writer(NamedTuple):
+    handle: ProcessHandle
+    claim: Discovered | None
 
 
 class LiveSession:
@@ -6682,12 +6687,12 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         adapter = self._adapter_for(row.agent_type)
         drives = self._drives(row)
-        handle = None if drives else await self._writer_process(row, adapter)
-        mode, kept_from = self._kept_mode(row, adapter, handle)
+        writer = None if drives else await self._writer_process(row, adapter)
+        mode, kept_from = self._kept_mode(row, adapter, writer.handle if writer else None)
         return {
             "sessionId": row.session_id,
             "drives": drives,
-            "pid": handle.pid if handle else None,
+            "pid": writer.handle.pid if writer else None,
             "mode": mode,
             "modeFrom": kept_from,
             "turnRunning": await self._mid_turn(row),
@@ -6707,7 +6712,8 @@ class Daemon:
         adapter = self._adapter_for(row.agent_type)
         adapter.session_capabilities("created").require("resume")
         self._refuse_not_resumable(row)
-        ended, pid, mode = await self._end_terminal(row, adapter, bool(params.get("force")))
+        writer = await self._writer_process(row, adapter)
+        ended, pid, mode = await self._end_terminal(row, adapter, writer, bool(params.get("force")))
         if not ended:
             return {"sessionId": row.session_id, "ended": False, "pid": pid}
         try:
@@ -6750,8 +6756,8 @@ class Daemon:
             raise OperationUnavailable(
                 f"busy: a turn runs in {row.session_id}; move it when the turn ends"
             )
-        handle = None if drives else await self._writer_process(row, adapter)
-        mode, _ = self._kept_mode(row, adapter, handle)
+        writer = None if drives else await self._writer_process(row, adapter)
+        mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
         # Refused before anything ends: the pane must be able to take the conversation.
         pane = adapter.pane_start(
             mode=mode,
@@ -6765,7 +6771,9 @@ class Daemon:
         if drives:
             await self._stop_live(row.session_id, live, "hage ended it to move it to Herdr")
         else:
-            ended, pid, _ = await self._end_terminal(row, adapter, bool(params.get("force")))
+            ended, pid, _ = await self._end_terminal(
+                row, adapter, writer, bool(params.get("force"))
+            )
             if not ended:
                 return {"sessionId": row.session_id, "ended": False, "pid": pid}
         await self._one_writer(self.store.get(row.session_id), adapter)
@@ -6797,22 +6805,21 @@ class Daemon:
             "task": task.name if task else None,
         }
 
-    async def _writer_process(self, row: Any, adapter: AgentAdapter) -> ProcessHandle | None:
+    async def _writer_process(self, row: Any, adapter: AgentAdapter) -> Writer | None:
         """The process that writes the conversation now, read from the process table at
         the call: the sweep may be a minute old."""
-        handles = await asyncio.get_running_loop().run_in_executor(None, self.scan)
         held = self.held_pids.get(row.session_id)
-        found = next(
-            (
-                h
-                for h in handles
-                if h.pid == held
-                or (row.agent_session_id and _writes(adapter, h, row.agent_session_id) is not None)
-            ),
-            None,
-        )
+
+        def find() -> Writer | None:
+            for h in self.scan():
+                claim = _writes(adapter, h, row.agent_session_id) if row.agent_session_id else None
+                if h.pid == held or claim is not None:
+                    return Writer(h, claim)
+            return None
+
+        found = await asyncio.get_running_loop().run_in_executor(None, find)
         if found is None and held is not None:
-            return ProcessHandle(pid=held, argv=())
+            return Writer(ProcessHandle(pid=held, argv=()), None)
         return found
 
     def _kept_mode(
@@ -6828,21 +6835,19 @@ class Daemon:
         return adapter.default_mode, "default"
 
     async def _end_terminal(
-        self, row: Any, adapter: AgentAdapter, force: bool
+        self, row: Any, adapter: AgentAdapter, writer: Writer | None, force: bool
     ) -> tuple[bool, int | None, str | None]:
         """SIGTERM (SIGKILL with `force`) the process that writes the conversation, and
         wait for its exit. Returns whether it ended, its pid, and the mode it ran in."""
-        handle = await self._writer_process(row, adapter)
-        mode, _ = self._kept_mode(row, adapter, handle)
-        if handle is None:
+        mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
+        if writer is None:
             return True, None, mode
-        writer = _writes(adapter, handle, row.agent_session_id) if row.agent_session_id else None
-        if writer is not None and writer.terminal == "none":
+        if writer.claim is not None and writer.claim.terminal == "none":
             raise OperationUnavailable(
                 f"session {row.session_id} is live with no known terminal: process"
-                f" {handle.pid} writes many sessions, and hage never ends it"
+                f" {writer.handle.pid} writes many sessions, and hage never ends it"
             )
-        pid = handle.pid
+        pid = writer.handle.pid
         self._live(row.session_id, pid)
         try:
             os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
