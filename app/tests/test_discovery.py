@@ -746,6 +746,17 @@ def test_the_process_table_reads_each_age_from_ps(monkeypatch):
     ]
 
 
+def test_a_ps_that_fails_after_printing_its_rows_is_not_read(monkeypatch, tmp_path):
+    import shutil
+
+    from hage import discovery
+
+    (tmp_path / "ps").write_text(f'#!/bin/sh\n{shutil.which("ps")} "$@"\nexit 1\n')
+    (tmp_path / "ps").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    assert discovery.table() is None
+
+
 def test_a_long_command_line_is_read_whole_in_a_narrow_terminal(monkeypatch):
     import subprocess
     import sys
