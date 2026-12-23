@@ -743,7 +743,7 @@ def daemon_temp_folder_is_not_a_temp_folder(monkeypatch):
     def register(self, r, reg):
         error = real_import(self, r, reg)
         for name, module in list(sys.modules.items()):
-            if name.startswith("hage_ext_artifacts_"):
+            if name.startswith("hage.ext.artifacts_"):
                 monkeypatch.setattr(module, "temp_roots", lambda: ("/hage-fake-tmp",))
         return error
 

@@ -1248,17 +1248,6 @@ class _Open:
             return self.db
 
 
-class _Once:
-    """`take()` is True once: for the first rebuild after the index is made new."""
-
-    def __init__(self, value: Callable[[], bool]) -> None:
-        self.value: Callable[[], bool] | None = value
-
-    def take(self) -> bool:
-        value, self.value = self.value, None
-        return value is not None and value()
-
-
 CLI_VERBS = ("search", "context", "index", "unindex", "resume")
 
 
@@ -1266,7 +1255,6 @@ def register(hage: Hage) -> None:
     index = _Open(Path(hage.home) / DB)
     stale = _Stale()
     meaning = Meaning(Path(hage.home))
-    fresh = _Once(lambda: index().created)
 
     def enabled() -> bool:
         return hage.model is not None and bool(hage.settings.get("meaning"))
@@ -1374,8 +1362,6 @@ def register(hage: Hage) -> None:
         index().sync("tasks", [_task_doc(t, counts) for t in tasks])
         sync_artifacts(None, owners.get, skip=unindexed_ids(live, forgotten))
         disk.refresh()
-        if fresh.take():
-            disk.forget_reads()
         disk.upkeep()
 
     def artifact_owner(session_id: str) -> dict[str, Any] | None:

@@ -89,6 +89,11 @@ async def scanned(paths) -> dict:
     return await until(ready)
 
 
+async def indexed_at(paths, key: str) -> float | None:
+    view = await method(paths, "disk")
+    return next(e["indexedAt"] for e in view["indexSet"] if e["key"] == key)
+
+
 async def indexed_messages(paths, query: str) -> list[dict]:
     async def found():
         hits = (await search(paths, query, kinds=["messages"]))["messages"]["hits"]
@@ -365,15 +370,31 @@ async def test_a_write_to_another_session_of_the_store_does_not_index_a_session_
         await method(paths, "index", {"targets": ["fake/d-1", "fake/d-2"]})
         await indexed_messages(paths, "ledger")
         await indexed_messages(paths, "invoice")
-
-        async def at(key: str) -> float | None:
-            view = await method(paths, "disk")
-            return next(e["indexedAt"] for e in view["indexSet"] if e["key"] == key)
-
-        before = {key: await until(lambda key=key: at(key)) for key in ("fake/d-1", "fake/d-2")}
+        before = {
+            key: await until(lambda key=key: indexed_at(paths, key))
+            for key in ("fake/d-1", "fake/d-2")
+        }
         shared.write("d-2", second, answer("the carry column was dropped"), at=time.time() + 5)
         await scanned(paths)
+
+        async def read_again():
+            return await indexed_at(paths, "fake/d-2") > before["fake/d-2"]
+
+        await until(read_again)
         await indexed_messages(paths, "carry column")
-        after = {key: await at(key) for key in before}
-    assert after["fake/d-1"] == before["fake/d-1"]
-    assert after["fake/d-2"] > before["fake/d-2"]
+        assert await indexed_at(paths, "fake/d-1") == before["fake/d-1"]
+
+
+async def test_the_first_search_does_not_index_a_session_again(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"))
+    disk.add("d-2", said("the invoice dates are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        first = await until(lambda: indexed_at(paths, "fake/d-1"))
+        await indexed_messages(paths, "ledger")
+        await method(paths, "index", {"targets": ["fake/d-2"]})
+        await until(lambda: indexed_at(paths, "fake/d-2"))
+        assert await indexed_at(paths, "fake/d-1") == first
