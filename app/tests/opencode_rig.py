@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hage.adapters.models import ModelsSeen
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.session import OpencodeSession
 
@@ -85,13 +86,15 @@ class Rig:
         return session
 
 
-def make_rig(root: Path, *options: str) -> Rig:
+def make_rig(root: Path, *options: str, seen: ModelsSeen | None = None) -> Rig:
     root.mkdir(parents=True, exist_ok=True)
     command = root / "opencode"
     flags = " ".join(f'"{o}"' for o in (f"--log={root / 'acp.log'}", f"--state={root / 'state'}"))
     extra = " ".join(f'"{o}"' for o in options)
     command.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" {flags} {extra} "$@"\n')
     command.chmod(command.stat().st_mode | stat.S_IXUSR)
-    adapter = OpencodeAdapter(store=str(root / "user" / "opencode.db"), command=str(command))
+    adapter = OpencodeAdapter(
+        store=str(root / "user" / "opencode.db"), command=str(command), seen=seen
+    )
     adapter.hage_home = root / "hage"
     return Rig(root, adapter)

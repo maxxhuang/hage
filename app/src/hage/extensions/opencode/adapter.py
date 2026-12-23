@@ -23,7 +23,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
@@ -373,7 +373,7 @@ class OpencodeAdapter(AgentAdapter):
             return created.session_id, created
 
         return await self._open(
-            cwd, mode, config, hage_session_id, on_update, on_permission, attach, standing, new=True
+            cwd, mode, config, hage_session_id, on_update, on_permission, attach, standing, "create"
         )
 
     async def resume_session(
@@ -413,7 +413,7 @@ class OpencodeAdapter(AgentAdapter):
             return agent_session_id, reply
 
         return await self._open(
-            cwd, mode, config, hage_session_id, on_update, on_permission, attach, standing
+            cwd, mode, config, hage_session_id, on_update, on_permission, attach, standing, "resume"
         )
 
     async def fork_session(
@@ -454,7 +454,7 @@ class OpencodeAdapter(AgentAdapter):
             on_permission,
             attach,
             standing,
-            new=True,
+            "fork",
         )
 
     async def _open(
@@ -467,8 +467,7 @@ class OpencodeAdapter(AgentAdapter):
         on_permission: PermissionGate | None,
         attach: Callable[[Any, opencode_session.OpencodeClient], Awaitable[tuple[str, Any]]],
         standing: str | None,
-        *,
-        new: bool = False,
+        how: Literal["create", "resume", "fork"],
     ) -> opencode_session.OpencodeSession:
         await asyncio.to_thread(self.probe)
         launch = opencode_session.launch(cwd, mode, config, hage_session_id)
@@ -480,7 +479,7 @@ class OpencodeAdapter(AgentAdapter):
             launch = replace(launch, standing_file=standing_file)
             link, client = await self._connect(stack, launch, on_update, on_permission)
             agent_session_id, reply = await attach(link.conn, client)
-            if new:
+            if how != "resume":
                 self._fresh[agent_session_id] = time.monotonic() + CREATE_GRACE
                 self._where[agent_session_id] = str(self.home.store)
             session = opencode_session.OpencodeSession(
@@ -491,7 +490,7 @@ class OpencodeAdapter(AgentAdapter):
                 lambda r, first: self._models.reply(r, new=first, on_update=on_update),
                 can_steer=client.can_steer,
             )
-            session.learn(reply, new=new)
+            session.learn(reply, new=how == "create")
             await self._state_the_settings(session, launch, reply)
             return session
         except Exception:

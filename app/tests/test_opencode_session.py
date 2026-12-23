@@ -17,6 +17,7 @@ import pytest
 from opencode_rig import WAIT, Rig, make_rig, until
 
 from hage.adapters.base import Choice, ForkSource, OperationUnavailable
+from hage.adapters.models import ModelCatalog
 from hage.extensions.opencode import session as opencode_session
 from hage.extensions.opencode.adapter import OpencodeAdapter
 
@@ -412,6 +413,22 @@ async def test_a_fork_is_a_new_session_that_starts_from_the_parent(rig: Rig) -> 
     assert child.agent_session_id != parent_id
     assert rig.sent("session/fork")[0]["params"]["sessionId"] == parent_id
     assert await child.prompt("and the child this") == "end_turn"
+
+
+async def test_a_fork_reply_is_not_the_agents_default_model(tmp_path: Path) -> None:
+    catalogs: list[ModelCatalog] = []
+    made = make_rig(tmp_path, seen=lambda agent, catalog: catalogs.append(catalog))
+    parent = await made.create(mode="auto", config={"model": "fake/other"})
+    source = ForkSource(parent.agent_session_id, str(made.root / "work"), "unused", busy=False)
+    reported = len(catalogs)
+    child = await made.adapter.fork_session(
+        parent=source, mode="auto", on_update=made.frames.append, config=None
+    )
+    made.sessions.append(child)
+
+    assert len(catalogs) > reported, "the fork reply is reported"
+    defaults = {model.id for catalog in catalogs for model in catalog.models if model.default}
+    assert defaults == {"fake/scripted"}, "the parent's pinned model is no default of OpenCode"
 
 
 async def test_a_busy_parent_is_not_forked(rig: Rig) -> None:

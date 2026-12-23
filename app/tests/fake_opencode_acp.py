@@ -348,6 +348,7 @@ def handle(request: dict) -> dict | None:
         found = recall(params["sessionId"])
         if found is None:
             return {"error": no_session(params["sessionId"])}
+        current["model"] = found.get("model", current["model"])
         return {
             "sessionId": started_session(found["cwd"], found["history"], params["sessionId"]),
             "configOptions": config_options(),
@@ -364,6 +365,8 @@ def handle(request: dict) -> dict | None:
         if config_id == "effort" and value not in MODELS[current["model"]][1]:
             return {"error": {"code": -32602, "message": f"effort not found: {value}"}}
         current[config_id] = value
+        if config_id == "model":
+            keep(params["sessionId"], {**(recall(params["sessionId"]) or {}), "model": value})
         return {"configOptions": config_options()}
     if method == "session/close":
         return {}
