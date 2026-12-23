@@ -32,7 +32,6 @@ from hage.agent_api import (
     whole,
 )
 
-
 # `CLAUDE_CODE_ENTRYPOINT` as OpenCode's `claude-agent` provider sets it. Claude Code writes it as
 # `entrypoint` on each transcript record that has a `cwd` and in its heartbeat file (2.1.311).
 OPENCODE_ENTRYPOINT = "opencode"
