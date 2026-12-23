@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from hage.adapters.base import Discovered
+from hage.adapters.base import Discovered, ProcessHandle
 from hage.agent_api import Cursor, OperationUnavailable, UnsupportedOperation
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.store import (
@@ -52,12 +52,18 @@ class Db:
         parent: str | None = None,
         cwd: str = "/work/example",
         updated: int = T0,
+        busy: int | None = None,
+        idle: int | None = None,
     ) -> None:
         self.db.execute(
             "insert into session_v2 (id, project_id, parent_id, slug, directory, title, version,"
-            " time_created, time_updated) values (?, ?, ?, ?, ?, ?, '2.6.6', ?, ?)",
-            (sid, PROJECT, parent, sid[-6:], cwd, title, updated, updated),
+            " time_created, time_updated, time_busy, time_idle)"
+            " values (?, ?, ?, ?, ?, ?, '2.6.6', ?, ?, ?, ?)",
+            (sid, PROJECT, parent, sid[-6:], cwd, title, updated, updated, busy, idle),
         )
+
+    def settle(self, sid: str, at: int) -> None:
+        self.db.execute("update session_v2 set time_idle = ? where id = ?", (at, sid))
 
     def message(self, sid: str, mid: str, kind: str, data: dict[str, Any], at: int) -> None:
         seq = self.seq[sid] = self.seq.get(sid, 0) + 1
@@ -598,8 +604,6 @@ async def test_hage_creates_resumes_and_forks_no_opencode_session():
     for operation in (adapter.create_session, adapter.resume_session, adapter.fork_session):
         with pytest.raises(UnsupportedOperation):
             await operation()
-    assert adapter.resume_argv({}) is None
-    assert adapter.recognize_process(object()) is None
     assert not adapter.session_capabilities("foreign").prompt
 
 
@@ -620,3 +624,219 @@ def test_the_fixture_store_lists_two_sessions_and_leaves_the_subagent_out(tmp_pa
     ]
     assert CHILD not in {d.agent_session_id for d in found}
     assert isinstance(found[0], Discovered)
+
+
+def process(pid: int, *argv: str, files: tuple[str, ...] = ()) -> ProcessHandle:
+    return ProcessHandle(pid=pid, argv=argv, open_files=files)
+
+
+def busy_and_idle(db: Db) -> None:
+    db.session("ses_busy", title="Writing", cwd="/work/busy", busy=T0 + 20, idle=T0 + 10)
+    db.session("ses_idle", title="Done", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_never", title="Never ran")
+    db.session("ses_sub", parent="ses_busy", busy=T0 + 20)
+
+
+SERVERS = [
+    pytest.param(("opencode", "serve", "--service"), id="shared service"),
+    pytest.param(("/opt/oc/opencode-cli", "serve", "--service"), id="desktop service"),
+    pytest.param(
+        ("/opt/Library/Application", "Support/rune.stable/cli/2.6.6/opencode-cli", "serve")
+        + ("--service",),
+        id="desktop service, path with a space",
+    ),
+    pytest.param(("opencode", "serve", "--stdio", "--port", "0"), id="private server"),
+    pytest.param(("opencode", "serve", "--port", "4096"), id="server on a port"),
+    pytest.param(("opencode", "--log-level", "debug", "serve", "--service"), id="flag first"),
+]
+
+
+@pytest.mark.parametrize("argv", SERVERS)
+def test_a_server_that_holds_the_store_writes_each_busy_session_with_no_terminal(db, argv):
+    busy_and_idle(db)
+    adapter = OpencodeAdapter(db.path)
+    found = adapter.recognize_processes(process(41, *argv, files=(db.path,)))
+    assert [(d.agent_session_id, d.terminal, d.pid) for d in found] == [("ses_busy", "none", 41)]
+    assert (found[0].path, found[0].cwd) == (f"{db.path}/ses_busy", "/work/busy")
+    listed = {d.agent_session_id: d for d in adapter.inventory_sessions()}
+    assert found[0].last_activity_at == listed["ses_busy"].last_activity_at
+
+
+def test_a_server_writes_every_busy_session_and_none_that_is_idle_or_a_subagents(db):
+    busy_and_idle(db)
+    db.session("ses_busy2", busy=T0 + 30, idle=T0 + 5)
+    adapter = OpencodeAdapter(db.path)
+    handle = process(41, "opencode", "serve", "--service", files=(db.path,))
+    assert {d.agent_session_id for d in adapter.recognize_processes(handle)} == {
+        "ses_busy",
+        "ses_busy2",
+    }
+    assert adapter.recognize_process(handle).agent_session_id in {"ses_busy", "ses_busy2"}
+
+
+def test_a_session_whose_turn_ended_is_no_longer_written(db):
+    busy_and_idle(db)
+    db.settle("ses_busy", T0 + 30)
+    handle = process(41, "opencode", "serve", "--service", files=(db.path,))
+    assert OpencodeAdapter(db.path).recognize_processes(handle) == []
+
+
+def test_a_server_of_another_store_or_with_no_store_writes_nothing_here(db, tmp_path):
+    busy_and_idle(db)
+    (tmp_path / "other").mkdir()
+    other = Db(tmp_path / "other" / "opencode.db")
+    other.session("ses_busy", busy=T0 + 20)
+    adapter = OpencodeAdapter(db.path)
+    argv = ("opencode", "serve", "--service")
+    assert adapter.recognize_processes(process(41, *argv, files=(other.path,))) == []
+    assert adapter.recognize_processes(process(41, *argv)) == []
+    other.close()
+
+
+def test_a_server_holds_the_store_by_its_real_path_when_hage_reaches_it_through_a_link(
+    db, tmp_path
+):
+    busy_and_idle(db)
+    link = tmp_path / "home"
+    link.symlink_to(tmp_path)
+    adapter = OpencodeAdapter(str(link / "opencode.db"))
+    handle = process(
+        41, "opencode", "serve", "--service", files=(str(tmp_path.resolve() / "opencode.db"),)
+    )
+    assert [d.agent_session_id for d in adapter.recognize_processes(handle)] == ["ses_busy"]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("opencode", "-s", "ses_busy"),
+        ("opencode", "--session", "ses_busy"),
+        ("opencode", "--session=ses_busy"),
+        ("opencode", "-s=ses_busy"),
+        ("/opt/oc/bin/opencode", "--standalone", "-s", "ses_busy"),
+        ("opencode", "/work/project", "-s", "ses_busy"),
+        ("opencode", "run", "-s=ses_busy", "fix", "the", "bug"),
+        ("opencode", "run", "--standalone", "--session", "ses_busy", "hello"),
+    ],
+)
+def test_a_client_that_names_a_session_is_its_terminal_not_its_writer(db, argv):
+    busy_and_idle(db)
+    found = OpencodeAdapter(db.path).recognize_processes(process(52, *argv))
+    assert [(d.agent_session_id, d.terminal, d.pid, d.cwd) for d in found] == [
+        ("ses_busy", "view", 52, "/work/busy")
+    ]
+    assert found[0].path == f"{db.path}/ses_busy"
+
+
+def test_a_client_shows_an_idle_session_too(db):
+    busy_and_idle(db)
+    found = OpencodeAdapter(db.path).recognize_processes(process(52, "opencode", "-s", "ses_idle"))
+    assert [(d.agent_session_id, d.terminal) for d in found] == [("ses_idle", "view")]
+
+
+@pytest.mark.parametrize("session", ["ses_sub", "ses_missing", "hage-not-a-session"])
+def test_a_client_names_no_session_that_is_not_a_top_level_session_of_the_store(db, session):
+    busy_and_idle(db)
+    adapter = OpencodeAdapter(db.path)
+    assert adapter.recognize_processes(process(52, "opencode", "-s", session)) == []
+    assert adapter.recognize_processes(process(52, "opencode", "run", "-s", session)) == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("opencode",),
+        ("opencode", "--standalone"),
+        ("opencode", "-c"),
+        ("opencode", "run", "hello"),
+        ("opencode", "acp"),
+        ("opencode", "acp", "-s", "ses_busy"),
+        ("opencode", "models"),
+        ("opencode", "service", "start"),
+        ("opencode", "session", "list", "-s", "ses_busy"),
+        ("opencode", "auth", "login"),
+        ("opencode", "debug", "-s", "ses_busy"),
+        ("/cache/opencode-pty/1/opencode-pty", "daemon", "--runtime-dir", "/state", "--name", "u"),
+        ("claude", "--output-format", "stream-json", "--session-id=ses_busy"),
+        ("cat", "/x/opencode"),
+        ("vim", "opencode", "-s", "ses_busy"),
+    ],
+)
+def test_a_process_that_names_no_session_of_the_store_is_nothing_to_the_adapter(db, argv):
+    busy_and_idle(db)
+    adapter = OpencodeAdapter(db.path)
+    assert adapter.recognize_processes(process(52, *argv)) == []
+    assert adapter.recognize_processes(process(52, *argv, files=(db.path,))) == []
+    assert adapter.recognize_process(process(52, *argv)) is None
+
+
+def test_a_store_hage_cannot_read_gives_no_session_and_warns_once(db, caplog):
+    busy_and_idle(db)
+    db.db.execute("alter table session_message drop column time_updated")
+    adapter = OpencodeAdapter(db.path)
+    handle = process(41, "opencode", "serve", "--service", files=(db.path,))
+    with caplog.at_level("WARNING"):
+        assert adapter.recognize_processes(handle) == []
+        assert adapter.recognize_processes(process(52, "opencode", "-s", "ses_busy")) == []
+        assert adapter.recognize_processes(handle) == []
+    assert len([r for r in caplog.records if "not read" in r.getMessage()]) == 1
+
+
+def test_a_store_that_is_not_there_gives_no_session(tmp_path):
+    handle = process(41, "opencode", "serve", "--service", files=(str(tmp_path / "opencode.db"),))
+    adapter = OpencodeAdapter(str(tmp_path / "opencode.db"))
+    assert adapter.recognize_processes(handle) == []
+    assert adapter.recognize_processes(process(52, "opencode", "-s", "ses_x")) == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "is_unnamed_live_agent"),
+    [
+        (("opencode",), True),
+        (("opencode", "--standalone", "-s", "ses_x"), True),
+        (("/opt/oc/bin/opencode", "run", "hello"), True),
+        (("opencode", "acp"), True),
+        (("opencode", "serve", "--service"), False),
+        (("/opt/oc/opencode-cli", "serve", "--stdio", "--port", "0"), False),
+        (("opencode", "models"), False),
+        (("opencode", "service", "start"), False),
+        (("opencode-pty", "daemon"), False),
+        (("claude", "--session-id=x"), False),
+        (("cat", "/x/opencode"), False),
+    ],
+)
+def test_only_a_client_is_a_live_agent_the_count_cannot_name(argv, is_unnamed_live_agent):
+    assert OpencodeAdapter().process_signature.matches(process(9, *argv)) is is_unnamed_live_agent
+
+
+def test_the_signature_keeps_every_opencode_store_file_and_the_configured_one(tmp_path):
+    signature = OpencodeAdapter(str(tmp_path / "custom.sqlite")).process_signature
+    assert signature.names == ("opencode", "opencode-cli")
+    assert signature.holds("/data/opencode/opencode.db")
+    assert signature.holds("/tmp/h/opencode-dev.db")
+    assert signature.holds(str(tmp_path / "custom.sqlite"))
+    assert not signature.holds(str(tmp_path / "other.sqlite"))
+    assert not signature.holds("/data/opencode/opencode.db-wal")
+    assert not signature.holds("/data/opencode/log/opencode.log")
+
+
+def test_the_signature_follows_the_store_the_environment_names_at_each_sweep(tmp_path, monkeypatch):
+    adapter = OpencodeAdapter()
+    monkeypatch.setenv("OPENCODE_DB", str(tmp_path / "first.sqlite"))
+    assert adapter.process_signature.holds(str(tmp_path / "first.sqlite"))
+    monkeypatch.setenv("OPENCODE_DB", str(tmp_path / "second.sqlite"))
+    assert not adapter.process_signature.holds(str(tmp_path / "first.sqlite"))
+    assert adapter.process_signature.holds(str(tmp_path / "second.sqlite"))
+
+
+def test_a_session_reopens_by_its_id_in_the_users_shared_service():
+    row = {"agentSessionId": "ses_busy"}
+    assert OpencodeAdapter().resume_argv(row) == ["opencode", "-s", "ses_busy"]
+
+
+def test_a_store_without_the_busy_columns_is_a_format_error_and_doctor_says_broken(db):
+    db.db.execute("alter table session_v2 drop column time_busy")
+    with pytest.raises(StoreFormatError, match="time_busy"):
+        Store(db.path)
+    adapter = adapter_of(db)
+    assert adapter._store_found(None).state == "broken"
