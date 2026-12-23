@@ -245,7 +245,7 @@ def _setup(tmp_path: Path, records: int = 30) -> tuple[FileAdapter, Path]:
 def _loaded():
     """The copy the daemon loaded: each load imports the file under a new name."""
     name = max(
-        (k for k in sys.modules if k.startswith("hage_ext_inferred_")),
+        (k for k in sys.modules if k.startswith("hage.ext.inferred_")),
         key=lambda k: int(k.rsplit("_", 1)[1]),
     )
     return sys.modules[name]

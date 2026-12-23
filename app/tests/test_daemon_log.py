@@ -163,6 +163,45 @@ def test_the_daemon_log_rotates_at_its_size_limit(paths):
     assert "line 199 of a long run" in paths.log.read_text()
 
 
+def test_the_daemon_log_has_the_info_lines_of_extension_modules(paths):
+    import logging
+
+    from test_extension_load import host_for, write_ext
+
+    from hage.daemon_log import setup
+
+    folder = write_ext(
+        paths.home / "extensions",
+        "talker",
+        daemon=(
+            "import logging\nfrom . import helper\n"
+            "def register(hage):\n"
+            "    logging.getLogger(__name__).info('talker registers')\n"
+            "    helper.say()\n"
+        ),
+    )
+    (folder / "helper.py").write_text(
+        "import logging\n"
+        "def say():\n"
+        "    logging.getLogger(__name__).info('ending pid 7 (talker): its acp is gone')\n"
+    )
+    level = logging.getLogger("hage").level
+    handler = setup(paths, stderr=False)
+    try:
+        host_for(paths).load()
+        logging.getLogger("some_library").info("a library's info line")
+        logging.getLogger("some_library").warning("a library's warning line")
+    finally:
+        logging.getLogger().removeHandler(handler)
+        handler.close()
+        logging.getLogger("hage").setLevel(level)
+    text = paths.log.read_text()
+    assert "talker registers" in text
+    assert "ending pid 7 (talker): its acp is gone" in text
+    assert "a library's warning line" in text
+    assert "a library's info line" not in text
+
+
 async def test_a_daemon_that_does_not_come_up_names_its_log_files(paths, monkeypatch):
     from hage import client as client_module
 
