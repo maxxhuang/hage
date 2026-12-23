@@ -1,8 +1,12 @@
 """The processes an `opencode acp` started, ended after it has gone.
 
 Each acp has its own `opencode serve` and `opencode-pty daemon` (measured: no two acp processes
-share one). They end with the acp when it leaves cleanly, but not when it dies, so hage records
-them while the acp lives and ends what is left: at its stop, by the sweep, or by the next daemon.
+share one). Measured on 2.6.6 (docs/research/opencode-acp.md §5): after stdin EOF they were all gone
+within 2 s, and after a `SIGKILL` of the acp the server, `claude` and the command were gone within
+3 s. Not measured: the pty daemon after a `SIGKILL`, a background shell or subagent that outlives a
+cancelled turn, and any other way the acp can die. hage records the acp's descendants while it
+lives and ends what is left, by PID and start time: at its stop, by the sweep, or by the next
+daemon.
 """
 
 from __future__ import annotations

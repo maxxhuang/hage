@@ -433,7 +433,7 @@ class OpencodeAdapter(AgentAdapter):
         standing: str | None = None,
         hage_session_id: str | None = None,
     ) -> opencode_session.OpencodeSession:
-        """A busy parent is refused: the copy would carry its open turn."""
+        """A busy parent is refused: a fork of a running turn is not measured."""
         if parent.busy:
             raise OperationUnavailable(
                 "the session runs a turn now; fork it when the turn has ended"

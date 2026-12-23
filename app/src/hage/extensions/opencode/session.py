@@ -48,7 +48,8 @@ GATE_POLICIES = (
 )
 # `_session/steering`; the SDK's `ext_method` adds the leading underscore.
 STEER_METHOD = "session/steering"
-# OpenCode replies to the prompt of a cancelled turn in 12 to 26 ms.
+# The prompt of a cancelled turn got its reply in 13 to 26 ms, and in 12 to 23 ms with an ask open
+# (docs/research/opencode-acp.md §3, §4).
 STOP_WAIT = 10.0
 SPAWN_WAIT = 30.0
 STDERR_LINES = 20
@@ -310,7 +311,7 @@ class OpencodeSession(SpawnedProcess):
     async def set_config_option(self, key: str, value: str | None) -> None:
         self._caps.require("set_config")
         if value is None:
-            # ACP has no unset: the agent keeps its value until a resume, which leaves it out.
+            # Nothing is sent: hage drops the key, and the next resume does not state it.
             self.config.pop(key, None)
             return
         config_id = "model" if key == "model" else self._effort_id
