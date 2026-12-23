@@ -1,0 +1,137 @@
+"""What an `opencode acp` process leaves behind (#1013, concern 43).
+
+An acp has its own `serve` and pty daemon, and they outlive it when it dies. hage records the
+processes under each acp while it lives and ends what is left after it has gone: at the stop, at a
+sweep, or at the next daemon's sweep. A process is ended only under its own PID, start time and
+command, and a failed `ps` read ends nothing and drops no record.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from opencode_rig import Rig, make_rig, until
+
+from hage.agent_api import process_table, read_process_record, write_process_record
+from hage.extensions.opencode import tree as opencode_tree
+from hage.extensions.opencode.adapter import OpencodeAdapter
+from hage.extensions.opencode.tree import Records
+
+
+@pytest.fixture
+async def treed(tmp_path: Path) -> AsyncIterator[tuple[Rig, Path]]:
+    """A rig whose acp starts a child that starts a grandchild, listed in the returned file."""
+    listed = tmp_path / "tree.txt"
+    made = make_rig(tmp_path, f"--tree={listed}")
+    yield made, listed
+    for session in made.sessions:
+        await session.stop()
+    for pid in _pids(listed).values():
+        if _running(pid):
+            os.kill(pid, signal.SIGKILL)
+
+
+def _pids(listed: Path) -> dict[str, int]:
+    if not listed.exists():
+        return {}
+    return {
+        name: int(pid) for name, pid in (line.split() for line in listed.read_text().splitlines())
+    }
+
+
+def _whole(listed: Path) -> dict[str, int] | None:
+    pids = _pids(listed)
+    return pids if {"acp", "child", "grandchild"} <= pids.keys() else None
+
+
+def _running(pid: int) -> bool:
+    return any(proc.pid == pid for proc in process_table())
+
+
+def _record_of(rig: Rig) -> dict:
+    return read_process_record(rig.adapter.home.processes)
+
+
+async def test_a_stop_ends_what_the_session_started(treed) -> None:
+    rig, listed = treed
+    session = await rig.create(mode="auto")
+    assert await session.prompt("tree") == "end_turn"
+    pids = await until(lambda: _whole(listed), "the child and the grandchild")
+    assert all(_running(pid) for pid in pids.values())
+    await session.stop()
+    assert not any(_running(pid) for pid in pids.values())
+    assert _record_of(rig)["trees"] == []
+
+
+async def test_a_sweep_records_the_live_tree_and_a_later_daemon_ends_what_a_dead_acp_left(
+    treed,
+) -> None:
+    rig, listed = treed
+    session = await rig.create(mode="auto")
+    await session.prompt("tree")
+    pids = await until(lambda: _whole(listed), "the child and the grandchild")
+    assert session.pid == pids["acp"]
+
+    await rig.adapter.sweep_processes()
+    [tree] = _record_of(rig)["trees"]
+    assert tree["pid"] == pids["acp"]
+    assert {proc["pid"] for proc in tree["procs"]} == {pids["child"], pids["grandchild"]}
+
+    os.kill(session.pid, signal.SIGKILL)
+    await until(lambda: not _running(pids["acp"]), "the acp to be gone")
+    assert _running(pids["child"]) and _running(pids["grandchild"])
+
+    later = OpencodeAdapter(command=str(rig.root / "opencode"))
+    later.hage_home = rig.adapter.hage_home
+    await later.sweep_processes()
+    assert not _running(pids["child"]) and not _running(pids["grandchild"])
+    assert _record_of(rig)["trees"] == []
+
+
+async def test_a_failed_ps_read_ends_nothing_and_drops_no_record(tmp_path, monkeypatch) -> None:
+    left = subprocess.Popen(["sleep", "300"])
+    try:
+        owned = next(proc for proc in process_table() if proc.pid == left.pid)
+        path = tmp_path / "processes.json"
+        write_process_record(
+            path,
+            {
+                "trees": [
+                    {
+                        "pid": 999_999,
+                        "started": "Thu Jan  1 00:00:00 1970",
+                        "procs": [
+                            {
+                                "pid": owned.pid,
+                                "ppid": owned.ppid,
+                                "started": owned.started,
+                                "argv": list(owned.argv),
+                            }
+                        ],
+                    }
+                ]
+            },
+        )
+        records = Records(lambda: path)
+        real = opencode_tree.process_table
+        failing = [True]
+        monkeypatch.setattr(opencode_tree, "process_table", lambda: [] if failing[0] else real())
+
+        await records.sweep()
+        assert _running(left.pid)
+        assert len(json.loads(path.read_text())["trees"]) == 1
+
+        failing[0] = False
+        await records.sweep()
+        await until(lambda: left.poll() is not None, "the leftover to be ended")
+        assert json.loads(path.read_text())["trees"] == []
+    finally:
+        if left.poll() is None:
+            left.kill()
+        left.wait()

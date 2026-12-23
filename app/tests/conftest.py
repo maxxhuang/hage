@@ -1013,7 +1013,11 @@ def no_real_cursor_roots(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_opencode_store(tmp_path_factory, monkeypatch):
-    monkeypatch.setenv("OPENCODE_DB", str(tmp_path_factory.mktemp("opencode") / "opencode.db"))
+    """The user's store, and hage's own OpenCode folders under the default home, are scratch."""
+    scratch = tmp_path_factory.mktemp("opencode")
+    monkeypatch.setenv("OPENCODE_DB", str(scratch / "opencode.db"))
+    monkeypatch.delenv("OPENCODE_CONFIG_CONTENT", raising=False)
+    monkeypatch.setattr("hage.extensions.opencode.home.default_home", lambda: scratch / "hage")
 
 
 # The claude channel reads claude's registry to find sockets; a test never reaches a real one.

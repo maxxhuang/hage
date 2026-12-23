@@ -43,6 +43,8 @@ from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.codex.adapter import CodexAdapter
 from hage.extensions.cursor.adapter import CursorAdapter
 from hage.extensions.omp.adapter import OmpAdapter
+from hage.extensions.opencode.adapter import OpencodeAdapter
+from hage.extensions.opencode.home import OpencodeHome, process_env
 from hage.extensions.pi.adapter import PiAdapter
 from hage.paths import Paths, default_ledger
 
@@ -51,6 +53,9 @@ TURN_LIMIT = 240.0
 # cursor-agent 2026.12.04 refuses `auto-smart` in print mode, and over ACP its default
 # (`auto-smart`) answered "Upgrade your plan to continue" on this account (2026-12-05).
 CURSOR_TEST_MODEL = os.environ.get("HAGE_CURSOR_TEST_MODEL", "composer-2.5")
+# OpenCode's `claude-agent` provider signs in with the Claude Code login: no secret is copied.
+OPENCODE_TEST_MODEL = os.environ.get("HAGE_OPENCODE_TEST_MODEL", "claude-agent/haiku")
+OPENCODE_LOGIN_LIMIT = 120.0
 ASK_LIMIT = 180.0
 EXIT_LIMIT = 15.0
 
@@ -98,6 +103,12 @@ AGENTS = {
         "cursor",
         lambda: CursorAdapter(command=os.environ.get("HAGE_CURSOR", "cursor-agent")),
         {"model": CURSOR_TEST_MODEL},
+    ),
+    # Its folders are hage's own, under the test home: the `opencode_home` fixture signs in there.
+    "opencode": Agent(
+        "opencode",
+        lambda: OpencodeAdapter(command=os.environ.get("HAGE_OPENCODE", "opencode")),
+        {"model": OPENCODE_TEST_MODEL},
     ),
 }
 
@@ -214,6 +225,31 @@ def codex_home(monkeypatch) -> Path:
     shutil.rmtree(home, ignore_errors=True)
 
 
+@pytest.fixture
+def opencode_home(isolated: Paths) -> OpencodeHome:
+    """hage's own OpenCode folders under the test home, signed in to the `claude-agent` provider
+    with the Claude Code login. The user's `~/.local/share/opencode` and its service are never
+    touched: every command runs with these four folders and no `OPENCODE_*` variable."""
+    command = os.environ.get("HAGE_OPENCODE", "opencode")
+    if shutil.which(command) is None:
+        pytest.skip(f"opencode: {command} not found on PATH (set HAGE_OPENCODE)")
+    home = OpencodeHome.under(isolated.home)
+    home.make()
+    done = subprocess.run(
+        [command, "auth", "login", "claude-agent", "--method", "claude-login", "--standalone"],
+        env=process_env(os.environ, home, "{}"),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=OPENCODE_LOGIN_LIMIT,
+        check=False,
+    )
+    if done.returncode != 0:
+        said = (done.stderr or done.stdout).strip()[-300:]
+        pytest.skip(f"opencode: no sign-in in the test home ({said!r}); is Claude Code signed in?")
+    return home
+
+
 # -- the client side ----------------------------------------------------------
 
 
@@ -284,6 +320,8 @@ async def test_a_word_is_recalled_after_the_agent_is_killed_and_resumed(
         request.getfixturevalue("codex_home")
     if name == "cursor":
         request.getfixturevalue("cursor_home")
+    if name == "opencode":
+        request.getfixturevalue("opencode_home")
     agent = AGENTS[name]
     adapter = agent.adapter()
 

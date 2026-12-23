@@ -649,10 +649,17 @@ def test_opencode_is_the_built_in_opencode_extension_after_cursor(paths: Paths):
 
 def test_doctor_has_the_ids_of_opencodes_checks_and_features(paths: Paths):
     diagnosis = preflight.diagnose(paths)
-    assert {"opencode", "opencode-db", "opencode-store"} <= set(diagnosis.found)
-    assert {"opencode-read", "opencode-store", "opencode-version"} <= {
-        d.feature.id for d in diagnosis.features
-    }
+    assert {"opencode", "opencode-db", "opencode-store", "opencode-login"} <= set(diagnosis.found)
+    assert {
+        "opencode-read",
+        "opencode-store",
+        "opencode-version",
+        "opencode-create",
+        "opencode-login",
+        "opencode-standing",
+        "opencode-question",
+        "opencode-process-cleanup",
+    } <= {d.feature.id for d in diagnosis.features}
 
 
 def test_doctor_says_ok_for_the_opencode_store_when_there_is_none_yet(paths: Paths):
