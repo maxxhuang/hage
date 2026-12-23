@@ -1,8 +1,8 @@
 """An extension hage writes into an agent's own extension folder (omp, pi, OpenCode).
 
-One file serves omp and pi: they share the extension API. It holds one connection per session,
-which tells the daemon the session's process is alive, and its drop tells the daemon at once that
-it is not, also on SIGKILL. omp also reports its own dialog through it (`omp_hook`).
+It holds a connection that tells the daemon the agent's process is alive; its drop tells the
+daemon at once that it is not, also on SIGKILL. omp also reports its own dialog through it
+(`omp_hook`).
 """
 
 from __future__ import annotations

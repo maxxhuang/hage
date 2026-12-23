@@ -13,72 +13,40 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import call, running_daemon
-
-from hage.adapters.base import (
-    Capabilities,
-    Discovered,
-    OperationUnavailable,
-    PaneStart,
-    ProcessHandle,
+from conftest import call
+from opencode_wire import (
+    CHILD,
+    CWD,
+    FORM,
+    OTHER,
+    REQUEST,
+    SESSION,
+    asked,
+    form,
+    hage,
+    is_live,
+    live,
+    none_pending,
+    not_live,
+    one_pending,
+    pending,
+    replied,
+    row,
+    shown,
+    until,
 )
+
 from hage.cli import RemoteError
-from hage.daemon import Writer
 from hage.extensions.opencode import hook as opencode_hook
-from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.store import member_path, store_path
 
 pytestmark = pytest.mark.skipif(shutil.which("bun") is None, reason="bun is not installed")
 
 HOST = Path(__file__).with_name("fake_opencode_host.ts")
-SESSION = "ses_d6bc19000001AbCdEfGhIjKlMn"
-CHILD = "ses_d6bc19000002ChildChildChildCh"
-OTHER = "ses_d6bc19000003OtherOtherOtherOt"
-REQUEST = "per_2a3c26914001PLHMHXM7zUj350"
-FORM = "frm_29448fe74001UJrOgFs1NxdSq1"
-TOOL = "call_hv2"
-CWD = "/work/proj"
 
 
 def info(parent: str | None = None, agent: str | None = None) -> dict:
     return {"id": "x", "location": {"directory": CWD}, "parentID": parent, "agent": agent}
-
-
-def asked(session: str = SESSION, request: str = REQUEST, command: str = "echo hvask1") -> dict:
-    return {
-        "id": request,
-        "sessionID": session,
-        "action": "shell",
-        "resources": [command],
-        "save": ["echo *"],
-        "source": {"type": "tool", "messageID": "msg_1", "id": TOOL},
-    }
-
-
-def replied(session: str = SESSION, request: str = REQUEST, reply: str = "once") -> dict:
-    return {"sessionID": session, "requestID": request, "reply": reply}
-
-
-def form(form_id: str = FORM, kind: str = "question", tool: str = "call_q1") -> dict:
-    return {
-        "form": {
-            "id": form_id,
-            "sessionID": SESSION,
-            "title": "Questions",
-            "metadata": {"kind": kind, "tool": {"messageID": "msg_1", "id": tool}},
-            "fields": [
-                {
-                    "key": "q0",
-                    "title": "hvq1",
-                    "description": "Pick one",
-                    "options": [
-                        {"value": "Red", "label": "Red"},
-                        {"value": "Blue", "label": "Blue"},
-                    ],
-                }
-            ],
-        }
-    }
 
 
 class Host:
@@ -128,8 +96,14 @@ class Host:
     async def emit(self, type_: str, data: dict) -> None:
         await self.send(cmd="emit", type=type_, data=data)
 
-    async def session(self, session_id: str, parent: str | None = None, agent: str | None = None):
-        await self.send(cmd="session", id=session_id, info=info(parent, agent))
+    async def session(
+        self,
+        session_id: str,
+        parent: str | None = None,
+        agent: str | None = None,
+        instance: int | None = None,
+    ):
+        await self.send(cmd="session", id=session_id, info=info(parent, agent), instance=instance)
 
     async def line(self, key: str, value: Any = None, limit: float = 5) -> dict:
         found: dict | None = None
@@ -177,14 +151,6 @@ class Host:
             task.cancel()
 
 
-async def until(check, limit: float = 5.0) -> None:
-    for _ in range(int(limit / 0.01)):
-        if await check():
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("never became true")
-
-
 @pytest.fixture
 def server_env(tmp_path) -> dict[str, str]:
     data = tmp_path / "data"
@@ -217,61 +183,6 @@ async def server(plugin: Path, env: dict[str, str], *args: str, instances: int =
         yield host
     finally:
         await host.stop()
-
-
-def hage(paths, adapter, store: str):
-    return running_daemon(paths, adapter, adapters={"opencode": OpencodeAdapter(store=store)})
-
-
-async def rows(paths) -> list[dict]:
-    return (await call(paths, "session.list"))["sessions"]
-
-
-async def row(paths, native: str = SESSION) -> dict | None:
-    return next((s for s in await rows(paths) if s["agentSessionId"] == native), None)
-
-
-async def pending(paths) -> list[dict]:
-    return (await call(paths, "ask.pending"))["asks"]
-
-
-async def shown(paths, ask_id: str) -> dict:
-    return await call(paths, "ask.show", {"askId": ask_id})
-
-
-async def one_pending(paths) -> dict:
-    async def there() -> bool:
-        return len(await pending(paths)) == 1
-
-    await until(there)
-    return (await pending(paths))[0]
-
-
-async def none_pending(paths) -> None:
-    async def gone() -> bool:
-        return await pending(paths) == []
-
-    await until(gone)
-
-
-async def live(paths, native: str = SESSION) -> bool:
-    found = await row(paths, native)
-    return bool(found and found["live"])
-
-
-async def is_live(paths, native: str = SESSION) -> None:
-    async def check() -> bool:
-        return await live(paths, native)
-
-    await until(check)
-
-
-async def not_live(paths, native: str = SESSION) -> None:
-    async def check() -> bool:
-        found = await row(paths, native)
-        return bool(found) and not found["live"]
-
-    await until(check)
 
 
 class Recorder:
@@ -596,6 +507,40 @@ async def test_a_session_the_plugin_cannot_look_up_is_taken_for_a_top_level_one(
         assert (await row(paths))["cwd"] != ""
 
 
+async def test_a_session_the_first_instance_cannot_look_up_is_found_through_another_instance(
+    paths, adapter, plugin, server_env, store
+):
+    async with hage(paths, adapter, store), server(plugin, server_env, instances=2) as host:
+        await host.session(SESSION, instance=1)
+        await host.session(CHILD, parent=SESSION, agent="general", instance=1)
+        await host.emit("session.execution.started", {"sessionID": SESSION})
+        await is_live(paths)
+        assert (await row(paths))["cwd"] == CWD
+        await host.emit("session.execution.started", {"sessionID": CHILD})
+        await host.emit("permission.asked", asked(session=CHILD, command="echo from child"))
+        ask = await one_pending(paths)
+        assert ask["subagent"] == {"id": CHILD, "type": "general"}
+        assert await row(paths, CHILD) is None
+        assert host.errors == []
+
+
+async def test_a_turn_whose_connection_fails_to_end_leaves_no_unhandled_rejection(
+    paths, plugin, server_env
+):
+    async with Recorder(paths.socket) as daemon:
+        async with server(plugin, server_env) as host:
+            await host.session(SESSION)
+            await host.emit("session.execution.started", {"sessionID": SESSION})
+            await until(lambda: _async(len(daemon.events("session.execution.started")) == 1))
+            await host.send(cmd="fail", end=True)
+            await host.emit("session.execution.succeeded", {"sessionID": SESSION})
+            await host.line("ended", True)
+            await host.pure("serverKind", [])
+            assert [line for line in host.lines if "unhandled" in line] == []
+            assert host.errors == []
+            assert host.process.returncode is None
+
+
 async def test_a_question_form_is_an_observed_ask_that_ends_at_its_cancel_or_its_tool_call(
     paths, adapter, plugin, server_env, store
 ):
@@ -651,6 +596,25 @@ async def test_several_instances_in_one_server_report_each_event_once_and_a_relo
             assert host.errors == []
         starts = [e["payload"]["sessionId"] for e in daemon.events("session.execution.started")]
         assert sorted(starts) == sorted([SESSION, OTHER, SESSION])
+
+
+async def test_known_limit_a_reload_during_a_turn_drops_its_hold_until_the_next_turn_starts(
+    paths, adapter, plugin, server_env, store
+):
+    async with hage(paths, adapter, store), server(plugin, server_env) as host:
+        await host.session(SESSION)
+        await host.emit("session.execution.started", {"sessionID": SESSION})
+        await is_live(paths)
+        await host.emit("permission.asked", asked())
+        await one_pending(paths)
+        await host.send(cmd="cleanup", instance=0)
+        await host.line("cleanup", 0)
+        await host.setup(1)
+        await not_live(paths)
+        await none_pending(paths)
+        await host.emit("session.execution.started", {"sessionID": SESSION})
+        await is_live(paths)
+        assert host.errors == []
 
 
 async def test_the_standing_text_is_added_at_each_step_and_asked_once_for_the_top_level_session(
@@ -743,114 +707,3 @@ async def test_a_refused_hook_registration_still_leaves_a_plugin_that_reports(
             assert host.errors == []
         finally:
             await host.stop()
-
-
-@contextlib.contextmanager
-def watched_signals(monkeypatch, pid: int):
-    signalled: list[tuple[int, int]] = []
-    real_kill, real_killpg = os.kill, os.killpg
-
-    def kill(target: int, sig: int) -> None:
-        if target == pid and sig != 0:
-            signalled.append((target, sig))
-            return
-        real_kill(target, sig)
-
-    def killpg(target: int, sig: int) -> None:
-        if target == pid and sig != 0:
-            signalled.append((target, sig))
-            return
-        real_killpg(target, sig)
-
-    with monkeypatch.context() as patched:
-        patched.setattr(os, "kill", kill)
-        patched.setattr(os, "killpg", killpg)
-        yield signalled
-
-
-async def test_no_hage_action_signals_the_process_of_a_held_plugin_connection(
-    paths, adapter, plugin, server_env, store, monkeypatch
-):
-    """A server writes many sessions (concern 18): hand-over, stop and a sweep leave its pid
-    alone."""
-    async with hage(paths, adapter, store) as daemon, server(plugin, server_env) as host:
-        await host.session(SESSION)
-        await host.emit("session.execution.started", {"sessionID": SESSION})
-        await is_live(paths)
-        found = await row(paths)
-        assert daemon.held_pids[found["sessionId"]] == host.pid
-
-        refused = {}
-        with watched_signals(monkeypatch, host.pid) as signalled:
-            for method, params in [
-                ("session.takeOver", {}),
-                ("session.takeOver", {"force": True}),
-                ("session.moveToHerdr", {}),
-                ("session.moveToHerdr", {"force": True}),
-                ("session.stop", {}),
-                ("session.cancel", {}),
-            ]:
-                with pytest.raises(RemoteError) as why:
-                    await call(paths, method, {"sessionId": found["sessionId"], **params})
-                refused[method] = str(why.value)
-            await call(paths, "session.discover")
-            await daemon.sweep()
-        assert signalled == []
-        assert set(refused) == {
-            "session.takeOver",
-            "session.moveToHerdr",
-            "session.stop",
-            "session.cancel",
-        }
-        assert await live(paths)
-
-
-@pytest.mark.parametrize("terminal", [None, "none", "own"])
-@pytest.mark.parametrize("force", [False, True])
-async def test_the_end_of_a_terminal_refuses_a_held_plugin_connections_process_with_or_without_a_claim(
-    paths, adapter, plugin, server_env, store, monkeypatch, terminal, force
-):
-    async with hage(paths, adapter, store) as daemon, server(plugin, server_env) as host:
-        await host.session(SESSION)
-        await host.emit("session.execution.started", {"sessionID": SESSION})
-        await is_live(paths)
-        found = await row(paths)
-        assert daemon.held_pids[found["sessionId"]] == host.pid
-        claim = Discovered(SESSION, None, CWD, 0.0, host.pid, terminal) if terminal else None
-        writer = Writer(ProcessHandle(pid=host.pid, argv=()), claim)
-        with watched_signals(monkeypatch, host.pid) as signalled:
-            with pytest.raises(OperationUnavailable, match="hage never ends it"):
-                await daemon._end_terminal(
-                    daemon.store.get(found["sessionId"]),
-                    daemon._adapter_for("opencode"),
-                    writer,
-                    force,
-                )
-        assert signalled == []
-        assert daemon.held_pids[found["sessionId"]] == host.pid
-
-
-@pytest.mark.parametrize("method", ["session.takeOver", "session.moveToHerdr"])
-async def test_a_hand_over_stops_at_the_held_process_when_the_adapter_allows_every_step_before(
-    paths, adapter, plugin, server_env, store, monkeypatch, method
-):
-    allowed = Capabilities(create=True, prompt=True, cancel=True, load=True, resume=True)
-    monkeypatch.setattr(OpencodeAdapter, "static_capabilities", allowed)
-    monkeypatch.setattr(OpencodeAdapter, "session_capabilities", lambda self, origin: allowed)
-    monkeypatch.setattr(
-        OpencodeAdapter,
-        "pane_start",
-        lambda self, **kw: PaneStart(argv=["opencode"], agent_session_id=None, mode=None),
-    )
-    async with hage(paths, adapter, store) as daemon, server(plugin, server_env) as host:
-        monkeypatch.setattr(daemon, "is_directory", lambda path: True)
-        monkeypatch.setattr(daemon, "_probe_failure", lambda agent_type, adapter: None)
-        await host.session(SESSION)
-        await host.emit("session.execution.started", {"sessionID": SESSION})
-        await is_live(paths)
-        found = await row(paths)
-        with watched_signals(monkeypatch, host.pid) as signalled:
-            with pytest.raises(RemoteError, match="hage never ends it"):
-                await call(paths, method, {"sessionId": found["sessionId"], "force": True})
-        assert signalled == []
-        assert daemon.held_pids[found["sessionId"]] == host.pid

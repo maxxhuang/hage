@@ -38,7 +38,8 @@ def plugins_folder() -> str:
 HOOK = ExtensionHook("opencode", plugins_folder, PLUGINS_ENV, template=TEMPLATE)
 
 Common = dict[str, Any]
-Reader = Callable[[Common, dict[str, Any]], HookCall]
+KeylessReader = Callable[[Common], HookCall]
+KeyedReader = Callable[[Common, dict[str, Any], str], HookCall]
 
 
 def _key(payload: dict[str, Any]) -> str | None:
@@ -46,11 +47,11 @@ def _key(payload: dict[str, Any]) -> str | None:
     return key if isinstance(key, str) and key else None
 
 
-def _hold(common: Common, payload: dict[str, Any]) -> HookCall:
+def _hold(common: Common) -> HookCall:
     return HookCall(action="hold", **common)
 
 
-def _turn_end(common: Common, payload: dict[str, Any]) -> HookCall:
+def _turn_end(common: Common) -> HookCall:
     return HookCall(action="pass", turn_end=True, **common)
 
 
@@ -61,10 +62,7 @@ def _subagent(payload: dict[str, Any]) -> dict[str, Any]:
     return {"subagent": {"id": str(asked["id"]), "type": str(asked.get("type") or "")}}
 
 
-def _ask(common: Common, payload: dict[str, Any]) -> HookCall:
-    key = _key(payload)
-    if key is None:
-        return HookCall(action="pass", **common)
+def _ask(common: Common, payload: dict[str, Any], key: str) -> HookCall:
     action = str(payload.get("action") or "tool")
     resources = [str(r) for r in payload.get("resources") or []]
     subject = resources[0].splitlines()[0][:120] if resources else ""
@@ -87,10 +85,7 @@ def _ask(common: Common, payload: dict[str, Any]) -> HookCall:
     )
 
 
-def _question(common: Common, payload: dict[str, Any]) -> HookCall:
-    key = _key(payload)
-    if key is None:
-        return HookCall(action="pass", **common)
+def _question(common: Common, payload: dict[str, Any], key: str) -> HookCall:
     asked = [q for q in payload.get("questions") or [] if isinstance(q, dict) and q.get("question")]
     call = {
         "kind": "other",
@@ -110,42 +105,32 @@ def _ended(common: Common, ending: Ending) -> HookCall:
     return HookCall(action="end", endings=(ending,), **common)
 
 
-def _replied(common: Common, payload: dict[str, Any]) -> HookCall:
-    key = _key(payload)
-    if key is None:
-        return HookCall(action="pass", **common)
+def _replied(common: Common, payload: dict[str, Any], key: str) -> HookCall:
     result, said = _REPLIES.get(payload.get("reply"), ("unknown", "answered"))
     return _ended(common, Ending(key, result, "dialog", f"{said} at OpenCode's own dialog"))
 
 
-def _cancelled(common: Common, payload: dict[str, Any]) -> HookCall:
-    key = _key(payload)
-    if key is None:
-        return HookCall(action="pass", **common)
+def _cancelled(common: Common, payload: dict[str, Any], key: str) -> HookCall:
     return _ended(common, Ending(key, "not-run", "dialog", "cancelled at OpenCode's own dialog"))
 
 
-def _finished(common: Common, payload: dict[str, Any]) -> HookCall:
-    key = _key(payload)
-    if key is None:
-        return HookCall(action="pass", **common)
+def _finished(common: Common, payload: dict[str, Any], key: str) -> HookCall:
     return _ended(common, Ending(key, "ran", "dialog", "OpenCode's tool call finished"))
 
 
-def _failed(common: Common, payload: dict[str, Any]) -> HookCall:
-    key = _key(payload)
-    if key is None:
-        return HookCall(action="pass", **common)
+def _failed(common: Common, payload: dict[str, Any], key: str) -> HookCall:
     said = " ".join(str(payload.get("error") or "").split())[:200]
     note = f"OpenCode's tool call failed: {said}" if said else "OpenCode's tool call failed"
     return _ended(common, Ending(key, "unknown", "nobody", note))
 
 
-READERS: dict[str, Reader] = {
+KEYLESS: dict[str, KeylessReader] = {
     "session.execution.started": _hold,
     "session.execution.succeeded": _turn_end,
     "session.execution.failed": _turn_end,
     "session.execution.interrupted": _turn_end,
+}
+KEYED: dict[str, KeyedReader] = {
     "permission.asked": _ask,
     "permission.replied": _replied,
     "form.created": _question,
@@ -162,8 +147,12 @@ def read(event: str | None, payload: dict[str, Any]) -> HookCall:
         "transcript_path": payload.get("sessionFile") or "",
         "payload": payload,
     }
-    reader = READERS.get(event or "")
-    return reader(common, payload) if reader else HookCall(action="pass", **common)
+    if (keyless := KEYLESS.get(event or "")) is not None:
+        return keyless(common)
+    keyed, key = KEYED.get(event or ""), _key(payload)
+    if keyed is None or key is None:
+        return HookCall(action="pass", **common)
+    return keyed(common, payload, key)
 
 
 class OpencodeHook(ExtensionHookPart):
