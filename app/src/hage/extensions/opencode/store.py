@@ -34,6 +34,14 @@ SESSIONS_SQL = (
     " order by activity desc, id desc limit ?"
 )
 SESSION_SQL = f"select s.id, s.directory, s.title, {ACTIVITY} from session_v2 s where s.id = ?"
+TOP_SESSION_SQL = SESSION_SQL + " and s.parent_id is null"
+# A `kill -9` of the writer leaves `time_busy` standing.
+BUSY_SQL = (
+    f"select id, directory, title, activity from (select s.id, s.directory, s.title,"
+    f" s.parent_id, s.time_busy, s.time_idle, {ACTIVITY} as activity from session_v2 s)"
+    " where parent_id is null and time_busy is not null and time_busy > coalesce(time_idle, -1)"
+    " order by activity desc, id desc"
+)
 
 REQUIRED = {
     "migration": ("id",),
@@ -44,6 +52,7 @@ REQUIRED = {
         "title",
         "time_created",
         "time_updated",
+        "time_busy",
         "time_idle",
     ),
     "session_message": (
@@ -155,15 +164,18 @@ class Store:
     def sessions(self, since_ms: int | None = None, limit: int | None = None) -> list[SessionRow]:
         """A row with a `parent_id` is a subagent's session."""
         rows = self._rows(SESSIONS_SQL, since_ms or 0, -1 if limit is None else limit)
-        return [SessionRow(r[0], r[1] or "", session_title(r[2]), r[3] or 0) for r in rows]
+        return [_session_row(r) for r in rows]
 
     def session(self, session_id: str) -> SessionRow | None:
         rows = self._rows(SESSION_SQL, session_id)
-        return (
-            SessionRow(rows[0][0], rows[0][1] or "", session_title(rows[0][2]), rows[0][3] or 0)
-            if rows
-            else None
-        )
+        return _session_row(rows[0]) if rows else None
+
+    def busy_sessions(self) -> list[SessionRow]:
+        return [_session_row(r) for r in self._rows(BUSY_SQL)]
+
+    def top_level_session(self, session_id: str) -> SessionRow | None:
+        rows = self._rows(TOP_SESSION_SQL, session_id)
+        return _session_row(rows[0]) if rows else None
 
     def first_prompt(self, session_id: str) -> str | None:
         rows = self._rows(
@@ -251,6 +263,10 @@ class Store:
                 )
                 return seq, idles
         return None
+
+
+def _session_row(r: tuple[Any, ...]) -> SessionRow:
+    return SessionRow(r[0], r[1] or "", session_title(r[2]), r[3] or 0)
 
 
 def _json(text: Any) -> dict[str, Any]:
