@@ -1,9 +1,8 @@
-"""An extension hage writes into an agent's own extension folder (omp, pi).
+"""An extension hage writes into an agent's own extension folder (omp, pi, OpenCode).
 
-The same file serves both agents: pi and omp share the extension API. It holds one
-connection per session, which tells the daemon the session's process is alive, and its
-drop tells the daemon at once that it is not, also on SIGKILL. omp also reports its own
-dialog through it (`omp_hook`).
+One file serves omp and pi: they share the extension API. It holds one connection per session,
+which tells the daemon the session's process is alive, and its drop tells the daemon at once that
+it is not, also on SIGKILL. omp also reports its own dialog through it (`omp_hook`).
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,10 +30,11 @@ _SOCKET_LINE = re.compile(r'^const SOCKET = (".*");$', re.MULTILINE)
 @dataclass(frozen=True)
 class ExtensionHook:
     agent: str
-    folder: str
+    folder: str | Callable[[], str]
     folder_env: str
     # What the agent loses without it: "asks" (omp's dialog) or "liveness" (pi).
     reach: str = "asks"
+    template: Path = TEMPLATE
 
     def path(self, home: Path) -> Path:
         """The agent loads every file in the folder, so a home other than the default gets
@@ -42,11 +43,12 @@ class ExtensionHook:
         if not is_default_home(home):
             digest = hashlib.sha256(str(home.expanduser().resolve()).encode()).hexdigest()[:8]
             name = f"hage-{digest}.ts"
-        return Path(os.environ.get(self.folder_env) or os.path.expanduser(self.folder)) / name
+        folder = self.folder() if callable(self.folder) else self.folder
+        return Path(os.environ.get(self.folder_env) or os.path.expanduser(folder)) / name
 
     def render(self, socket_path: Path | str) -> str:
         return (
-            TEMPLATE.read_text()
+            self.template.read_text()
             .replace(_SOCKET_SLOT, json.dumps(str(socket_path)), 1)
             .replace(_AGENT_SLOT, json.dumps(self.agent))
         )
