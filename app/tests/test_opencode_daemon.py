@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import os
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 from conftest import call, running_daemon
 from opencode_rig import Rig, until
+from test_opencode_adapter import Db
 
 from hage.cli import RemoteError
 from hage.extensions.opencode import adapter as opencode_adapter
@@ -260,3 +264,84 @@ async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
         await call(paths, "session.stop", {"sessionId": made["sessionId"]})
     assert source.agent_session_id == made["agentSessionId"]
     assert looked_by and forking not in looked_by
+
+
+STOPPED_AGO = 600.0
+SESSIONS = ("ses_a", "ses_b")
+
+
+class Stopped:
+    """Two OpenCode sessions in one store, both marked interrupted by a daemon stop in the past."""
+
+    def __init__(self, d, db: Db) -> None:
+        self.d, self.db, self.at = d, db, time.time() - STOPPED_AGO
+
+    def ms(self, seconds_after_stop: float) -> int:
+        return int((self.at + seconds_after_stop) * 1000)
+
+    def write(self, agent_session_id: str, seconds_after_stop: float) -> None:
+        self.db.message(
+            agent_session_id,
+            f"{agent_session_id}-{seconds_after_stop}",
+            "user",
+            {"text": "more", "files": []},
+            self.ms(seconds_after_stop),
+        )
+
+    async def marked(self) -> list[str]:
+        await self.d._continued_elsewhere()
+        return [
+            agent_session_id
+            for agent_session_id in SESSIONS
+            if self.d.store.get(f"s_{agent_session_id}").interrupted
+        ]
+
+
+@pytest.fixture
+def stopped(tmp_path):
+    db = Db(tmp_path / "opencode.db")
+    at = time.time() - STOPPED_AGO
+    for agent_session_id in SESSIONS:
+        db.session(agent_session_id, updated=int((at - 100) * 1000))
+    os.utime(db.path, (at - 50, at - 50))
+    yield db
+    db.close()
+
+
+@contextlib.asynccontextmanager
+async def interrupted_in_one_store(paths, db: Db):
+    async with running_daemon(
+        paths, None, adapters={"opencode": opencode_adapter.OpencodeAdapter(db.path)}
+    ) as d:
+        state = Stopped(d, db)
+        for agent_session_id in SESSIONS:
+            d.store.adopt(
+                session_id=f"s_{agent_session_id}",
+                agent_type="opencode",
+                agent_session_id=agent_session_id,
+                cwd="/work",
+                transcript_path=None,
+                last_activity_at=time.time(),
+                discovered_at=time.time(),
+            )
+            d.store.set_interrupted(f"s_{agent_session_id}", {"at": state.at, "turnCut": False})
+        yield state
+
+
+async def test_a_write_by_one_interrupted_session_leaves_the_marks_of_the_others_in_its_store(
+    paths, stopped
+) -> None:
+    async with interrupted_in_one_store(paths, stopped) as state:
+        assert await state.marked() == ["ses_a", "ses_b"]
+        state.write("ses_a", 300)
+        assert await state.marked() == ["ses_b"]
+        state.write("ses_b", 400)
+        assert await state.marked() == []
+
+
+async def test_a_write_inside_the_grace_after_a_stop_clears_no_mark_in_a_shared_store(
+    paths, stopped
+) -> None:
+    async with interrupted_in_one_store(paths, stopped) as state:
+        state.write("ses_a", 2)
+        assert await state.marked() == ["ses_a", "ses_b"]
