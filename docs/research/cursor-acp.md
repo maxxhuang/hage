@@ -106,9 +106,11 @@ Nothing blocks the plan. The model decision is the one new question.
   holds `cli-config.json`, `acp-config.json`, `acp-sessions/` and `chats/`. `CURSOR_DATA_DIR`
   (else `~/.cursor`) holds `projects/<slug>/` (workspace trust, CLI transcripts, and the ACP
   project hooks file). `--trust acp` writes `projects/<slug>/.workspace-trusted` there, and
-  the marker stays: a later interactive cursor-agent in that folder shows no
-  trust dialog. `--force acp` writes no marker and trusts the folder for its process only. A
-  refused `session/new` writes nothing [M] (2026.12.15-99da7c2, 2026-12-23, #1057). Sign-in survives a scratch `CURSOR_CONFIG_DIR` [M]. A scratch `HOME`
+  the marker stays: a later `acp` with no trust flag in that folder passes `session/new` [M]; a
+  later TUI shows no trust dialog (inferred, the same marker). `--force acp` writes no marker and
+  trusts the folder for its process only: a later `acp` with no flag is refused [M]. A refused
+  `session/new` writes nothing [M] (2026.12.15-99da7c2, 2026-12-23, #1057). Sign-in survives a
+  scratch `CURSOR_CONFIG_DIR` [M]. A scratch `HOME`
   loses it (`-32000` at `session/new`) [M]. For a test home (concerns 6 and 19): set both
   variables, never `HOME`.
 - Timing [M]: `session/new` 4 to 6 s; `session/load` about 4 s; the first reply of a one-word
