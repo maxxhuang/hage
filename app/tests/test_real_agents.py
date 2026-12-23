@@ -3975,7 +3975,8 @@ async def test_a_new_cursor_print_chat_lists_linked_plugin_duplicate_and_broken_
     link's path. An enabled Claude plugin's skill is listed, and its skill with invalid YAML is
     left out with no entry. A standalone skill with invalid YAML is listed with no description.
     Of five copies of one name, the `~/.cursor`, project `.cursor` and plugin copies are listed.
-    Measured on cursor-agent 2026.12.04-3564be9, 2026-12-05."""
+    Measured on cursor-agent 2026.12.04-3564be9, 2026-12-05.
+    Passed on cursor-agent 2026.12.15-99da7c2, 2026-12-22."""
     binary = os.environ.get("HAGE_CURSOR", "cursor-agent")
     if shutil.which(binary) is None:
         pytest.skip(f"cursor: {binary} not found on PATH (set HAGE_CURSOR)")
@@ -4048,7 +4049,9 @@ async def test_a_driven_cursor_chat_runs_a_script_skill_and_reads_a_linked_skill
     has no plugin skill either. The model runs a script-backed skill (the script reads a local
     stand-in for a service), `/hv-linked` reads the file next to a linked SKILL.md, and a script
     whose module is not installed brings its ModuleNotFoundError back to the model.
-    Measured on cursor-agent 2026.12.04-3564be9, 2026-12-05."""
+    The command list comes after `session/new` answers, so the test waits for it.
+    Measured on cursor-agent 2026.12.04-3564be9, 2026-12-05.
+    Passed on cursor-agent 2026.12.15-99da7c2, 2026-12-22."""
     from hage.extensions.cursor.adapter import CursorAdapter
 
     token = uuid.uuid4().hex[:8]
@@ -4083,9 +4086,13 @@ async def test_a_driven_cursor_chat_runs_a_script_skill_and_reads_a_linked_skill
         assert stop == "end_turn", said
         return said
 
+    async def listed() -> list[dict[str, Any]]:
+        while not (found := updates("available_commands_update")):
+            await asyncio.sleep(0.2)
+        return found
+
     try:
-        commands = updates("available_commands_update")
-        assert commands, frames
+        commands = await within(30, "cursor-agent", "the command list", listed())
         names = [c["name"] for c in commands[-1]["availableCommands"]]
         assert names.count("hv-dup") == 1, names
         assert {"hv-linked", "hv-script", "hv-script-dep"} <= set(names), names

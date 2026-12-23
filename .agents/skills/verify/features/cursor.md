@@ -24,7 +24,7 @@ hage reads the chats of `cursor-agent` (Cursor's CLI) from its chats and project
   under `<hage home>/cursor/config/chats`; the subagent details include its type and last step.
 - `cursor-doctor-rows` (#865, #860): the `hage doctor` checks `cursor-store` (under "Read full cursor-agent chats"), `cursor-process-files` (under "See which cursor-agent sessions are running"; `broken` on Linux with NOFD, `ok` on macOS) and `cursor-login` (under "Create, prompt and resume cursor-agent sessions"; `ok` when `cursor-agent status --format json` says signed in, `broken` "not signed in", `unknown` "cannot tell" for an older cursor-agent with no JSON status). The doctor prints a check id only when the check fails; a passing check shows only as its `ok` row.
 - `cursor-skill-foreign` (#818): the hage skill in `~/.cursor/skills/hage` and `~/.claude/skills/hage` reaches a chat hage did not start: its system context lists `hage` once, its model reads the file, and `session.list` shows the use. Walked 2026-12-01.
-- `cursor-skill-compat` (#874): synthetic skills in the instance `HOME` (a linked folder, an enabled Claude plugin, invalid YAML, one name in five places, a script-backed skill). A driven chat's command list (`available_commands_update` in the session journal) has the user skills once and no plugin skill and no skill with invalid YAML; a prompt runs the script skill and its token comes back. Discovery walked 2026-12-06 (cursor-agent 2026.12.04-3564be9); the prompt steps are not walked yet (usage limit). Facts: `docs/research/cursor-skills.md`.
+- `cursor-skill-compat` (#874): synthetic skills in the instance `HOME` (a linked folder, an enabled Claude plugin, invalid YAML, one name in five places, a script-backed skill). A driven chat's command list (`available_commands_update` in the session journal) has the user skills once and no plugin skill and no skill with invalid YAML; a prompt runs the script skill and its token comes back. Walked 2026-12-22 on cursor-agent 2026.12.15-99da7c2, with the prompt steps (script skill, `/hv-linked`, `/hv-dup`). Facts: `docs/research/cursor-skills.md`.
 - `cursor-toad` (#818): a driven chat opens in the web Conversation tab with its replay and its tool card opens to the output; a prompt typed in Toad reaches the chat once. Walked 2026-12-01.
 - `cursor-herdr-pane`: not drivable in `vh`, because the verify skill never uses Herdr from an instance. With Herdr, **Run in** = pane for a cursor session starts `cursor-agent --force` in a pane; the row says starting in its pane, then its id is bound (Focus in Herdr finds it). **Move to Herdr** of a live chat ends its TUI by SIGTERM and resumes it with `--resume=<id>` in a pane. A model or effort is refused. Pane join and pane start walked in #818; Move to Herdr walked 2026-12-01 from a plain tmux chat, with and without `--force` (see Gotchas); the multi-line trust-dialog fix (#819) is to be walked.
 
@@ -67,10 +67,13 @@ Real-turn sub-features use small prompts in a scratch folder under `$HV_ROOT`. R
   No turn is needed for discovery: read `$HV_ROOT/h/journals/<id>.ndjson` (read-only) and find
   the `available_commands_update`. Expect `hv-dup` once (with the `~/.claude` copy's
   description), `hv-linked`, `hv-script`, `hv-script-dep`, and no `hv-plugin-ok`,
-  `hv-plugin-bad`, `hv-bad` or `hv-bad-claude` (walked 2026-12-06). Then, with model use:
+  `hv-plugin-bad`, `hv-bad` or `hv-bad-claude` (walked 2026-12-06 and 2026-12-22). Then, with model use:
   `"$VH" hage prompt <id> "What is the hv service token? Reply with the token line only."`: the
-  reply has `HV-SCRIPT-<token>`, and `hage read <id>` shows the `python3 …/hv-script/scripts/token.py`
-  call; `"$VH" hage prompt <id> "/hv-linked"`: the reply has `HV-LINKED-<token>` (not walked yet).
+  reply has `HV-SCRIPT-<token>`, and the session journal has the `python3 …/hv-script/scripts/token.py`
+  command (`hage read <id>` shows only the tool titles, `⚙ Read` and `⚙ Shell`, and the reply);
+  `"$VH" hage prompt <id> "/hv-linked"`: the reply has `HV-LINKED-<token>` after one `⚙ Read`;
+  `"$VH" hage prompt <id> "/hv-dup"`: the reply is `DUP-CLAUDE-USER`. Each turn ends `end_turn`
+  (walked 2026-12-22 on 2026.12.15-99da7c2).
   The print-mode and ACP stages are in the two real-agent tests that the recipe's facts name.
 
 - `cursor-create` and `cursor-prompt`: `"$VH" hage new --agent cursor --cwd "$HV_ROOT/work" --mode auto`, then `"$VH" hage prompt <id> "Reply with the word ok."`: `end_turn`.
@@ -99,7 +102,7 @@ Real-turn sub-features use small prompts in a scratch folder under `$HV_ROOT`. R
   `auto-smart`. A team usage limit comes as `ActionRequiredError: Your team has reached its usage
   limit` on stderr of `-p`: stop the real turns and report it.
 - **Skill lists differ by session type** (#874): a driven chat (ACP) gets no Claude plugin
-  skills; a print-mode chat does. Check the command list and the model's list in the store apart.
+  skills; a print-mode chat does. Check the command list and the model's list in the store apart. A `/name` with several copies runs the `~/.claude` copy in all three session types, though the model's list does not have that copy.
 - A foreign chat run from a shell takes the caller's `PATH`. Do not ask it to run `hage`: that is the real CLI, not the instance's. The skill check asks for a file read only.
 - A chat that the sweep finds is `origin: "foreign"`. `$VH hage` and `$VH rpc` refuse any call that names it (`vh_guard.py`), so `hage read <id>` on it is refused. Read its row with `session.list` and no session id. A `vh` run does not show the `hage read` line or the web panel line for such a chat: the unit test in `test_cursor_adapter.py` (a test home) covers the `hage read` line, and the panel line is checked by reading `fleet.js` only.
 - Walk 2026-12-01 (#816), no Herdr in the instance: `agent.list` says `pane: true` and `moveToHerdr: true` for cursor; `session.new` with `runsIn: "pane"` and a model is refused before any Herdr call ("takes no model or effort"), and leaves no row.
