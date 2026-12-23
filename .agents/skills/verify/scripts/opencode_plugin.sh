@@ -7,14 +7,16 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OC_WAIT (s, default 40) for every condition. Exit 0 only on
-#   "DONE CHECK: PASS"; 1 on a failed check; 2 when the walk could not be set up, or when a
-#   process of the instance is left over at the end.
+#   "DONE CHECK: PASS"; 1 on a failed check (a tally is printed; every check runs, but a failed
+#   install stops the walk after I1); 2 when the walk could not be set up, or when a process of
+#   the instance is left over at the end: then the instance folder, its daemon and its web stay,
+#   and the log names each left-over pid.
 #
 # OpenCode gets the instance's HOME and XDG folders: it loads the plugin that `hage hook install`
 # writes and writes the store that the vh daemon reads.
 set -uo pipefail
 
-usage() { sed -n '6,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OC="${OPENCODE_BIN:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -58,16 +60,17 @@ OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
   OPENCODE_DISABLE_AUTOUPDATE=1 TMPDIR="$HV_ROOT/tmp" LANG=en_US.UTF-8 TERM=dumb)
 FAKEMODEL_PID="" ACP1="" ACP2=""
-FAILS=0 LEFT_OVER=0
+FAILS=0 PASSED=0 LEFT_OVER=0
+PLUGIN_ROW="See OpenCode sessions hage did not start live, answer their asks and give them standing text"
 
 say() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 alive() { kill -0 "$1" 2>/dev/null; }
 children() { ps -A -o pid=,ppid= | awk -v p="$1" '$2 == p {print $1}'; }
 descendants() { local c; for c in $(children "$1"); do descendants "$c"; echo "$c"; done; }
 setup_fail() { say "SETUP FAIL: $*"; exit 2; }
-pass() { echo "PASS $1 $2"; }
+pass() { echo "PASS $1 $2"; PASSED=$((PASSED + 1)); }
 fail() { echo "FAIL $1 $2"; FAILS=$((FAILS + 1)); }
-verdict() { if eval "$3"; then pass "$1" "$2"; else fail "$1" "$2"; fi; }
+verdict() { if eval "$3"; then pass "$1" "$2"; else fail "$1" "$2"; return 1; fi; }
 
 wait_for() {
   local cond="$1" limit="$2" end=$((SECONDS + $2))
@@ -84,12 +87,17 @@ record_tree() {
   local p
   for p in $(descendants "$1") "$1"; do RECORDED+=("$p|$(started "$p")"); done
 }
-stop_recorded() {
+recorded_alive() {
   local entry p
   for entry in ${RECORDED[@]+"${RECORDED[@]}"}; do
     p=${entry%%|*}
-    alive "$p" && [[ "$(started "$p")" == "${entry#*|}" ]] && kill "-$1" "$p" 2>/dev/null
+    alive "$p" && [[ "$(started "$p")" == "${entry#*|}" ]] && echo "$p"
   done
+  return 0
+}
+stop_recorded() {
+  local p
+  for p in $(recorded_alive); do kill "-$1" "$p" 2>/dev/null; done
   return 0
 }
 
@@ -99,25 +107,37 @@ instance_processes() {
 
 cleanup() {
   local rc=$? p
+  # A subshell that dies on an error (an unbound variable under `set -u`) runs this trap too.
+  [[ "$(exec sh -c 'echo $PPID')" == "$$" ]] || return 0
   trap - EXIT
   say "cleanup"
   [[ -n "$ACP1" ]] && record_tree "$ACP1"
   [[ -n "$ACP2" ]] && record_tree "$ACP2"
   stop_recorded TERM
-  sleep 1
+  wait_for '[[ -z "$(recorded_alive)" ]]' 5 > /dev/null
   stop_recorded KILL
+  wait_for '[[ -z "$(recorded_alive)" ]]' 5 > /dev/null
+  for p in $(recorded_alive); do
+    say "left over after TERM and KILL: $(ps -ww -o pid=,ppid=,command= -p "$p")"
+    LEFT_OVER=1
+  done
   for p in $(instance_processes); do
     [[ "$p" == "$DAEMON_PID" || "$p" == "$WEB_PID" || "$p" == "$$" ]] && continue
     say "left over, not signalled: $(ps -ww -o pid=,ppid=,command= -p "$p")"
     LEFT_OVER=1
   done
   cp "$OCH/.config/opencode/opencode.json" "$OUT/" 2>/dev/null
-  cp "$PLUGINS"/*.ts "$OUT/" 2>/dev/null
+  for p in "$PLUGINS"/*.ts; do [[ -f "$p" ]] && cp "$p" "$OUT/"; done
   grep -iv 'password' "$OCH/.local/share/opencode/log/opencode.log" > "$OUT/opencode.log" 2>/dev/null
   cp "$HV_ROOT"/oc-fakemodel.out "$MODEL_LOG" "$OUT/" 2>/dev/null
   cp -R "$HV_ROOT/acp1" "$HV_ROOT/acp2" "$OUT/" 2>/dev/null
-  "$VH" down
-  (( LEFT_OVER )) && { say "SETUP FAIL: a process of this instance is left over; stop it by hand"; rc=2; }
+  if (( LEFT_OVER )); then
+    say "SETUP FAIL: a process of this instance is left over. Kept: $HV_ROOT, its daemon (pid $DAEMON_PID) and its web (pid $WEB_PID)."
+    say "Read each left-over process, stop it by its exact pid, then run: HV_ROOT=$HV_ROOT $VH down"
+    rc=2
+  else
+    "$VH" down
+  fi
   exit "$rc"
 }
 trap cleanup EXIT
@@ -130,26 +150,31 @@ row_field() {
   "$VH" hage ls --all --temp --json 2>/dev/null | "$PY" -c '
 import json, sys
 rows = [r for r in json.load(sys.stdin)["sessions"] if r.get("agentSessionId") == sys.argv[1]]
-print(rows[0].get(sys.argv[2]) if rows else "(no row)")' "$1" "$2"
+print(rows[0].get(sys.argv[2]) if rows else "(no row)")' "${1:-}" "${2:-}"
 }
-ask_state() { "$VH" hage show "$1" 2>&1 | grep -q "^ask .*($2)"; }
+ask_state() { "$VH" hage show "${1:-}" 2>&1 | grep -q "^ask .*(${2:-})"; }
 # A refused `hage show` prints no ask line: that is no end.
 ask_ended() {
   local out
-  out=$("$VH" hage show "$1" 2>&1)
+  out=$("$VH" hage show "${1:-}" 2>&1)
   grep -q "^ask " <<< "$out" && ! grep -q "^ask .*(pending)" <<< "$out"
 }
-is_live() { [[ "$(row_field "$1" live)" == True ]]; }
-is_not_live() { local v; v=$(row_field "$1" live); [[ "$v" == False ]]; }
-acp_step() { grep -Eq "\"step\": \"$2\"" "$1/acp.jsonl" 2>/dev/null; }
-acp_step_n() { grep -Eq "\"step\": \"$2\", \"n\": $3[,}]" "$1/acp.jsonl" 2>/dev/null; }
+is_live() { [[ "$(row_field "${1:-}" live)" == True ]]; }
+is_not_live() { local v; v=$(row_field "${1:-}" live); [[ "$v" == False ]]; }
+acp_step() { grep -Eq "\"step\": \"${2:-}\"" "${1:-}/acp.jsonl" 2>/dev/null; }
+acp_step_n() { grep -Eq "\"step\": \"${2:-}\", \"n\": ${3:-}[,}]" "${1:-}/acp.jsonl" 2>/dev/null; }
 acp_session() { "$PY" -c '
 import json, sys
 for line in open(sys.argv[1] + "/acp.jsonl"):
     d = json.loads(line)
     if d["step"] == "ready":
-        print(d["session"])' "$1" 2>/dev/null; }
-doctor_row() { "$VH" hage doctor 2>&1 | tee "$1" | grep -F -A3 "See OpenCode sessions hage did not start live"; }
+        print(d["session"])' "${1:-}" 2>/dev/null; }
+doctor_row() {
+  "$VH" hage doctor 2>&1 | tee "$1" | awk -v title="$PLUGIN_ROW" '
+    index($0, title) { show = 1; print; next }
+    show && /^        / { print; next }
+    { show = 0 }'
+}
 
 say "opencode: $OC ($("$OC" --version 2>&1)); tested with v2.6.6"
 say "instance: $HV_ROOT; evidence: $EVIDENCE"
@@ -182,9 +207,14 @@ say "scripted model: pid $FAKEMODEL_PID, port $MODEL_PORT"
 
 printf '// another plugin\n' > "$PLUGINS/herdr-opencode.ts"
 SIBLING_SUM=$(shasum "$PLUGINS/herdr-opencode.ts" | awk '{print $1}')
-"$VH" hage hook install --agent opencode > "$OUT/install.txt" 2>&1 || setup_fail "hage hook install; see $OUT/install.txt"
+if ! "$VH" hage hook install --agent opencode > "$OUT/install.txt" 2>&1; then
+  fail I1 "hage hook install --agent opencode failed: $(head -2 "$OUT/install.txt" | tr '\n' ' ')"
+  echo "TALLY: $PASSED passed, $FAILS failed; the walk needs the install, so it stops here"
+  echo "DONE CHECK: FAIL ($FAILS)"
+  exit 1
+fi
 say "install: $(tr '\n' ' ' < "$OUT/install.txt")"
-ls -1 "$PLUGINS" > "$OUT/plugins-folder.txt"
+for f in "$PLUGINS"/*; do [[ -e "$f" ]] && basename "$f"; done > "$OUT/plugins-folder.txt"
 HAGE_FILES=$(grep -c '^hage.*\.ts$' "$OUT/plugins-folder.txt")
 verdict I1 "the install wrote one hage plugin file next to the sibling: $(paste -sd' ' "$OUT/plugins-folder.txt")" \
   '[[ "$HAGE_FILES" == 1 && "$(wc -l < "$OUT/plugins-folder.txt" | tr -d " ")" == 2 && "$(shasum "$PLUGINS/herdr-opencode.ts" | awk "{print \$1}")" == "$SIBLING_SUM" ]]'
@@ -198,30 +228,34 @@ mkdir -p "$ACP1_DIR" "$ACP2_DIR"
   "$PY" "$ACP_CLIENT" "$ACP1_DIR" "$WORK" hvfake/scripted "RUN:echo hvask1" "RUN:echo hvask2") \
   > "$HV_ROOT/acp1.out" 2>&1 < /dev/null &
 ACP1=$!
-wait_for "acp_step_n '$ACP1_DIR' ask 1" "$WAIT" || setup_fail "the first ask never reached the ACP client; see $ACP1_DIR"
-SID=$(acp_session "$ACP1_DIR")
+verdict A0 "OpenCode raised its first dialog at the ACP client, before hage did anything" \
+  'wait_for "acp_step_n $ACP1_DIR ask 1" "$WAIT"'
 record_tree "$ACP1"
-say "foreign session: $SID (acp client pid $ACP1)"
+SID=$(acp_session "$ACP1_DIR")
+say "foreign session: ${SID:-(none)} (acp client pid $ACP1)"
 { ps -ww -A -o pid=,ppid=,command= | awk -v a="$ACP1" '$1==a || $2==a'; } > "$OUT/acp1-processes.txt"
 
-wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"
+ASK_AT=$SECONDS
+wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"; PENDING_SEEN=$?
+SEEN_AFTER=$((SECONDS - ASK_AT))
 ASK1=$(first_ask)
 "$VH" hage pending > "$OUT/A-pending.txt" 2>&1
-verdict A1 "hage pending shows the ask of the foreign session ($ASK1): $(head -3 "$OUT/A-pending.txt" | tr '\n' ' ')" '[[ -n "$ASK1" ]]'
+verdict A1 "hage pending shows the ask of the foreign session (${ASK1:-none}) ${SEEN_AFTER}s after the ACP client got it: $(head -3 "$OUT/A-pending.txt" | tr '\n' ' ')" \
+  '(( PENDING_SEEN == 0 )) && [[ -n "$ASK1" ]]'
 verdict A2 "hage ls shows the foreign session live during its turn (pid $(row_field "$SID" pid))" 'is_live "$SID"'
 "$VH" hage ls --all --temp > "$OUT/A-ls.txt" 2>&1
 
 echo once > "$ACP1_DIR/answer.1"
-verdict B1 "the answer at the ACP dialog ended the ask in hage" 'wait_for "ask_ended $ASK1" "$WAIT"'
+verdict B1 "the answer at the ACP dialog ended the ask in hage" '[[ -n "$ASK1" ]] && wait_for "ask_ended $ASK1" "$WAIT"'
 "$VH" hage show "$ASK1" > "$OUT/B-show.txt" 2>&1
 say "B: $(tr '\n' ' ' < "$OUT/B-show.txt" | cut -c1-400)"
 verdict B2 "hage shows the ask ended at OpenCode's dialog, answered by no one in hage" \
   'grep -q "ended by: dialog" "$OUT/B-show.txt" && grep -q "result: ran" "$OUT/B-show.txt"'
 
-wait_for "acp_step_n '$ACP1_DIR' ask 2" "$WAIT" || setup_fail "the second ask never reached the ACP client"
-wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"
+verdict C0 "OpenCode raised its second dialog at the ACP client" 'wait_for "acp_step_n $ACP1_DIR ask 2" "$WAIT"'
+wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"; PENDING_SEEN=$?
 ASK2=$(first_ask)
-verdict C1 "hage pending shows the second ask ($ASK2)" '[[ -n "$ASK2" && "$ASK2" != "$ASK1" ]]'
+verdict C1 "hage pending shows the second ask (${ASK2:-none})" '(( PENDING_SEEN == 0 )) && [[ -n "$ASK2" && "$ASK2" != "$ASK1" ]]'
 "$VH" hage allow "$ASK2" > "$OUT/C-allow.txt" 2>&1
 say "allow: $(tr '\n' ' ' < "$OUT/C-allow.txt")"
 verdict C2 "hage allowed the ask of the foreign session: $(head -1 "$OUT/C-allow.txt")" \
@@ -231,11 +265,10 @@ verdict C3 "the ACP client got \$/cancel_request for its dialog after hage allow
 verdict C4 "the shell call ran: the scripted model saw the output of the second call" \
   'wait_for "grep -q \"done: .*hvask2\" \"$MODEL_LOG\"" "$WAIT"'
 verdict C5 "hage shows the ask answered in hage, and nothing is pending" \
-  'wait_for "ask_state $ASK2 answered" "$WAIT" && [[ "$(pending_count)" == 0 ]]'
+  '[[ -n "$ASK2" ]] && wait_for "ask_state $ASK2 answered" "$WAIT" && [[ "$(pending_count)" == 0 ]]'
 "$VH" hage show "$ASK2" > "$OUT/C-show.txt" 2>&1
 echo once > "$ACP1_DIR/answer.2"
-verdict C6 "a late answer at the withdrawn ACP dialog changes nothing in hage or in OpenCode" \
-  'wait_for "acp_step_n $ACP1_DIR answered 2" "$WAIT" && sleep 2 && ask_state "$ASK2" answered && [[ "$(pending_count)" == 0 ]] && ! grep -q "\"step\": \"notification\"" "$ACP1_DIR/acp.jsonl"'
+wait_for "acp_step_n $ACP1_DIR answered 2" "$WAIT"; LATE_SENT=$?
 
 verdict L1 "with its process still running, the foreign session is not live after its turns" \
   'wait_for "acp_step $ACP1_DIR holding" 90 && wait_for "is_not_live $SID" "$WAIT"'
@@ -243,6 +276,9 @@ verdict L1 "with its process still running, the foreign session is not live afte
 touch "$ACP1_DIR/release"
 verdict L2 "the ACP client ended cleanly after the late answer" \
   'wait_for "acp_step $ACP1_DIR exit" 30 && grep -q "\"step\": \"exit\", \"code\": 0" "$ACP1_DIR/acp.jsonl"'
+# OpenCode reads its input in order, so by its clean exit it has taken the late answer.
+verdict C6 "a late answer at the withdrawn ACP dialog changes nothing in hage or in OpenCode (judged after OpenCode exited)" \
+  '(( LATE_SENT == 0 )) && ask_state "$ASK2" answered && [[ "$(pending_count)" == 0 ]] && ! grep -q "\"step\": \"notification\"" "$ACP1_DIR/acp.jsonl"'
 
 verdict S1 "the scripted model got hage's standing text in its system text" \
   'grep -q "\"seen\": \[\"$STANDING\"\]" "$MODEL_LOG"'
@@ -252,23 +288,27 @@ MARK=$(wc -l < "$MODEL_LOG" | tr -d ' ')
   "$PY" "$ACP_CLIENT" "$ACP2_DIR" "$WORK" hvfake/scripted "RUN:echo hvask3") \
   > "$HV_ROOT/acp2.out" 2>&1 < /dev/null &
 ACP2=$!
-wait_for "acp_step_n $ACP2_DIR ask 1" "$WAIT" || setup_fail "the ask never reached the HAGE_STARTED ACP client; see $ACP2_DIR"
+verdict H0 "with HAGE_STARTED OpenCode raised its dialog at the ACP client" 'wait_for "acp_step_n $ACP2_DIR ask 1" "$WAIT"'; ASKED_H=$?
 record_tree "$ACP2"
 SID2=$(acp_session "$ACP2_DIR")
-sleep 3
-verdict H1 "with HAGE_STARTED the ACP client got the ask and hage pending shows none" '[[ "$(pending_count)" == 0 ]]'
-verdict H2 "with HAGE_STARTED hage ls does not show the session live (row live: $(row_field "$SID2" live))" '! is_live "$SID2"'
+# No event marks "nothing came" from a HAGE_STARTED server: wait 3 s plus twice A1's delay (at most 10 s counted).
+ABSENCE_WAIT=$((3 + 2 * (SEEN_AFTER > 10 ? 10 : SEEN_AFTER)))
+sleep "$ABSENCE_WAIT"
+verdict H1 "with HAGE_STARTED the ACP client got the ask and hage pending shows none" '(( ASKED_H == 0 )) && [[ "$(pending_count)" == 0 ]]'
+verdict H2 "with HAGE_STARTED hage ls does not show the session live (row live: $(row_field "$SID2" live))" '(( ASKED_H == 0 )) && ! is_live "$SID2"'
 echo once > "$ACP2_DIR/answer.1"
-wait_for "acp_step $ACP2_DIR exit" 90
+wait_for "acp_step $ACP2_DIR exit" 90; EXITED_H=$?
 verdict H3 "with HAGE_STARTED the model got no standing text" \
-  '! tail -n +"$((MARK + 1))" "$MODEL_LOG" | grep -q "$STANDING"'
+  '(( EXITED_H == 0 )) && ! tail -n +"$((MARK + 1))" "$MODEL_LOG" | grep -q "$STANDING"'
 
-PLUGIN_FILE=$(ls "$PLUGINS"/hage*.ts | head -1)
-printf '\n// edited by the done check\n' >> "$PLUGIN_FILE"
+PLUGIN_FILE=""
+for f in "$PLUGINS"/hage*.ts; do [[ -f "$f" ]] && { PLUGIN_FILE=$f; break; }; done
+[[ -n "$PLUGIN_FILE" ]] && printf '\n// edited by the done check\n' >> "$PLUGIN_FILE"
 doctor_row "$OUT/doctor-old.txt" > "$OUT/doctor-old-row.txt"
-verdict O1 "after an edit hage doctor reads the plugin too old: $(head -1 "$OUT/doctor-old-row.txt")" \
-  'grep -q "too old" "$OUT/doctor-old.txt" && ! head -1 "$OUT/doctor-old-row.txt" | grep -q "^ *ok "'
+verdict O1 "after an edit the opencode-plugin row of hage doctor reads too old: $(grep -o 'opencode-plugin: too old' "$OUT/doctor-old-row.txt" | head -1)" \
+  '[[ -n "$PLUGIN_FILE" ]] && sed -n 1p "$OUT/doctor-old-row.txt" | grep -Eq "^ *(warn|FAIL) " && grep -q "opencode-plugin: too old" "$OUT/doctor-old-row.txt"'
 
+echo "TALLY: $PASSED passed, $FAILS failed"
 if (( FAILS > 0 )); then
   echo "DONE CHECK: FAIL ($FAILS)"
   exit 1
