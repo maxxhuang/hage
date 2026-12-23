@@ -15,7 +15,15 @@ from typing import Any
 import pytest
 from conftest import call, running_daemon
 
+from hage.adapters.base import (
+    Capabilities,
+    Discovered,
+    OperationUnavailable,
+    PaneStart,
+    ProcessHandle,
+)
 from hage.cli import RemoteError
+from hage.daemon import Writer
 from hage.extensions.opencode import hook as opencode_hook
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.store import member_path, store_path
@@ -514,6 +522,49 @@ async def test_an_ask_answered_at_opencodes_dialog_first_ends_there_and_a_late_a
         assert [line for line in host.lines if "reply" in line] == []
 
 
+async def test_an_ask_that_hage_opens_after_its_end_arrived_still_ends_at_the_dialog(
+    paths, adapter, plugin, server_env, store, monkeypatch
+):
+    async with hage(paths, adapter, store) as daemon, server(plugin, server_env) as host:
+        await host.session(SESSION)
+        await host.emit("session.execution.started", {"sessionID": SESSION})
+        await is_live(paths)
+
+        end_seen = asyncio.Event()
+        open_ask, take_end = daemon.asks.from_hook, daemon.asks.end_calls
+
+        async def opens_after_the_end(*args: Any, **kwargs: Any) -> dict:
+            await end_seen.wait()
+            return await open_ask(*args, **kwargs)
+
+        def end_calls(agent_type: str, hook: Any) -> None:
+            take_end(agent_type, hook)
+            if any(e.call_key == REQUEST for e in hook.endings):
+                end_seen.set()
+
+        monkeypatch.setattr(daemon.asks, "from_hook", opens_after_the_end)
+        monkeypatch.setattr(daemon.asks, "end_calls", end_calls)
+
+        await host.emit("permission.asked", asked())
+        await host.emit("permission.replied", replied(reply="reject"))
+        await asyncio.wait_for(end_seen.wait(), 5)
+
+        async def resolved() -> bool:
+            seen = (await call(paths, "ask.pending"))["recentlyResolved"]
+            return len(seen) == 1
+
+        await until(resolved)
+        assert await pending(paths) == []
+        [ask] = (await call(paths, "ask.pending"))["recentlyResolved"]
+        done = await shown(paths, ask["askId"])
+        assert (done["state"], done["endedBy"], done["result"]) == (
+            "ended-elsewhere",
+            "dialog",
+            "not-run",
+        )
+        assert [line for line in host.lines if "reply" in line] == []
+
+
 async def test_a_subagents_ask_is_the_top_level_sessions_and_the_reply_goes_to_the_subagent(
     paths, adapter, plugin, server_env, store
 ):
@@ -694,6 +745,29 @@ async def test_a_refused_hook_registration_still_leaves_a_plugin_that_reports(
             await host.stop()
 
 
+@contextlib.contextmanager
+def watched_signals(monkeypatch, pid: int):
+    signalled: list[tuple[int, int]] = []
+    real_kill, real_killpg = os.kill, os.killpg
+
+    def kill(target: int, sig: int) -> None:
+        if target == pid and sig != 0:
+            signalled.append((target, sig))
+            return
+        real_kill(target, sig)
+
+    def killpg(target: int, sig: int) -> None:
+        if target == pid and sig != 0:
+            signalled.append((target, sig))
+            return
+        real_killpg(target, sig)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "kill", kill)
+        patched.setattr(os, "killpg", killpg)
+        yield signalled
+
+
 async def test_no_hage_action_signals_the_process_of_a_held_plugin_connection(
     paths, adapter, plugin, server_env, store, monkeypatch
 ):
@@ -706,25 +780,8 @@ async def test_no_hage_action_signals_the_process_of_a_held_plugin_connection(
         found = await row(paths)
         assert daemon.held_pids[found["sessionId"]] == host.pid
 
-        signalled: list[tuple[int, int]] = []
-        real_kill, real_killpg = os.kill, os.killpg
-
-        def kill(pid: int, sig: int) -> None:
-            if pid == host.pid and sig != 0:
-                signalled.append((pid, sig))
-                return
-            real_kill(pid, sig)
-
-        def killpg(pgid: int, sig: int) -> None:
-            if pgid == host.pid and sig != 0:
-                signalled.append((pgid, sig))
-                return
-            real_killpg(pgid, sig)
-
         refused = {}
-        with monkeypatch.context() as patched:
-            patched.setattr(os, "kill", kill)
-            patched.setattr(os, "killpg", killpg)
+        with watched_signals(monkeypatch, host.pid) as signalled:
             for method, params in [
                 ("session.takeOver", {}),
                 ("session.takeOver", {"force": True}),
@@ -746,3 +803,54 @@ async def test_no_hage_action_signals_the_process_of_a_held_plugin_connection(
             "session.cancel",
         }
         assert await live(paths)
+
+
+@pytest.mark.parametrize("terminal", [None, "none", "own"])
+@pytest.mark.parametrize("force", [False, True])
+async def test_the_end_of_a_terminal_refuses_a_held_plugin_connections_process_with_or_without_a_claim(
+    paths, adapter, plugin, server_env, store, monkeypatch, terminal, force
+):
+    async with hage(paths, adapter, store) as daemon, server(plugin, server_env) as host:
+        await host.session(SESSION)
+        await host.emit("session.execution.started", {"sessionID": SESSION})
+        await is_live(paths)
+        found = await row(paths)
+        assert daemon.held_pids[found["sessionId"]] == host.pid
+        claim = Discovered(SESSION, None, CWD, 0.0, host.pid, terminal) if terminal else None
+        writer = Writer(ProcessHandle(pid=host.pid, argv=()), claim)
+        with watched_signals(monkeypatch, host.pid) as signalled:
+            with pytest.raises(OperationUnavailable, match="hage never ends it"):
+                await daemon._end_terminal(
+                    daemon.store.get(found["sessionId"]),
+                    daemon._adapter_for("opencode"),
+                    writer,
+                    force,
+                )
+        assert signalled == []
+        assert daemon.held_pids[found["sessionId"]] == host.pid
+
+
+@pytest.mark.parametrize("method", ["session.takeOver", "session.moveToHerdr"])
+async def test_a_hand_over_stops_at_the_held_process_when_the_adapter_allows_every_step_before(
+    paths, adapter, plugin, server_env, store, monkeypatch, method
+):
+    allowed = Capabilities(create=True, prompt=True, cancel=True, load=True, resume=True)
+    monkeypatch.setattr(OpencodeAdapter, "static_capabilities", allowed)
+    monkeypatch.setattr(OpencodeAdapter, "session_capabilities", lambda self, origin: allowed)
+    monkeypatch.setattr(
+        OpencodeAdapter,
+        "pane_start",
+        lambda self, **kw: PaneStart(argv=["opencode"], agent_session_id=None, mode=None),
+    )
+    async with hage(paths, adapter, store) as daemon, server(plugin, server_env) as host:
+        monkeypatch.setattr(daemon, "is_directory", lambda path: True)
+        monkeypatch.setattr(daemon, "_probe_failure", lambda agent_type, adapter: None)
+        await host.session(SESSION)
+        await host.emit("session.execution.started", {"sessionID": SESSION})
+        await is_live(paths)
+        found = await row(paths)
+        with watched_signals(monkeypatch, host.pid) as signalled:
+            with pytest.raises(RemoteError, match="hage never ends it"):
+                await call(paths, method, {"sessionId": found["sessionId"], "force": True})
+        assert signalled == []
+        assert daemon.held_pids[found["sessionId"]] == host.pid

@@ -171,6 +171,8 @@ class OpencodeHook(ExtensionHookPart):
 
     extension = HOOK
     hands_back_to_dialog = True
+    end_may_precede_ask = True
+    held_process_writes_many = True
 
     def read(
         self,

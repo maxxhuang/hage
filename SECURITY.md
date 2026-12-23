@@ -186,9 +186,11 @@ access. The points below say what hage protects, and what it stores, opens and r
   as they keep any agent's asks. From the daemon it takes the standing text, which it adds to the
   model's system text, and a person's answer to an ask. It passes that answer to OpenCode as
   `once` or `reject` and never as `always`, which would write a rule for the whole project. An ask
-  stays open at OpenCode's own dialog, where it can be answered first. The plugin does nothing
-  inside a server that hage started (`HAGE_STARTED`), except the shared service; it catches every
-  error, and with no daemon it does nothing. It never reads OpenCode's files or its credentials.
+  stays open at OpenCode's own dialog, where it can be answered first. No hage action signals the
+  process of a plugin connection, whatever else says it may: a server writes many sessions, so
+  hage never ends it. The plugin does nothing inside a server that hage started (`HAGE_STARTED`),
+  except the shared service; it catches every error, and with no daemon it does nothing. It never
+  reads OpenCode's files or its credentials.
 - **`hage uninstall`.** It runs with your user permissions. It sends SIGTERM to a process only
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each
   `web-<port>.pid` file in the hage home. It runs `uv tool uninstall hage` (on the default home

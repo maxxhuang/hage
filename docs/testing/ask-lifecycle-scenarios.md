@@ -47,7 +47,7 @@ A new agent is mapped to a surface first. A new surface means new rows in this f
 `--feedback`, and S3 has no allow-always: `allow_always` is not offered, because OpenCode's `always`
 writes a rule for the whole project into the user's store. OpenCode's dialog stays open beside
 the ask, so S4 and S5 end as `ended-elsewhere` / `dialog`, and an answer in hage withdraws the
-dialog (`$/cancel_request`). A question form is an observed ask (S9): hage cannot answer it. The
+dialog (`$/cancel_request`). The dialog's end can reach the daemon before the ask opens: the daemon keeps it (`end_may_precede_ask`) and the ask ends as it opens, so S4 and S5 hold in both orders. A question form is an observed ask (S9): hage cannot answer it. The
 row is walked by `.agents/skills/verify/scripts/opencode_plugin.sh`, not by the harness.
 
 ## Scenarios

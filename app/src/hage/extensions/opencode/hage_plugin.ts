@@ -12,8 +12,6 @@ const AGENT = "__HAGE_AGENT__";
 const REPLY_MS = 2000;
 const STANDING_MS = 1000;
 const RETRY_MS = 5000;
-// The daemon opens an ask in about this time: an event that ends it never comes before.
-const SETTLE_MS = 250;
 const NO_STANDING_MS = 30000;
 const REMEMBERED = 500;
 const STORE_NAME = "opencode.db";
@@ -206,9 +204,8 @@ function hold(turn) {
   });
 }
 
-function send(turn, name, extra, after) {
+function send(turn, name, extra) {
   turn.queue = turn.queue.then(async () => {
-    if (after) await after;
     await new Promise((resolve) => {
       const socket = turn.conn;
       if (!socket) return resolve();
@@ -266,8 +263,6 @@ function askDaemon(item, payload) {
       socket.destroy();
       resolve(value);
     };
-    const registered = setTimeout(() => item.release?.(), SETTLE_MS);
-    registered.unref?.();
     socket.on("connect", () => socket.write(event(1, "permission.asked", payload)));
     lines(socket, (message) => settle(message.result?.stdout ?? undefined));
     socket.on("close", () => settle(undefined));
@@ -290,13 +285,12 @@ const ENDS = ["permission.replied", "form.cancelled", "session.tool.success", "s
 // The ask's own connection stays open: the daemon closes it once it has this end.
 function end(S, type, key, item, said) {
   const turn = S.turns.get(item.top);
-  if (turn) send(turn, type, { ...said.extra, callKey: key }, item.settled);
+  if (turn) send(turn, type, { ...said.extra, callKey: key });
   forget(S, key);
 }
 
 function ask(S, top, who, said, key, asker) {
   const item = { session: said.session, top, toolCallId: said.extra.toolCallId };
-  item.settled = new Promise((resolve) => { item.release = resolve; });
   track(S, key, item);
   answer(S, item, key, { ...who, ...said.extra, callKey: key, ...asker }).catch(() => {});
 }

@@ -38,6 +38,7 @@ DIALOG_POLL = 0.25
 DIALOG_CALLS_KEPT = 32
 # Per session and match key: ids of calls the agent made that no ask has claimed yet.
 CALL_IDS_KEPT = 16
+EARLY_ENDS_KEPT = 256
 
 
 class NoSuchOption(Exception):
@@ -226,6 +227,7 @@ class Asks:
         # side waits here for the other, keyed by (agent, agent session, match key).
         self._call_ids: dict[tuple[str, str, str], list[str]] = {}
         self._unbound: dict[tuple[str, str, str], list[str]] = {}
+        self._early_ends: dict[tuple[str, str, str], Ending] = {}
         # Asks answered in hage through a hook keyed by the agent's own call key (agy),
         # whose result only the agent's next events tell, by (agent, agent session).
         self._owed: dict[tuple[str, str], list[str]] = {}
@@ -593,6 +595,15 @@ class Asks:
             created_at=created_at,
             deadline_at=created_at + seconds if seconds else None,
         )
+        if (early := self._early_end(agent_type, hook)) is not None:
+            self._end_wait(self.store.get_ask(ask_id), early.ended_by, early.result, early.note)
+            log.info("ask %s ended elsewhere before it opened: %s", ask_id, early.note)
+            return {
+                "stdout": None,
+                "askId": ask_id,
+                "sessionId": row.session_id,
+                "ended": early.ended_by,
+            }
         if hook.action == "observe":
             # The agent waits in its own terminal; no reply from here can answer it.
             log.info("observed ask %s on %s", ask_id, row.session_id)
@@ -862,11 +873,10 @@ class Asks:
             if not self._call_ids[key]:
                 del self._call_ids[key]
         binding = self.store.find_binding(agent_type, hook.agent_session_id)
-        if binding is None:
-            return
         for ending in hook.endings:
-            ask = self.store.ask_for_call(binding.session_id, ending.call_key)
+            ask = self.store.ask_for_call(binding.session_id, ending.call_key) if binding else None
             if ask is None:
+                self._keep_early_end(agent_type, hook, ending)
                 continue
             if ask.state == "answered" and _overrules(ask, ending):
                 self._overrule(agent_type, ask, ending)
@@ -885,6 +895,21 @@ class Asks:
             waiter = self._waiters.get(ask.ask_id)
             if waiter is not None and waiter.route == "hook":
                 self._release(ask.ask_id)
+
+    def _keep_early_end(self, agent_type: str, hook: HookCall, ending: Ending) -> None:
+        part = self._hook_part(agent_type)
+        if part is None or not part.end_may_precede_ask or not hook.agent_session_id:
+            return
+        key = (agent_type, hook.agent_session_id, ending.call_key)
+        self._early_ends.pop(key, None)
+        self._early_ends[key] = ending
+        while len(self._early_ends) > EARLY_ENDS_KEPT:
+            del self._early_ends[next(iter(self._early_ends))]
+
+    def _early_end(self, agent_type: str, hook: HookCall) -> Ending | None:
+        if hook.call_key is None or not hook.agent_session_id:
+            return None
+        return self._early_ends.pop((agent_type, hook.agent_session_id, hook.call_key), None)
 
     def end_observed(self, agent_type: str, hook: HookCall) -> None:
         """The agent's own "question ended" signal. Only observed asks close here: an
