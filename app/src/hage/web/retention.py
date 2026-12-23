@@ -86,6 +86,8 @@ async def process_table() -> str:
         out, _ = await asyncio.wait_for(ps.communicate(), 10)
     except OSError, TimeoutError:
         return ""
+    if ps.returncode != 0:
+        return ""
     return out.decode(errors="replace")
 
 

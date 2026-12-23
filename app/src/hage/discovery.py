@@ -72,11 +72,15 @@ class Process(NamedTuple):
 
 def table() -> list[Process] | None:
     """Every process, from one `ps`. None when `ps` does not answer."""
-    out = _run(["ps", "-ww", "-eo", "pid=,ppid=,etime=,args="], PS_TIMEOUT)
-    if not out:
+    ps = _run(["ps", "-ww", "-eo", "pid=,ppid=,etime=,args="], PS_TIMEOUT)
+    if ps is None or not ps.stdout:
+        return None
+    # A `ps` cut short prints some rows and exits non-zero.
+    if ps.returncode != 0:
+        log.warning("ps exited %s", ps.returncode)
         return None
     rows = []
-    for line in out.splitlines():
+    for line in ps.stdout.splitlines():
         fields = line.split(maxsplit=3)
         if len(fields) < 4:
             continue
@@ -159,7 +163,9 @@ def _lsof(
     argv = ["lsof", "-Ffn"]
     for command in commands:
         argv += ["-c", command]
-    out = _run(argv, LSOF_TIMEOUT)
+    # `lsof` exits 1 when one `-c` command has no process, so its exit is no failure.
+    lsof = _run(argv, LSOF_TIMEOUT)
+    out = lsof.stdout if lsof else ""
     held: dict[int, list[str]] = {}
     cwds: dict[int, str] = {}
     pid = fd = None
@@ -180,15 +186,14 @@ def _lsof(
     return held, cwds
 
 
-def _run(argv: list[str], timeout: float) -> str:
+def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess[str] | None:
     """A sweep that cannot see is a sweep that reports nothing, never one that claims
-    the fleet is empty — so a failure here is logged and returns no rows."""
+    the fleet is empty — so a failure here is logged and returns None."""
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         log.warning("%s failed: %s", argv[0], exc)
-        return ""
-    return result.stdout
+        return None
 
 
 def is_alive(pid: int) -> bool:

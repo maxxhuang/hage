@@ -182,10 +182,10 @@ do). Some concerns have their own checklist or map; the action then points to it
   at `$COLUMNS` even with no terminal.
   A full-table `ps` read (`-A`, `-ax`, `-e`) that exits non-zero can leave out live processes,
   even when it printed rows. A reader that acts on a process being absent (drops a record, finds
-  a process unused) treats that read as failed (#1001, #1008); `discovery.table()` and
-  `web/retention.py` `process_table` do not yet. `ps -p <pid>` exits 1 when no listed pid runs;
-  that is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_launch_agent_real.py`; partly manual
+  a process unused) treats that read as failed (#1001, #1008), and so do `discovery.table()` and
+  `web/retention.py` `process_table` (#1018). `ps -p <pid>` exits 1 when no listed pid runs, and
+  `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
