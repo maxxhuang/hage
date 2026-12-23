@@ -318,6 +318,30 @@ async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_fai
     await session.stop()
 
 
+async def test_a_later_read_takes_no_process_but_a_cursor_agent_at_the_acp_pid(
+    tmp_path, folder, monkeypatch
+) -> None:
+    other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
+    try:
+        for _ in range(100):
+            children = [proc for proc in processes.table() if proc.ppid == other.pid]
+            if children:
+                break
+            await asyncio.sleep(0.05)
+        assert children
+        reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+        async with contextlib.AsyncExitStack() as stack:
+            tree = processes.Tree(reaper, stack, folder)
+            with monkeypatch.context() as broken:
+                broken.setattr(processes, "table", lambda: [])
+                await tree.spawned(other.pid)
+        assert alive(children[0].pid)
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(other.pid, signal.SIGKILL)
+        other.wait()
+
+
 async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_worker(
     fake, tmp_path, folder, monkeypatch
 ) -> None:
