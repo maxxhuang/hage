@@ -2618,11 +2618,12 @@ daemon halves changed, the page does not reload.
   session, then set the model. The standing text of the hage extensions reaches the model
   through a file, `<hage home>/opencode/standing/<hage session id>.md` (mode 0600), that hage
   writes at each process start and removes at its exit; a resume adds nothing to the
-  transcript. A fork of a session hage created works when its parent is idle. A session hage
-  did not create stays read only: hage's folders cannot see your store. A stop cancels a
-  running turn first, so the row is left idle, and ends the processes under the `opencode acp`
-  (its server, the provider's process and a pty daemon) by pid and start time; the daemon's 30 s
-  sweep and a later daemon end what a dead `opencode acp` left. A Claude Code session that
+  transcript. A fork of a session hage created works when its parent is idle; its first prompt
+  brings OpenCode's `<system-update>` note that the instruction file changed, since a fork has
+  its own file. A session hage did not create stays read only: hage's folders cannot see your
+  store. A stop cancels a running turn first, so the row is left idle, and ends the processes
+  under the `opencode acp` (its server, the provider's process and a pty daemon) by pid and start
+  time; the daemon's 30 s sweep and a later daemon end what a dead `opencode acp` left. A Claude Code session that
   opencode's `claude-agent` provider runs (its transcript and its `claude` process say
   `entrypoint: "opencode"`) is not a claude session in hage: its turns show in the opencode
   session, and hage's claude hook does not load there. Its `hage doctor` group is `opencode`
