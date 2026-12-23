@@ -15,7 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -319,9 +319,9 @@ async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_fai
     await session.stop()
 
 
-async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
-    tmp_path, folder, monkeypatch
-) -> None:
+@pytest.fixture
+async def unrelated() -> AsyncIterator[tuple[int, int]]:
+    """A process that is not hage's, and its child: (pid, child pid)."""
     other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
     try:
         for _ in range(100):
@@ -330,19 +330,50 @@ async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
                 break
             await asyncio.sleep(0.05)
         assert children
-        reaper = processes.Reaper(lambda: tmp_path / "processes.json")
-        async with contextlib.AsyncExitStack() as stack:
-            tree = processes.Tree(reaper, stack, folder)
-            acp = SimpleNamespace(pid=other.pid, returncode=None)
-            with monkeypatch.context() as broken:
-                broken.setattr(processes, "table", lambda: [])
-                await tree.spawned(acp)
-            acp.returncode = 0
-        assert alive(children[0].pid)
+        yield other.pid, children[0].pid
     finally:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(other.pid, signal.SIGKILL)
         other.wait()
+
+
+async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
+    tmp_path, folder, monkeypatch, unrelated
+) -> None:
+    pid, child = unrelated
+    reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+    async with contextlib.AsyncExitStack() as stack:
+        tree = processes.Tree(reaper, stack, folder)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+        with monkeypatch.context() as broken:
+            broken.setattr(processes, "table", lambda: [])
+            await tree.spawned(acp)
+        acp.returncode = 0
+    assert alive(child)
+
+
+async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_spawn(
+    tmp_path, folder, monkeypatch, unrelated
+) -> None:
+    pid, child = unrelated
+    before = processes.table()
+    loop = asyncio.get_running_loop()
+    reaper = processes.Reaper(lambda: tmp_path / "processes.json")
+    async with contextlib.AsyncExitStack() as stack:
+        tree = processes.Tree(reaper, stack, folder)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+
+        def read_while_the_acp_spawns() -> list[processes.Proc]:
+            with monkeypatch.context() as broken:
+                broken.setattr(processes, "table", lambda: [])
+                asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
+            return before
+
+        with monkeypatch.context() as racing:
+            racing.setattr(processes, "table", read_while_the_acp_spawns)
+            await reaper.sweep()
+        acp.returncode = 0
+    assert alive(child), "the PID was another process's when that table was read"
 
 
 async def test_a_sweep_whose_process_read_fails_keeps_the_record_of_a_running_worker(
