@@ -256,7 +256,11 @@ verdict C0 "OpenCode raised its second dialog at the ACP client" 'wait_for "acp_
 wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"; PENDING_SEEN=$?
 ASK2=$(first_ask)
 verdict C1 "hage pending shows the second ask (${ASK2:-none})" '(( PENDING_SEEN == 0 )) && [[ -n "$ASK2" && "$ASK2" != "$ASK1" ]]'
-"$VH" hage allow "$ASK2" > "$OUT/C-allow.txt" 2>&1
+if [[ -n "$ASK2" ]]; then
+  "$VH" hage allow "$ASK2" > "$OUT/C-allow.txt" 2>&1
+else
+  echo "no ask to allow" > "$OUT/C-allow.txt"
+fi
 say "allow: $(tr '\n' ' ' < "$OUT/C-allow.txt")"
 verdict C2 "hage allowed the ask of the foreign session: $(head -1 "$OUT/C-allow.txt")" \
   'grep -q "allow_once" "$OUT/C-allow.txt"'
