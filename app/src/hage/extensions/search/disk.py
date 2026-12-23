@@ -190,6 +190,7 @@ class OnDisk:
         self.upsert = upsert
         self.lock = threading.Lock()
         self.snapshot: dict[str, Any] | None = None
+        self.first_pass = True
         self.busy: set[str] = set()
         self.scanning = False
         self.dirty = False
@@ -288,6 +289,10 @@ class OnDisk:
                 log.exception("search: reading the index set")
 
     def _pass(self) -> None:
+        if self.first_pass:
+            if self.open_index().created:
+                self.forget_reads()
+            self.first_pass = False
         snap = self.listing()
         if snap is None:
             return
