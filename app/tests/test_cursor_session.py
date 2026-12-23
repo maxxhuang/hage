@@ -426,7 +426,7 @@ async def test_the_spawn_starts_with_hages_started_marker_and_its_own_config(
     async def fake_spawn(stack, client, *command, cwd, env, intercept=None):
         seen["command"] = command
         seen["env"] = env
-        return SpawnConn(), SimpleNamespace(stderr=None, pid=None)
+        return SpawnConn(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", fake_spawn)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
@@ -481,7 +481,7 @@ async def test_a_created_session_sends_its_standing_text_and_a_resumed_one_does_
             return SimpleNamespace(stop_reason="end_turn")
 
     async def fake_spawn(stack, client, *command, cwd, env, intercept=None):
-        return SpawnConn(), SimpleNamespace(stderr=None, pid=None)
+        return SpawnConn(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", fake_spawn)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
@@ -521,7 +521,7 @@ async def test_a_session_with_no_mode_runs_in_auto(monkeypatch, tmp_path) -> Non
 
     async def fake_spawn(stack, client, *command, cwd, env, intercept=None):
         seen["command"] = command
-        return SpawnConn(), SimpleNamespace(stderr=None, pid=None)
+        return SpawnConn(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", fake_spawn)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
@@ -545,7 +545,7 @@ async def test_a_created_session_keeps_hages_mode_name_and_its_gate_reads_back(
             pass
 
     async def fake_spawn(stack, client, *command, cwd, env, intercept=None):
-        return SpawnConn(), SimpleNamespace(stderr=None, pid=None)
+        return SpawnConn(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", fake_spawn)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
@@ -642,7 +642,7 @@ async def test_a_spawn_that_never_answers_is_refused_with_its_stderr(monkeypatch
         stderr.feed_data(b"Cannot use this model\n")
         stderr.feed_eof()
         await client.watch_stderr(SimpleNamespace(stderr=stderr))
-        return SilentConn(), SimpleNamespace(stderr=None, pid=None)
+        return SilentConn(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", silent_spawn)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
@@ -675,7 +675,7 @@ async def test_a_session_the_agent_never_answers_is_refused_with_its_stderr(
         stderr.feed_data(b"Session store is locked\n")
         stderr.feed_eof()
         await client.watch_stderr(SimpleNamespace(stderr=stderr))
-        return SilentSession(), SimpleNamespace(stderr=None, pid=None)
+        return SilentSession(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", spawn_with_stderr)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
@@ -710,7 +710,7 @@ async def test_a_session_refused_after_the_handshake_carries_cursors_stderr(
         stderr.feed_data(b"Cannot use this model: gpt-x[reasoning=high]\n")
         stderr.feed_eof()
         await client.watch_stderr(SimpleNamespace(stderr=stderr))
-        return RefusingConn(), SimpleNamespace(stderr=None, pid=None)
+        return RefusingConn(), SimpleNamespace(stderr=None, pid=None, returncode=None)
 
     monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", refusing_spawn)
     adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")

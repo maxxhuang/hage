@@ -623,7 +623,7 @@ class CursorAdapter(AgentAdapter):
         conn, proc = await spawn(
             stack, client, *command, cwd=launch.cwd, env=env, intercept=client.intercept
         )
-        await tree.spawned(proc.pid)
+        await tree.spawned(proc)
         stderr = asyncio.create_task(client.watch_stderr(proc))
         stack.callback(stderr.cancel)
         await _answered(
