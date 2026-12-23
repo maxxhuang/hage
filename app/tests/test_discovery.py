@@ -46,6 +46,8 @@ def test_runs_looks_past_only_the_interpreters_it_is_given():
 def test_the_sweep_asks_lsof_only_about_agents_that_hold_a_live_file(monkeypatch):
     """The query comes from the signatures, so a native binary is asked about by its
     own name, and no fd range hides a lock held at fd 316."""
+    import subprocess
+
     from hage import discovery
     from hage.adapters.base import ProcessSignature
 
@@ -56,13 +58,21 @@ def test_the_sweep_asks_lsof_only_about_agents_that_hold_a_live_file(monkeypatch
     )
     monkeypatch.setattr(
         discovery,
-        "table",
-        lambda: [
-            discovery.Process(7, 1, 5.0, ("bun", "/x/omp")),
-            discovery.Process(8, 1, 5.0, ("agyx",)),
-        ],
+        "_listing",
+        lambda: (
+            [
+                discovery.Process(7, 1, 5.0, ("bun", "/x/omp")),
+                discovery.Process(8, 1, 5.0, ("agyx",)),
+            ],
+            0,
+        ),
     )
-    monkeypatch.setattr(discovery, "_run", lambda argv, timeout: calls.append(argv) or lsof_out)
+    # `lsof` exits 1 when one `-c` command has no process.
+    monkeypatch.setattr(
+        discovery,
+        "_run",
+        lambda argv, timeout: calls.append(argv) or subprocess.CompletedProcess(argv, 1, lsof_out),
+    )
     handles = discovery.sweep(
         [
             ClaudeAdapter().process_signature,
@@ -81,12 +91,15 @@ def test_the_sweep_asks_lsof_only_about_agents_that_hold_a_live_file(monkeypatch
 
 def test_a_swept_process_carries_its_start_never_later_than_it_was(monkeypatch):
     """#798: an agent hage does not drive is judged by when its process started."""
+    import subprocess
     import time
 
     from hage import discovery
 
     out = {"ps": "  42     1    01:05 agy --conversation c1\n", "lsof": ""}
-    monkeypatch.setattr(discovery, "_run", lambda argv, timeout: out[argv[0]])
+    monkeypatch.setattr(
+        discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 0, out[argv[0]])
+    )
     before = time.time()
     [handle] = discovery.sweep([])
     # `etime` 01:05 is between 65 and 66 seconds.
@@ -684,10 +697,14 @@ def test_a_claude_process_that_never_keeps_a_session_is_not_a_session(
 
 def test_a_handle_names_its_parent_so_hage_knows_its_own_agents(monkeypatch):
     """hage runs agents itself; only a process outside its own tree is a second writer."""
+    import subprocess
+
     from hage import discovery
 
     out = "  101     1 00:10 /usr/bin/claude --resume x\n  202   101 00:05 node /x/acp.js\n"
-    monkeypatch.setattr(discovery, "_run", lambda argv, timeout: out)
+    monkeypatch.setattr(
+        discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 0, out)
+    )
     handles = {h.pid: (h.ppid, h.argv) for h in discovery.sweep([])}
     assert handles == {
         101: (1, ("/usr/bin/claude", "--resume", "x")),
@@ -736,14 +753,44 @@ def test_an_omp_session_wrote_when_its_nested_subagent_last_wrote(tmp_path):
 
 
 def test_the_process_table_reads_each_age_from_ps(monkeypatch):
+    import subprocess
+
     from hage import discovery
 
     out = "  7     1 1-02:03:04 /x/bin/hage watch sid\n  8     7 00:00:09 node\n"
-    monkeypatch.setattr(discovery, "_run", lambda argv, timeout: out)
+    monkeypatch.setattr(
+        discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 0, out)
+    )
     assert discovery.table() == [
         discovery.Process(7, 1, 93784, ("/x/bin/hage", "watch", "sid")),
         discovery.Process(8, 7, 9, ("node",)),
     ]
+
+
+def test_a_ps_that_fails_after_printing_its_rows_is_not_read(monkeypatch, tmp_path):
+    import shutil
+
+    from hage import discovery
+
+    (tmp_path / "ps").write_text(f'#!/bin/sh\n{shutil.which("ps")} "$@"\nexit 1\n')
+    (tmp_path / "ps").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    assert discovery.table() is None
+
+
+def test_the_sweep_and_the_process_map_still_read_the_rows_of_a_ps_that_fails(monkeypatch):
+    import subprocess
+
+    from hage import discovery
+
+    out = {"ps": "  7     1 00:10 /usr/bin/claude\n  8     7 00:05 node\n", "lsof": ""}
+    monkeypatch.setattr(
+        discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 1, out[argv[0]])
+    )
+    assert discovery.table() is None
+    assert [h.pid for h in discovery.sweep([])] == [7, 8]
+    assert discovery.processes() == {7: (1, ("/usr/bin/claude",)), 8: (7, ("node",))}
+    assert discovery.parents() == {7: 1, 8: 7}
 
 
 def test_a_long_command_line_is_read_whole_in_a_narrow_terminal(monkeypatch):

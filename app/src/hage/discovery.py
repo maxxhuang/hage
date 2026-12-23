@@ -36,7 +36,7 @@ def sweep(signatures: Iterable[ProcessSignature]) -> list[ProcessHandle]:
     asked = [s for s in signatures if s.live_files]
     commands = sorted({c for s in asked for c in (*s.names, *s.interpreters)})
     listed = time.time()
-    processes = table() or []
+    processes, _ = _listing()
     open_files, cwds = _lsof(commands, lambda name: any(s.holds(name) for s in asked))
     return [
         ProcessHandle(
@@ -71,12 +71,24 @@ class Process(NamedTuple):
 
 
 def table() -> list[Process] | None:
-    """Every process, from one `ps`. None when `ps` does not answer."""
-    out = _run(["ps", "-ww", "-eo", "pid=,ppid=,etime=,args="], PS_TIMEOUT)
-    if not out:
+    """Every process, from one `ps`. None when `ps` does not answer, or exits non-zero: a `ps`
+    cut short prints some rows and then fails."""
+    rows, code = _listing()
+    if code != 0:
+        if code is not None:
+            log.warning("ps exited %s", code)
         return None
+    return rows or None
+
+
+def _listing() -> tuple[list[Process], int | None]:
+    """The rows `ps` printed, and its exit code (None when it did not run). `sweep` and `_ps`
+    still read the rows of a `ps` cut short; only `table()` refuses them (#1018)."""
+    ps = _run(["ps", "-ww", "-eo", "pid=,ppid=,etime=,args="], PS_TIMEOUT)
+    if ps is None:
+        return [], None
     rows = []
-    for line in out.splitlines():
+    for line in ps.stdout.splitlines():
         fields = line.split(maxsplit=3)
         if len(fields) < 4:
             continue
@@ -88,7 +100,7 @@ def table() -> list[Process] | None:
             )
         except ValueError:
             continue
-    return rows
+    return rows, ps.returncode
 
 
 def _elapsed(text: str) -> float:
@@ -101,7 +113,8 @@ def _elapsed(text: str) -> float:
 
 
 def _ps() -> dict[int, tuple[int, tuple[str, ...]]]:
-    return {p.pid: (p.ppid, p.argv) for p in table() or ()}
+    rows, _ = _listing()
+    return {p.pid: (p.ppid, p.argv) for p in rows}
 
 
 def command_is_hage(command: str, kind: str) -> bool:
@@ -159,7 +172,9 @@ def _lsof(
     argv = ["lsof", "-Ffn"]
     for command in commands:
         argv += ["-c", command]
-    out = _run(argv, LSOF_TIMEOUT)
+    # `lsof` exits 1 when one `-c` command has no process, so its exit is no failure.
+    lsof = _run(argv, LSOF_TIMEOUT)
+    out = lsof.stdout if lsof else ""
     held: dict[int, list[str]] = {}
     cwds: dict[int, str] = {}
     pid = fd = None
@@ -180,15 +195,14 @@ def _lsof(
     return held, cwds
 
 
-def _run(argv: list[str], timeout: float) -> str:
+def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess[str] | None:
     """A sweep that cannot see is a sweep that reports nothing, never one that claims
-    the fleet is empty — so a failure here is logged and returns no rows."""
+    the fleet is empty — so a failure here is logged and returns None."""
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         log.warning("%s failed: %s", argv[0], exc)
-        return ""
-    return result.stdout
+        return None
 
 
 def is_alive(pid: int) -> bool:
