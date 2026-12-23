@@ -123,6 +123,8 @@ elif op == "last_users_has":
     print("yes" if any(args[0] in u for u in last.get("users", [])) else "no")
 elif op == "any_users_has":
     print("yes" if any(args[0] in u for r in rows for u in r.get("users", [])) else "no")
+elif op == "last_users_with":
+    print("\n".join(u for u in last.get("users", []) if args[0] in u))
 elif op == "decision_text":
     print(last.get("decision", ["", ""])[1])
 PY
@@ -357,9 +359,9 @@ OLD_ACP=$ACP
 ACP=$(acp_of "$SID")
 bg_prompt F "$SID" "after resume F"
 wait_for 'prompt_ended F' "$WAIT" || setup_fail "the turn after the resume did not end"
-DETAIL="new acp ${ACP:-none} (old $OLD_ACP); same OpenCode session: $([[ "$(row_field "$SID" agentSessionId)" == "$AID" ]] && echo yes || echo no); stopReason=$(stop_reason F); the model saw the first turn: $(fm last_users_has "$PROJ/b-allowed.txt")"
-check F1 "a resume in a new process continues the same session and its conversation" \
-  '[[ -n "$ACP" && "$ACP" != "$OLD_ACP" ]] && [ "$(row_field "$SID" agentSessionId)" = "$AID" ] && [ "$(stop_reason F)" = end_turn ] && [ "$(fm last_users_has "$PROJ/b-allowed.txt")" = yes ]'
+DETAIL="new acp ${ACP:-none} (old $OLD_ACP); same OpenCode session: $([[ "$(row_field "$SID" agentSessionId)" == "$AID" ]] && echo yes || echo no); stopReason=$(stop_reason F); the model saw the first turn: $(fm last_users_has "$PROJ/b-allowed.txt"); a <system-update> message in the conversation: $(fm any_users_has "<system-update>")"
+check F1 "a resume in a new process continues the same session and its conversation, and adds no <system-update> message" \
+  '[[ -n "$ACP" && "$ACP" != "$OLD_ACP" ]] && [ "$(row_field "$SID" agentSessionId)" = "$AID" ] && [ "$(stop_reason F)" = end_turn ] && [ "$(fm last_users_has "$PROJ/b-allowed.txt")" = yes ] && [ "$(fm any_users_has "<system-update>")" = no ]'
 FORK_OUT=$("$VH" hage new --parent "$SID" --start fork --name ocd-fork 2>&1)
 echo "$FORK_OUT" > "$OUT/F-fork.txt"
 FID=$(echo "$FORK_OUT" | tail -1)
@@ -369,7 +371,8 @@ FAID=$(row_field "$FID" agentSessionId)
 bg_prompt Ffork "$FID" "after fork F"
 wait_for 'prompt_ended Ffork' "$WAIT" || setup_fail "the turn of the fork did not end"
 store_row "$FAID" > "$OUT/F-fork-store-row.txt"
-DETAIL="fork $FAID of $AID; fork_session_id=$(store_value "$FAID" fork_session_id); stopReason=$(stop_reason Ffork); the model saw the parent's turn: $(fm last_users_has "$PROJ/b-allowed.txt")"
+fm last_users_with "<system-update>" > "$OUT/F-fork-system-update.txt"
+DETAIL="fork $FAID of $AID; fork_session_id=$(store_value "$FAID" fork_session_id); stopReason=$(stop_reason Ffork); the model saw the parent's turn: $(fm last_users_has "$PROJ/b-allowed.txt"); observed, not checked: a <system-update> message in the fork's first request: $(fm last_users_has "<system-update>") (F-fork-system-update.txt)"
 check F2 "a fork is a new session with fork_session_id set, and it continues the parent's conversation" \
   '[[ "$FAID" == ses_* && "$FAID" != "$AID" ]] && [ "$(store_value "$FAID" fork_session_id)" = "$AID" ] && [ "$(stop_reason Ffork)" = end_turn ] && [ "$(fm last_users_has "$PROJ/b-allowed.txt")" = yes ]'
 

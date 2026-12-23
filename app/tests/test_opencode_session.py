@@ -95,6 +95,44 @@ async def test_the_standing_text_is_a_private_file_for_the_life_of_the_process(r
     assert not os.path.exists(path)
 
 
+async def test_a_resume_names_the_same_standing_file_as_the_create(rig: Rig) -> None:
+    """OpenCode adds a message to the conversation when the path of an instructions file changes,
+    so every process of one hage session names one path, and the text is written again."""
+    first = await rig.create(mode="auto", standing="First text.")
+    agent_id = first.agent_session_id
+    await first.stop()
+    resumed = await rig.adapter.resume_session(
+        agent_session_id=agent_id,
+        cwd=str(rig.root / "work"),
+        mode="auto",
+        config=None,
+        on_update=rig.frames.append,
+        standing="Second text.",
+        hage_session_id="hage-1",
+    )
+    rig.sessions.append(resumed)
+    first_env, second_env = rig.fact("env")
+    [first_path] = json.loads(first_env["OPENCODE_CONFIG_CONTENT"])["instructions"]
+    [second_path] = json.loads(second_env["OPENCODE_CONFIG_CONTENT"])["instructions"]
+    assert first_path == second_path
+    assert Path(second_path).name == "hage-1.md"
+    assert Path(second_path).read_text() == "Second text."
+    assert stat.S_IMODE(os.stat(second_path).st_mode) == 0o600
+    await resumed.stop()
+    assert not os.path.exists(second_path)
+
+
+async def test_a_standing_file_that_a_dead_process_left_is_written_again(rig: Rig) -> None:
+    stale = rig.root / "hage" / "opencode" / "standing" / "hage-1.md"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("left by a process that died")
+    stale.chmod(0o644)
+    session = await rig.create(mode="auto", standing="Fresh text.")
+    assert stale.read_text() == "Fresh text."
+    assert stat.S_IMODE(os.stat(stale).st_mode) == 0o600
+    await session.stop()
+
+
 async def test_a_prompt_streams_the_turn_and_returns_its_stop_reason(rig: Rig) -> None:
     session = await rig.create()
     assert await session.prompt("hello") == "end_turn"

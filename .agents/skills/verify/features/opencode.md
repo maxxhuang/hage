@@ -73,5 +73,5 @@ On main at ef745f8 (before #1013) it fails at step A: `hage new --agent opencode
 - `vh` refuses `session.takeOver`, so "hage never ends the service" is proven by a daemon test, not by this walk.
 - The first turn of a new home downloads `opencode-pty` into `XDG_CACHE_HOME` (a few seconds, needs the network).
 - The model of a session is `provider/model` (`hvfake/scripted`). `hage doctor` warns `opencode-login` in the walk: a provider that a config file sets is not in the credential table, and the warning says so. Never report it as a failure.
-- A resumed session gets a `<system-update>` user message about its standing-text file, since each acp process writes a new one. It is in the model's request, so a walk that counts user messages sees it.
+- A resume adds no `<system-update>` message: the standing file has one name for each hage session (F1 checks it). A fork has its own hage session id, so its first request holds one that names the old and the new file (F2 records it in `F-fork-system-update.txt`, not as a check). A mode change to `plan` adds a `<system-update>` message with OpenCode's own plan-mode text. A walk that counts user messages sees these.
 - `hage discover` in an instance also counts the user's own `claude` and `cursor-agent` processes as unmatched. Do not report them as part of this walk.

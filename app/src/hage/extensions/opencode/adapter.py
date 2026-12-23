@@ -22,6 +22,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shlex
 import shutil
 import time
@@ -178,6 +179,7 @@ QUESTION_TOOL = "question"
 # A session hage created is hidden from discovery this long: its row is in hage's store from
 # `session/new`, and the daemon binds it only after the create returns.
 CREATE_GRACE = 30.0
+SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 GATED_NOTE = (
     "OpenCode asks before every tool except its question tool. Deny ends the whole turn, not just"
     " the call; Allow and Deny are the only answers, and hage never saves an always"
@@ -491,7 +493,7 @@ class OpencodeAdapter(AgentAdapter):
         stack = AsyncExitStack()
         try:
             self.home.make()
-            standing_file = _write_standing(self.home, standing, stack)
+            standing_file = _write_standing(self.home, standing, launch.hage_session_id, stack)
             launch = replace(launch, standing_file=standing_file)
             link, client = await self._connect(stack, launch, on_update, on_permission)
             agent_session_id, reply = await attach(link.conn, client)
@@ -884,15 +886,21 @@ def _no_intercept(_: dict[str, Any]) -> None:
     return None
 
 
-def _write_standing(home: OpencodeHome, text: str | None, stack: AsyncExitStack) -> Path | None:
+def _write_standing(
+    home: OpencodeHome, text: str | None, hage_session_id: str | None, stack: AsyncExitStack
+) -> Path | None:
     """The standing text in a file for the life of the process: `instructions` of the content
-    config names it, and OpenCode reads it at each prompt."""
+    config names it, and OpenCode reads it at each prompt. The name is the hage session's, so a
+    resume names the same path: OpenCode adds a message to the conversation when the path of an
+    instructions file changes. Two processes of one hage session never run at once."""
     if not text:
         return None
     home.standing.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = home.standing / f"{uuid.uuid4().hex}.md"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    name = hage_session_id if hage_session_id and SAFE_NAME.fullmatch(hage_session_id) else None
+    path = home.standing / f"{name or uuid.uuid4().hex}.md"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
+        os.fchmod(f.fileno(), 0o600)
         f.write(text)
     stack.callback(path.unlink, missing_ok=True)
     return path

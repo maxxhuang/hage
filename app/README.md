@@ -2612,12 +2612,17 @@ daemon halves changed, the page does not reload.
   whole OpenCode turn, not only the call. OpenCode's `question` tool reaches you as a Question
   ask. A prompt during a turn is a steer, or waits in hage's queue; `hage cancel` gives the
   queued texts back. `--model provider/model`, `--set effort=<level>` and `session.setConfig`
-  set the model and effort, and hage states them again at each resume. A fork of a session
-  hage created works when its parent is idle. A session hage did not create stays read only:
-  hage's folders cannot see your store. A stop cancels a running turn first, so the row is
-  left idle, and ends the processes under the `opencode acp` (its server, the provider's
-  process and a pty daemon) by pid and start time; the daemon's 30 s sweep and a later daemon
-  end what a dead `opencode acp` left. Its `hage doctor` group is `opencode` (`opencode`,
+  set the model and effort, and hage states them again at each resume. In a new OpenCode
+  home the first session may refuse `claude-agent/<model>` as unknown: OpenCode saves that
+  provider's model list only after one session has run there (about 10 s), so start one
+  session, then set the model. The standing text of the hage extensions reaches the model
+  through a file, `<hage home>/opencode/standing/<hage session id>.md` (mode 0600), that hage
+  writes at each process start and removes at its exit; a resume adds nothing to the
+  transcript. A fork of a session hage created works when its parent is idle. A session hage
+  did not create stays read only: hage's folders cannot see your store. A stop cancels a
+  running turn first, so the row is left idle, and ends the processes under the `opencode acp`
+  (its server, the provider's process and a pty daemon) by pid and start time; the daemon's 30 s
+  sweep and a later daemon end what a dead `opencode acp` left. Its `hage doctor` group is `opencode` (`opencode`,
   `opencode-db`, `opencode-store`, `opencode-login`): `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
   (hage then reads on); `opencode-login` warns when hage's store has no active sign-in, and

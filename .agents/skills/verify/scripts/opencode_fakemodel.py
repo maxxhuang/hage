@@ -5,7 +5,7 @@ first line of stdout. Rules on the last user message of a request that offers to
 `RUN:<cmd>` answers one `shell` tool call; `ASK:` answers one `question` tool call; after a tool
 result it answers `done: <output head>`; any other request gets the text `ok`. Each request adds a
 line to the log: the decision, the requested model, the offered tool names (`offered`) and the
-texts of the user messages (`users`).
+texts of the user messages (`users`, cut to 200 characters except a `<system-update>` message).
 """
 
 import http.server
@@ -51,10 +51,12 @@ def decide(body):
     return ("text", "ok")
 
 
+def clip(text):
+    return text if text.startswith("<system-update>") else text[:200]
+
+
 def log_line(body, decision):
-    users = [
-        text_of(m.get("content"))[:200] for m in body.get("messages", []) if m.get("role") == "user"
-    ]
+    users = [clip(text_of(m.get("content"))) for m in body.get("messages", []) if m.get("role") == "user"]
     offered = ",".join(sorted(t.get("function", {}).get("name", "?") for t in body.get("tools") or []))
     return {
         "t": time.time(),

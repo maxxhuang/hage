@@ -185,9 +185,9 @@ access. The points below say what hage protects, and what it stores, opens and r
   OpenCode's own rules decide (by default no tool asks, measured on v2.6.6). A Deny ends the whole
   OpenCode turn, not only the call. The policy is fixed when the process starts, so a change
   between `auto` and a gated mode is refused. The policy is an `experimental.` OpenCode setting,
-  which a later OpenCode can change. The standing text is in a file of mode 0600 in
-  `<hage home>/opencode/standing/`, which the config's `instructions` names, for the life of the
-  process. The doctor tells whether hage's store has a sign-in by a read-only SQLite query that
+  which a later OpenCode can change. The standing text is in a file of mode 0600, named for the hage
+  session, in `<hage home>/opencode/standing/`. The config's `instructions` names it. hage writes it
+  at each process start and removes it when the process ends. The doctor tells whether hage's store has a sign-in by a read-only SQLite query that
   reads no credential value. The `claude-agent` provider runs your `claude` with your Claude Code
   sign-in, and Claude Code writes its own transcripts under `~/.claude/projects/` (measured).
 - **OpenCode processes.** Each `opencode acp` starts its own server, the provider's process and a
