@@ -122,6 +122,46 @@ def test_the_command_and_the_pane_come_from_the_adapter(monkeypatch):
     assert t["resume"] is None and t["pane"] is None
 
 
+@pytest.fixture
+def web_home(tmp_path):
+    """hage web reading an instance whose home is not the default one."""
+    from hage.paths import Paths
+    from hage.web import terminal
+
+    before = list(terminal._home)
+    paths = Paths.resolve(tmp_path / "instance", ledger=tmp_path / "ledger")
+    terminal.use_home(paths)
+    yield paths
+    terminal._home[:] = before
+    terminal._adapters.cache_clear()
+
+
+def test_a_session_in_the_opencode_store_of_the_instance_gets_no_terminal_command(
+    web_home, monkeypatch
+):
+    """hage's own store is not the user's: `opencode -s` finds a session only in the user's.
+    hage web decides from the session's path: it never opens a store on its loop."""
+    import sqlite3
+
+    from hage.extensions.opencode.home import OpencodeHome
+
+    def opened(*_args, **_kwargs):
+        raise AssertionError("hage web opened a store")
+
+    monkeypatch.setattr(sqlite3, "connect", opened)
+    ours_path = f"{OpencodeHome.under(web_home.home).store}/ses_ours"
+    ours = terminal_for(
+        row(agent="opencode", agentSessionId="ses_ours", transcript=ours_path), {}, {}
+    )
+    theirs = terminal_for(
+        row(agent="opencode", agentSessionId="ses_theirs", transcript="/u/opencode.db/ses_theirs"),
+        {},
+        {},
+    )
+    assert ours["resume"] is None
+    assert theirs["resume"]["command"] == "cd /work && opencode -s ses_theirs"
+
+
 class FakeRun:
     def __init__(self, agents, server="0.9.3"):
         self.agents = agents

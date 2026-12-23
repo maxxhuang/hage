@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
 import stat
@@ -131,6 +132,22 @@ async def test_the_folder_and_file_work_of_a_create_never_runs_on_the_daemon_loo
     assert len(ran_on) == 2 and loop_thread not in ran_on
 
 
+async def test_the_store_lookup_of_a_fork_never_runs_on_the_daemon_loop(
+    rig: Rig, monkeypatch
+) -> None:
+    parent = await rig.create(mode="auto")
+    loop_thread = threading.get_ident()
+    ran_on: list[int] = []
+    real = rig.adapter._owns
+    monkeypatch.setattr(
+        rig.adapter, "_owns", lambda *args: ran_on.append(threading.get_ident()) or real(*args)
+    )
+    source = ForkSource(parent.agent_session_id, str(rig.root / "work"), "unused", busy=False)
+    child = await rig.adapter.fork_session(parent=source, mode="auto", on_update=rig.frames.append)
+    rig.sessions.append(child)
+    assert len(ran_on) == 1 and loop_thread not in ran_on
+
+
 async def test_a_prompt_streams_the_turn_and_returns_its_stop_reason(rig: Rig) -> None:
     session = await rig.create()
     assert await session.prompt("hello") == "end_turn"
@@ -185,6 +202,72 @@ async def test_a_cancel_ends_the_turn_and_gives_back_what_was_queued(rig: Rig) -
     assert await held == "cancelled"
     assert [await q for q in queued] == ["cancelled", "cancelled"]
     assert rig.prompts() == ["hold"]
+
+
+async def prompt_two_and_drop_the_first_caller(session, rig: Rig):
+    """A turn is held, and two prompts are queued behind it; the caller of the first queued
+    prompt is cancelled (a dropped connection, a timeout)."""
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: rig.prompts() == ["hold"], "the prompt")
+    gone = asyncio.ensure_future(session.prompt("gone"))
+    kept = asyncio.ensure_future(session.prompt("kept"))
+    await until(lambda: len(session._queue) == 2, "both queued")
+    gone.cancel()
+    await asyncio.gather(gone, return_exceptions=True)
+    return held, kept
+
+
+async def test_a_cancel_still_reaches_the_process_after_a_queued_caller_was_cancelled(
+    rig: Rig,
+) -> None:
+    session = await rig.create(mode="auto")
+    held, kept = await prompt_two_and_drop_the_first_caller(session, rig)
+    assert await session.cancel() == ["kept"]
+    assert await held == "cancelled"
+    assert await kept == "cancelled"
+    assert len(rig.sent("session/cancel")) == 1
+    assert rig.prompts() == ["hold"]
+
+
+async def test_a_stop_still_ends_the_process_after_a_queued_caller_was_cancelled(rig: Rig) -> None:
+    session = await rig.create(mode="auto")
+    held, kept = await prompt_two_and_drop_the_first_caller(session, rig)
+    await session.stop()
+    assert await held == "cancelled"
+    assert await kept == "cancelled"
+    methods = [e.get("method") or e.get("fake") for e in rig.entries()]
+    assert methods.index("session/cancel") < methods.index("eof")
+    assert rig.prompts() == ["hold"]
+
+
+async def test_a_queued_text_whose_caller_was_cancelled_is_never_sent(rig: Rig) -> None:
+    session = await rig.create(mode="auto")
+    held, kept = await prompt_two_and_drop_the_first_caller(session, rig)
+    assert await session.steer("go") is True
+    assert await held == "end_turn"
+    assert await kept == "end_turn"
+    assert rig.prompts() == ["hold", "kept"]
+    await session.stop()
+
+
+async def test_cancel_and_stop_still_end_a_turn_whose_caller_was_cancelled(rig: Rig) -> None:
+    unretrieved: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda loop, context: unretrieved.append(context["message"])
+    )
+    session = await rig.create(mode="auto")
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: rig.prompts() == ["hold"], "the prompt")
+    held.cancel()
+    await asyncio.gather(held, return_exceptions=True)
+    await session.cancel()
+    await until(lambda: not session.in_turn, "the turn to end")
+    assert len(rig.sent("session/cancel")) == 1
+    assert await session.prompt("next") == "end_turn"
+    await session.stop()
+    gc.collect()
+    assert unretrieved == []
+    assert "eof" in [e.get("fake") for e in rig.entries()]
 
 
 async def test_the_gate_offers_allow_and_deny_and_nothing_else(rig: Rig) -> None:

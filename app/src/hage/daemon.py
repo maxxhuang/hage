@@ -5430,7 +5430,7 @@ class Daemon:
             )
         if params.get("cwd") not in (None, parent.cwd):
             raise OperationUnavailable(f"a fork starts in its parent's directory, {parent.cwd}")
-        path = self._read_path(parent)
+        path = await asyncio.to_thread(self._read_path, parent)
         if not parent.agent_session_id or not path:
             raise OperationUnavailable(
                 f"nothing to fork yet: {parent.session_id} has no conversation on disk"

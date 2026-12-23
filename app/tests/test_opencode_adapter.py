@@ -971,12 +971,10 @@ def test_only_a_session_outside_hages_store_has_a_terminal_command(stores):
     stores.own.session("ses_ours")
     stores.user.session("ses_theirs")
     adapter = stores.adapter
-    assert adapter.resume_argv({"agentSessionId": "ses_ours"}) is None
-    assert adapter.resume_argv({"agentSessionId": "ses_theirs"}) == [
-        "opencode",
-        "-s",
-        "ses_theirs",
-    ]
+    ours = {"agentSessionId": "ses_ours", "transcript": adapter.read_path_for("ses_ours")}
+    theirs = {"agentSessionId": "ses_theirs", "transcript": adapter.read_path_for("ses_theirs")}
+    assert adapter.resume_argv(ours) is None
+    assert adapter.resume_argv(theirs) == ["opencode", "-s", "ses_theirs"]
 
 
 def test_a_session_that_is_still_being_created_is_not_listed_until_the_grace_ends(stores):

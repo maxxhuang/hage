@@ -239,21 +239,28 @@ class OpencodeSession(SpawnedProcess):
         return await waiting.done
 
     def _start_next(self) -> None:
-        if self._current is not None or not self._queue or self._dead:
+        if self._current is not None or self._dead:
             return
-        self._current = self._queue.popleft()
-        self._running = asyncio.ensure_future(self._run(self._current))
+        while self._queue:
+            waiting = self._queue.popleft()
+            if not waiting.done.done():
+                self._current = waiting
+                self._running = asyncio.ensure_future(self._run(waiting))
+                return
 
     async def _run(self, waiting: _Waiting) -> None:
+        # A caller that was cancelled left its future done: nobody is left to tell.
         try:
             reply = await self._conn.prompt(
                 session_id=self._agent_session_id,
                 prompt=[TextContentBlock(type="text", text=waiting.text)],
             )
         except Exception as exc:
-            waiting.done.set_exception(prompt_error(exc))
+            if not waiting.done.done():
+                waiting.done.set_exception(prompt_error(exc))
         else:
-            waiting.done.set_result(str(reply.stop_reason))
+            if not waiting.done.done():
+                waiting.done.set_result(str(reply.stop_reason))
         finally:
             if not waiting.done.done():
                 waiting.done.cancel()
@@ -285,8 +292,9 @@ class OpencodeSession(SpawnedProcess):
         not_sent = []
         while self._queue:
             waiting = self._queue.popleft()
-            not_sent.append(waiting.text)
-            waiting.done.set_result("cancelled")
+            if not waiting.done.done():
+                not_sent.append(waiting.text)
+                waiting.done.set_result("cancelled")
         return not_sent
 
     async def set_mode(self, mode: str) -> None:

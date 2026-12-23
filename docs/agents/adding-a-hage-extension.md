@@ -890,8 +890,9 @@ Add the point to the host first, in its own commit, then build the extension on 
   session's own `activity_at`, else `plain(stat, wal)`; None when the file is not there. Key a
   cache of a session on it, so a write to another session of the store does not make it stale.
   Level 132 adds the process helpers to `hage.agent_api`: `Proc` and `ProcessKey` (a process by its
-  PID and its start time), `process_table`, `descendants_of`, `still_running`, `end_processes`, and
-  `read_process_record` / `write_process_record` for a record of the processes an agent started.
+  PID and its start time), `process_table`, `descendants_of`, `still_running`, `end_processes`,
+  `PROCESS_LIST_TIMEOUT` (the seconds a `ps` read may take), and `read_process_record` /
+  `write_process_record` for a record of the processes an agent started.
   An agent that starts child processes records them while its own process lives and ends what is
   left after it exits, each only while its PID, start time and command still match (concern 43).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
