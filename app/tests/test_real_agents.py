@@ -3350,6 +3350,7 @@ async def test_a_cursor_session_is_created_gated_and_resumed_in_a_new_process(
     session = await adapter().create_session(
         cwd=str(workdir),
         mode="default",
+        config={"model": CURSOR_TEST_MODEL},
         on_update=frames.append,
         on_permission=gate,
         hage_session_id="cursor-real",
@@ -3372,7 +3373,7 @@ async def test_a_cursor_session_is_created_gated_and_resumed_in_a_new_process(
         agent_session_id=chat_id,
         cwd=str(workdir),
         mode="default",
-        config={},
+        config={"model": CURSOR_TEST_MODEL},
         on_update=frames.append,
         on_permission=gate,
         hage_session_id="cursor-real",
@@ -3413,6 +3414,7 @@ async def test_a_cursor_plan_is_a_question_and_its_approval_is_accepted(
     session = await built.create_session(
         cwd=str(workdir),
         mode="plan",
+        config={"model": CURSOR_TEST_MODEL},
         on_update=lambda frame: None,
         on_permission=gate,
         hage_session_id="cursor-plan-real",
@@ -3453,6 +3455,7 @@ async def test_a_cursor_shell_ask_denied_is_not_run(isolated, workdir) -> None:
     session = await built.create_session(
         cwd=str(workdir),
         mode="default",
+        config={"model": CURSOR_TEST_MODEL},
         on_update=lambda frame: None,
         on_permission=gate,
         hage_session_id="cursor-deny-real",
@@ -3497,6 +3500,7 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
     first = await adapter().create_session(
         cwd=str(workdir),
         mode="default",
+        config={"model": CURSOR_TEST_MODEL},
         on_update=lambda frame: None,
         on_permission=allow,
         hage_session_id="cursor-store-real",
@@ -3523,7 +3527,7 @@ async def test_a_created_cursor_chat_reads_its_turns_from_its_store_and_after_a_
         agent_session_id=chat_id,
         cwd=str(workdir),
         mode="default",
-        config={},
+        config={"model": CURSOR_TEST_MODEL},
         on_update=lambda frame: None,
         on_permission=allow,
         hage_session_id="cursor-store-real",
@@ -3571,6 +3575,7 @@ async def test_a_cursor_plan_rejected_is_a_question_and_the_turn_ends(
     session = await built.create_session(
         cwd=str(workdir),
         mode="plan",
+        config={"model": CURSOR_TEST_MODEL},
         on_update=lambda frame: None,
         on_permission=gate,
         hage_session_id="cursor-plan-reject-real",

@@ -80,15 +80,22 @@ def option(option_id: str, kind: str) -> PermissionOption:
     return PermissionOption(option_id=option_id, name=option_id, kind=kind)
 
 
-def test_the_root_flags_go_before_acp() -> None:
-    assert cursor_session.argv("cursor-agent", True, None) == ("cursor-agent", "acp")
-    assert cursor_session.argv("cursor-agent", False, None) == (
+@pytest.mark.parametrize(
+    ("mode", "flag"),
+    [
+        ("default", "--trust"),
+        ("plan", "--trust"),
+        ("auto", "--force"),
+        ("bypassPermissions", "--force"),
+    ],
+)
+def test_the_root_flags_go_before_acp(mode: str, flag: str) -> None:
+    """Without a trust flag, `session/new` fails in a folder Cursor has not trusted (#1057)."""
+    _, gate_on = cursor_session.resolve_mode(mode)
+    assert cursor_session.argv("cursor-agent", gate_on, None) == ("cursor-agent", flag, "acp")
+    assert cursor_session.argv("cursor-agent", gate_on, "gpt-5.5") == (
         "cursor-agent",
-        "--force",
-        "acp",
-    )
-    assert cursor_session.argv("cursor-agent", True, "gpt-5.5") == (
-        "cursor-agent",
+        flag,
         "--model",
         "gpt-5.5",
         "acp",

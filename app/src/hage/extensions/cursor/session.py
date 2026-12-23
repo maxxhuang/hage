@@ -2,9 +2,11 @@
 
 Cursor's own flags are fixed when the process starts. `--force` (before `acp`) turns the
 ACP gate off, so the gate is set on argv and a live change of it is refused, as omp's.
-`--model` is set on argv too; a live model or effort change is ACP's `set_config_option`,
-which writes the config folder of this process (hage's own, `adapter.config_dir`), never the
-user's `~/.cursor`.
+A gated process starts with `--trust`: without it, `session/new` fails in a folder that
+Cursor has not trusted. `--trust` writes a lasting trust marker in Cursor's data folder
+(`$CURSOR_DATA_DIR`, else `~/.cursor`); `--force` trusts the folder for its process only. `--model` is set on argv too; a live model or effort change is ACP's
+`set_config_option`, which writes the config folder of this process (hage's own,
+`adapter.config_dir`), never the user's `~/.cursor`.
 """
 
 from __future__ import annotations
@@ -118,7 +120,7 @@ def argv(command: str, gate_on: bool, model: str | None) -> tuple[str, ...]:
     """The root flags go before `acp`, which is where cursor-agent reads them."""
     return (
         command,
-        *(() if gate_on else ("--force",)),
+        "--trust" if gate_on else "--force",
         *(("--model", model) if model else ()),
         "acp",
     )
