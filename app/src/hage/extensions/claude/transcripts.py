@@ -32,13 +32,23 @@ from hage.agent_api import (
     whole,
 )
 
+# `CLAUDE_CODE_ENTRYPOINT` as OpenCode's `claude-agent` provider sets it. Claude Code writes it as
+# `entrypoint` on each transcript record that has a `cwd` and in its heartbeat file (2.1.311).
+OPENCODE_ENTRYPOINT = "opencode"
+
+
+def driven_by_opencode(record: dict[str, Any]) -> bool:
+    return record.get("entrypoint") == OPENCODE_ENTRYPOINT
+
 
 def claude_identity(path: str) -> tuple[str | None, str | None]:
     """`sessionId` is in the first record; `cwd` is not, and the directory slug cannot
     be reversed — the encoding replaces `.` and `_` as well as `/`. So read on until a
-    record carries a real one."""
+    record carries a real one. A head written by OpenCode's provider names no session."""
     session_id = cwd = None
     for record in head_records(path, limit=24):
+        if driven_by_opencode(record):
+            return None, None
         session_id = session_id or record.get("sessionId") or record.get("session_id")
         cwd = cwd or record.get("cwd")
         if session_id and cwd:

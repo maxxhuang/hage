@@ -2584,7 +2584,10 @@ daemon halves changed, the page does not reload.
   also one whose own private server was killed; only the next service start continues such a
   turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
   command has no `--standalone`, so it opens the session in the user's shared service. hage itself
-  creates, prompts and resumes no opencode session yet (#1013). Its `hage doctor` group is
+  creates, prompts and resumes no opencode session yet (#1013). A Claude Code session that
+  opencode's `claude-agent` provider runs (its transcript and its `claude` process say
+  `entrypoint: "opencode"`) is not a claude session in hage: its turns show in the opencode
+  session, and hage's claude hook does not load there. Its `hage doctor` group is
   `opencode` (`opencode`, `opencode-db`, `opencode-store`): `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
   (hage then reads on). `hage extensions off opencode` switches it off at the next daemon start.
