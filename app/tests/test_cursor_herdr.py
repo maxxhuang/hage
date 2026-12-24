@@ -7,6 +7,7 @@ Measured on cursor-agent 2026.11.30-6facbbb (`docs/research/cursor-herdr.md`).
 from __future__ import annotations
 
 import subprocess
+import threading
 
 import pytest
 from conftest import call, running_daemon
@@ -226,7 +227,15 @@ def test_the_join_feature_needs_herdr_and_the_integration(adapter):
 async def test_a_pane_start_with_no_prompt_says_when_herdr_will_not_name_its_chat(
     paths, adapter, monkeypatch, named
 ):
-    monkeypatch.setattr(adapter, "herdr_names_sessions", lambda: named)
+    asked: list[int] = []
+
+    def names() -> bool:
+        asked.append(threading.get_ident())
+        return named
+
+    monkeypatch.setattr(adapter, "herdr_names_sessions", names)
     async with running_daemon(paths, adapter, adapters={"cursor": adapter}):
         made = await call(paths, "session.new", {"agent": "cursor", "cwd": "/w", "runsIn": "pane"})
     assert ("hage doctor" in made.get("paneNote", "")) is not named
+    # It runs `herdr integration status`: never on the daemon loop.
+    assert len(asked) == 1 and threading.get_ident() not in asked
