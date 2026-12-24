@@ -253,5 +253,9 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 server = Server(("127.0.0.1", 0), Handler)
+# 49374 is the user's OpenCode service port; vh refuses an instance that listens on it.
+while server.server_address[1] == 49374:
+    taken, server = server, Server(("127.0.0.1", 0), Handler)
+    taken.server_close()
 print(server.server_address[1], flush=True)
 server.serve_forever()

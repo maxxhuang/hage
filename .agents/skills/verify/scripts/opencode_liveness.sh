@@ -137,14 +137,37 @@ sweep_and_read() {
   say "$step sweep $n: $(grep -e 'newly adopted' -e opencode "$OUT/$step-discover-$n.txt" | sed 's/^ *//' | paste -sd ';' -) | state: $STATE"
 }
 
+# The live opencode processes hage's scan would count that do not have this instance's HOME
+# (other walks, the user's own): the scan counts machine-wide.
+outside_opencode() {
+  "$PY" - "$HV_ROOT" <<'PY'
+import subprocess, sys
+from hage import discovery
+from hage.agent_api import ProcessHandle
+from hage.extensions.opencode.processes import NAMES, OpencodeSignature
+signature = OpencodeSignature(names=NAMES)
+count = 0
+for p in discovery.table() or []:
+    if not signature.matches(ProcessHandle(pid=p.pid, argv=p.argv)):
+        continue
+    env = subprocess.run(["ps", "eww", "-ww", "-o", "command=", "-p", str(p.pid)], capture_output=True, text=True).stdout
+    count += f" HOME={sys.argv[1]}/" not in env
+print(count)
+PY
+}
+
 unmatched_check() {
-  local id="$1" step="$2" file="$OUT/$1-discover.txt" said
+  local id="$1" step="$2" file="$OUT/$1-discover.txt" said count outside after
+  outside=$(outside_opencode)
   "$VH" hage discover > "$file" 2>&1
+  after=$(outside_opencode)
+  (( after > outside )) && outside=$after
   said=$(grep -i 'opencode process(es) could not be matched' "$file" | sed 's/^ *//')
-  if [[ -z "$said" ]]; then
-    echo "PASS $id $step: hage discover names no unmatched live opencode process"
+  count=${said%% *}
+  if (( ${count:-0} <= outside )); then
+    echo "PASS $id $step: hage discover names no unmatched live opencode process of this instance (${count:-0} unmatched, $outside outside it)"
   else
-    echo "FAIL $id $step: hage discover says \"$said\""
+    echo "FAIL $id $step: hage discover says \"$said\", with $outside outside this instance"
     FAILS=$((FAILS + 1))
   fi
 }
@@ -300,8 +323,10 @@ JSON
 say "scripted model: pid $FAKEMODEL_PID, port $MODEL_PORT"
 
 # --- A: a turn in the shared service ---------------------------------------------------------
-SERVICE_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
-[[ "$SERVICE_PORT" != 49374 ]] || setup_fail "the free port is OpenCode's default port"
+SERVICE_PORT=49374
+while [[ "$SERVICE_PORT" == 49374 ]]; do
+  SERVICE_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+done
 oc 30 service set port "$SERVICE_PORT" > "$OUT/service-set.txt" 2>&1 || setup_fail "service set port; see $OUT/service-set.txt"
 [[ "$(oc 30 service get port 2>/dev/null | tr -d '[:space:]')" == "$SERVICE_PORT" ]] || setup_fail "service get port is not $SERVICE_PORT"
 SERVICE_STARTED=1

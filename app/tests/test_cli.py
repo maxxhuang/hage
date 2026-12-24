@@ -187,6 +187,27 @@ async def test_show_numbers_the_questions_and_names_hage_answer(
     assert f"hage answer {ask_id} 1=<choice>" in out
 
 
+async def test_show_of_an_observe_only_ask_names_no_hage_answer(
+    daemon: Daemon, paths: Paths, adapter, capsys
+):
+    await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+    asyncio.ensure_future(
+        adapter.created[-1].request_permission(
+            {"toolCallId": "q1", "kind": "other", "title": "question", "rawInput": {}}, []
+        )
+    )
+    for _ in range(200):
+        if daemon.store.pending_asks():
+            break
+        await asyncio.sleep(0.01)
+    ask_id = daemon.store.pending_asks()[0].ask_id
+    assert await _main(["--home", str(paths.home), "show", ask_id]) == 0
+    out = capsys.readouterr().out
+    assert "answer with" not in out
+    assert "hage allow" not in out and "hage deny" not in out
+    assert "answer it at the agent's own dialog" in out
+
+
 async def test_answer_maps_numbers_to_questions_and_keeps_own_words(
     daemon: Daemon, paths: Paths, adapter, capsys
 ):
