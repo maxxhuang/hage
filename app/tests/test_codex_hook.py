@@ -519,13 +519,14 @@ async def test_at_the_deadline_codex_s_dialog_decides_and_its_events_give_the_re
 ) -> None:
     deadline(paths, 0.2)
     async with running_daemon(paths, adapter, adapters=codex) as d:
-        task, ask = await asking(paths)
-        assert (await asyncio.wait_for(task, 2))["stdout"] is None
-        ended = d.store.get_ask(ask["askId"])
+        await call(paths, "hook.permission", sent(pre()))
+        reply = await asyncio.wait_for(call(paths, "hook.permission", sent(permission())), 2)
+        assert reply["stdout"] is None
+        (ended,) = [a for r in d.store.list() for a in d.store.asks_for_session(r.session_id)]
         assert (ended.state, ended.ended_by) == ("cancelled", "policy")
         assert ended.note == "no answer in 0.2 s; codex's own dialog or reviewer decides"
         await call(paths, "hook.permission", sent(post()))
-        assert d.store.get_ask(ask["askId"]).result == "ran"
+        assert d.store.get_ask(ended.ask_id).result == "ran"
 
 
 async def test_the_deadline_is_60_s_until_changed(paths, adapter, codex) -> None:

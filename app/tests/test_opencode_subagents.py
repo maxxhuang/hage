@@ -55,12 +55,16 @@ def foreground_call(call_id: str, command: str, at: int) -> dict[str, Any]:
     return tool(call_id, "shell", {"command": command}, meta, at, "out\n")
 
 
-def subagent_result(db: Db, sid: str, mid: str, at: int, child: str, state: str) -> None:
+def subagent_result(
+    db: Db, sid: str, mid: str, at: int, child: str, state: str, body: str = "child done"
+) -> None:
     text = (
         f'<background-result kind="subagent" sessionID="{child}" state="{state}"'
-        f' description="child task">\nchild done\n</background-result>'
+        f' description="child task">\n{body}\n</background-result>'
     )
-    meta = {"source": "subagent", "childID": child, "agent": "General", "state": "completed"}
+    meta = {"source": "subagent", "childID": child, "agent": "General", "state": state}
+    if state == "running":
+        meta["state"] = "completed"
     db.message(sid, mid, "synthetic", {"metadata": meta, "text": text}, at)
 
 
@@ -71,9 +75,11 @@ def shell_result(
     at: int,
     shell_id: str,
     state: str,
-    exit_code: int,
+    exit_code: int | None,
     out: str,
     command: str = "sleep 8; echo x",
+    description: str | None = "",
+    signal: str | None = None,
 ) -> None:
     text = (
         f'<background-result kind="shell" id="{shell_id}" state="{state}"'
@@ -85,9 +91,14 @@ def shell_result(
         "jobID": shell_id,
         "state": state,
         "truncated": False,
-        "exit": exit_code,
     }
-    data = {"metadata": meta, "text": text, "description": command}
+    if exit_code is not None:
+        meta["exit"] = exit_code
+    if signal is not None:
+        meta["signal"] = signal
+    data = {"metadata": meta, "text": text}
+    if description is not None:
+        data["description"] = command if description == "" else description
     db.message(sid, mid, "synthetic", data, at)
 
 
@@ -213,11 +224,36 @@ def test_a_result_that_says_running_with_no_work_left_is_ended_not_done(db):
     assert row["state"] == "ended"
 
 
-def test_a_state_the_reader_does_not_know_and_no_result_are_ended(db):
+def test_a_subagent_with_no_result_is_ended(db):
     family(db, grandchild=False)
     assert subagents(db)[0]["state"] == "ended"
-    subagent_result(db, P, "p-r1", T0 + 5000, C, "cancelled")
-    assert subagents(db)[0]["state"] == "ended"
+
+
+def test_a_subagent_whose_result_is_error_is_failed_at_that_message(db):
+    family(db, grandchild=False)
+    subagent_result(db, P, "p-r1", T0 + 6000, C, "error", "scripted http 400")
+    [row] = subagents(db)
+    assert (row["state"], row["endedAt"]) == ("failed", (T0 + 6000) / 1000)
+
+
+def test_a_subagent_whose_result_is_cancelled_is_stopped_at_that_message(db):
+    family(db, grandchild=False)
+    subagent_result(db, P, "p-r1", T0 + 6000, C, "cancelled", "Subagent cancelled")
+    [row] = subagents(db)
+    assert (row["state"], row["endedAt"]) == ("stopped", (T0 + 6000) / 1000)
+
+
+def test_a_subagent_result_in_a_state_not_measured_is_ended(db):
+    family(db, grandchild=False)
+    subagent_result(db, P, "p-r1", T0 + 6000, C, "paused")
+    [row] = subagents(db)
+    assert (row["state"], row["endedAt"]) == ("ended", None)
+
+
+def test_a_busy_child_is_running_over_a_failed_result(db):
+    family(db, child_busy=True, grandchild=False)
+    subagent_result(db, P, "p-r1", T0 + 6000, C, "error")
+    assert subagents(db)[0]["state"] == "running"
 
 
 def test_a_busy_child_with_no_job_row_is_running(db):
@@ -303,6 +339,22 @@ def test_a_greater_than_sign_in_the_command_attribute_does_not_cut_the_output(db
     family(db, grandchild=False)
     shell_result(
         db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", command="echo a >\nb"
+    )
+    assert by_id(jobs(db))[SH_P]["output"] == "real output"
+
+
+def test_a_shell_result_with_no_description_keeps_its_output(db):
+    family(db, grandchild=False)
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", description=None)
+    assert by_id(jobs(db))[SH_P]["output"] == "real output"
+
+
+def test_a_shell_result_whose_description_differs_from_the_command_cuts_at_the_first_greater_than_sign(
+    db,
+):
+    family(db, grandchild=False)
+    shell_result(
+        db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", description="Run the build"
     )
     assert by_id(jobs(db))[SH_P]["output"] == "real output"
 
@@ -406,9 +458,45 @@ def test_the_description_is_the_calls_not_the_childs_title(db):
 
 def test_a_job_result_in_a_state_not_measured_is_ended_and_keeps_its_exit_code(db):
     family(db, grandchild=False)
-    shell_result(db, P, "p-r", T0 + 7000, SH_P, "cancelled", 130, "")
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "paused", 130, "")
     own = by_id(jobs(db))[SH_P]
     assert (own["state"], own["exitCode"]) == ("ended", 130)
+
+
+def test_a_job_killed_by_a_signal_is_stopped_with_no_exit_code_and_its_output(db):
+    family(db, grandchild=False)
+    out = "(no output)\n\nExit code: 143 (SIGTERM)"
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", None, out, signal="SIGTERM")
+    own = by_id(jobs(db))[SH_P]
+    assert (own["state"], own["exitCode"], own["output"]) == ("stopped", None, out)
+    assert own["endedAt"] == (T0 + 7000) / 1000
+
+
+def test_a_job_killed_by_sigkill_is_stopped(db):
+    family(db, grandchild=False)
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", None, "x", signal="SIGKILL")
+    assert by_id(jobs(db))[SH_P]["state"] == "stopped"
+
+
+def test_a_signal_wins_over_a_non_zero_exit_code(db):
+    family(db, grandchild=False)
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 143, "x", signal="SIGTERM")
+    own = by_id(jobs(db))[SH_P]
+    assert (own["state"], own["exitCode"]) == ("stopped", None)
+
+
+def test_a_cancelled_job_is_stopped_with_its_output(db):
+    family(db, grandchild=False)
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "cancelled", None, "Cancelled")
+    own = by_id(jobs(db))[SH_P]
+    assert (own["state"], own["exitCode"], own["output"]) == ("stopped", None, "Cancelled")
+
+
+def test_a_job_whose_result_is_error_is_failed_with_its_output(db):
+    family(db, grandchild=False)
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "error", None, "Shell.NotFoundError")
+    own = by_id(jobs(db))[SH_P]
+    assert (own["state"], own["exitCode"], own["output"]) == ("failed", None, "Shell.NotFoundError")
 
 
 def test_the_idle_time_of_a_child_counts_as_activity_of_its_parent(db):
