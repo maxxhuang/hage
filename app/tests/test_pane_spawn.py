@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 
@@ -239,6 +240,24 @@ async def test_a_fork_into_a_pane_is_made_by_hage_then_resumed_in_the_pane(
     # The pane is the writer from here: hage keeps no process on the fork.
     with pytest.raises(RemoteError):
         await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hi"})
+
+
+async def test_the_pane_start_of_a_fork_never_runs_on_the_daemon_loop(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
+):
+    """opencode's `pane_start(resume=...)` may open hage's store to learn where a session lives."""
+    resumes: list[int] = []
+    pane_start = adapter.pane_start
+
+    def noted(**kwargs):
+        if kwargs.get("resume"):
+            resumes.append(threading.get_ident())
+        return pane_start(**kwargs)
+
+    monkeypatch.setattr(adapter, "pane_start", noted)
+    parent = await on_disk(paths, adapter, "terminal-1")
+    await in_pane(paths, parent=parent["sessionId"], cwd=None)
+    assert len(resumes) == 2 and threading.get_ident() not in resumes
 
 
 # -- each agent's command line in a pane (#185) ------------------------------
