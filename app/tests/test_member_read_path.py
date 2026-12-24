@@ -30,20 +30,49 @@ def test_the_file_to_stat_is_the_store_for_a_member_path_and_the_path_otherwise(
     assert store_file(str(tmp_path / "gone" / "x")) == str(tmp_path / "gone" / "x")
 
 
-def test_a_write_to_the_store_or_its_wal_changes_the_key_of_each_member_path(tmp_path):
+async def test_a_member_branch_is_read_again_when_its_session_moves_and_a_plain_one_at_each_write(
+    paths: Paths, tmp_path
+):
     store = tmp_path / "store.db"
     store.write_bytes(b"store")
-    before = _stat_key(member(store))
-    assert before is not None
-    store.write_bytes(b"store, and more")
-    assert _stat_key(member(store)) != before
-    changed = _stat_key(member(store))
-    (tmp_path / "store.db-wal").write_bytes(b"new writes")
-    assert _stat_key(member(store)) != changed
+    transcript = tmp_path / "plain.jsonl"
+    transcript.write_text("{}\n")
+    read_paths = {"ses_a": member(store, "ses_a"), "ses_b": member(store, "ses_b")}
+    adapter = FakeAdapter()
+    adapter.read_path_for = read_paths.get
+    reads: list[str] = []
+    adapter.branch = lambda path, key: (reads.append(key), "main")[1]
+    async with running_daemon(paths, adapter) as d:
+        for key, path in (*read_paths.items(), ("plain", str(transcript))):
+            d.store.adopt(
+                session_id=f"s_{key}",
+                agent_type="fake",
+                agent_session_id=key,
+                cwd="/tmp",
+                transcript_path=None if key in read_paths else path,
+                last_activity_at=1.0,
+                discovered_at=time.time(),
+            )
+        await call(paths, "session.list", {"tempCwd": "show"})
+        assert sorted(set(reads)) == ["plain", "ses_a", "ses_b"]
+        reads.clear()
+        store.write_bytes(b"store, written by ses_b")
+        (tmp_path / "store.db-wal").write_bytes(b"new writes")
+        d.store.set_activity("s_ses_b", 2.0)
+        await call(paths, "session.list", {"tempCwd": "show"})
+        assert sorted(set(reads)) == ["ses_b"]
+        for write in (
+            lambda: transcript.write_text("{}\n{}\n"),
+            lambda: (tmp_path / "plain.jsonl-wal").write_bytes(b"new writes"),
+        ):
+            reads.clear()
+            write()
+            await call(paths, "session.list", {"tempCwd": "show"})
+            assert sorted(set(reads)) == ["plain"]
 
 
 def test_a_member_path_of_a_store_that_is_not_there_has_no_key(tmp_path):
-    assert _stat_key(member(tmp_path / "store.db")) is None
+    assert _stat_key(member(tmp_path / "store.db"), 1.0) is None
 
 
 def test_a_write_to_a_store_changes_the_prose_and_inferred_snapshots_of_a_session_by_its_activity(

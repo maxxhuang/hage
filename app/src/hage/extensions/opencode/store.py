@@ -243,7 +243,7 @@ class Store:
         )
         return idles + (1 if after else 0)
 
-    def version(self, session_id: str) -> tuple[str, int]:
+    def version(self, session_id: str) -> str:
         [message] = self._rows(
             "select count(*), max(time_updated) from session_message where session_id = ?",
             session_id,
@@ -253,9 +253,7 @@ class Store:
             session_id,
         )
         own = self._rows("select time_updated, title from session_v2 where id = ?", session_id)
-        newest = max((t for t in (message[1], part[1], *(o[0] for o in own)) if t), default=0)
-        digest = hashlib.sha256(json.dumps([message, part, own]).encode()).hexdigest()
-        return digest, newest
+        return hashlib.sha256(json.dumps([message, part, own]).encode()).hexdigest()
 
     def messages(self, session_id: str, after_seq: int) -> list[Message]:
         rows = self._rows(
@@ -334,11 +332,12 @@ def session_updates(store: Store, session_id: str, from_turn: int = 0) -> list[d
 
 def snapshot(store: Store, session_id: str, path: str) -> tuple[Cursor, float]:
     st = os.stat(path)
-    digest, newest = store.version(session_id)
+    digest = store.version(session_id)
     key = Cursor(
         offset=0, inode=st.st_ino, size=st.st_size, head_hash=STORE_KEY + digest, snapshot=True
     )
-    return key, newest / 1000
+    row = store.session(session_id)
+    return key, row.activity_ms / 1000 if row else 0.0
 
 
 def next_turn_offset(store: Store, session_id: str) -> int:

@@ -671,11 +671,16 @@ do). Some concerns have their own checklist or map; the action then points to it
   `hage.extension_api` (`store_file`, `stat_with_wal`, `change_key`), never `os.stat(path)`. A
   cache or an index that keys a session on a member path uses `change_key`: the store's inode
   and the session's own `lastActivityAt`, so a write to another session of the store changes no
-  key. A key on the store's stat makes every session of the store stale at each write. The check
-  for a conversation written after a daemon stop (`Daemon._written_after_stop`) is another such
-  place: for a member path it asks `AgentAdapter.member_written_at`, the session's own last write.
+  key. A key on the store's stat makes every session of the store stale at each write. The On
+  disk "writer" check stats the store file on purpose: a write by another session of the store
+  reads as "being written", which is safe, until hage has a fresh per-session written time. A
+  read's `activity_at` is the same value as the listing's activity, so `lastActivityAt` does not
+  flip between reads and sweeps (#1067). The check for a conversation written after a daemon stop
+  (`Daemon._written_after_stop`) asks `AgentAdapter.member_written_at` for a member path, the
+  session's own last write (#1013).
 - **Enforced by**: `app/tests/test_cursor_adapter.py`, `app/tests/test_member_read_path.py`,
-  `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_daemon.py`; partly manual
+  `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_activity.py`,
+  `app/tests/test_opencode_daemon.py`, `app/tests/test_search_resume_choice.py`; partly manual
 - **Paths**: `app/src/hage/tail.py`, `app/src/hage/journal.py`, `app/src/hage/adapters/transcripts.py`, `app/src/hage/extensions/*/transcripts.py`
 - **Verification**: test append/incremental reads and a rewrite, compaction or replacement where
   the adapter supports one. Check that the cursor resumes without skipping or duplicating content
