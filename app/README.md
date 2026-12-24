@@ -2631,14 +2631,19 @@ daemon halves changed, the page does not reload.
   jobs (`hage jobs`, `session.backgroundJobs`) from the store's rows. A subagent's child session
   is not listed as a session of its own: it is a subagent of its parent, and the parent's
   activity follows the newest write of any of its subagents. A background job is read while its
-  `job` row stands, and after it from the result message (exit code, output). A failed or
-  cancelled subagent, and a killed job, were not measured, so each reads `ended`. Limits: for a
-  session hage did not create, the parent's row is not live once its own turn ends, so hage shows
-  a subagent or job that still works as `ended` until it finishes (the daemon reads `running`
-  only for a live session); after the end it reads `done`. A writer killed with `kill -9` leaves
-  a child row busy, so under a live parent that child reads `running`. hage opens the store
-  read-only, in place. hage shows a session as live while the store marks a turn running in it
-  and a process that holds the store runs: the shared service (`opencode serve --service`, also
+  `job` row stands, and after it from the result message (exit code, output). A subagent's
+  result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result
+  `cancelled` reads `stopped`, `error` `failed`, and `completed` reads `stopped` when a signal
+  killed it (no exit code), `failed` on a non-zero exit code, else `done`. Any other value reads
+  `ended`. Limits: a session hage did not create reads live while its own row or any subagent's
+  row is busy, so a working subagent and its jobs read `running` while a row of the session's tree
+  is busy, also after the session's own turn ended (the daemon reads `running` only for a live
+  session). A background job that runs after every row of the tree went idle reads `ended` until
+  its result arrives: a standing `job` row does not make the session live. A writer killed with
+  `kill -9` leaves a row busy, so while a server holds the store that session and its child read
+  live and `running`. hage opens the store read-only, in place. hage shows a session as live while
+  the store marks a turn running in it or in one of its subagents and a process that holds the
+  store runs: the shared service (`opencode serve --service`, also
   the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no
   terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
@@ -2696,7 +2701,8 @@ daemon halves changed, the page does not reload.
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
   dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question
-  OpenCode asks shows as an ask that only OpenCode's dialog can answer. The plugin does nothing in a
+  OpenCode asks shows as an ask that only OpenCode's dialog can answer: `hage show` names no hage
+  command for it, only that it is answered at the agent's own dialog. The plugin does nothing in a
   server that hage started (`HAGE_STARTED`), except the shared service, and it never throws: with no
   daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
   it differs from this version's. `hage doctor` shows the row "See OpenCode sessions hage did not
@@ -5318,8 +5324,8 @@ The page also acts:
   `hage subagents <id>` prints the same. claude, omp, agy, codex and opencode have a reader; pi
   has no subagents. opencode: a subagent is a child session in OpenCode's store, which hage lists
   only here; it is `running` while OpenCode's `job` row for it stands or the child is busy, else
-  `done` from its result in the parent; a failed or cancelled subagent was not measured and
-  reads `ended`. claude: a subagent that the session resumes with `SendMessage` after its end is
+  `done` from its result in the parent, `failed` for an `error` result, `stopped` for a
+  `cancelled` one, `ended` for any other. claude: a subagent that the session resumes with `SendMessage` after its end is
   `running` again until its next end. codex: every subagent is `bg` (`spawn_agent` returns at
   once), named by its `task_name`; its state is that of its newest turn in its own rollout, so a
   subagent that the parent gives a new task runs again. omp: an inline `task` call's subagents show while they run, named as in the call;
@@ -5393,7 +5399,8 @@ The page also acts:
   after a chat was resumed) is `ended`.
   opencode has a reader: a `shell` call with `background` true is `running` while its `job` row
   in OpenCode's store stands; at the end the row goes and the result message gives the exit code
-  and output (`done` at exit 0 or with no exit code, else `failed`). A killed job was not measured and reads `ended`.
+  and output (`done` at exit 0 or with no exit code, else `failed`). A job killed by a signal
+  or cancelled is `stopped`, with no exit code; an `error` result is `failed`.
   pi has no background jobs.
   A running job is a signal of its own, apart from the turn: a claude session that started
   `just check` with `run_in_background` and ended its turn is `turn: idle`, and its job still

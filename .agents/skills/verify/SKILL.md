@@ -164,14 +164,18 @@ failed attempt too.
   name; it creates neither.
 - Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
   `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
-- `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call. You do not call it
-  yourself. A `hage` call reads the sessions and asks from the daemon through the CLI
+- `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call, in the doctor, and at
+  `down`. You do not call it yourself. A `hage` call reads the sessions and asks from the daemon through the CLI
   (`hage ls --json`, `hage pending --json`), so it works with hage web stopped. An `rpc` call
   reads them through hage web, as it must. It also refuses every call, and fails the doctor, when
   a process of the instance has an OpenCode folder (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
   `XDG_STATE_HOME`, `XDG_CACHE_HOME`, or its default under `HOME`) outside the instance, or a
   TCP port of the user's OpenCode service (49374, or a port of a `serve --service` process
-  outside the instance).
+  outside the instance). A connection to 49374 counts only when a process outside the instance
+  listens on it, because 49374 is in the ephemeral range. A process of the instance has an
+  instance path in `HOME`, `HAGE_HOME` or an `XDG_*` folder, or it is an OpenCode process (an
+  argv word that starts with `opencode`) under the instance daemon or web. `down` runs the
+  process check before it stops anything; on a refusal it still stops and cleans, then exits 1.
 
 ## Gotchas
 

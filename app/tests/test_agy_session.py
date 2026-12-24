@@ -827,10 +827,8 @@ async def test_a_gating_policy_offers_only_deny_on_an_app_created_session(
 ):
     """Headless, agy soft-denies a call its policy gates whatever hage answers (#153)."""
     (agy_policy_files / "settings.json").write_text(json.dumps({"model": "x"}))
-    paths.settings.write_text(
-        json.dumps({"askTools": {"agy": ["run_command"]}, "askDeadline": {"agy": 0.3}})
-    )
-    async with daemon_with_agy(paths, adapter, tmp_path) as d:
+    asks_about(paths, "agy", "run_command")
+    async with daemon_with_agy(paths, adapter, tmp_path):
         made = await call(paths, "session.new", {"agent": "agy", "cwd": str(tmp_path)})
         asking = asyncio.create_task(
             call(paths, "hook.permission", hook_event(made["agentSessionId"]))
@@ -841,8 +839,24 @@ async def test_a_gating_policy_offers_only_deny_on_an_app_created_session(
         with pytest.raises(RemoteError) as refused:
             await call(paths, "ask.answer", {"askId": ask["askId"], "kind": "allow_once"})
         assert "blocks the call in headless mode" in str(refused.value)
-        assert (await asyncio.wait_for(asking, 2))["stdout"] is None
-        ended = d.store.get_ask(ask["askId"])
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+        await asyncio.wait_for(asking, 2)
+
+
+async def test_at_its_deadline_a_gating_policy_s_ask_ends_not_run_on_an_app_created_session(
+    paths, adapter, tmp_path, spawns, agy_policy_files
+):
+    (agy_policy_files / "settings.json").write_text(json.dumps({"model": "x"}))
+    paths.settings.write_text(
+        json.dumps({"askTools": {"agy": ["run_command"]}, "askDeadline": {"agy": 0.3}})
+    )
+    async with daemon_with_agy(paths, adapter, tmp_path) as d:
+        made = await call(paths, "session.new", {"agent": "agy", "cwd": str(tmp_path)})
+        reply = await asyncio.wait_for(
+            call(paths, "hook.permission", hook_event(made["agentSessionId"])), 2
+        )
+        assert reply["stdout"] is None
+        (ended,) = d.store.asks_for_session(made["sessionId"])
         assert (ended.state, ended.ended_by, ended.result) == (
             "ended-elsewhere",
             "policy",

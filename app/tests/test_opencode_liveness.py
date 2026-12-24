@@ -11,6 +11,7 @@ import pytest
 from conftest import call, running_daemon
 from opencode_wire import Plugin, intercepted_signals
 from test_opencode_adapter import T0, Db
+from test_opencode_subagents import SH_P, P, family
 
 from hage.adapters.base import ProcessHandle
 from hage.cli import RemoteError, _main
@@ -38,12 +39,12 @@ class Processes:
         return list(self.handles)
 
 
-async def row_when(paths, condition) -> dict:
+async def row_when(paths, condition, sid: str = SESSION) -> dict:
     async with asyncio.timeout(LIMIT):
         while True:
             await call(paths, "session.discover")
             rows = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
-            row = next((r for r in rows if r["agentSessionId"] == SESSION), {})
+            row = next((r for r in rows if r["agentSessionId"] == sid), {})
             if row and condition(row):
                 return row
             await asyncio.sleep(0.05)
@@ -117,6 +118,37 @@ async def test_a_session_whose_turn_ended_is_not_live_while_the_server_runs(path
         await row_when(paths, lambda r: r["live"])
         store.settle(SESSION, T0 + 30)
         await row_when(paths, lambda r: not r["live"])
+
+
+async def test_a_session_whose_own_turn_ended_is_live_and_its_working_subagent_runs(
+    paths, live_pid, tmp_path
+):
+    db = Db(tmp_path / "opencode.db")
+    family(db, child_busy=True, grandchild=False)
+    db.job(SH_P, P, "shell", title="sleep 12; echo parent-bg")
+    table = Processes()
+    try:
+        async with running_daemon(
+            paths, None, scan=table, adapters={"opencode": OpencodeAdapter(db.path)}
+        ):
+            table.handles.append(server(live_pid, db))
+            row = await row_when(paths, lambda r: r["live"], P)
+            subs = (await call(paths, "session.subagents", {"sessionId": row["sessionId"]}))[
+                "subagents"
+            ]
+            assert {s["id"]: s["state"] for s in subs}["ses_child"] == "running"
+            jobs = (await call(paths, "session.backgroundJobs", {"sessionId": row["sessionId"]}))[
+                "backgroundJobs"
+            ]
+            assert {j["id"]: j["state"] for j in jobs}[SH_P] == "running"
+            db.settle("ses_child", T0 + 9000)
+            row = await row_when(paths, lambda r: not r["live"], P)
+            subs = (await call(paths, "session.subagents", {"sessionId": row["sessionId"]}))[
+                "subagents"
+            ]
+            assert "running" not in {s["state"] for s in subs}
+    finally:
+        db.close()
 
 
 async def test_a_service_session_has_no_take_over_and_the_service_keeps_running(
