@@ -251,6 +251,8 @@ class CodexSession(SpawnedProcess):
         proc, reader = self._proc, self._reader
         for task in list(self._tasks):
             task.cancel()
+        if self._running is not None:
+            self._running.named.set()
         if proc is None or reader is None:
             return
         if proc.stdin is not None:
@@ -445,10 +447,8 @@ class CodexSession(SpawnedProcess):
     def _settle_all(self, stop: str) -> None:
         self._drop_queue()
         turn, self._running = self._running, None
-        if turn is not None:
-            turn.named.set()
-            if not turn.done.done():
-                turn.done.set_result(stop)
+        if turn is not None and not turn.done.done():
+            turn.done.set_result(stop)
 
     # -- what codex sends -------------------------------------------------------------
 
