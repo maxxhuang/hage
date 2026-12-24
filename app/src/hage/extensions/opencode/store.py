@@ -447,6 +447,29 @@ class Store:
                 calls.append((seq, skill, created))
         return calls
 
+    def person_skills(self, session_id: str) -> list[tuple[int, str, int]]:
+        """Each skill a person picked: `(message seq, skill id, time ms)`, from a `user`
+        message's `skills` and from a `skill` message."""
+        rows = self._rows(
+            "select seq, type, data, time_created from session_message"
+            " where session_id = ? and type in ('user', 'skill') order by seq",
+            session_id,
+        )
+        picks = []
+        for seq, kind, data, created in rows:
+            data = _json(data)
+            if kind == "skill":
+                names = [data.get("skill")]
+            else:
+                found = data.get("skills")
+                names = (
+                    [e.get("id") for e in found if isinstance(e, dict)]
+                    if isinstance(found, list)
+                    else []
+                )
+            picks += [(seq, n, created) for n in names if isinstance(n, str) and n]
+        return picks
+
     def turn_ends(self, session_id: str) -> list[int]:
         """The `seq` of each `idle` message: a turn ends at each one."""
         rows = self._rows(
@@ -456,12 +479,12 @@ class Store:
         return [seq for (seq,) in rows]
 
     def model_record(self, session_id: str) -> dict[str, Any] | None:
-        """The model the session runs now: the newest `assistant` message that names one, else
-        the `session_v2.model` column. Each names the whole model, with its `variant`, so one
-        record is enough."""
+        """The model the session runs now: the newest `assistant` or `model-switched` message
+        that names one, else the `session_v2.model` column. Each names the whole model, with its
+        `variant`, so one record is enough."""
         rows = self._rows(
             "select data from session_message where session_id = ?"
-            " and type = 'assistant'"
+            " and type in ('assistant', 'model-switched')"
             " and json_extract(data, '$.model.id') is not null order by seq desc limit 1",
             session_id,
         )
