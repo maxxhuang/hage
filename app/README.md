@@ -96,6 +96,7 @@ node`).
 | `claude` (optional) | `npm install -g @anthropic-ai/claude-code` | no Subject, Activity, History text or artifact descriptions, no reopening claude sessions (or set `HAGE_INFERENCE=off`) |
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
 | `herdr integration install cursor` (optional, with `herdr`) | Herdr's cursor hook, in `~/.cursor/hooks.json` (`herdr integration status` lists cursor as `current`) | **Focus in Herdr** does not find a cursor-agent chat that starts in a pane; hage still starts and moves one there |
+| `herdr integration install opencode` (optional, with `herdr`) | Herdr's opencode plugin, in `~/.config/opencode` (`herdr integration status` lists opencode as `current`; OpenCode reads it only with `XDG_CONFIG_HOME` unset or `~/.config`) | **Focus in Herdr** finds an opencode pane hage opened by its pane id only until `hage web` restarts, and does not find a pane hage did not open; hage still starts one there |
 | `toad` (optional) | `uv tool install batrachian-toad==0.6.20`, or only `uvx` on `PATH` (hage then runs `uvx --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
 | `search` extra (optional, meaning search) | `uv tool install 'hage[search]'`, or `uv tool install --editable 'hage/app[search]'` for a source install | sessions, tasks and artifacts are found by their words only (see "hage extensions", `search`) |
 | `ps` | on Linux: `sudo apt install procps` | no session shows as live |
@@ -2676,7 +2677,8 @@ daemon halves changed, the page does not reload.
   opencode's `claude-agent` provider runs (its transcript and its `claude` process say
   `entrypoint: "opencode"`) is not a claude session in hage: its turns show in the opencode
   session, and hage's claude hook does not load there. Its `hage doctor` group is `opencode`
-  (`opencode`, `opencode-db`, `opencode-store`, `opencode-login`, `opencode-plugin`):
+  (`opencode`, `opencode-db`, `opencode-store`, `opencode-login`, `opencode-plugin`,
+  `herdr-opencode-integration`, feature `opencode-herdr-join`):
   `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
   (hage then reads on); `opencode-login` warns when hage's store has no active sign-in, does not
@@ -4181,6 +4183,14 @@ in** hage.
   the default model of the user's own Cursor. A moved chat keeps its own model and effort, so its
   resume takes none. The trust dialog is answered in the pane. hage trusts the folder of a gated
   Cursor session that it drives, so a pane in that folder probably shows no dialog (inferred).
+  opencode (a new session only: `opencode -s <id>` with an id hage chooses, in default mode and
+  the user's folders, so it joins the shared service; `--auto` for `auto`; `plan` and a model or
+  effort are refused; the first prompt is typed after the pane is ready, never put on argv).
+  **Focus in Herdr** finds a pane hage opened by its pane id, until `hage web` restarts. Herdr's
+  opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
+  is needed after a restart and for a pane hage did not open. The row warns when hage's own
+  `XDG_CONFIG_HOME` is not `~/.config`: OpenCode then does not read the plugin Herdr installs.
+  Move to Herdr is not offered for opencode yet.
   A first prompt with a line break
   waits until Herdr says the chat is named (after the dialog is answered), up to 60 s, then is
   typed in. With no Herdr cursor integration it is not typed at all: it stays unsent at once. pi stays greyed out. For omp and agy the id is learned: the row waits until Herdr

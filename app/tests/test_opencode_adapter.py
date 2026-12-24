@@ -512,6 +512,7 @@ def test_the_checks_name_the_binary_the_store_and_the_features_that_need_them():
         "opencode-store",
         "opencode-login",
         "opencode-plugin",
+        "herdr-opencode-integration",
     ]
     assert {f.id: f.level for f in features} == {
         "opencode-read": "optional",
@@ -523,6 +524,7 @@ def test_the_checks_name_the_binary_the_store_and_the_features_that_need_them():
         "opencode-standing": "optional",
         "opencode-question": "optional",
         "opencode-process-cleanup": "optional",
+        "opencode-herdr-join": "optional",
     }
     assert checks[0].fix.override == "HAGE_OPENCODE"
 
