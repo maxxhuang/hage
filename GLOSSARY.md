@@ -614,13 +614,14 @@ fires it by hand). A run is **waiting**, **running** (waiting on you while an as
 exits 0; hage does not judge what the agent replied. The fires of an agent schedule show next to
 runs, but they are not runs.
 
-An **agent schedule** is one an agent keeps itself (a loop, a cron task, a wakeup). hage shows it
-next to the schedules it keeps, but does not own it: it reads it from the session's own record and
-does not pause, run or delete it. It can ask the agent to cancel one, with a prompt to a live session
-hage drives (**cancel asked** until the agent's turn ends; the schedule ends when its record shows the
-cancel). An agent schedule is **active**, **asleep** (its session
-is not live, and the agent brings it back if the session is resumed) or **ended** (cancelled,
-expired, finished, or gone with its session).
+An **agent schedule** is one an agent keeps itself (a loop, a cron task, a wakeup, an
+automation). hage shows it next to the schedules it keeps, but does not own it: it reads it from
+the session's own record and does not pause, run or delete it. It can ask the agent to cancel one,
+with a prompt to a live session hage drives (**cancel asked** until the agent's turn ends; the
+schedule ends when its record shows the cancel). An agent schedule is **active**, **asleep** (its
+session is not live, and the agent brings it back if the session is resumed; an OpenCode
+automation stays in OpenCode's store, where any OpenCode that uses the store fires it) or
+**ended** (cancelled, expired, finished, or gone with its session).
 
 A **scheduled prompt** is a prompt a clock fired, not the human: from a schedule or from an agent
 schedule.
