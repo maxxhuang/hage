@@ -395,8 +395,25 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   `{id: "sh_…", kind: "shell", title: "<command>", status: "running", recovery: {"kind":"shell",
   "sessionID","shellID","command"}}` until the end, then the row was deleted and a `synthetic`
   `<background-result kind="shell" id="sh_…" state="completed" command="…">` with the output
-  came. So `job` lists only running jobs; finished ones are in the parent's `synthetic` messages
-  and the `.out` files.
+  came, in the session that ran the shell (a child's shell result is in the child). So `job`
+  lists only running jobs; finished ones are in the synthetic messages of the session that ran
+  the shell, and the `.out` files.
+- **More measured on 2.6.6 (2026-12-24, #1088, scripted model, parent, child, grandchild)**:
+  - `job` columns: `notification_id` (primary key), `id`, `session_id`, `child_session_id`,
+    `kind`, `title`, `status`, `output`, `error`, `recovery` (JSON text), `time_created`,
+    `time_updated`; indexes on `session_id`, `child_session_id` and `id`. Every row polled had
+    `status` `running`, and `output` and `error` null. A subagent's row goes when the child's own
+    work ends, not when its background shell ends.
+  - A subagent result comes each time the child goes idle, not once. While the child has work
+    (a shell job or a grandchild) the text has `state="running"` and a "Background work still
+    running:" list; the last has `state="completed"`. `metadata.state` is `completed` in every
+    one, so the state is read from the text's `state` attribute.
+  - The child is offered `subagent`; the grandchild is not.
+  - The parent's own rows (session, message, part) stop while a child writes: about 9 s in the
+    run, from the parent's `idle` to the child's first result. A session's `time_updated` stays
+    at its turn start, so the newest write is a message or `time_idle`.
+  - Not measured: a failed or cancelled subagent, a killed job, a second turn that follows a
+    child up.
 - **Skill uses [M]**: tool `skill`, input `{"id":"probe-skill"}`, result
   `<skill_content name="probe-skill">…Base directory for this skill: <folder>…`. The project
   skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`.

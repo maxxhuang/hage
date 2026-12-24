@@ -13,7 +13,7 @@
 # One foreign turn, `opencode run --standalone --auto "SUB: delegate"` (a private server, no
 # service, so no port of the user's) with the instance HOME and XDG folders (env -i). The scripted
 # model (opencode_fakemodel.py) makes the parent start a subagent and a background shell; the child
-# starts a background shell, runs three 4 s shells and starts a nested subagent. While the run goes
+# starts a background shell, loads the probe skill, runs three 4 s shells and starts a nested subagent. While the run goes
 # the script samples the store and hage; after it ends hage reads the rest. The script stops only
 # the pids it recorded (with the descendants it saw) and reports any other process of the instance
 # as left over.
@@ -52,7 +52,17 @@ exec > >(tee -a "$OUT/journey.txt") 2>&1
 OCH="$HV_ROOT/home"
 PROJ="$HV_ROOT/work/opencode-subagents"
 DB="$OCH/.local/share/opencode/opencode.db"
-mkdir -p "$OCH/.config/opencode" "$OCH/.local/share" "$OCH/.local/state" "$OCH/.cache" "$PROJ" "$HV_ROOT/tmp"
+mkdir -p "$OCH/.config/opencode" "$OCH/.local/share" "$OCH/.local/state" "$OCH/.cache" "$PROJ/.agents/skills/probe-skill" "$HV_ROOT/tmp"
+cat > "$PROJ/.agents/skills/probe-skill/SKILL.md" <<'MD'
+---
+name: probe-skill
+description: A probe skill for the hage reader walk. The scripted child loads it.
+---
+
+# probe-skill
+
+Say that the probe skill is loaded.
+MD
 OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_CONFIG_HOME="$OCH/.config" XDG_DATA_HOME="$OCH/.local/share"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
@@ -184,9 +194,30 @@ r = rows[0] if rows else {}
 print(r.get("sessionId", ""), r.get("lastActivityAt", ""))
 PY
 }
+child_busy() {
+  [[ "$(sql "select count(*) from session_v2 where parent_id = '$SID' and time_busy is not null and time_busy > coalesce(time_idle, -1)")" -ge 1 ]]
+}
+# One fact, not a check: what hage shows while the child works, with the row's liveness.
+mid_run_sample() {
+  local live
+  live=$(python3 - "$OUT/live-ls.json" "$HID" <<'PY'
+import json, sys
+try:
+    rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("sessionId") == sys.argv[2]]
+except Exception:
+    rows = []
+r = rows[0] if rows else {}
+print(json.dumps({k: r.get(k) for k in ("live", "liveness", "lastActivityAt")}))
+PY
+)
+  { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage subagents $HID --json"; "$VH" hage subagents "$HID" --json; } > "$OUT/mid-run-subagents.txt" 2>&1
+  { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage jobs $HID"; "$VH" hage jobs "$HID"; } > "$OUT/mid-run-jobs.txt" 2>&1
+  MID_DONE=1
+  say "mid-run sample taken (row: $live)"
+}
 : > "$OUT/samples.tsv"
 : > "$OUT/jobs-polled.txt"
-HID=""
+HID="" MID_DONE=0
 n=0
 while alive "$RUN_PID"; do
   n=$((n + 1))
@@ -195,6 +226,7 @@ while alive "$RUN_PID"; do
   "$VH" hage ls --all --temp --json > "$OUT/live-ls.json" 2>/dev/null
   read -r sid la <<< "$(la_of)"
   [[ -n "$sid" && -z "$HID" ]] && { HID="$sid"; say "adopted $SID as $HID during the run (sweep $n)"; }
+  [[ -n "$HID" && "$MID_DONE" == 0 ]] && child_busy && mid_run_sample
   printf '%s\t%s\t%s\t%s\n' "$(now_ms)" "$(newest_own "$SID")" "$(newest_below "$SID")" "${la:-}" >> "$OUT/samples.tsv"
 done
 wait "$RUN_PID"; RUN_RC=$?
@@ -313,6 +345,21 @@ else:
 PY
 )
 verdict H3 "$([[ "$act" == 1* ]] && echo 1)" "hage ls lastActivityAt of $HID while the parent's own rows stand still: ${act#* } (samples: $OUT/samples.tsv)"
+
+# H4: a skill that the child used shows in `hage skills` with that subagent.
+"$VH" hage skills "$HID" > "$OUT/skills.txt" 2> "$OUT/skills.err"
+"$VH" hage skills "$HID" --json > "$OUT/skills.json" 2>> "$OUT/skills.err"
+skill_check=$(python3 - "$OUT/skills.json" "$CHILD" <<'PY'
+import json, sys
+try:
+    rows = json.load(open(sys.argv[1])).get("skills") or []
+except Exception:
+    print("0 unreadable"); sys.exit()
+mine = [r for r in rows if r.get("name") == "probe-skill" and r.get("subagentId") == sys.argv[2]]
+print(int(bool(mine)), json.dumps([{k: r.get(k) for k in ("name", "subagentId", "subagentLabel")} for r in rows]))
+PY
+)
+verdict H4 "$([[ "$skill_check" == 1* ]] && echo 1)" "hage skills $HID --json: ${skill_check#* } (expect probe-skill with subagentId = the child $CHILD); text: $(tr '\n' '|' < "$OUT/skills.txt")"
 
 echo "TALLY: $PASSES passed, $FAILS failed"
 if (( FAILS == 0 )); then

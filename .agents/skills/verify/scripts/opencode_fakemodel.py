@@ -7,7 +7,7 @@ tool result it answers `done: <output head>`; `PLAN:` answers a `todowrite` call
 `in_progress`, one `pending`), then a `skill` call for `probe-skill`, then the text `plan done`;
 `SUB:` answers a `subagent` call (agent `general`, prompt `CHILD: ...`), then a `shell` call with
 `background: true` (`sleep 20; echo parent-bg`), then the text `sub done`. A `CHILD:` request (the
-subagent's turn) answers a background `shell` (`sleep 8; echo child-bg`), three foreground `shell`
+subagent's turn) answers a background `shell` (`sleep 8; echo child-bg`), a `skill` call (`probe-skill`), three foreground `shell`
 calls (`sleep 4; echo child-fg<n>`: the child writes every 4 s while the parent is silent), a nested
 `subagent` call (`CHILD2: ...`) when the tool is offered, then the text `child done`. `CHILD2:`
 answers the text `grandchild done`. Any other request gets the text `ok`. Each log line lists, in
@@ -84,6 +84,7 @@ def sub_step(msgs, body):
     if "CHILD:" in said:
         steps = [
             ("tool", "shell", {"command": "sleep 8; echo child-bg", "description": "child background", "background": True}),
+            ("tool", "skill", {"id": "probe-skill"}),
             *[
                 ("tool", "shell", {"command": f"sleep 4; echo child-fg{n}", "description": f"child foreground {n}"})
                 for n in (1, 2, 3)
