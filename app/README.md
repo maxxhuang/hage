@@ -1405,7 +1405,9 @@ one writer: two processes on it never see each other's turns and damage its reco
   call with `force: true` sends SIGKILL. `session.moveToHerdr` ends the process (a terminal's,
   or hage's own between turns, else *busy*) and returns the argv that resumes the conversation
   in a Herdr pane, which is then its one writer (runs in = pane). It is refused before anything
-  ends when the agent cannot run there (pi), or the mode or a stored config key has no CLI flag. If the resume or the
+  ends when the agent cannot run there (pi), or the mode or a stored config key has no CLI flag.
+  For a session that a shared service writes and whose agent's pane only views it (opencode's
+  service), nothing ends: the pane is a second view and the dialog says so. If the resume or the
   pane fails after the end, there is no retry: the session is exited with the reason, and
   Resume and send stays. `agent.list` says per agent `takeOver` and `moveToHerdr`.
 - A session hage drives that a process **outside hage's own process tree** also runs is
@@ -4190,7 +4192,13 @@ in** hage.
   opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
   is needed after a restart and for a pane hage did not open. The row warns when hage's own
   `XDG_CONFIG_HOME` is not `~/.config`: OpenCode then does not read the plugin Herdr installs.
-  Move to Herdr is not offered for opencode yet.
+  **Move to Herdr** for opencode, three kinds. A session the shared service runs opens a second
+  view in a pane (`opencode -s <id>`): nothing ends, your own TUI may stay open, and the pane
+  is in default mode (`--auto` only for a session that was in `auto`). There is no Take over
+  for it. A `--standalone -s <id>` TUI is ended by SIGTERM on its exact pid, and the pane
+  resumes it. A session hage made opens with `--standalone` and hage's own data folder. A
+  standalone TUI with no `-s`, and a plan-mode session, cannot move. A move gives no model or
+  effort to the pane.
   A first prompt with a line break
   waits until Herdr says the chat is named (after the dialog is answered), up to 60 s, then is
   typed in. With no Herdr cursor integration it is not typed at all: it stays unsent at once. pi stays greyed out. For omp and agy the id is learned: the row waits until Herdr
@@ -5636,8 +5644,9 @@ The page also acts:
     buttons its agent allows: **Take over…** (end the process, resume in hage), **Move to
     Herdr…** (end it, resume in a new Herdr tab; only with Herdr, not for a pane row) and **Fork
     into hage…** (a fork run in hage, or a seeded child where the agent cannot fork). The line
-    above the buttons names only what is offered; for a shared writer (codex's daemon) it says a
-    shared process writes the session and hage never ends it. Take over and
+    above the buttons names only what is offered; for a shared writer (codex's daemon, opencode's service) it says a
+    shared process writes the session and hage never ends it; opencode's service also offers Move
+    (a second view, nothing ends). Take over and
     Move open a dialog that names the process, the mode kept and an open turn ("A turn seems to
     be running. It will be stopped."); its button says **Ending…**, then **Loading…**. No exit in
     10 s: **Force end** (SIGKILL) or **Leave it running**.

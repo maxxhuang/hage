@@ -327,7 +327,7 @@ turns and damage its record, so a session that is live in a terminal is not driv
 **hands it over** instead: **Take over** ends the terminal's process, waits for its exit and continues
 the same conversation in hage; **Fork into hage** leaves the terminal alone and drives a new child
 session (see **Lineage**). **Move to a terminal** ends the process (hage's own, or a terminal's) and
-continues the same conversation in a new pane of a terminal host, which is then the one writer. A hand-over asks
+continues the same conversation in a new pane of a terminal host, which is then the one writer; for a session that a shared service writes (OpenCode's), nothing ends and the pane is a second view of it. A hand-over asks
 before a **force end**. hage never resumes a conversation it sees running elsewhere.
 
 A session hage starts **runs in** hage (hage runs the agent and drives it) or in a **pane** of a terminal host (the
