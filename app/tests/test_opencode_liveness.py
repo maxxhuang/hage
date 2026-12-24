@@ -5,6 +5,7 @@ import contextlib
 import os
 import signal
 import subprocess
+import time
 
 import pytest
 from conftest import call, running_daemon
@@ -526,3 +527,54 @@ async def test_a_private_server_that_outlives_its_tui_still_refuses_the_move_bes
             assert _alive(live_pid) and _alive(child.pid)
         finally:
             await reap(tui, child, follows)
+
+
+async def test_a_gone_writer_name_yields_once_the_store_shows_a_later_write(paths, live_pid, store):
+    table = Processes()
+    gone = await asyncio.create_subprocess_exec("sleep", "60")
+    async with (
+        running_daemon(paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}),
+        Plugin(paths, gone.pid, store.path) as plugin,
+    ):
+        table.handles += [server(live_pid, store), server(gone.pid, store)]
+        turn = await plugin.start_turn(SESSION)
+        await row_when(paths, lambda r: r["live"] and r["pid"] == gone.pid)
+        gone.kill()
+        await gone.wait()
+        table.handles.remove(server(gone.pid, store))
+        await turn.close()
+        await row_when(paths, lambda r: not r["live"])
+        later = int(time.time() * 1000) + 1000
+        store.message(SESSION, "msg_later", "user", {"text": "go on", "files": []}, later)
+        row = await row_when(paths, lambda r: r["live"])
+        assert row["pid"] == live_pid
+
+
+async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server_holds(
+    paths, live_pid, store
+):
+    table = Processes()
+    named = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with (
+            running_daemon(
+                paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+            ),
+            Plugin(paths, named.pid, store.path) as plugin,
+        ):
+            table.handles += [server(named.pid, store), server(live_pid, store)]
+            first = await plugin.start_turn(SESSION)
+            await row_when(paths, lambda r: r["live"] and r["pid"] == named.pid)
+            await plugin.start_turn(SESSION)
+            await asyncio.sleep(0.2)
+            await first.send("session.execution.succeeded", plugin.who(SESSION))
+            await first.close()
+            await asyncio.sleep(0.2)
+            row = await row_when(paths, lambda r: True)
+            assert (row["live"], row["pid"]) == (True, named.pid)
+            held = (await call(paths, "hook.channels"))["sessions"]
+            assert [h["pid"] for h in held if h["sessionId"] == row["sessionId"]] == [named.pid]
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            named.kill()
+        await named.wait()
