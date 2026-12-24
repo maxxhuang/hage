@@ -445,8 +445,10 @@ class CodexSession(SpawnedProcess):
     def _settle_all(self, stop: str) -> None:
         self._drop_queue()
         turn, self._running = self._running, None
-        if turn is not None and not turn.done.done():
-            turn.done.set_result(stop)
+        if turn is not None:
+            turn.named.set()
+            if not turn.done.done():
+                turn.done.set_result(stop)
 
     # -- what codex sends -------------------------------------------------------------
 

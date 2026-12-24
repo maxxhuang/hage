@@ -6,6 +6,7 @@ import asyncio
 import json
 import shlex
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -318,6 +319,40 @@ async def test_cancel_interrupts_only_a_running_turn(tmp_path, requests):
         assert await session.prompt("echo:after") == "end_turn"
     finally:
         await session.stop()
+
+
+async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_stops(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 1.0)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    steer = asyncio.ensure_future(session.steer("early"))
+    await asyncio.sleep(0.05)
+    started = time.monotonic()
+    await session.stop()
+    assert await asyncio.wait_for(steer, 5) is False
+    assert time.monotonic() - started < 0.5
+    assert await turn == "cancelled"
+
+
+async def test_a_cancel_waiting_for_the_turn_id_ends_when_the_session_stops(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 1.0)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    cancel = asyncio.ensure_future(session.cancel())
+    await asyncio.sleep(0.05)
+    started = time.monotonic()
+    await session.stop()
+    assert await asyncio.wait_for(cancel, 5) == []
+    assert time.monotonic() - started < 0.5
+    assert await turn == "cancelled"
 
 
 # -- the gate ------------------------------------------------------------------------
