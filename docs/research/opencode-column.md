@@ -422,9 +422,22 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model
   was not offered `todowrite` (a Code Mode search for it found nothing); the tool has a flag
   (`flags.todo.enabled`, [S] `core/src/tool/plugin/todo.ts`).
-- **Schedules**: the store has an `automation` table and the TUI lists `/automation` ("create an
-  automation, or list, update, pause, resume and delete this project's automations") [M]; not
-  exercised.
+- **Schedules [M, v2.6.6, 2026-12-25, #1089]**: the TUI lists `/automation`. With a scripted OpenAI-compatible
+  model and the default config (Code Mode on), the model is offered Code Mode `execute`, not
+  `automation_*` tools; the cancel prompt needs `execute`, and no real-model ask-cancel ran; `tools.automation.create({name, trigger, action,
+  expires?})` makes a row in `automation` with the creator's `session_id`, `trigger` JSON
+  (`{"type":"at","at":<resolved time>}`, `{"type":"cron","cron"}`, `{"type":"every","every"}`),
+  `action` JSON (`{"type":"prompt","prompt","to":{"session":<creator>}}` or `{"type":"shell",
+  "command"}`), `status` `active`, `next_due_at`, `expires_at`. A prompt fire is a `synthetic`
+  `session_message` `msg_<automation id>_<run>` in the target session, with
+  `metadata.source` `automation`, and starts a model turn; the row gets `run_count`, `last_run_at`,
+  `last_message_id`, `last_outcome` `fired`. An `at` row is `done` after its fire; a shell fire
+  writes no message (`last_output` holds the output). `tools.automation.delete` returns
+  `{removed: true}` and the row is gone (no tombstone; old fire messages stay). A private `serve`
+  fired them with the creating `run` gone: any opencode on the store fires them (leader lease
+  `automation:leader`, TTL 60 s [S] `core/src/automation.ts`). Status values `active|paused|done`
+  [S]; `paused` was not measured (no pause call was made), so hage reads it as `stopped` from
+  source only. hage reads them in `extensions/opencode/schedules.py`.
 
 ## 10. Title and branch
 
@@ -505,7 +518,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   plugins, hooks and the skill folders (#993).
 - Steering; automatic compaction; `edit` / `patch` records; `todowrite` with this run's model; an
   agent-, model- or location-switch message; a `skill` or `shell` message type; `!` shell mode;
-  automations (schedules); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
+  `event` triggers, `code` actions, `{subagent}` targets, the `paused` status (no pause call
+  was made) and two opencode processes at once on one store (the leader choice); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
   sight each.
 - Two writers on one session at once (a TUI in the service and an `acp` on the same id).
 - `OPENCODE_DB` and the channel rules (source only); the non-git `project_id` rule.

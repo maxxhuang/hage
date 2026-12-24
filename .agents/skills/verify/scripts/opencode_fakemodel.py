@@ -5,7 +5,9 @@ prints it on the first line of stdout. Rules on the last user message of a reque
 tools: `RUN:<cmd>` answers one `shell` tool call; `ASK:` answers one `question` tool call; after a
 tool result it answers `done: <output head>`; `PLAN:` answers a `todowrite` call (two todos, one
 `in_progress`, one `pending`), then a `skill` call for `probe-skill`, then the text `plan done`;
-`SUB:` answers a `subagent` call (agent `general`, prompt `CHILD: ...`), then a `shell` call with
+`JS:<code>` answers one `execute` (Code Mode) call with that code; a user text with the snippet
+`return await tools.automation.<verb>(...)` (hage's cancel prompt, with or without backticks) answers one
+`execute` call with it; `SUB:` answers a `subagent` call (agent `general`, prompt `CHILD: ...`), then a `shell` call with
 `background: true` (`sleep 20; echo parent-bg`), then the text `sub done`. A `CHILD:` request (the
 subagent's turn) answers a background `shell` (`sleep 8; echo child-bg`), a `skill` call (`probe-skill`), three foreground `shell`
 calls (`sleep 4; echo child-fg<n>`: the child writes every 4 s while the parent is silent), a nested
@@ -123,6 +125,12 @@ def decide(body):
             ],
         }
         return ("tool", "question", {"questions": [q]})
+    js = re.search(r"JS:(.+)", said, re.S)
+    if js and body.get("tools"):
+        return ("tool", "execute", {"code": js.group(1).strip()})
+    snippet = re.search(r"(return await tools\.automation\.\w+\(.*\))", said)
+    if snippet and body.get("tools"):
+        return ("tool", "execute", {"code": snippet.group(1)})
     run = re.search(r"RUN:(.+)", said)
     # A side call (the title) offers no tools; it gets text.
     if run and body.get("tools"):
