@@ -3372,11 +3372,16 @@ class Daemon:
 
     def _store_wrote(self, session_id: str, turn: dict[str, Any]) -> bool:
         """A scheduled turn of a driven session whose agent keeps a store. Its stream is no
-        turn (#869) and hage sent no prompt, so only the scan sees it (#1111)."""
+        turn (#869) and hage sent no prompt, so only the scan sees it (#1111). A fork copies its
+        parent's fires, which started before the fork: those are history."""
         if session_id not in self.live or turn.get("source") != "scheduled":
             return False
         row = self.store.get(session_id)
-        return self._adapter_of(row.agent_type).journal_position is not None
+        started = turn.get("started_at") or 0
+        return (
+            started >= row.created_at
+            and self._adapter_of(row.agent_type).journal_position is not None
+        )
 
     def _channel_starter(self, session_id: str, turn: dict[str, Any]) -> dict[str, Any]:
         """A turn a channel started is told as its starter's, as a driven one is."""

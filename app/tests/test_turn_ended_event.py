@@ -827,6 +827,36 @@ async def test_a_fire_from_before_the_daemon_started_is_history_not_news(paths, 
     ] == [f"{events[0][1]['sessionId']}:{max(stored)}"]
 
 
+async def test_a_fire_that_started_before_the_session_did_is_history_not_news(paths, tmp_path):
+    """A fork's first scan reads its parent's fires, which started after the daemon did."""
+    copied_at = time.time() + 1800
+    copied = {
+        **fire("parent fire", "msg_aut_0"),
+        "_meta": {"recordId": "msg_aut_0", "timestamp": copied_at},
+    }
+    store = tmp_path / "store.jsonl"
+    write(store, copied, chunk("parent fire"), ends())
+    adapter = StoreBacked(store)
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
+        d.store._conn.execute(
+            "UPDATE session SET created_at = ? WHERE session_id = ?", (copied_at + 60, sid)
+        )
+        agent = adapter.created[0]
+        held = agent.hold_turn()
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "go", "wait": False})
+        await until(lambda: agent.prompts == ["go"], "the prompts")
+        write(store, stamped(said("go")), chunk("done"), ends())
+        held.set_result("end_turn")
+        await until(lambda: not d.live[sid].turns, "the turn end")
+        await settle(d)
+        events = await turn_events(paths, d)
+        stored = d.store.turns(sid)
+    assert "msg_aut_0" in [t["record_id"] for t in stored]
+    assert [p["turnId"] for _, p in events if p["source"] == "scheduled"] == []
+
+
 async def test_a_driven_prompts_turn_is_told_once_beside_the_fire_the_store_wrote(paths, tmp_path):
     sid, events, _ = await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None))
     driven = [n for n, p in events if p["turnId"] == f"{sid}:0"]
