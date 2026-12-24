@@ -18,6 +18,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import time
 import uuid
@@ -198,6 +199,9 @@ QUESTION_TOOL = "question"
 HERDR_STATUS_TIMEOUT = 10.0
 # `herdr integration status` names an installed plugin older than this Herdr's: `outdated (vN < vM)`.
 OUTDATED_PLUGIN = re.compile(r"outdated \(v(\d+) < v(\d+)\)")
+SHELL_MARK = "<hage-xdg>"
+SHELL_TIMEOUT = 5.0
+_shell_config_home: str | None = None
 AUTO_FLAGS = ("--auto", "--yolo", "--dangerously-skip-permissions")
 PANE_AUTO_MODES = ("auto", "bypassPermissions")
 NOT_OURS = "this OpenCode session is not in hage's store, so hage cannot {} it"
@@ -1010,29 +1014,34 @@ class OpencodeAdapter(AgentAdapter):
         line = next((x for x in done.stdout.splitlines() if x.startswith("opencode:")), None)
         if line is None:
             return Found("unknown", looked_for, reason="it lists no opencode row")
-        config_home = os.environ.get("XDG_CONFIG_HOME")
+        config_home, where = login_shell_config_home(), "your login shell"
+        if config_home is None:
+            config_home = os.environ.get("XDG_CONFIG_HOME")
+            where = "hage's own environment (not your terminal's)"
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
-        own = f"warn: XDG_CONFIG_HOME is {config_home} in hage's own environment (not your terminal's)"
-        if "not installed" in line:
-            if custom:
-                return Found(
-                    "unknown",
-                    looked_for,
-                    reason=(
-                        f"{own}. Herdr installs into ~/.config/opencode, which OpenCode does not"
-                        f" read with that value: place Herdr's plugin file in"
-                        f" {config_home}/opencode/plugins, or run OpenCode with XDG_CONFIG_HOME unset"
-                    ),
-                )
+        own = f"warn: XDG_CONFIG_HOME is {config_home} in {where}"
+        up_to_date = line.startswith("opencode: current")
+        missing, stale = "not installed" in line, OUTDATED_PLUGIN.search(line)
+        if custom and (missing or stale):
+            return Found(
+                "unknown",
+                looked_for,
+                reason=(
+                    f"{own}. Herdr installs into ~/.config/opencode, which OpenCode does not"
+                    f" read with that value: place Herdr's plugin file in"
+                    f" {config_home}/opencode/plugins, or run OpenCode with XDG_CONFIG_HOME unset"
+                ),
+            )
+        if missing:
             return Found("missing", looked_for, reason="not installed")
-        if stale := OUTDATED_PLUGIN.search(line):
+        if stale:
             installed, current = stale.groups()
             return Found(
                 "broken",
                 looked_for,
                 reason=f"the installed plugin is v{installed}, this Herdr needs v{current}",
             )
-        if not line.startswith("opencode: current"):
+        if not up_to_date:
             return Found("broken", looked_for, reason=line.removeprefix("opencode: "))
         if custom:
             return Found(
@@ -1100,6 +1109,40 @@ class OpencodeAdapter(AgentAdapter):
         return Found(
             "unknown", looked_for, reason=LOGIN_NOTE.format(why=NO_SIGN_IN[signed], login=login)
         )
+
+
+def login_shell_config_home() -> str | None:
+    """`XDG_CONFIG_HOME` as the user's login shell sets it ("" when unset), which a pane's
+    OpenCode reads, not hage's own. None: the shell did not answer, and the next call asks again;
+    a found value is kept for the life of the process."""
+    global _shell_config_home
+    if _shell_config_home is not None:
+        return _shell_config_home
+    shell = os.environ.get("SHELL")
+    if not shell:
+        return None
+    try:
+        with subprocess.Popen(
+            [shell, "-lic", f'printf "{SHELL_MARK}%s{SHELL_MARK}" "${{XDG_CONFIG_HOME-}}"'],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        ) as proc:
+            try:
+                out, _ = proc.communicate(timeout=SHELL_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                # The rc files may have started children; they share the shell's new session.
+                os.killpg(proc.pid, signal.SIGKILL)
+                return None
+    except OSError:
+        return None
+    parts = out.split(SHELL_MARK)
+    if len(parts) != 3:
+        return None
+    _shell_config_home = parts[1]
+    return _shell_config_home
 
 
 def _same_folder(path: str, other: str) -> bool:

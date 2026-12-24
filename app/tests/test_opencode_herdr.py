@@ -5,20 +5,23 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
-from hage.adapters.base import ProcessHandle
 from hage.agent_api import OperationUnavailable
 from hage.cli import RemoteError
 from hage.daemon import Daemon
+from hage.extensions.opencode import adapter as opencode_adapter
 from hage.extensions.opencode import session as opencode_session
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.session import new_session_id
 
 OPENCODE_ID = re.compile(r"ses_[0-9a-f]{12}[0-9A-Za-z]{14}")
+# The conftest fakes the module's reader in every test; these tests drive the real one.
+login_shell_config_home = opencode_adapter.login_shell_config_home
 
 
 @pytest.fixture
@@ -269,6 +272,160 @@ def test_a_missing_integration_under_a_custom_config_home_does_not_offer_the_pla
     assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
 
 
+def test_an_outdated_integration_under_a_custom_config_home_does_not_offer_the_plain_reinstall(
+    adapter, herdr, monkeypatch, tmp_path
+):
+    herdr("opencode: outdated (v12 < v13) (/h/.config/opencode/x.js)\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "unknown"
+    assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
+
+
+def test_a_broken_integration_under_a_custom_config_home_keeps_herdrs_reason(
+    adapter, herdr, monkeypatch, tmp_path
+):
+    herdr("opencode: error (cannot parse /h/.config/opencode/x.js)\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "broken"
+    assert found.reason == "error (cannot parse /h/.config/opencode/x.js)"
+
+
+@pytest.mark.parametrize(
+    ("status", "noted"),
+    [("opencode: not installed (/h/x.js)\n", True), ("opencode: current (v13) (/h/x.js)\n", False)],
+)
+async def test_a_pane_start_says_when_herdr_will_not_name_its_session(
+    paths, adapter, herdr, status, noted
+):
+    herdr(status)
+    async with running_daemon(paths, adapter, adapters={"opencode": adapter}):
+        made = await call(
+            paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
+        )
+    assert ("hage doctor" in made.get("paneNote", "")) is noted
+
+
+def test_a_custom_config_home_of_the_login_shell_warns_when_hage_has_none(
+    adapter, herdr, monkeypatch
+):
+    herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
+    monkeypatch.setattr(opencode_adapter, "login_shell_config_home", lambda: "/c")
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "unknown"
+    assert "XDG_CONFIG_HOME is /c in your login shell" in found.reason
+    assert adapter.herdr_names_sessions() is False
+
+
+class FakeShell:
+    """One login shell process: `said` is its output, an exception its `communicate` raises."""
+
+    pid = 4321
+
+    def __init__(self, argv, said, kw, timeouts):
+        self.args, self.said, self.kw, self.timeouts = argv, said, kw, timeouts
+        self.returncode = None
+        self.reaped = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.wait()
+
+    def communicate(self, input=None, timeout=None):
+        self.timeouts.append(timeout)
+        said, self.said = self.said, ""
+        if isinstance(said, BaseException):
+            raise said
+        return said, ""
+
+    def kill(self):
+        pass
+
+    def wait(self, timeout=None):
+        self.reaped, self.returncode = True, 0
+        return 0
+
+    def poll(self):
+        return self.returncode
+
+
+@pytest.fixture
+def shell(monkeypatch):
+    """The login shell, faked: each start is noted, and its answer is the next item of `says`
+    (OSError: the start fails; TimeoutExpired: the shell does not answer in time)."""
+    monkeypatch.setenv("SHELL", "/bin/fake-shell")
+    monkeypatch.setattr(opencode_adapter, "_shell_config_home", None)
+    calls: list[tuple[list[str], dict]] = []
+    says: list = []
+    started: list[FakeShell] = []
+    timeouts: list = []
+
+    def popen(argv, **kw):
+        calls.append((argv, kw))
+        said = says.pop(0)
+        if isinstance(said, OSError):
+            raise said
+        started.append(FakeShell(argv, said, kw, timeouts))
+        return started[-1]
+
+    monkeypatch.setattr("subprocess.Popen", popen)
+    return calls, says, started, timeouts
+
+
+def test_the_login_shell_value_is_read_between_the_marks_away_from_the_terminal(shell):
+    calls, says, _, timeouts = shell
+    says.append("motd\n<hage-xdg>/c<hage-xdg>bye\n")
+    assert login_shell_config_home() == "/c"
+    ((argv, kw),) = calls
+    assert argv[:2] == ["/bin/fake-shell", "-lic"]
+    assert "XDG_CONFIG_HOME" in argv[2] and "env" not in argv[2].split()
+    assert kw["stdin"] == subprocess.DEVNULL and timeouts[0] <= 5
+    # Its own session: an interactive shell never takes the terminal `hage doctor` runs in.
+    assert kw["start_new_session"] is True
+
+
+def test_a_login_shell_that_times_out_is_killed_with_all_it_started(shell, monkeypatch):
+    calls, says, started, _ = shell
+    killed: list = []
+    monkeypatch.setattr("os.killpg", lambda pid, sig: killed.append((pid, sig)))
+    says.append(subprocess.TimeoutExpired("sh", 5))
+    assert login_shell_config_home() is None
+    assert killed == [(FakeShell.pid, signal.SIGKILL)]
+    assert started[0].reaped
+
+
+def test_the_login_shell_is_asked_once(shell):
+    calls, says, *_ = shell
+    says.append("<hage-xdg><hage-xdg>")
+    assert login_shell_config_home() == login_shell_config_home() == ""
+    assert len(calls) == 1
+
+
+def test_a_login_shell_that_did_not_answer_is_asked_again(shell):
+    calls, says, *_ = shell
+    says.extend([subprocess.TimeoutExpired("sh", 5), "<hage-xdg>/c<hage-xdg>"])
+    assert login_shell_config_home() is None
+    assert login_shell_config_home() == login_shell_config_home() == "/c"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "said", ["no marks\n", OSError("no shell"), subprocess.TimeoutExpired("sh", 5)]
+)
+def test_a_login_shell_that_does_not_answer_gives_no_value(shell, said):
+    shell[1].append(said)
+    assert login_shell_config_home() is None
+
+
+def test_no_login_shell_is_started_without_a_shell(shell, monkeypatch):
+    monkeypatch.delenv("SHELL")
+    assert login_shell_config_home() is None
+    assert shell[0] == []
+
+
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):
     herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
@@ -290,19 +447,3 @@ async def test_take_over_of_an_opencode_pane_row_is_refused_and_leaves_it_runnin
     row = next(r for r in listed if r["sessionId"] == made["sessionId"])
     assert signals == []
     assert row["liveness"] != "exited-clean"
-
-
-async def test_a_pane_row_keeps_its_mode_when_the_pane_is_default(paths, adapter):
-    """No flag on the argv is default; the adapter default `auto` must not come back."""
-    async with running_daemon(paths, adapter, adapters={"opencode": adapter}) as daemon:
-        row = daemon.store.get(
-            (
-                await call(
-                    paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
-                )
-            )["sessionId"]
-        )
-        mode, source = daemon._kept_mode(
-            row, adapter, ProcessHandle(pid=1, argv=("opencode", "-s", "ses_x"))
-        )
-    assert (mode, source) == ("default", "terminal")

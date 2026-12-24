@@ -620,7 +620,7 @@ async function submitSpawn() {
       prompt: sp.prompt.trim() || null, runsIn: sp.runIn, ...(config ? {config} : {})});
     closeSpawn();
     ui.notice = `spawned ${made.sessionId.slice(2, 10)}` + (p ? ` from ${short(p)}, ${{fork: "a fork", seed: "seeded", blank: "blank"}[made.start] || made.start}` : "")
-      + (made.runsIn === "pane" ? ` in Herdr pane ${made.paneId}: answer any dialog there`
+      + (made.runsIn === "pane" ? ` in Herdr pane ${made.paneId}: answer any dialog there` + (made.paneNote ? `. ${made.paneNote}` : "")
         : made.prompted ? "; its first prompt is running" : "; it waits for you");
     ui.picked = made.sessionId;
     await poll();

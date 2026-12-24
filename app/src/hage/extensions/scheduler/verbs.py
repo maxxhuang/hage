@@ -326,17 +326,19 @@ class Verbs:
             sid, label = self._target(caller, "prompt", a["session"], "add")
             return {"kind": kind, "target": "existing", "sessionId": sid, "text": a["text"]}, label
         if kind == "prompt":
-            self._bypass(caller, a.get("mode"))
+            mode = a.get("mode") or None
+            self._bypass(caller, mode)
             if not a.get("agent") or not a.get("cwd"):
                 raise Refused("a prompt to a new or kept session needs an agent and a folder")
             _folder(a["cwd"])
-            self._mode(a["agent"], a.get("mode"))
+            self._mode(a["agent"], mode)
             fork = self._session(a["forkOf"])["id"] if a.get("forkOf") else None
-            keep = ("agent", "cwd", "model", "effort", "mode", "sessionName")
+            keep = ("agent", "cwd", "model", "effort", "sessionName")
             return {
                 "kind": kind,
                 "target": a["target"],
                 "text": a["text"],
+                "mode": mode,
                 **{k: a.get(k) for k in keep},
                 "forkOf": fork,
                 "end": a.get("end") or "forget",
