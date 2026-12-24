@@ -424,6 +424,36 @@ async def test_a_private_server_with_no_tui_client_is_never_a_second_view(
         assert signals == [] and _alive(live_pid)
 
 
+async def test_a_private_server_beside_the_service_still_refuses_the_move(
+    paths, live_pid, store, monkeypatch
+):
+    """The service claims every busy session too: the pane would view the service while the
+    private server goes on writing the same conversation."""
+    table = Processes()
+    private = await asyncio.create_subprocess_exec("sleep", "60")
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        table.handles += [server(live_pid, store), private_server(private.pid, store)]
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+            assert (plan["pid"], plan["endsNothing"]) == (None, False)
+            assert f"process {private.pid}" in plan["refused"]
+            with (
+                intercepted_signals(monkeypatch, live_pid) as to_service,
+                intercepted_signals(monkeypatch, private.pid) as to_private,
+            ):
+                with pytest.raises(RemoteError, match="no known terminal"):
+                    await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+            assert to_service == [] and to_private == []
+            assert _alive(live_pid) and _alive(private.pid)
+        finally:
+            private.kill()
+            await private.wait()
+
+
 async def test_moving_a_standalone_tui_mid_turn_beside_the_service_opens_the_pane_on_the_service(
     paths, store, live_pid, monkeypatch
 ):

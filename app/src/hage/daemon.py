@@ -6973,7 +6973,22 @@ class Daemon:
                 if h.pid == held or claim is not None:
                     found.append(Writer(h, claim))
             own = next((w for w in found if w.claim and w.claim.terminal == "own"), None)
-            return (own if adapter.own_terminal_beats_shared else None) or next(iter(found), None)
+            if own and adapter.own_terminal_beats_shared:
+                return own
+            # A shared writer that a pane cannot view decides, else the pane views one writer
+            # while that one goes on writing beside it.
+            unviewed = next(
+                (
+                    w
+                    for w in found
+                    if adapter.pane_views_shared_writer
+                    and w.claim
+                    and w.claim.terminal == "none"
+                    and not adapter.pane_views_writer(w.handle)
+                ),
+                None,
+            )
+            return unviewed or next(iter(found), None)
 
         found = await asyncio.get_running_loop().run_in_executor(None, find)
         if found is None and held is not None:
