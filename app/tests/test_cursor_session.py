@@ -621,6 +621,37 @@ async def test_a_parameterised_id_is_checked_by_its_id_and_the_list_is_read_once
         await adapter._check_model({"model": "gpt-5.5x[context=1m]"})
 
 
+async def test_a_resume_with_the_model_the_agent_reported_reaches_the_spawn(
+    monkeypatch, tmp_path
+) -> None:
+    spawned: list[tuple[str, ...]] = []
+
+    class Spawned(Exception):
+        pass
+
+    async def stop_at_spawn(stack, client, *command, **kwargs):
+        spawned.append(command)
+        raise Spawned
+
+    monkeypatch.setattr("hage.extensions.cursor.adapter.spawn", stop_at_spawn)
+    adapter = CursorAdapter(chats="/none", projects="/none", command="cursor-agent")
+    adapter.hage_home = tmp_path
+
+    async def listed() -> ModelCatalog:
+        return catalog_of("gpt-5.6-sol-high", "auto")
+
+    monkeypatch.setattr(adapter, "model_catalog", listed)
+    with pytest.raises(Spawned):
+        await adapter.resume_session(
+            agent_session_id="chat-1",
+            cwd=str(tmp_path),
+            mode="auto",
+            config={"model": "auto-smart"},
+            on_update=lambda frame: None,
+        )
+    assert "auto-smart" in spawned[0]
+
+
 async def test_a_list_that_cannot_be_read_does_not_refuse_the_spawn(monkeypatch) -> None:
     async def unreadable() -> ModelCatalog:
         raise OperationUnavailable("cursor-agent exited 1")

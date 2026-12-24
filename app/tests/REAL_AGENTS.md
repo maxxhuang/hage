@@ -126,7 +126,8 @@ These tests start real agents, and an agent can go out of its directory. So:
 - A session a test daemon creates (surface A) is claimed in the shared ledger
   `~/.local/state/hage`, so a live daemon with this change does not adopt it (#130). A session a
   test starts in tmux (H, O, N, P) is not created by a daemon, so the live daemon still adopts it
-  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets it after a run.
+  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets the rows of the
+  agents not in `ISOLATED_AGENTS` after a run.
 - Each process that a test starts is stopped by its exact pid at the end of the test. The
   children of a killed agent are recorded before the kill.
 - `hage hook install` runs in the daemon, not in the CLI. To keep a test entry out of
@@ -211,8 +212,14 @@ What it touches outside its temp folders:
   the real agy log under `~/.gemini/antigravity-cli/log/` and changes nothing there.
 - `~/.local/state/hage/<agent>/<agent session id>`: one file per session a test daemon creates.
   It stays, so the live daemon never adopts that session. Unit tests write a temp ledger.
-- The live daemon: at the end of a run the suite forgets (`session.forget`) the rows the live
-  daemon adopted from the test's work folders, and prints their ids. `hage unforget` undoes it.
+- The live daemon: at the end of a run the suite forgets (`session.forget`) the rows of every
+  agent not in `ISOLATED_AGENTS` (`tests/ask_lifecycle.py`) that the live daemon adopted from the
+  test's work folders, and prints their ids. It connects to the live daemon only when such an agent
+  ran in this run. `hage unforget` undoes it. The isolated agents are codex (scratch `CODEX_HOME`)
+  and opencode (scratch config folders). The others (claude, agy, cursor, omp, pi) are not
+  isolated: claude's TUI stops at its "Managed settings require approval" screen under a scratch
+  HOME; omp and pi keep their login in their agent dir (omp `agent.db`, pi `auth.json`), so they
+  cannot run under a scratch HOME without a secret copy or a new login.
 - Each test has its own tmux server (`tmux -L hgat-<name>-<pid>`); every process in its tree is
   stopped by exact pid.
 
