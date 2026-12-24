@@ -260,9 +260,11 @@ class OnDisk:
 
     def forget_reads(self) -> None:
         """A new `search.db` holds no messages of the index set: each pick is read again."""
-        for binding, entry in self.picks().items():
-            if entry.get("stat") is not None:
-                self.hage.state.put(PICK + binding, {**entry, "stat": None})
+        for binding in self.picks():
+            with self.lock:
+                entry = self.hage.state.get(PICK + binding)
+                if entry is not None and entry.get("stat") is not None:
+                    self.hage.state.put(PICK + binding, {**entry, "stat": None})
 
     def upkeep(self) -> None:
         """Read again every pick whose file changed. One thread at a time; a request that
@@ -332,9 +334,12 @@ class OnDisk:
             cursor = read["cursor"]
             if not read["truncated"]:
                 break
-        entry = self.hage.state.get(PICK + binding)
-        if entry is not None:
-            self.hage.state.put(PICK + binding, {**entry, "stat": stat, "indexedAt": time.time()})
+        with self.lock:
+            entry = self.hage.state.get(PICK + binding)
+            if entry is not None:
+                self.hage.state.put(
+                    PICK + binding, {**entry, "stat": stat, "indexedAt": time.time()}
+                )
 
     # -- the picker ------------------------------------------------------------------
 
