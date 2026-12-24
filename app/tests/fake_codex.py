@@ -543,7 +543,8 @@ async def handle(message: dict) -> None:
         turn_id = str(uuid.uuid4())
         active[thread_id] = turn_id
         write_rollout(thread_id, turn_id, params)
-        send({"id": call_id, "result": {"turn": {"id": turn_id, "status": "inProgress"}}})
+        if not os.environ.get("FAKE_CODEX_HOLD_TURN_START"):
+            send({"id": call_id, "result": {"turn": {"id": turn_id, "status": "inProgress"}}})
         text = params["input"][0]["text"]
         asyncio.ensure_future(run_turn(thread_id, turn_id, text))
     elif method == "turn/steer":
