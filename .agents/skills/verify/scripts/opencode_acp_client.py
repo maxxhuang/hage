@@ -66,13 +66,22 @@ def call(method, params, wait=600):
     return pending[i][1]
 
 
+def read_control(path):
+    """An empty file may be read between its create and its write: poll again."""
+    try:
+        return open(path).read().strip()
+    except OSError:
+        return ""
+
+
 def answer_when_told(number, message):
     path = os.path.join(control, f"answer.{number}")
-    while not os.path.exists(path):
+    option = ""
+    while not option:
         if asks[number]["cancelled"] and not os.environ.get("HV_ANSWER_AFTER_CANCEL"):
             return
         time.sleep(0.1)
-    option = open(path).read().strip()
+        option = read_control(path)
     send(
         {
             "jsonrpc": "2.0",
@@ -85,9 +94,10 @@ def answer_when_told(number, message):
 
 def answer_form(number, message):
     path = os.path.join(control, f"form.{number}")
-    while not os.path.exists(path):
+    text = ""
+    while not text:
         time.sleep(0.1)
-    text = open(path).read().strip()
+        text = read_control(path)
     if text.startswith("accept="):
         keys = list((message["params"].get("requestedSchema") or {}).get("properties", {}))
         result = {"action": "accept", "content": {keys[0] if keys else "q0": text[7:]}}

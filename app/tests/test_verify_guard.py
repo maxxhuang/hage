@@ -645,7 +645,8 @@ def test_process_check_runs_in_every_mode_when_hv_root_is_set(tmp_path) -> None:
 
 
 _LISTEN_CODE = (
-    "import socket, sys, time; s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(); "
+    "import socket, sys, time; s = socket.socket(); "
+    "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1); s.bind(('127.0.0.1', 0)); s.listen(); "
     "print(s.getsockname()[1], flush=True); time.sleep(60)"
 )
 _CONNECT_CODE = (
@@ -654,11 +655,11 @@ _CONNECT_CODE = (
 )
 
 
-def _user_service(tmp_path: Path) -> tuple[subprocess.Popen, int]:
+def _user_service(tmp_path: Path, home: Path | None = None) -> tuple[subprocess.Popen, int]:
     proc = subprocess.Popen(
         [
             "env",
-            f"HOME={tmp_path / 'user-home'}",
+            f"HOME={home or tmp_path / 'user-home'}",
             sys.executable,
             "-c",
             _LISTEN_CODE,
@@ -697,6 +698,109 @@ def test_process_check_refuses_an_instance_process_connected_to_a_user_service(t
         _stop(client, service)
     assert result.returncode == 3
     assert f"port {port}" in result.stderr
+
+
+def _listener(home: Path) -> tuple[subprocess.Popen, int]:
+    proc = subprocess.Popen(
+        ["env", f"HOME={home}", sys.executable, "-c", _LISTEN_CODE],
+        env=_clean_env(),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None
+    return proc, int(proc.stdout.readline())
+
+
+_BOUND_CONNECT_CODE = (
+    "import socket, sys, time; c = socket.socket(); "
+    "c.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1); "
+    "c.bind(('127.0.0.1', int(sys.argv[1]))); c.connect(('127.0.0.1', int(sys.argv[2]))); "
+    "print('up', flush=True); time.sleep(60)"
+)
+
+
+def test_process_check_allows_an_instance_socket_whose_local_port_is_a_user_service_port(
+    tmp_path,
+) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    service, service_port = _user_service(tmp_path)
+    other, other_port = _listener(tmp_path / "user-home")
+    client = subprocess.Popen(
+        [
+            "env",
+            f"HOME={home}",
+            sys.executable,
+            "-c",
+            _BOUND_CONNECT_CODE,
+            str(service_port),
+            str(other_port),
+        ],
+        env=_clean_env(),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert client.stdout is not None
+    assert client.stdout.readline().strip() == "up"
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(client, other, service)
+    assert result.returncode == 0, result.stderr
+
+
+def test_process_check_allows_an_instance_client_of_its_own_service(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    service, port = _user_service(tmp_path, home=home)
+    client = _connecting_instance_process(home, port)
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(client, service)
+    assert result.returncode == 0, result.stderr
+
+
+def test_process_check_ignores_a_name_value_token_in_the_argv_of_a_user_process(tmp_path) -> None:
+    root = tmp_path / "hv"
+    (root / "home").mkdir(parents=True)
+    proc = subprocess.Popen(
+        [
+            "env",
+            "-i",
+            f"PATH={os.environ['PATH']}",
+            f"HOME={tmp_path / 'user-home'}",
+            sys.executable,
+            "-c",
+            "import time; time.sleep(60)",
+            f"XDG_STATE_HOME={root / 'home' / '.local' / 'state'}",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 0, result.stderr
+
+
+def test_process_check_resolves_a_symlink_in_the_root(tmp_path) -> None:
+    real = tmp_path / "real"
+    (real / "home").mkdir(parents=True)
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    proc = _opencode_process(
+        real / "home", **{**_four_folders(real / "home"), "XDG_DATA_HOME": tmp_path / "outside"}
+    )
+    try:
+        result = _guard_processes(link)
+    finally:
+        _stop(proc)
+    assert result.returncode == 3
+    assert "XDG_DATA_HOME" in result.stderr
 
 
 def test_process_check_allows_an_instance_process_not_connected_to_a_user_service(tmp_path) -> None:
