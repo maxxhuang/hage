@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
@@ -90,42 +91,58 @@ def writer(out: dict) -> bool:
     return next(c["ok"] for c in out["checks"] if c["name"] == "writer")
 
 
-async def test_a_session_of_a_shared_store_is_written_by_its_own_activity_not_the_stores(
+def shared_at_rest(adapter: FeedAdapter, root: Path) -> tuple[SharedStore, Path]:
+    shared = SharedStore(adapter, root)
+    first = shared.add("d-1")
+    old = time.time() - 3600
+    shared.disk.rows = [Discovered(r.agent_session_id, None, r.cwd, old) for r in shared.disk.rows]
+    at_rest(shared.store)
+    return shared, first
+
+
+async def test_a_session_of_a_shared_store_written_after_the_scan_shows_a_writer(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared, first = shared_at_rest(adapter, tmp_path)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        shared.write("d-1", first, answer("now"), at=time.time())
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is False
+
+
+async def test_a_picked_session_of_a_shared_store_written_after_the_pick_shows_a_writer(
     paths, tmp_path
 ):
     adapter = FeedAdapter()
-    shared = SharedStore(adapter, tmp_path)
-    shared.add("d-1")
-    second = shared.add("d-2")
-    old = time.time() - 3600
-    shared.disk.rows = [Discovered(r.agent_session_id, None, r.cwd, old) for r in shared.disk.rows]
-    shared.write("d-2", second, answer("the carry column was dropped"), at=time.time())
+    shared, first = shared_at_rest(adapter, tmp_path)
     async with running_daemon(paths, adapter):
         await scanned(paths)
-        quiet = await method(paths, "check", {"key": "fake/d-1"})
-        written = await method(paths, "check", {"key": "fake/d-2"})
-    assert (writer(quiet), writer(written)) == (True, False)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        shared.write("d-1", first, answer("now"), at=time.time())
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is False
 
 
-async def test_a_held_session_of_a_shared_store_is_written_by_its_own_activity(paths, tmp_path):
+async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_write(paths, tmp_path):
     adapter = FeedAdapter()
     shared = SharedStore(adapter, tmp_path)
-    shared.store.write_bytes(b"store, written by another session")
+    at_rest(shared.store)
     async with running_daemon(paths, adapter) as d:
-        for sid, at in (("d-1", time.time() - 3600), ("d-2", time.time())):
-            d.store.adopt(
-                session_id=f"s_{sid}",
-                agent_type="fake",
-                agent_session_id=sid,
-                cwd=str(tmp_path),
-                transcript_path=None,
-                last_activity_at=at,
-                discovered_at=time.time(),
-            )
+        d.store.adopt(
+            session_id="s_d-1",
+            agent_type="fake",
+            agent_session_id="d-1",
+            cwd=str(tmp_path),
+            transcript_path=None,
+            last_activity_at=time.time() - 3600,
+            discovered_at=time.time(),
+        )
         await call(paths, "session.list", {"tempCwd": "show"})
-        quiet = await method(paths, "check", {"key": "fake/d-1"})
-        written = await method(paths, "check", {"key": "fake/d-2"})
-    assert (writer(quiet), writer(written)) == (True, False)
+        before = await method(paths, "check", {"key": "fake/d-1"})
+        shared.store.write_bytes(b"store, written now")
+        after = await method(paths, "check", {"key": "fake/d-1"})
+    assert (writer(before), writer(after)) == (True, False)
 
 
 async def test_resume_starts_the_session_with_the_model_and_effort_chosen(paths, tmp_path):
