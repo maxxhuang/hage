@@ -24,10 +24,13 @@ INDEXES = 1 << (TURN_SHIFT - INDEX_SHIFT)
 TURN_SPAN = 1 << TURN_SHIFT
 SESSION_LIMIT = 2000
 
-# `time_updated` is the turn start; the newest write is a message or `time_idle`.
+# `time_updated` is the turn start; the newest write is a message or `time_idle`. A parent's own
+# rows stop while its subagent works, so the newest write of a descendant counts too.
 ACTIVITY = (
-    "max(coalesce(s.time_updated, 0), coalesce(s.time_idle, 0), coalesce((select"
-    " max(m.time_created) from session_message m where m.session_id = s.id), 0))"
+    "coalesce((with recursive tree(id) as (select s.id union select c.id from session_v2 c"
+    " join tree t on c.parent_id = t.id) select max(max(x.time_updated, coalesce(x.time_idle, 0),"
+    " coalesce((select max(m.time_created) from session_message m where m.session_id = x.id), 0)))"
+    " from session_v2 x join tree on x.id = tree.id), 0)"
 )
 SESSIONS_SQL = (
     f"select id, directory, title, activity from (select s.id, s.directory, s.title,"
@@ -81,6 +84,38 @@ REQUIRED = {
 
 class StoreFormatError(Exception):
     """The store holds something this reader does not know, or is not readable."""
+
+
+@dataclass(frozen=True)
+class ChildRow:
+    id: str
+    agent: str | None
+    title: str | None
+    created_ms: int
+    busy: bool
+    activity_ms: int
+
+
+@dataclass(frozen=True)
+class SubagentCall:
+    call_id: str | None
+    child: str
+    description: str | None
+
+
+@dataclass(frozen=True)
+class ShellCall:
+    call_id: str | None
+    shell_id: str
+    command: str
+    description: str | None
+    created_ms: int
+
+
+@dataclass(frozen=True)
+class SyntheticMessage:
+    created_ms: int
+    data: dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -209,6 +244,101 @@ class Store:
     def top_level_session(self, session_id: str) -> SessionRow | None:
         rows = self._rows(TOP_SESSION_SQL, session_id)
         return _session_row(rows[0]) if rows else None
+
+    def children(self, session_id: str) -> list[ChildRow]:
+        rows = self._rows(
+            f"select s.id, s.agent, s.title, s.time_created,"
+            f" s.time_busy is not null and s.time_busy > coalesce(s.time_idle, -1), {ACTIVITY}"
+            " from session_v2 s where s.parent_id = ? order by s.time_created, s.id",
+            session_id,
+        )
+        return [ChildRow(r[0], r[1], session_title(r[2]), r[3], bool(r[4]), r[5]) for r in rows]
+
+    def job_rows(self, session_id: str) -> list[tuple[str, str | None]]:
+        """The running `job` rows that stand for this session and everything under it, as `(id,
+        child_session_id)`; none when the store has no `job` table."""
+        if not self._rows("select 1 from pragma_table_info('job') limit 1"):
+            return []
+        return self._rows(
+            "with recursive tree(id) as (select ? union select c.id from session_v2 c"
+            " join tree t on c.parent_id = t.id)"
+            " select j.id, j.child_session_id from job j"
+            " where j.session_id in (select id from tree) or j.child_session_id in"
+            " (select id from tree)",
+            session_id,
+        )
+
+    def subagent_calls(self, session_id: str) -> list[SubagentCall]:
+        found = []
+        for call_id, data in self._tool_parts(session_id, "subagent"):
+            state = data.get("state") or {}
+            child = (state.get("metadata") or {}).get("sessionID")
+            if isinstance(child, str) and child:
+                description = (state.get("input") or {}).get("description")
+                found.append(
+                    SubagentCall(
+                        call_id, child, description if isinstance(description, str) else None
+                    )
+                )
+        return found
+
+    def shell_calls(self, session_id: str) -> list[ShellCall]:
+        found = []
+        for call_id, data in self._tool_parts(session_id, "shell"):
+            state = data.get("state") or {}
+            args = state.get("input") or {}
+            shell_id = (state.get("metadata") or {}).get("shellID")
+            if args.get("background") is True and isinstance(shell_id, str) and shell_id:
+                description = args.get("description")
+                created = (data.get("time") or {}).get("created")
+                found.append(
+                    ShellCall(
+                        call_id,
+                        shell_id,
+                        str(args.get("command") or ""),
+                        description if isinstance(description, str) else None,
+                        created if isinstance(created, int) else 0,
+                    )
+                )
+        return found
+
+    def _tool_parts(self, session_id: str, name: str) -> list[tuple[str | None, dict[str, Any]]]:
+        rows = self._rows(
+            "select p.call_id, p.data from session_part p"
+            " join session_message m on m.id = p.message_id"
+            " where p.session_id = ? and m.session_id = ? and p.type = 'tool'"
+            " and json_extract(p.data, '$.name') = ? order by m.seq, p.ordinal",
+            session_id,
+            session_id,
+            name,
+        )
+        return [(call_id, _json(data)) for call_id, data in rows]
+
+    def synthetic_messages(self, session_id: str) -> list[SyntheticMessage]:
+        rows = self._rows(
+            "select time_created, data from session_message"
+            " where session_id = ? and type = 'synthetic' order by seq",
+            session_id,
+        )
+        return [SyntheticMessage(created, _json(data)) for created, data in rows]
+
+    def last_step(self, session_id: str) -> tuple[str, Any] | None:
+        """The newest tool call as `(name, input)`, or text as `("", text)`."""
+        rows = self._rows(
+            "select p.type, p.data from session_part p"
+            " join session_message m on m.id = p.message_id"
+            " where p.session_id = ? and m.session_id = ? and p.type in ('tool', 'text')"
+            " order by m.seq desc, p.ordinal desc limit 1",
+            session_id,
+            session_id,
+        )
+        if not rows:
+            return None
+        kind, text = rows[0]
+        data = _json(text)
+        if kind == "text":
+            return "", data.get("text")
+        return str(data.get("name") or "tool"), (data.get("state") or {}).get("input")
 
     def first_prompt(self, session_id: str) -> str | None:
         rows = self._rows(

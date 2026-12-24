@@ -29,6 +29,14 @@ FINISHED = "ses_d6bc19000001AbCdEfGhIjKlMn"
 RUNNING = "ses_d6bbe2000002NoPqRsTuVwXyZa"
 CHILD = "ses_d6bb91000003BcDeFgHiJkLmNo"
 T0 = 1_797_000_000_000
+JOB_TABLE = """
+CREATE TABLE `job` (
+  `notification_id` text PRIMARY KEY, `id` text NOT NULL, `session_id` text NOT NULL,
+  `child_session_id` text, `kind` text NOT NULL, `title` text, `status` text NOT NULL,
+  `output` text, `error` text, `recovery` text NOT NULL, `time_created` integer NOT NULL,
+  `time_updated` integer NOT NULL
+);
+"""
 
 
 class Db:
@@ -57,12 +65,30 @@ class Db:
         updated: int = T0,
         busy: int | None = None,
         idle: int | None = None,
+        agent: str | None = None,
     ) -> None:
         self.db.execute(
             "insert into session_v2 (id, project_id, parent_id, slug, directory, title, version,"
-            " time_created, time_updated, time_busy, time_idle)"
-            " values (?, ?, ?, ?, ?, ?, '2.6.6', ?, ?, ?, ?)",
-            (sid, PROJECT, parent, sid[-6:], cwd, title, updated, updated, busy, idle),
+            " time_created, time_updated, time_busy, time_idle, agent)"
+            " values (?, ?, ?, ?, ?, ?, '2.6.6', ?, ?, ?, ?, ?)",
+            (sid, PROJECT, parent, sid[-6:], cwd, title, updated, updated, busy, idle, agent),
+        )
+
+    def job_table(self) -> None:
+        self.db.executescript(JOB_TABLE)
+
+    def job(
+        self,
+        job_id: str,
+        session_id: str,
+        kind: str,
+        *,
+        child: str | None = None,
+        title: str | None = None,
+    ) -> None:
+        self.db.execute(
+            "insert into job values (?, ?, ?, ?, ?, ?, 'running', null, null, '{}', ?, ?)",
+            (f"msg_{job_id}", job_id, session_id, child, kind, title, T0, T0),
         )
 
     def settle(self, sid: str, at: int) -> None:
@@ -181,7 +207,7 @@ def test_a_listing_holds_the_top_level_sessions_newest_first_with_their_folder(d
         ("ses_new", "/work/new", None),
         ("ses_old", "/work/old", None),
     ]
-    assert found[0].last_activity_at == (T0 + 5000) / 1000
+    assert found[0].last_activity_at == (T0 + 9000) / 1000
 
 
 def started_then_written(db: Db, sid: str, *, started: int = T0, wrote: int = T0 + 5600) -> None:
