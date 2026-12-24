@@ -27,6 +27,7 @@ from hage.extensions.opencode.adapter import OpencodeAdapter
 REAL_KILL = os.kill
 SESSION = "ses_busy"
 LIMIT = 10.0
+FIRST = "first-turn"
 NEXT = "next-turn"
 SECOND_REQUEST = "per_2a3c26914002SecondSecondSecond"
 REFUSAL = "not in hage's OpenCode store, so hage cannot resume it"
@@ -627,7 +628,8 @@ async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server
             Plugin(paths, named.pid, store.path) as plugin,
         ):
             table.handles += [server(named.pid, store), server(live_pid, store)]
-            first = await plugin.start_turn(SESSION)
+            first = await plugin.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
             await row_when(paths, lambda r: r["live"] and r["pid"] == named.pid)
             second = await plugin.start_turn(SESSION, frames=[NEXT])
             await held_with(paths, NEXT)
@@ -660,7 +662,8 @@ async def test_a_turn_that_ends_before_the_next_turn_of_its_server_holds_keeps_t
         Plugin(paths, live_pid, store.path) as plugin,
     ):
         table.handles.append(server(live_pid, store))
-        first = await plugin.start_turn(SESSION)
+        first = await plugin.start_turn(SESSION, frames=[FIRST])
+        await held_with(paths, FIRST)
         await row_when(paths, lambda r: r["live"] and r["pid"] == live_pid)
         answer = await plugin.ask(session=SESSION)
         await one_pending(paths)
@@ -700,7 +703,8 @@ async def test_the_drop_of_a_pid_s_hold_ends_its_asks_after_a_hold_that_names_no
             Plugin(paths, 0, store.path) as old_client,
         ):
             table.handles += [server(asker.pid, store), server(live_pid, store)]
-            first = await plugin.start_turn(SESSION)
+            first = await plugin.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
             await row_when(paths, lambda r: r["live"] and r["pid"] == asker.pid)
             answer = await plugin.ask(session=SESSION)
             await one_pending(paths)
@@ -728,7 +732,8 @@ async def test_the_drop_of_one_of_two_processes_that_hold_a_session_ends_only_it
             Plugin(paths, other.pid, store.path) as dropped,
             Plugin(paths, live_pid, store.path) as stays,
         ):
-            gone_turn = await dropped.start_turn(SESSION)
+            gone_turn = await dropped.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
             await stays.start_turn(SESSION, frames=[NEXT])
             await held_with(paths, NEXT)
             gone = await dropped.ask("echo gone", SESSION, REQUEST)
