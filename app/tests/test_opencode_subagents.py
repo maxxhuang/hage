@@ -87,7 +87,8 @@ def shell_result(
         "truncated": False,
         "exit": exit_code,
     }
-    db.message(sid, mid, "synthetic", {"metadata": meta, "text": text}, at)
+    data = {"metadata": meta, "text": text, "description": command}
+    db.message(sid, mid, "synthetic", data, at)
 
 
 def family(db: Db, *, child_busy: bool = False, grandchild: bool = True) -> None:
@@ -313,6 +314,13 @@ def test_an_output_that_holds_the_closing_tag_keeps_all_of_it(db):
     assert by_id(jobs(db))[SH_P]["output"] == out
 
 
+def test_a_command_with_quotes_keeps_its_output(db):
+    family(db, grandchild=False)
+    command = 'sleep 3; echo "a > b"\necho "c"'
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "a > b\nc", command=command)
+    assert by_id(jobs(db))[SH_P]["output"] == "a > b\nc"
+
+
 def test_the_jobs_of_a_grandchild_are_named_by_it(db):
     family(db, child_busy=True)
     db.part(
@@ -427,6 +435,15 @@ def test_the_skill_uses_of_a_child_and_a_grandchild_show_with_their_subagent(db)
     }
 
 
+def test_the_own_skill_uses_show_when_the_subagents_cannot_be_read(db):
+    family(db)
+    db.part(P, "p-a", 5, "tool", skill_call("call_s1", "own-skill", T0 + 1300), T0 + 1300)
+    db.db.execute("drop table job")
+    db.db.execute("create table job (id text, session_id text)")
+    rows = adapter_of(db).skills(f"{db.path}/{P}", P)
+    assert [(r["name"], r.get("subagentId")) for r in rows] == [("own-skill", None)]
+
+
 def test_the_plan_of_a_parent_stays_its_own(db):
     family(db)
     todo = tool("call_t", "todowrite", {"todos": [{"content": "x", "status": "pending"}]}, {}, 5)
@@ -462,7 +479,6 @@ def test_rows_that_name_each_other_as_parent_do_not_hang_a_read(db):
     db.session("ses_b", title="b", parent="ses_a", updated=T0, idle=T0 + 10)
     db.session("ses_self", title="s", parent="ses_self", updated=T0, idle=T0 + 10)
     db.session(P, title="top", updated=T0, idle=T0 + 10)
-    db.db.execute("update session_v2 set parent_id = ? where id = ?", (P, "ses_a"))
     adapter = adapter_of(db)
     assert [s["id"] for s in subagents(db, "ses_a")][:1] == ["ses_b"]
     assert len(subagents(db, "ses_a")) <= 8

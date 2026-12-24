@@ -2621,7 +2621,8 @@ daemon halves changed, the page does not reload.
   a child row busy, so under a live parent that child reads `running`. hage opens the store
   read-only, in place. hage shows a session as live while the store marks a turn running in it
   and a process that holds the store runs: the shared service (`opencode serve --service`, also
-  the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no terminal of its own, so the row reads `live, no terminal`,
+  the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no
+  terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
   none. A bare `opencode`, `mini` or `run` with no `-s` writes nothing (its server does), so

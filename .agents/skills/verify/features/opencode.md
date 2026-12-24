@@ -151,7 +151,7 @@ A fact, not a check: while the child is busy the script records `mid-run-subagen
 
 Evidence is in `<evidence>/opencode-subagents/`: `journey.txt`, `samples.tsv`, `mid-run-subagents.txt`, `mid-run-jobs.txt`, `skills.txt`/`.json`, `jobs-polled.txt`, `store-sessions.txt`, `store-synthetic.txt`, `store-tools.txt`, `subagents.txt`/`.json`, `jobs.txt`/`jobs.json`, `live-ls.json`, `final-ls.json`, the scripted model's log and tool schemas, OpenCode's `opencode.json` and log. It ends with `TALLY`, then `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s).
 
-On main at c03dec1 (before #1088) S1, S2 and S3 pass and H1 (`no subagents`), H2 (`no background jobs`) and H3 (`lastActivityAt` stays at the parent's own write) fail: `TALLY: 3 passed, 3 failed`, `DONE CHECK: FAIL (3)` (measured before H4 and the child's skill call existed).
+On main at 7ca40f3 (before #1088, with this walk, the scripted model and `vh_guard.py` copied in) S1, S2 and S3 pass and H1 (`no subagents`), H2 (`no background jobs`), H3 (`lastActivityAt` stays at the parent's own write) and H4 (`no skill uses`) fail: `TALLY: 3 passed, 4 failed`, `DONE CHECK: FAIL (4)`.
 
 ### The claude-agent provider (#1012)
 

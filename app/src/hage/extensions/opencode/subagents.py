@@ -16,13 +16,12 @@ from typing import Any
 from hage.agent_api import job_row, levels, one_line, subagent_jobs, titled, with_subagents
 
 from . import readers
-from .store import ChildRow, Store, SyntheticMessage
+from .store import ChildRow, Store, StoreFormatError, SyntheticMessage
 
 OUTPUT_LIMIT = 16 * 1024
 _OPEN = re.compile(r'\A<background-result kind="(\w+)" (?:sessionID|id)="([^"]*)" state="([^"]*)"')
-_BODY = re.compile(
-    r'\A<background-result(?:\s+\w+="[^"]*")*>\n(.*)\n?</background-result>\s*\Z', re.DOTALL
-)
+_HEAD = re.compile(r"\A<background-result\b.*?>", re.DOTALL)
+_CLOSE = "</background-result>"
 
 
 def subagents(store: Store, session_id: str) -> list[dict[str, Any]]:
@@ -36,11 +35,13 @@ def background_jobs(store: Store, session_id: str) -> list[dict[str, Any]]:
 
 
 def skills_with_subagents(store: Store, session_id: str) -> list[dict[str, Any]]:
-    return with_subagents(
-        readers.skill_uses(store, session_id),
-        _levels(store, session_id),
-        lambda _, child: readers.skill_uses(store, child),
-    )
+    own = readers.skill_uses(store, session_id)
+    try:
+        return with_subagents(
+            own, _levels(store, session_id), lambda _, child: readers.skill_uses(store, child)
+        )
+    except StoreFormatError:
+        return own
 
 
 def _levels(store: Store, session_id: str) -> Any:
@@ -151,13 +152,26 @@ def _shell_results(
         job_id = meta.get("jobID") or meta.get("shellID")
         if not opened or opened[1] != "shell" or meta.get("source") != "shell" or not job_id:
             continue
-        body = _BODY.match(text)
         exit_code = meta.get("exit")
         code = exit_code if isinstance(exit_code, int) else None
         if opened[3] != "completed":
             state = "ended"
         else:
             state = "failed" if code else "done"
-        output = body[1].strip() if body else ""
+        output = _body(text, message.data.get("description"))
         found[job_id] = (state, code, message.created_ms / 1000, output[-OUTPUT_LIMIT:])
     return found
+
+
+def _body(text: str, command: Any) -> str:
+    """OpenCode does not escape the `command` attribute: the tag ends after the command, which the
+    message's `description` holds."""
+    marker = f' command="{command}">' if isinstance(command, str) else None
+    if marker and (at := text.find(marker)) >= 0:
+        rest = text[at + len(marker) :]
+    elif head := _HEAD.match(text):
+        rest = text[head.end() :]
+    else:
+        return ""
+    rest = rest.rstrip()
+    return (rest[: -len(_CLOSE)] if rest.endswith(_CLOSE) else rest).strip()
