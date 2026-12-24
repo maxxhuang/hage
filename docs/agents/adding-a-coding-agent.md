@@ -1692,7 +1692,8 @@ agent's row to the "Tested with" table in `app/README.md` (`not tested yet`). At
 `just test-real`, each agent whose real-agent tests were all selected, all ran and all passed gets the
 version `hage doctor` reads from that check and the date, in `tested.json`, the README table and
 the "Tested with" row below; a test counts for each agent it names in its parameter id or as a
-word of its name (`tests/tested_with.py`), so name the agent in each real-agent test. A run
+word of its name (`tests/tested_with.py`), so name the agent in each real-agent test; a test that
+names none fails the run. A run
 that was interrupted, names test paths, leaves files out (`--ignore`, `--lf`), has a module with
 real-agent tests that failed to collect or skipped whole, or runs on xdist workers writes nothing. The guard
 `version_claim_problems` fails when the agent has no `tested.json`, when it names no binary check,

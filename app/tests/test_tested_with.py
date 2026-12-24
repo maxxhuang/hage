@@ -3,7 +3,9 @@ binary runs."""
 
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +13,10 @@ import tested_with
 
 from hage.adapters.base import TestedWith
 
+pytest_plugins = ["pytester"]
+
 TODAY = "2026-12-19"
+TESTS = Path(__file__).resolve().parent
 
 
 class Fake:
@@ -103,7 +108,7 @@ def test_a_failed_skipped_unselected_or_unrun_agent_keeps_its_values(run):
     tested_with.SELECTED.update(["t.py::test_a_claude_write", "t.py::test_a_codex_fork"])
     tested_with.note(report("t.py::test_a_codex_fork", "call", "passed"))
     tested_with.DESELECTED.add("t.py::test_a_codex_steer")
-    tested_with.note(report("t.py::test_a_real_sweep", "call", "failed"))
+    tested_with.note(report("t.py::test_a_claude_sweep", "call", "failed"))
     before_readme, before_matrix = run.readme.read_text(), run.matrix.read_text()
 
     said = finish(run)
@@ -111,13 +116,12 @@ def test_a_failed_skipped_unselected_or_unrun_agent_keeps_its_values(run):
     for name, agent in run.agents.items():
         assert agent.tested_with == TestedWith(agent.check, "1.0", "2026-12-01"), name
     assert said == [
-        "tested-with: claude: unchanged (1 not run)",
+        "tested-with: claude: unchanged (1 failed, 1 not run)",
         "tested-with: omp: unchanged (1 failed)",
         "tested-with: pi: unchanged (1 skipped)",
         "tested-with: agy: unchanged (1 skipped)",
         "tested-with: codex: unchanged (1 deselected)",
         "tested-with: cursor: unchanged (cursor-agent gave no version)",
-        "tested-with: t.py::test_a_real_sweep names no agent, so it counts for none",
     ]
     assert (run.readme.read_text(), run.matrix.read_text()) == (before_readme, before_matrix)
 
@@ -179,3 +183,127 @@ def test_a_module_that_failed_to_collect_or_skipped_whole_with_real_agent_tests_
     ]:
         tested_with.note_collect(report(nodeid, "collect", outcome), tmp_path)
     assert tested_with.UNCOLLECTED == {"test_real.py", "test_broken.py"}
+
+
+def test_a_real_agent_test_names_an_agent_or_it_is_reported_by_name():
+    agents = ["claude", "pi"]
+    assert tested_with.nameless(["t.py::test_a_pi_x", "t.py::test_a_real_sweep"], agents) == [
+        "t.py::test_a_real_sweep"
+    ]
+
+
+PLUGIN = "tested_with_plugin"
+
+
+@pytest.fixture
+def empty_run_state(monkeypatch):
+    """The run's state, empty for one inner pytest run."""
+    for name, empty in [
+        ("UNCOLLECTED", set()),
+        ("SELECTED", set()),
+        ("OUTCOMES", {}),
+        ("DESELECTED", set()),
+        ("ROOT", tested_with.ROOT),
+    ]:
+        monkeypatch.setattr(tested_with, name, empty)
+
+
+def test_the_plugin_hooks_record_selected_deselected_failed_and_skipped_whole_end_to_end(
+    pytester, empty_run_state
+):
+    pytester.makepyfile(
+        test_run="""
+import pytest
+
+@pytest.mark.real_agent
+def test_a_claude_passes():
+    pass
+
+@pytest.mark.real_agent
+def test_a_pi_fails():
+    assert False
+
+@pytest.mark.real_agent
+def test_a_codex_is_deselected():
+    pass
+""",
+        test_skipped_module="""
+import pytest
+
+pytest.skip("no binary", allow_module_level=True)
+
+@pytest.mark.real_agent
+def test_a_claude_in_a_skipped_module():
+    pass
+""",
+    )
+
+    pytester.runpytest_inprocess("-p", PLUGIN, "-k", "not codex")
+
+    assert tested_with.SELECTED == {
+        "test_run.py::test_a_claude_passes",
+        "test_run.py::test_a_pi_fails",
+    }
+    assert tested_with.DESELECTED == {"test_run.py::test_a_codex_is_deselected"}
+    assert tested_with.OUTCOMES == {
+        "test_run.py::test_a_claude_passes": "passed",
+        "test_run.py::test_a_pi_fails": "failed",
+    }
+    assert tested_with.UNCOLLECTED == {"test_skipped_module.py"}
+
+
+def test_a_real_agent_test_that_names_no_agent_fails_the_run_at_collection(
+    pytester, empty_run_state
+):
+    pytester.makepyfile(
+        test_sweep="""
+import pytest
+
+@pytest.mark.real_agent
+def test_a_real_sweep_for_no_second_writer():
+    pass
+"""
+    )
+
+    result = pytester.runpytest_inprocess("-p", PLUGIN)
+
+    assert result.ret != 0
+    assert "test_sweep.py::test_a_real_sweep_for_no_second_writer" in (
+        result.stdout.str() + result.stderr.str()
+    )
+    assert tested_with.OUTCOMES == {}
+
+
+def dynamic_marks(source: str) -> list[int]:
+    """The lines that build a marker with getattr from a name that is not a string literal."""
+
+    def is_mark(node: ast.expr) -> bool:
+        return (isinstance(node, ast.Attribute) and node.attr == "mark") or (
+            isinstance(node, ast.Name) and node.id == "mark"
+        )
+
+    return [
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) >= 2
+        and is_mark(node.args[0])
+        and not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+    ]
+
+
+def test_the_guard_flags_a_marker_whose_name_is_not_a_string_literal():
+    assert dynamic_marks('mark = getattr(pytest.mark, "real_" + "agent")\n') == [1]
+    assert dynamic_marks('name = "agent"\ngetattr(mark, name)\n') == [2]
+    assert dynamic_marks('getattr(pytest.mark, "real_agent")\n') == []
+
+
+def test_no_test_module_builds_a_marker_from_a_name_that_is_not_a_literal():
+    found = {
+        path.name: lines
+        for path in TESTS.rglob("*.py")
+        if (lines := dynamic_marks(path.read_text()))
+    }
+    assert found == {}
