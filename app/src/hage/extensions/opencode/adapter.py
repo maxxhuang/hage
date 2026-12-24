@@ -1021,7 +1021,8 @@ class OpencodeAdapter(AgentAdapter):
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
         own = f"warn: XDG_CONFIG_HOME is {config_home} in {where}"
         up_to_date = line.startswith("opencode: current")
-        if custom and not up_to_date:
+        missing, stale = "not installed" in line, OUTDATED_PLUGIN.search(line)
+        if custom and (missing or stale):
             return Found(
                 "unknown",
                 looked_for,
@@ -1031,9 +1032,9 @@ class OpencodeAdapter(AgentAdapter):
                     f" {config_home}/opencode/plugins, or run OpenCode with XDG_CONFIG_HOME unset"
                 ),
             )
-        if "not installed" in line:
+        if missing:
             return Found("missing", looked_for, reason="not installed")
-        if stale := OUTDATED_PLUGIN.search(line):
+        if stale:
             installed, current = stale.groups()
             return Found(
                 "broken",
