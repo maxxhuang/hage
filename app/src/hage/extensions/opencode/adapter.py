@@ -19,6 +19,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import time
 import uuid
@@ -1117,18 +1118,23 @@ def login_shell_config_home() -> str | None:
     if not shell:
         return None
     try:
-        done = subprocess.run(
+        with subprocess.Popen(
             [shell, "-lic", f'printf "{SHELL_MARK}%s{SHELL_MARK}" "${{XDG_CONFIG_HOME-}}"'],
             stdin=subprocess.DEVNULL,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             start_new_session=True,
-            timeout=SHELL_TIMEOUT,
-            check=False,
-        )
-    except OSError, subprocess.TimeoutExpired:
+        ) as proc:
+            try:
+                out, _ = proc.communicate(timeout=SHELL_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                # The rc files may have started children; they share the shell's new session.
+                os.killpg(proc.pid, signal.SIGKILL)
+                return None
+    except OSError:
         return None
-    parts = done.stdout.split(SHELL_MARK)
+    parts = out.split(SHELL_MARK)
     return parts[1] if len(parts) == 3 else None
 
 
