@@ -24,7 +24,11 @@ test("a Conversation drag leaves the list 320 px beside the sidebar in Three pan
 
 test("a Conversation drag leaves the list 320 px beside the sidebar and the side column in Three panes", () => {
   assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 490), {w: 354, h: 868});
-  assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 690), {w: 154, h: 868});
+  assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 690), {w: 320, h: 868});
+});
+
+test("a Conversation drag in Three panes never goes below the panel's 320 px floor", () => {
+  assert.deepEqual(Layouts.convDragMax("panes", {w: 1100, h: 900}, 276, 490), {w: 320, h: 868});
 });
 
 test("a Conversation drag keeps the panel left of the side column, except the sheet, which sits above it", () => {

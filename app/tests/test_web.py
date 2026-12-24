@@ -931,25 +931,40 @@ async def test_the_narrow_session_sheet_stops_at_the_assistant_rail(paths):
     assert sheet.get("right") == "var(--xside-w,0px)", (
         "the sheet stops at the rail, so its controls stay clickable"
     )
-    assert "max-width" not in sheet, "max-width:none lets the narrow sheet run under the rail"
+    assert sheet.get("max-width") == "none", (
+        "the base max-width cap leaves a 16 px gap between the narrow sheet and the rail"
+    )
+
+
+PANES_DOCKED = ':root[data-layout="panes"] .ctx-docked'
+PANES_WIDE = ':root[data-layout="panes"] .ctx-docked.panel-wide'
+
+
+def panes_inspector_blocks(css: str, selector: str) -> list[dict[str, str]]:
+    return [dict(decls) for sel, decls in css_blocks(css) if sel == selector]
 
 
 async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
     async with browser(paths) as b:
         css = (await b.get("/static/style.css")).text
-    [docked] = [
-        dict(decls)
-        for sel, decls in css_blocks(css)
-        if sel == ':root[data-layout="panes"] .ctx-docked'
-    ]
-    [wide] = [
-        dict(decls)
-        for sel, decls in css_blocks(css)
-        if sel == ':root[data-layout="panes"] .ctx-docked.panel-wide'
-    ]
-    for name, panel in (("docked", docked), ("wide", wide)):
-        assert "var(--xside-w,0px)" in panel["width"], (
-            f"the {name} inspector leaves the list its 320 px only if the rail is subtracted too"
+    [root] = panes_inspector_blocks(css, ':root[data-layout="panes"]')
+    assert "var(--xside-w,0px)" in root.get("--panel-room", ""), (
+        "the panel room subtracts the rail, so the list keeps 320 px beside it"
+    )
+    for name, selector in (("docked", PANES_DOCKED), ("wide", PANES_WIDE)):
+        [base, *_] = panes_inspector_blocks(css, selector)
+        assert base["width"].startswith("max(320px,"), (
+            f"the {name} inspector keeps a 320 px floor and covers the list below that"
+        )
+
+
+async def test_the_narrow_three_panes_inspector_is_a_sheet_across_the_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    for name, selector in (("docked", PANES_DOCKED), ("wide", PANES_WIDE)):
+        blocks = panes_inspector_blocks(css, selector)
+        assert len(blocks) == 2 and blocks[-1].get("width") == "auto", (
+            f"at 900 px or less the {name} inspector is a sheet with width:auto, so it spans to the rail"
         )
 
 
