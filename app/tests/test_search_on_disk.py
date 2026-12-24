@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -401,12 +402,30 @@ async def test_the_first_search_does_not_index_a_session_again(paths, tmp_path):
         assert await indexed_at(paths, "fake/d-1") == first
 
 
-LANDING_WAIT = 2.0
+SETTLE_LIMIT = 30.0  # a safety net: a healthy run settles in milliseconds
+
+
+class WatchedLock:
+    """Stands in for `OnDisk.lock`. `waiting` is set when a thread has to wait for the lock."""
+
+    def __init__(self, lock) -> None:
+        self.lock = lock
+        self.waiting = threading.Event()
+
+    def __enter__(self) -> WatchedLock:
+        if not self.lock.acquire(blocking=False):
+            self.waiting.set()
+            self.lock.acquire()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.lock.release()
 
 
 class Landing:
-    """Lands one unindex just before the reader thread writes a pick's state. A write under the
-    lock holds the unindex back until the write is done."""
+    """Lands one unindex inside the reader thread's write of a pick's state, and holds that
+    write until the unindex has finished or is waiting for the lock. The fixed code writes
+    under the lock, so the unindex waits there; the unfixed code lets it run through first."""
 
     def __init__(self, paths, real_put) -> None:
         self.paths = paths
@@ -414,20 +433,35 @@ class Landing:
         self.target: str | None = None
         self.landing: threading.Thread | None = None
         self.written = threading.Event()
+        self.error: BaseException | None = None
 
     def arm(self, target: str) -> None:
         self.target = target
 
-    def put(self, state, key: str, value) -> None:
-        if self.target is None or threading.current_thread().name != "search-disk":
+    def put(self, state, key: str, value, owner) -> None:
+        """`owner` is the `OnDisk` whose method made the write, when the write is one of its own."""
+        if self.target is None or threading.current_thread() is not getattr(owner, "reader", None):
             self.real_put(state, key, value)
             return
         target, self.target = self.target, None
+        owner.lock = WatchedLock(owner.lock)
         self.landing = threading.Thread(target=self._unindex, args=(target,), daemon=True)
         self.landing.start()
-        self.landing.join(LANDING_WAIT)
-        self.real_put(state, key, value)
-        self.written.set()
+        try:
+            self._settle(owner.lock)
+            self.real_put(state, key, value)
+        except BaseException as exc:
+            self.error = exc
+            raise
+        finally:
+            self.written.set()
+
+    def _settle(self, lock: WatchedLock) -> None:
+        deadline = time.monotonic() + SETTLE_LIMIT
+        while not (lock.waiting.is_set() or not self.landing.is_alive()):
+            if time.monotonic() > deadline:
+                raise AssertionError("the unindex neither finished nor waited for the lock")
+            time.sleep(0.001)
 
     def _unindex(self, target: str) -> None:
         asyncio.run(call(self.paths, f"ext.{ID}.unindex", {"targets": [target]}))
@@ -441,15 +475,28 @@ class Landing:
 
         await until(written)
         await until(finished)
+        assert self.error is None, f"the landing did not settle: {self.error!r}"
+
+
+def writer_of(frame):
+    """The nearest caller that is an `OnDisk`, found by its reader thread and its lock."""
+    while frame is not None:
+        owner = frame.f_locals.get("self")
+        if hasattr(owner, "reader") and hasattr(owner, "lock"):
+            return owner
+        frame = frame.f_back
+    return None
 
 
 @pytest.fixture
 def landing(paths, monkeypatch) -> Landing:
     real_put = extension_host._StateView.put
     landing = Landing(paths, real_put)
-    monkeypatch.setattr(
-        extension_host._StateView, "put", lambda state, key, value: landing.put(state, key, value)
-    )
+
+    def put(state, key: str, value) -> None:
+        landing.put(state, key, value, owner=writer_of(sys._getframe(1)))
+
+    monkeypatch.setattr(extension_host._StateView, "put", put)
     return landing
 
 
