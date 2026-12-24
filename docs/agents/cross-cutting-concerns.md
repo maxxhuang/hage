@@ -172,7 +172,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   claim is not a minimum: hard minimums and ranges stay only where a feature is known to break.
   `just test-real` writes it before each release ([releasing](releasing.md), step 1), with the
   "Tested with" table in `app/README.md` and the support matrix row; the guard in
-  `app/tests/test_agent_guards.py` fails when a doc disagrees with `tested.json`. On a newer
+  `app/tests/test_agent_guards.py` fails when a doc disagrees with `tested.json`; the hooks that
+  feed it are tested end to end in `app/tests/test_tested_with.py`. On a newer
   version, or on a format change at run time, hage reads on and warns in `hage doctor`; it does
   not refuse ([#926](https://github.com/maxxhuang/hage/issues/926),
   [#927](https://github.com/maxxhuang/hage/issues/927)).
