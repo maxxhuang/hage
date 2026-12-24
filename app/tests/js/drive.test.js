@@ -156,7 +156,7 @@ test("the dialog of a move that only opens a second view says nothing ends", () 
   assert.match(says[1], /second view/);
 });
 
-test("the dialog of a hand-over that will be refused says why, names no signal and offers no button", () => {
+test("the dialog of a hand-over that will be refused says why, names no signal and disables its button", () => {
   const x = row({agent: "opencode", pid: 7, sharedWriter: true});
   const plan = {pid: null, endsNothing: false, refused: "process 7 writes many sessions, and hage never ends it",
     mode: "default", modeFrom: "terminal", turnRunning: false, drives: false};
