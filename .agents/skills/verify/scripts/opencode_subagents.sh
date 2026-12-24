@@ -197,7 +197,11 @@ PY
 child_busy() {
   [[ "$(sql "select count(*) from session_v2 where parent_id = '$SID' and time_busy is not null and time_busy > coalesce(time_idle, -1)")" -ge 1 ]]
 }
-# One fact, not a check: what hage shows while the child works, with the row's liveness.
+parent_idle() {
+  [[ "$(sql "select count(*) from session_v2 where id = '$SID' and not (time_busy is not null and time_busy > coalesce(time_idle, -1))")" -ge 1 ]]
+}
+# What hage shows while the child works and the parent's own turn has ended (H5), with the row's
+# liveness.
 mid_run_sample() {
   local live
   live=$(python3 - "$OUT/live-ls.json" "$HID" <<'PY'
@@ -210,6 +214,7 @@ r = rows[0] if rows else {}
 print(json.dumps({k: r.get(k) for k in ("live", "liveness", "lastActivityAt")}))
 PY
 )
+  MID_ROW="$live"
   { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage subagents $HID --json"; "$VH" hage subagents "$HID" --json; } > "$OUT/mid-run-subagents.txt" 2>&1
   { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage jobs $HID"; "$VH" hage jobs "$HID"; } > "$OUT/mid-run-jobs.txt" 2>&1
   MID_DONE=1
@@ -217,7 +222,7 @@ PY
 }
 : > "$OUT/samples.tsv"
 : > "$OUT/jobs-polled.txt"
-HID="" MID_DONE=0
+HID="" MID_DONE=0 MID_ROW=""
 n=0
 while alive "$RUN_PID"; do
   n=$((n + 1))
@@ -226,7 +231,7 @@ while alive "$RUN_PID"; do
   "$VH" hage ls --all --temp --json > "$OUT/live-ls.json" 2>/dev/null
   read -r sid la <<< "$(la_of)"
   [[ -n "$sid" && -z "$HID" ]] && { HID="$sid"; say "adopted $SID as $HID during the run (sweep $n)"; }
-  [[ -n "$HID" && "$MID_DONE" == 0 ]] && child_busy && mid_run_sample
+  [[ -n "$HID" && "$MID_DONE" == 0 ]] && child_busy && parent_idle && mid_run_sample
   printf '%s\t%s\t%s\t%s\n' "$(now_ms)" "$(newest_own "$SID")" "$(newest_below "$SID")" "${la:-}" >> "$OUT/samples.tsv"
 done
 wait "$RUN_PID"; RUN_RC=$?
@@ -360,6 +365,27 @@ print(int(bool(mine)), json.dumps([{k: r.get(k) for k in ("name", "subagentId", 
 PY
 )
 verdict H4 "$([[ "$skill_check" == 1* ]] && echo 1)" "hage skills $HID --json: ${skill_check#* } (expect probe-skill with subagentId = the child $CHILD); text: $(tr '\n' '|' < "$OUT/skills.txt")"
+
+# H5 (#1100): while the child worked and the parent's own turn had ended, hage read the parent live,
+# its subagent `running` and its shell job `running` (the sample of the mid-run files).
+mid_check=$(python3 - "$MID_ROW" "$OUT/mid-run-subagents.txt" "$OUT/mid-run-jobs.txt" "$CHILD" <<'PY'
+import json, sys
+row, subs_file, jobs_file, child = sys.argv[1:5]
+if not row:
+    print("0 no sample: the child never worked while the parent's own turn had ended"); sys.exit()
+row = json.loads(row)
+text = open(subs_file).read()
+try:
+    subs = json.loads(text.split("--json\n", 1)[1]).get("subagents") or []
+except Exception:
+    subs = []
+state = next((s.get("state") for s in subs if s.get("id") == child), None)
+jobs = [l.split()[0] for l in open(jobs_file).read().splitlines()[2:] if l.strip()]
+ok = row.get("live") is True and state == "running" and "running" in jobs
+print(int(ok), f"row {json.dumps(row)}; child subagent state {state}; job states {jobs}")
+PY
+)
+verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "while the child works and the parent's own turn has ended: ${mid_check#* } (expect live true, the child running, a job running; files: mid-run-subagents.txt, mid-run-jobs.txt)"
 
 echo "TALLY: $PASSES passed, $FAILS failed"
 if (( FAILS == 0 )); then
