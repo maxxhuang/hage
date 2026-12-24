@@ -419,6 +419,9 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
     at its turn start, so the newest write is a message or `time_idle`.
   - Not measured: a failed or cancelled subagent, a killed job, a second turn that follows a
     child up.
+  - hage (#1100): a top-level session reads live while it or any descendant has a busy row and a
+    server holds the store, so a working subagent and its jobs read `running` after the parent's
+    own turn ended. A standing `job` row alone does not count (`kill -9` leaves job rows).
 - **Skill uses [M]**: tool `skill`, input `{"id":"probe-skill"}`, result
   `<skill_content name="probe-skill">…Base directory for this skill: <folder>…`. The project
   skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`. A person's pick sent with

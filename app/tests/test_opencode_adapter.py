@@ -771,8 +771,42 @@ def test_a_server_writes_every_busy_session_and_none_that_is_idle_or_a_subagents
 def test_a_session_whose_turn_ended_is_no_longer_written(db):
     busy_and_idle(db)
     db.settle("ses_busy", T0 + 30)
+    db.settle("ses_sub", T0 + 30)
     handle = process(41, "opencode", "serve", "--service", files=(db.path,))
     assert OpencodeAdapter(db.path).recognize_processes(handle) == []
+
+
+def written(db: Db) -> list[str]:
+    handle = process(41, "opencode", "serve", "--service", files=(db.path,))
+    return [d.agent_session_id for d in OpencodeAdapter(db.path).recognize_processes(handle)]
+
+
+def test_a_session_whose_own_turn_ended_is_written_while_its_subagent_works(db):
+    db.session("ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_kid", parent="ses_top", busy=T0 + 30)
+    assert written(db) == ["ses_top"]
+
+
+def test_a_session_is_written_while_its_grandchild_works(db):
+    db.session("ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_kid", parent="ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_grand", parent="ses_kid", busy=T0 + 30)
+    assert written(db) == ["ses_top"]
+
+
+def test_a_session_whose_subagents_all_ended_is_not_written_for_a_standing_job_row(db):
+    db.job_table()
+    db.session("ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_kid", parent="ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.job("job_1", "ses_top", "shell")
+    db.job("job_2", "ses_top", "subagent", child="ses_kid")
+    assert written(db) == []
+
+
+def test_a_busy_subagent_of_a_session_that_is_idle_makes_no_claim_for_the_subagent(db):
+    db.session("ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_kid", parent="ses_top", busy=T0 + 30)
+    assert "ses_kid" not in written(db)
 
 
 def test_a_server_of_another_store_or_with_no_store_writes_nothing_here(db, tmp_path):

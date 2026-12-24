@@ -2626,11 +2626,12 @@ daemon halves changed, the page does not reload.
   is not listed as a session of its own: it is a subagent of its parent, and the parent's
   activity follows the newest write of any of its subagents. A background job is read while its
   `job` row stands, and after it from the result message (exit code, output). A failed or
-  cancelled subagent, and a killed job, were not measured, so each reads `ended`. Limits: for a
-  session hage did not create, the parent's row is not live once its own turn ends, so hage shows
-  a subagent or job that still works as `ended` until it finishes (the daemon reads `running`
-  only for a live session); after the end it reads `done`. A writer killed with `kill -9` leaves
-  a child row busy, so under a live parent that child reads `running`. hage opens the store
+  cancelled subagent, and a killed job, were not measured, so each reads `ended`. Limits: a
+  session hage did not create reads live while its own row or any subagent's row is busy, so a
+  subagent or job that still works reads `running` after the parent's own turn ends (the daemon
+  reads `running` only for a live session); after the end it reads `done`. A writer killed with
+  `kill -9` leaves a row busy, so while a server holds the store that session and its child read
+  live and `running`. hage opens the store
   read-only, in place. hage shows a session as live while the store marks a turn running in it
   and a process that holds the store runs: the shared service (`opencode serve --service`, also
   the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no

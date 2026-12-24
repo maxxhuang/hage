@@ -74,6 +74,7 @@ def shell_result(
     exit_code: int,
     out: str,
     command: str = "sleep 8; echo x",
+    description: str | None = "",
 ) -> None:
     text = (
         f'<background-result kind="shell" id="{shell_id}" state="{state}"'
@@ -87,7 +88,9 @@ def shell_result(
         "truncated": False,
         "exit": exit_code,
     }
-    data = {"metadata": meta, "text": text, "description": command}
+    data = {"metadata": meta, "text": text}
+    if description is not None:
+        data["description"] = command if description == "" else description
     db.message(sid, mid, "synthetic", data, at)
 
 
@@ -303,6 +306,22 @@ def test_a_greater_than_sign_in_the_command_attribute_does_not_cut_the_output(db
     family(db, grandchild=False)
     shell_result(
         db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", command="echo a >\nb"
+    )
+    assert by_id(jobs(db))[SH_P]["output"] == "real output"
+
+
+def test_a_shell_result_with_no_description_cuts_its_head_at_the_first_greater_than_sign(db):
+    family(db, grandchild=False)
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", description=None)
+    assert by_id(jobs(db))[SH_P]["output"] == "real output"
+
+
+def test_a_shell_result_whose_description_differs_from_the_command_cuts_at_the_first_greater_than_sign(
+    db,
+):
+    family(db, grandchild=False)
+    shell_result(
+        db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", description="Run the build"
     )
     assert by_id(jobs(db))[SH_P]["output"] == "real output"
 
