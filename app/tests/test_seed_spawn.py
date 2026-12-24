@@ -10,6 +10,7 @@ import pytest
 from conftest import FakeAdapter, call, running_daemon
 
 from hage import handoff
+from hage.adapters.base import OperationUnavailable
 from hage.cli import RemoteError
 from hage.daemon import Daemon, _read_settings, _write_settings
 from hage.extensions.claude.transcripts import claude_records
@@ -377,3 +378,20 @@ async def test_a_parent_whose_file_is_gone_is_refused_with_why(
         if r["id"] == "handoff" and r["status"] == "loaded"
     ]
     assert not ext["handlerFailures"]
+
+
+async def test_a_fork_into_a_pane_the_agent_cannot_resume_in_is_refused_before_the_fork_is_made(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, talk: str
+):
+    parent = await talking_parent(daemon, paths, talk)
+    plain = adapter.pane_start
+
+    def no_resume(**kw):
+        if kw.get("resume"):
+            raise OperationUnavailable("no resume in a pane")
+        return plain(**kw)
+
+    adapter.pane_start = no_resume
+    with pytest.raises(RemoteError, match="no resume in a pane"):
+        await spawn(paths, parent, {"runsIn": "pane", "start": "fork"})
+    assert adapter.forks == []

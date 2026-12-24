@@ -672,6 +672,9 @@ class AgentAdapter:
     # Herdr can call a pane's agent ready while its start dialog is open, and the agent names
     # its session only after the dialog: a first prompt hage types waits for that name.
     pane_prompt_waits_for_session: bool = False
+    # The agent's CLI takes a first prompt on argv, as the pane's one writer. False: the bridge
+    # types it once the pane is ready.
+    pane_prompt_on_argv: bool = True
     # The agent has no steering mark: a message after a tool result, before the turn's end,
     # is a steer (`turns.TurnScan`).
     steers_by_position: bool = False

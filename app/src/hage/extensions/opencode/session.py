@@ -10,6 +10,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import secrets
+import string
+import time
 from collections import deque
 from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
@@ -29,6 +32,21 @@ from hage.agent_api import (
 )
 
 log = logging.getLogger(__name__)
+
+ID_TIME_BITS = 48
+BASE62 = string.digits + string.ascii_letters
+_counter = 0
+
+
+def new_session_id(now_ms: int | None = None) -> str:
+    """OpenCode's own form, `ses_` + 12 hex + 14 base62. The hex is the inverted
+    `ms * 0x1000 + counter`, so a later id sorts first, as OpenCode lists sessions."""
+    global _counter
+    _counter = (_counter + 1) % 0x1000
+    ms = int(time.time() * 1000) if now_ms is None else now_ms
+    stamp = ~(ms * 0x1000 + _counter) & (1 << ID_TIME_BITS) - 1
+    return f"ses_{stamp:012x}" + "".join(secrets.choice(BASE62) for _ in range(14))
+
 
 PLAN = "plan"
 MODES: dict[str, tuple[str, bool]] = {
