@@ -1036,6 +1036,12 @@ class Writer(NamedTuple):
     beside: tuple[Writer, ...] = ()
 
 
+class HookWriter(NamedTuple):
+    pid: int
+    # When its hold dropped: a store write after it is another writer's.
+    gone_at: float | None = None
+
+
 class LiveSession:
     """A session the daemon is driving, plus everyone watching it."""
 
@@ -1572,7 +1578,7 @@ class Daemon:
         # its connection: the only route from a pi process to its session (#69).
         self.held_pids: dict[str, int] = {}
         # The pid a hook last named for a session's turn; outlives the hold while a shared writer claims it (#1073).
-        self.hook_writers: dict[str, int] = {}
+        self.hook_writers: dict[str, HookWriter] = {}
         # pid → (when, the agent caller found above it): a command makes several calls.
         self._parents: tuple[float, dict[int, int]] | None = None
         # Live agent processes the sweep saw but could not attribute to a session.
@@ -2083,7 +2089,7 @@ class Daemon:
                 terminal_pids[row.session_id] = pid
             elif self._drives(row) and pid not in scanned["own"]:
                 second[row.session_id] = pid
-            elif shared and self.hook_writers.get(row.session_id, pid) != pid:
+            elif shared and self._named_elsewhere(row.session_id, pid, found.last_activity_at):
                 continue
             else:
                 live[row.session_id] = pid
@@ -2100,6 +2106,14 @@ class Daemon:
         self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
         self.pid_starts = scanned["starts"]
         return live
+
+    def _named_elsewhere(self, session_id: str, pid: int, activity_at: float) -> bool:
+        named = self.hook_writers.get(session_id)
+        return (
+            named is not None
+            and named.pid != pid
+            and (named.gone_at is None or activity_at <= named.gone_at)
+        )
 
     async def _reconcile_running(self, live: dict[str, int], scanned: dict[str, Any]) -> None:
         for r in self.store.list():
@@ -2901,7 +2915,7 @@ class Daemon:
                 self._store_reported(seen.session_id, reported_update(hook.model))
         if hook.turn_end:
             self._scan_on_turn_end(agent_type, hook)
-            self._forget_hook_writer(agent_type, hook)
+            self._forget_hook_writer(agent_type, hook, send)
         if hook.action == "ask" and hook.agent_pid is not None:
             await self.asks.see_call(agent_type, part, hook.agent_pid, hook)
         if hook.action == "bind":
@@ -2961,13 +2975,17 @@ class Daemon:
             deadline=self._ask_deadlines().get(agent_type),
         )
 
-    def _forget_hook_writer(self, agent_type: str, hook: HookCall) -> None:
-        """A turn that ended names no writer for the next one."""
+    def _forget_hook_writer(self, agent_type: str, hook: HookCall, send: Any) -> None:
+        """A turn that ended names no writer for the next one; the next turn's hold, on
+        another connection, may have named it already."""
         pid = hook.payload.get("pid")
         if not hook.agent_session_id or pid is None:
             return
         row = self.store.find_binding(agent_type, hook.agent_session_id)
-        if row is not None and self.hook_writers.get(row.session_id) == pid:
+        if row is None or self._held_sends.get(row.session_id, send) is not send:
+            return
+        named = self.hook_writers.get(row.session_id)
+        if named is not None and named.pid == pid:
             del self.hook_writers[row.session_id]
 
     async def _rpc_hook_channels(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
@@ -3712,7 +3730,7 @@ class Daemon:
         not at the sweep. hage sends a steer and a channel prompt down it."""
         if isinstance(pid, int) and pid > 0:
             self.held_pids[session_id] = pid
-            self.hook_writers[session_id] = pid
+            self.hook_writers[session_id] = HookWriter(pid)
         self._held_sends[session_id] = send
         self._channels.hold(
             session_id,
@@ -3725,10 +3743,22 @@ class Daemon:
         try:
             await asyncio.get_running_loop().create_future()
         except asyncio.CancelledError:
+            # The next turn of the same server holds on a new connection: that process lives.
+            current = self._held_sends.get(session_id)
+            if (
+                current is not send
+                and isinstance(pid, int)
+                and pid > 0
+                and self.held_pids.get(session_id) == pid
+            ):
+                raise
+            if current is send:
+                del self._held_sends[session_id]
             if session_id in self.held_pids and self.held_pids[session_id] == pid:
                 del self.held_pids[session_id]
-            if self._held_sends.get(session_id) is send:
-                del self._held_sends[session_id]
+            named = self.hook_writers.get(session_id)
+            if named is not None and named.pid == pid:
+                self.hook_writers[session_id] = named._replace(gone_at=time.time())
             self.live_pids.pop(session_id, None)
             if not self._stopped:
                 # At a daemon stop the agent's turn still runs: its next hello names it.
