@@ -7,6 +7,7 @@ import time
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
+from hage import discovery
 from hage.adapters.base import Discovered, ProcessHandle
 from hage.cli import RemoteError
 
@@ -50,6 +51,21 @@ async def test_a_writer_with_no_terminal_is_not_ended_when_its_claim_is_gone_at_
         with pytest.raises(RemoteError, match="no known terminal"):
             await call(paths, method, {"sessionId": row["sessionId"]})
         assert _running(live_pid)
+
+
+async def test_a_resume_is_refused_while_ps_does_not_answer(paths, ps_answer):
+    """No process table means no known writer, so the resume waits for a read (#1063)."""
+    adapter = FakeAdapter()
+    adapter.on_disk = [Discovered(SESSION, f"/t/{SESSION}.jsonl", "/work", time.time())]
+    ps_answer.set(None)
+    async with running_daemon(
+        paths, adapter, scan=lambda: discovery.sweep([adapter.process_signature])
+    ):
+        await call(paths, "session.discover")
+        row = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"][0]
+        with pytest.raises(RemoteError, match="ps did not answer"):
+            await call(paths, "session.resume", {"sessionId": row["sessionId"]})
+        assert adapter.resumed == []
 
 
 async def test_the_writer_read_for_a_hand_over_never_runs_on_the_daemon_loop(paths, live_pid):

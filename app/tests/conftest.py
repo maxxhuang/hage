@@ -1129,6 +1129,34 @@ async def live_pid():
     await process.wait()
 
 
+class PsAnswer:
+    """What `ps` answers the process table: its stdout and exit code, or None when it does not run."""
+
+    def __init__(self) -> None:
+        self.answer: tuple[str, int] | None = None
+
+    def set(self, stdout: str | None, code: int = 0) -> None:
+        self.answer = None if stdout is None else (stdout, code)
+
+    def run(self, argv: list[str], timeout: float) -> subprocess.CompletedProcess[str] | None:
+        if argv[0] != "ps":
+            return subprocess.CompletedProcess(argv, 0, "")
+        if self.answer is None:
+            return None
+        stdout, code = self.answer
+        return subprocess.CompletedProcess(argv, code, stdout)
+
+
+@pytest.fixture
+def ps_answer(monkeypatch):
+    """The answer `ps` gives the process table, set by the test."""
+    from hage import discovery
+
+    answer = PsAnswer()
+    monkeypatch.setattr(discovery, "_run", answer.run)
+    return answer
+
+
 @pytest.fixture
 async def opencode_rigs(tmp_path):
     """Makes rigs of the fake `opencode acp`. Each rig stops its sessions at the end of the test,
