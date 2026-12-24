@@ -2637,10 +2637,12 @@ daemon halves changed, the page does not reload.
   terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
-  none. A bare `opencode`, `mini` or `run` with no `-s` writes nothing (its server does), so
-  `hage discover` does not count it as a live process it could not match. The store names no
-  writer. With the plugin (below), the writer of a turn is the server that the plugin names, so
-  the row of a killed private server reads not live, also while the service holds the store. A
+  none. A bare `opencode`, `mini` or `run` with no `-s`, or with `--fork -s <id>`, writes nothing
+  (its server does), so `hage discover` does not count it as a live process it could not match.
+  The store names no writer. With the plugin (below), the writer of a turn is the server that the plugin names, so
+  the row of a killed private server reads not live, also while the service holds the store,
+  until the store shows a write made after that server stopped: the session goes on in another
+  server (also one with no plugin), or the service continues it at its next start. A
   daemon restart forgets it, but a running turn's plugin connects again within 5 s; only a writer
   killed while the daemon was down stays unknown. Without the plugin, while any server holds the
   store, every busy row reads live, also one whose own private server was killed; only the next
