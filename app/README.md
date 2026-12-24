@@ -2701,7 +2701,8 @@ daemon halves changed, the page does not reload.
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
   dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question
-  OpenCode asks shows as an ask that only OpenCode's dialog can answer. The plugin does nothing in a
+  OpenCode asks shows as an ask that only OpenCode's dialog can answer: `hage show` names no hage
+  command for it, only that it is answered at the agent's own dialog. The plugin does nothing in a
   server that hage started (`HAGE_STARTED`), except the shared service, and it never throws: with no
   daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
   it differs from this version's. `hage doctor` shows the row "See OpenCode sessions hage did not
