@@ -529,9 +529,6 @@ WITHOUT = {
         "pi": "pi's bash has no background mode (#370)",
         "opencode": "not built: a background job is a `job` row of the store (#1015)",
     },
-    "skills": {
-        "opencode": "not built: a skill is a call of the `skill` tool (#1015)",
-    },
     "branch": {
         "omp": "omp records no branch (18.20.0, 2026-11-16)",
         "pi": "pi records no branch (1.1.0, 2026-11-16)",
@@ -540,7 +537,6 @@ WITHOUT = {
     },
     "plan": {
         "pi": "pi has no plan or todo tool",
-        "opencode": "not built: the plan is the last `todowrite` call (#1015)",
     },
     "fidelity": {
         "claude": "no store fallback: the transcript is the whole record",
