@@ -100,7 +100,7 @@ node`).
 | `toad` (optional) | `uv tool install batrachian-toad==0.6.20`, or only `uvx` on `PATH` (hage then runs `uvx --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
 | `search` extra (optional, meaning search) | `uv tool install 'hage[search]'`, or `uv tool install --editable 'hage/app[search]'` for a source install | sessions, tasks and artifacts are found by their words only (see "hage extensions", `search`) |
 | `ps` | on Linux: `sudo apt install procps` | no session shows as live |
-| `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp and pi sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
+| `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp, pi and opencode sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
 | `python3` (optional) | Python 3.9 or later on `PATH` (macOS: `xcode-select --install`; Linux: `sudo apt install python3`) | the claude, agy and codex hooks cannot run, so asks in sessions you start yourself stay in their own terminal |
 | `uv` (optional) | uv 0.9.13 or later on `PATH` (`brew install uv`, or the install script at `https://astral.sh/uv/install.sh`) | `hage update` cannot install a new version, and says that uv is too old or missing |
 | `git` (optional, source install) | `xcode-select --install` on macOS; `sudo apt install git` on Linux | `hage update` cannot pull the checkout, so a source install stays at its commit |
@@ -141,9 +141,10 @@ differs per agent:
 | agy | a `SessionStart` handler in `~/.gemini/config/hooks.json` | at the first prompt only; a resumed agy session gets none |
 | codex | none yet | |
 | cursor | a `sessionStart` entry in `~/.cursor/hooks.json` | at each new chat; the hook never decides |
+| opencode | hage's plugin (`hage.ts`, `hage hook install --agent opencode`) adds it to the system text | at each model step |
 
 A session that hage starts gets the text through its own route, and the hook adds nothing: hage
-sets `HAGE_STARTED` in the process of each claude, omp and pi session it starts. agy has no
+sets `HAGE_STARTED` in the process of each claude, omp, pi and opencode session it starts. agy has no
 other route, so an agy session that hage starts also gets the text through the hook. An install
 from before this route reads as stale, and the daemon rewrites it at its next start. `hage
 doctor` shows the row `<agent>-terminal-standing` for each of these agents; its fix is `hage
@@ -165,6 +166,7 @@ that. hage never writes into `~/.agents/skills`.
 | agy | `~/.gemini/config/skills/hage/SKILL.md` | at its next start |
 | codex | none yet | |
 | cursor | `~/.cursor/skills/hage/SKILL.md` | in a new chat; the file itself is read at each use |
+| opencode | none yet | |
 
 Cursor also reads `~/.claude/skills`. With both files, a new chat lists `hage` once: the
 `~/.cursor/skills` file.
@@ -767,7 +769,8 @@ hage name <session> docs-refresh       # set the name of that session (as before
   parent processes find the session; `hage doctor` shows this as "A Herdr pane names its
   hage session". A codex pane does not get them: codex's TUI runs its commands in the
   shared daemon, which keeps the environment of the TUI that started it; there
-  `CODEX_THREAD_ID` finds the session.
+  `CODEX_THREAD_ID` finds the session. An opencode pane does not get them either: hage
+  starts or resumes it with no `HAGE_*` variable.
 - **Other terminals**: a session in iTerm, in Terminal.app or in no terminal host (a session
   that hage did not start, then found or adopted) has no `HAGE_SESSION_ID`. The parent
   processes find the session.
