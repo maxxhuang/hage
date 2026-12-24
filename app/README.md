@@ -91,7 +91,7 @@ node`).
 | `pi` | `npm install -g @earendil-works/pi-coding-agent`, 0.81 or later (or set `HAGE_PI`) | no new or resumed pi sessions (pi-acp runs it) |
 | `agy` | the Antigravity CLI, on `PATH` (or set `HAGE_AGY`) | no new, resumed or reopened agy sessions |
 | `codex` | `brew install --cask codex` or `npm install -g @openai/codex` (or set `HAGE_CODEX`) | no new, resumed, forked or reopened codex sessions; hage still finds and reads them |
-| `cursor-agent` (optional) | `curl https://cursor.com/install -fsS \| bash` (or set `HAGE_CURSOR`), signed in with `cursor-agent login` | no new, resumed or reopened cursor-agent sessions (creating and resuming need `cursor-agent acp`, and a sign-in); hage still finds and reads them. hage's own sessions keep their Cursor settings in `<hage home>/cursor/config`, not in `~/.cursor`. A plan that a session in plan mode makes is a Question ask (approve or reject). A model the list of `cursor-agent --list-models` does not name is refused before the start, and leaves no session row. A session hage created is read from its own store (`acp-sessions/<id>/store.db`), so its turns, Activity, artifacts, branch and handoff work as for a foreign chat; a turn ends when its ACP prompt ends. A turn that Cursor answers only with its plan refusal (`Upgrade your plan to continue`) or its usage limit (`Your team has reached its usage limit …`) ends as an error, not as a reply: the row shows the error, and `hage watch` shows Cursor's text. Cursor writes no store for a refused turn, so `hage read`, `hage activity` and `hage watch` show it from hage's journal: its prompt and Cursor's text, in its place between the stored turns. A driven chat with no model starts on Cursor's default, which a plan can refuse; give it a model the plan can use. Reading needs no binary: the chats are in `$CURSOR_CONFIG_DIR` (else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`) and the transcripts in `$CURSOR_DATA_DIR` (else `~/.cursor`). Subagents, background jobs, the plan, the branch and skill uses are read from the chat's store; a store in a format hage does not read (`hage doctor`, `cursor-store`), or no store at all, shows none of them, and its chats show the transcript only, marked "reduced fidelity" in `hage ls`, `hage read` and the web session panel. On Linux (measured on cursor-agent 2026.12.02 in a container, no sign-in: [cursor-linux](../docs/research/cursor-linux.md)) the paths are the same; sign-in is the file `~/.config/cursor/auth.json` unless a desktop session has a keyring. A running Cursor chat is not matched to its process (`hage doctor`, `cursor-live`), so it shows as not live. |
+| `cursor-agent` (optional) | `curl https://cursor.com/install -fsS \| bash` (or set `HAGE_CURSOR`), signed in with `cursor-agent login` | no new, resumed or reopened cursor-agent sessions (creating and resuming need `cursor-agent acp`, and a sign-in); hage still finds and reads them. hage's own sessions keep their Cursor settings in `<hage home>/cursor/config`, not in `~/.cursor`. A plan that a session in plan mode makes is a Question ask (approve or reject). A model the list of `cursor-agent --list-models` does not name is refused before a new session starts, and leaves no session row; a resume sends its stored or typed model as typed, and cursor-agent refuses an unknown one when it loads the session. A session hage created is read from its own store (`acp-sessions/<id>/store.db`), so its turns, Activity, artifacts, branch and handoff work as for a foreign chat; a turn ends when its ACP prompt ends. A turn that Cursor answers only with its plan refusal (`Upgrade your plan to continue`) or its usage limit (`Your team has reached its usage limit …`) ends as an error, not as a reply: the row shows the error, and `hage watch` shows Cursor's text. Cursor writes no store for a refused turn, so `hage read`, `hage activity` and `hage watch` show it from hage's journal: its prompt and Cursor's text, in its place between the stored turns. A driven chat with no model starts on Cursor's default, which a plan can refuse; give it a model the plan can use. Reading needs no binary: the chats are in `$CURSOR_CONFIG_DIR` (else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`) and the transcripts in `$CURSOR_DATA_DIR` (else `~/.cursor`). Subagents, background jobs, the plan, the branch and skill uses are read from the chat's store; a store in a format hage does not read (`hage doctor`, `cursor-store`), or no store at all, shows none of them, and its chats show the transcript only, marked "reduced fidelity" in `hage ls`, `hage read` and the web session panel. On Linux (measured on cursor-agent 2026.12.02 in a container, no sign-in: [cursor-linux](../docs/research/cursor-linux.md)) the paths are the same; sign-in is the file `~/.config/cursor/auth.json` unless a desktop session has a keyring. A running Cursor chat is not matched to its process (`hage doctor`, `cursor-live`), so it shows as not live. |
 | `opencode` (optional) | `curl -fsSL https://opencode.ai/install \| bash` (or set `HAGE_OPENCODE`) | hage cannot say when the installed opencode is newer than the one it was tested with. It reads the sessions in opencode's store, `opencode.db`, with no binary (see "hage extensions", `opencode`). With no binary, hage creates, prompts, resumes and forks no opencode session: those need `opencode acp`, and a sign-in in hage's own OpenCode folders (`hage doctor`, `opencode-login`, prints the exact command). A session hage creates runs in `<hage home>/opencode/{data,config,state,cache}`, never in your OpenCode folders, and is read from hage's store there (see "hage extensions", `opencode`). `hage hook install --agent opencode` adds an optional plugin for sessions that hage did not start |
 | `claude` (optional) | `npm install -g @anthropic-ai/claude-code` | no Subject, Activity, History text or artifact descriptions, no reopening claude sessions (or set `HAGE_INFERENCE=off`) |
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
@@ -1412,7 +1412,11 @@ one writer: two processes on it never see each other's turns and damage its reco
 - **Hand over** a session live in a terminal (#191). `session.handOverPlan` reads its process
   now (pid, the mode its argv states, `paneMode` for the mode a pane would run, whether a turn
   seems open) and changes nothing. For a shared writer that hage will not end, `refused` gives
-  the reason and `pid` is null: the dialog shows the reason and offers no button.
+  the reason and `pid` is null: the dialog shows the reason and its button is disabled. When
+  the pane would refuse to start (an OpenCode pane has no plan mode), `paneRefused` gives that
+  reason: the Move dialog shows it and disables its button, and the Take over dialog does not
+  change. A Take over of a pane row whose process hage has not seen yet is refused and ends
+  nothing (every agent): try again when its agent runs.
   `session.takeOver` sends the process SIGTERM, waits up to 10 s for the exit (a kqueue or pidfd
   watch), then resumes the conversation in hage in the terminal's mode (claude
   `--permission-mode`, omp `--approval-mode`, agy `--mode`; else the agent's default); origin,
@@ -1425,7 +1429,9 @@ one writer: two processes on it never see each other's turns and damage its reco
   service), nothing ends: the pane is a second view and the dialog says so. If the resume or the
   pane fails after the end, there is no retry: the session is exited with the reason, and
   Resume and send stays. `agent.list` says per agent `takeOver`, `moveToHerdr` and
-  `paneViewsSharedWriter` (a move of a shared writer's session opens a second view).
+  `paneViewsSharedWriter` (a move of a shared writer's session opens a second view). Each
+  `session.list` row says `takeOver`: it is live in a terminal, and hage could resume it but for
+  that terminal. It is false for an OpenCode session of your own store: hage cannot resume it.
 - A session hage drives that a process **outside hage's own process tree** also runs is
   **flagged, not stopped**: `secondWriter` on its row names that process, and the panel says
   *"hage drives this session; do not resume it in a terminal"*. hage tells its own agent
@@ -4235,8 +4241,17 @@ in** hage.
   effort are refused; the first prompt is typed after the pane is ready, never put on argv).
   **Focus in Herdr** finds a pane hage opened by its pane id, until `hage web` restarts. Herdr's
   opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
-  is needed after a restart and for a pane hage did not open. The row warns when hage's own
-  `XDG_CONFIG_HOME` is not `~/.config`: OpenCode then does not read the plugin Herdr installs.
+  is needed after a restart and for a pane hage did not open. When that row (or cursor's) is not
+  `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the plugin
+  is missing or outdated and `XDG_CONFIG_HOME` is not `~/.config`, the row warns in place of the
+  reinstall advice: OpenCode then does not read the plugin Herdr installs. A broken plugin keeps
+  Herdr's own reason. hage reads that value from your login shell (`$SHELL -lic`, at most 5 s, the one
+  variable only) and keeps it until hage restarts. When the shell gives no answer, hage uses its
+  own environment and asks the shell again at the next check; the row says which. The same
+  variable moves where the `herdr` CLI looks for its server's socket: when hage and your Herdr
+  server see a different `XDG_CONFIG_HOME`, the `herdr` row says `broken (its server is not
+  running)` and hage cannot open or find a pane. Set `HERDR_SOCKET_PATH` to that
+  server's socket in hage's environment.
   **Move to Herdr** for opencode, three kinds. A session the shared service runs opens a second
   view in a pane (`opencode -s <id>`): nothing ends, your own TUI may stay open, and the pane
   is in default mode (`--auto` only for a session that was in `auto`). There is no Take over
@@ -5700,7 +5715,8 @@ The page also acts:
   - A prompt that was not sent goes back into the box, marked *not sent* in the trail under the
     box: a refused send, and agy's queued prompts that an Interrupt drops (`notSent`).
   - A session **live in a terminal** has no box. It shows its pid and tty, and the hand-over
-    buttons its agent allows: **Take over…** (end the process, resume in hage), **Move to
+    buttons its agent and the row allow: **Take over…** (end the process, resume in hage; only
+    when hage could resume the session but for its terminal), **Move to
     Herdr…** (end it, resume in a new Herdr tab; only with Herdr, not for a pane row) and **Fork
     into hage…** (a fork run in hage, or a seeded child where the agent cannot fork). The line
     above the buttons names only what is offered; for a shared writer (codex's daemon, opencode's service) it says a

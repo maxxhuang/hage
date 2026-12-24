@@ -459,6 +459,13 @@ def test_a_mode_the_agent_does_not_have_is_refused(w):
         w.verbs.add(None, spawn_spec(mode="plan"))
 
 
+def test_an_empty_mode_is_the_agents_default_as_a_session_create_is(w):
+    spec = spawn_spec()
+    spec["action"]["mode"] = ""
+    made = w.verbs.add(None, spec)
+    assert made["action"]["mode"] is None
+
+
 def test_a_new_session_prompt_stores_its_agent_folder_end_and_no_session(w):
     made = w.verbs.add(None, spawn_spec(end="archive"))
     action = made["action"]

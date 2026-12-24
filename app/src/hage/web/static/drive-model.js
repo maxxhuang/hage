@@ -68,7 +68,7 @@ const DriveModel = (() => {
     }[m];
   }
 
-  // Hand over (#156): what the adapter's facts allow for this row. Take over and Move to Herdr
+  // Hand over (#156): what the adapter's facts and the row allow. Take over and Move to Herdr
   // for a session live in a terminal (Move not where it runs in a pane already); Move to Herdr
   // also for a session hage drives, between turns. Fork into hage always, for a terminal.
   function handOvers(x, cap, herdr) {
@@ -79,7 +79,7 @@ const DriveModel = (() => {
     // hage never ends a shared writer (#385): only a fork leaves it running.
     // Unless the agent's pane only views it: then a move ends nothing.
     if (x.sharedWriter) return {takeOver: false, moveToHerdr: move && Boolean(cap?.paneViewsSharedWriter) && !inAPane, fork: true};
-    return {takeOver: Boolean(cap?.takeOver), moveToHerdr: move && !inAPane, fork: true};
+    return {takeOver: Boolean(cap?.takeOver) && x.takeOver !== false, moveToHerdr: move && !inAPane, fork: true};
   }
 
   function handOverLine(x, can) {
@@ -104,6 +104,9 @@ const DriveModel = (() => {
     const mode = (to === "pane" && plan.paneMode) || plan.mode;
     const modeLine = `Mode: ${mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`;
     if (plan.refused) return [`It cannot be handed over: it ${plan.refused}.`, "Fork into hage leaves it running."];
+    if (to === "pane" && plan.paneRefused) {
+      return [`It cannot move to a Herdr pane: ${plan.paneRefused}.`, "Nothing ends: it keeps running where it is."];
+    }
     if (plan.endsNothing) {
       return [
         `hage ends nothing: the shared ${x.agent} process keeps writing the conversation.`,
@@ -127,8 +130,8 @@ const DriveModel = (() => {
     ].filter(Boolean);
   }
 
-  function canHandOver(plan) {
-    return Boolean(plan) && !plan.refused;
+  function canHandOver(plan, to) {
+    return Boolean(plan) && !plan.refused && !(to === "pane" && plan.paneRefused);
   }
 
   // The button while the request runs: the pid on the row goes when the exit is seen.

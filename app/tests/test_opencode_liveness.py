@@ -375,6 +375,22 @@ async def test_a_standalone_tui_that_names_the_session_is_its_own_terminal_whate
                 await reap(tui, child, follows)
 
 
+async def test_a_standalone_tui_of_the_users_store_offers_no_take_over(paths, store, monkeypatch):
+    table = Alive()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            assert (row["pid"], row["takeOver"]) == (tui.pid, False)
+            with pytest.raises(RemoteError, match=REFUSAL):
+                await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        finally:
+            await reap(tui, child, follows)
+
+
 async def test_moving_a_standalone_tui_ends_exactly_its_pid_and_waits_out_its_child(
     paths, store, monkeypatch
 ):
@@ -425,6 +441,25 @@ async def test_a_standalone_tui_in_auto_keeps_auto_in_its_pane(paths, store, mon
             await reap(tui, child, follows)
 
 
+async def test_a_pane_row_keeps_its_mode_when_the_pane_is_default(
+    paths, live_pid, store, monkeypatch
+):
+    """No flag on the writer's argv is default; the adapter default `auto` must not come back."""
+    table = Processes()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        made = await call(
+            paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
+        )
+        pane_id = made["agentSessionId"]
+        store.session(pane_id, title="In a pane", busy=T0 + 20, idle=T0 + 10)
+        table.handles.append(server(live_pid, store))
+        plan = await call(paths, "session.handOverPlan", {"sessionId": made["sessionId"]})
+    assert (plan["mode"], plan["modeFrom"]) == ("default", "terminal")
+
+
 async def test_a_service_session_moves_to_herdr_with_nothing_ended_and_its_service_live(
     paths, live_pid, store, monkeypatch
 ):
@@ -466,7 +501,8 @@ async def test_a_private_server_with_no_tui_client_is_never_a_second_view(
         row = await row_when(paths, lambda r: r["live"])
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
         assert (plan["pid"], plan["endsNothing"]) == (None, False)
-        assert "hage never ends it" in plan["refused"]
+        assert f"process {live_pid} is a server that a Herdr pane cannot view" in plan["refused"]
+        assert "many sessions" not in plan["refused"]
         with intercepted_signals(monkeypatch, live_pid) as signals:
             with pytest.raises(RemoteError, match="no known terminal"):
                 await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
@@ -489,7 +525,10 @@ async def test_a_private_server_beside_the_service_still_refuses_the_move(
             row = await row_when(paths, lambda r: r["live"])
             plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
             assert (plan["pid"], plan["endsNothing"]) == (None, False)
-            assert f"process {private.pid}" in plan["refused"]
+            assert (
+                f"process {private.pid} is a server that a Herdr pane cannot view (it holds the session's store)"
+                in plan["refused"]
+            )
             with (
                 intercepted_signals(monkeypatch, live_pid) as to_service,
                 intercepted_signals(monkeypatch, private.pid) as to_private,
