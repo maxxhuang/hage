@@ -9,6 +9,7 @@ from __future__ import annotations
 import subprocess
 
 import pytest
+from conftest import call, running_daemon
 
 from hage.adapters.base import OperationUnavailable
 from hage.agent_api import needs
@@ -219,3 +220,13 @@ def test_the_join_feature_needs_herdr_and_the_integration(adapter):
     assert join.requirements == (needs("herdr"), needs("herdr-cursor-integration"))
     assert join.level == "optional"
     assert join.group == "herdr"
+
+
+@pytest.mark.parametrize("named", [False, True])
+async def test_a_pane_start_with_no_prompt_says_when_herdr_will_not_name_its_chat(
+    paths, adapter, monkeypatch, named
+):
+    monkeypatch.setattr(adapter, "herdr_names_sessions", lambda: named)
+    async with running_daemon(paths, adapter, adapters={"cursor": adapter}):
+        made = await call(paths, "session.new", {"agent": "cursor", "cwd": "/w", "runsIn": "pane"})
+    assert ("hage doctor" in made.get("paneNote", "")) is not named

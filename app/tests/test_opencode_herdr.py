@@ -279,6 +279,21 @@ def test_an_outdated_integration_under_a_custom_config_home_does_not_offer_the_p
     assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
 
 
+@pytest.mark.parametrize(
+    ("status", "noted"),
+    [("opencode: not installed (/h/x.js)\n", True), ("opencode: current (v13) (/h/x.js)\n", False)],
+)
+async def test_a_pane_start_says_when_herdr_will_not_name_its_session(
+    paths, adapter, herdr, status, noted
+):
+    herdr(status)
+    async with running_daemon(paths, adapter, adapters={"opencode": adapter}):
+        made = await call(
+            paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
+        )
+    assert ("hage doctor" in made.get("paneNote", "")) is noted
+
+
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):
     herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))

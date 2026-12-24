@@ -1031,6 +1031,22 @@ def no_real_herdr(request, monkeypatch):
         monkeypatch.setattr("hage.herdr.pane_agents", no_herdr)
 
 
+# A pane start asks `herdr integration status`; only a test of that answer fakes it itself.
+@pytest.fixture(autouse=True)
+def no_real_herdr_integration(request, monkeypatch):
+    from hage.extensions.cursor.adapter import CursorAdapter
+    from hage.extensions.opencode.adapter import OpencodeAdapter
+
+    if (
+        any(request.node.get_closest_marker(m) for m in OPT_IN)
+        or "herdr" in request.fixturenames
+        or request.module.__name__.endswith("test_cursor_herdr")
+    ):
+        return
+    for adapter in (CursorAdapter, OpencodeAdapter):
+        monkeypatch.setattr(adapter, "herdr_names_sessions", lambda self: True)
+
+
 @pytest.fixture
 def store() -> Store:
     s = Store.in_memory()
