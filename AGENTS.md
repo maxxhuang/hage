@@ -54,10 +54,14 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Dev flow
 
-The owner's tasks and bug fixes follow the pstack project playbook
-`.agents/playbooks/agree-then-automate.md`: agree on the work first, then agents build, prove and
-prepare one pull request per spec. After a pstack upgrade, run pstack's
-`skills/poteto-mode/scripts/check-playbooks.mjs` from the repo root.
+- Each ticket has a done check (one command or one `vh` journey) that fails on `main` before the
+  change and passes after it. Show both outputs in the pull request.
+- Work on a spec branch `spec/<N>-<slug>` from a fresh `origin/main`, in your own worktree. Merge
+  `origin/main` in when it falls behind; do not rebase a pushed branch.
+- Before a merge: `just check` once on the final tree, CI green on the head, and an independent
+  verifier that runs the done check with `vh`. After the merge, watch CI on `main` for the merge
+  commit, close each ticket with a comment that names it, and copy `.verify-evidence/` out before
+  you remove the worktree.
 
 ### README
 
