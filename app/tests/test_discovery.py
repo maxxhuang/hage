@@ -58,14 +58,11 @@ def test_the_sweep_asks_lsof_only_about_agents_that_hold_a_live_file(monkeypatch
     )
     monkeypatch.setattr(
         discovery,
-        "_listing",
-        lambda: (
-            [
-                discovery.Process(7, 1, 5.0, ("bun", "/x/omp")),
-                discovery.Process(8, 1, 5.0, ("agyx",)),
-            ],
-            0,
-        ),
+        "table",
+        lambda: [
+            discovery.Process(7, 1, 5.0, ("bun", "/x/omp")),
+            discovery.Process(8, 1, 5.0, ("agyx",)),
+        ],
     )
     # `lsof` exits 1 when one `-c` command has no process.
     monkeypatch.setattr(
@@ -778,7 +775,7 @@ def test_a_ps_that_fails_after_printing_its_rows_is_not_read(monkeypatch, tmp_pa
     assert discovery.table() is None
 
 
-def test_the_sweep_and_the_process_map_still_read_the_rows_of_a_ps_that_fails(monkeypatch):
+def test_the_sweep_and_the_process_maps_are_none_when_ps_fails_after_its_rows(monkeypatch):
     import subprocess
 
     from hage import discovery
@@ -788,9 +785,18 @@ def test_the_sweep_and_the_process_map_still_read_the_rows_of_a_ps_that_fails(mo
         discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 1, out[argv[0]])
     )
     assert discovery.table() is None
-    assert [h.pid for h in discovery.sweep([])] == [7, 8]
-    assert discovery.processes() == {7: (1, ("/usr/bin/claude",)), 8: (7, ("node",))}
-    assert discovery.parents() == {7: 1, 8: 7}
+    assert discovery.sweep([]) is None
+    assert discovery.processes() is None
+    assert discovery.parents() is None
+
+
+def test_the_sweep_and_the_process_maps_are_none_when_ps_does_not_run(monkeypatch):
+    from hage import discovery
+
+    monkeypatch.setattr(discovery, "_run", lambda argv, timeout: None)
+    assert discovery.sweep([]) is None
+    assert discovery.processes() is None
+    assert discovery.parents() is None
 
 
 def test_a_long_command_line_is_read_whole_in_a_narrow_terminal(monkeypatch):

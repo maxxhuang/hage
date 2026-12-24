@@ -79,9 +79,10 @@ class Worker:
         return Key(self.pid, self.started)
 
 
-def table() -> list[Proc]:
-    """The live processes. An empty list means `ps` failed, not that nothing runs. A zombie
-    has ended, and nothing can end it again."""
+def table() -> list[Proc] | None:
+    """The live processes: the one full process table this extension reads. None when `ps`
+    does not run, times out or exits non-zero, as a `ps` cut short does after some rows. A
+    zombie has ended, and nothing can end it again."""
     try:
         ps = subprocess.run(
             ["ps", "-ax", "-ww", "-o", "pid=,ppid=,stat=,lstart=,command="],
@@ -92,15 +93,15 @@ def table() -> list[Proc]:
             env={**os.environ, "LC_ALL": "C"},
         )
     except subprocess.TimeoutExpired, OSError:
-        return []
+        return None
     if ps.returncode != 0:
-        return []
+        return None
     procs = []
     for line in ps.stdout.splitlines():
         words = line.split()
         if len(words) >= 9 and not words[2].startswith("Z"):
             procs.append(Proc(int(words[0]), int(words[1]), " ".join(words[3:8]), tuple(words[8:])))
-    return procs
+    return procs or None
 
 
 def descendants(procs: Iterable[Proc], root: int) -> list[Proc]:
@@ -146,7 +147,7 @@ def _used_elsewhere(clients: Sequence[Proc], folder: str) -> bool:
             return True
         if where is None:
             procs = table()
-            if not procs or any(proc.key == client.key for proc in procs):
+            if procs is None or any(proc.key == client.key for proc in procs):
                 return True
     return False
 
@@ -159,7 +160,11 @@ async def end(
     before each signal: when it says no, nothing more is signalled."""
     targets = list(reversed(procs))
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        living = _alive(targets, await asyncio.to_thread(table))
+        procs_now = await asyncio.to_thread(table)
+        if procs_now is None:
+            log.info("kept %d cursor process(es): ps did not answer", len(targets))
+            return
+        living = _alive(targets, procs_now)
         if not living:
             return
         if still_free is not None and not await still_free():
@@ -171,7 +176,8 @@ async def end(
                 os.kill(proc.pid, sig)
         for _ in range(round(GRACE / POLL)):
             await asyncio.sleep(POLL)
-            if not _alive(living, await asyncio.to_thread(table)):
+            procs_now = await asyncio.to_thread(table)
+            if procs_now is not None and not _alive(living, procs_now):
                 return
 
 
@@ -233,7 +239,7 @@ class Reaper:
         async with self._sweeping:
             adopted_before_read = list(self._live_trees)
             procs = await asyncio.to_thread(table)
-            if not procs:
+            if procs is None:
                 return
             for tree in adopted_before_read:
                 await tree.record(procs)
@@ -245,7 +251,7 @@ class Reaper:
         kept, and is ended by the last of them to go."""
         async with self._sweeping:
             procs = await asyncio.to_thread(table)
-            if not procs:
+            if procs is None:
                 log.warning("ps gave no process table: the processes of %s are left", folder)
                 return
             if await self._used_by_others(folder, procs, own):
@@ -268,7 +274,7 @@ class Reaper:
 
     async def _free(self, folder: str, own: set[Key]) -> bool:
         procs = await asyncio.to_thread(table)
-        return bool(procs) and not await self._used_by_others(folder, procs, own)
+        return procs is not None and not await self._used_by_others(folder, procs, own)
 
     async def _end_idle_workers(self, folder: str, own: set[Key]) -> None:
         """Ends the recorded workers of `folder` when no cursor-agent outside `own` is in it.
@@ -276,7 +282,7 @@ class Reaper:
         longer a worker."""
         workers = await self._recorded()
         procs = await asyncio.to_thread(table)
-        if not procs:
+        if procs is None:
             return
         live = {proc.key: proc for proc in procs}
         changed = False
@@ -300,11 +306,13 @@ class Reaper:
                 "its acp is gone and no cursor-agent in its folder uses it",
                 still_free=lambda: self._free(folder, own),
             )
-            after = {proc.key for proc in await asyncio.to_thread(table)}
-            for key in ending:
-                if after and key not in after:
-                    del workers[key]
-                    changed = True
+            after = await asyncio.to_thread(table)
+            if after is not None:
+                still = {proc.key for proc in after}
+                for key in ending:
+                    if key not in still:
+                        del workers[key]
+                        changed = True
         if changed:
             await self._save()
 
@@ -353,6 +361,8 @@ class Tree:
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
         if procs is None:
             procs = await asyncio.to_thread(table)
+        if procs is None:
+            return
         if self._root is None and self._acp is not None and self._acp.returncode is None:
             self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
         if self._root is None or self._root.key not in {proc.key for proc in procs}:

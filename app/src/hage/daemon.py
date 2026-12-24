@@ -1997,46 +1997,53 @@ class Daemon:
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
             adopted: list[str] = []
             live: dict[str, int] = {}
-            second: dict[str, int] = {}
-            no_terminal: set[str] = set()
-            terminal_pids: dict[str, int] = {}
             roots = self._matching_roots()
-            for agent_type, found, pid in scanned["recognized"]:
-                row = self._adopt(agent_type, found, now, adopted, roots)
-                if row is None:
-                    continue
-                if found.terminal == "view":
-                    terminal_pids[row.session_id] = pid
-                elif self._drives(row) and pid not in scanned["own"]:
-                    second[row.session_id] = pid
-                else:
-                    live[row.session_id] = pid
-                    if found.terminal == "none":
-                        no_terminal.add(row.session_id)
-            self.second_writers = second
-            self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
-            self.pid_starts = scanned["starts"]
+            read = scanned["recognized"] is not None
+            if read:
+                second: dict[str, int] = {}
+                no_terminal: set[str] = set()
+                terminal_pids: dict[str, int] = {}
+                for agent_type, found, pid in scanned["recognized"]:
+                    row = self._adopt(agent_type, found, now, adopted, roots)
+                    if row is None:
+                        continue
+                    if found.terminal == "view":
+                        terminal_pids[row.session_id] = pid
+                    elif self._drives(row) and pid not in scanned["own"]:
+                        second[row.session_id] = pid
+                    else:
+                        live[row.session_id] = pid
+                        if found.terminal == "none":
+                            no_terminal.add(row.session_id)
+                self.second_writers = second
+                self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
+                self.pid_starts = scanned["starts"]
+            else:
+                log.warning("ps did not answer: the sweep keeps each session's process as it was")
+                live = dict(self.live_pids)
             for agent_type, found in scanned["enumerated"]:
                 self._adopt(agent_type, found, now, adopted, roots)
 
-            for r in self.store.list():
-                # A transcript is written only after the process started.
-                gone = r.session_id in self.live_pids or r.transcript_path
-                if gone and r.session_id not in live and r.session_id not in self.held_pids:
-                    if r.session_id in self.live_pids:
-                        self._process_ended(r.session_id)
-                    else:
-                        self._ended_elsewhere(r.session_id)
-            self.live_pids = {}
-            for session_id, pid in live.items():
-                self._live(session_id, pid)
+            if read:
+                for r in self.store.list():
+                    # A transcript is written only after the process started.
+                    gone = r.session_id in self.live_pids or r.transcript_path
+                    if gone and r.session_id not in live and r.session_id not in self.held_pids:
+                        if r.session_id in self.live_pids:
+                            self._process_ended(r.session_id)
+                        else:
+                            self._ended_elsewhere(r.session_id)
+                self.live_pids = {}
+                for session_id, pid in live.items():
+                    self._live(session_id, pid)
             await self._continued_elsewhere()
-            # A process below the daemon is tracked, or a helper of one that is (#418).
-            known = set(self.held_pids.values()) | scanned["own"]
-            self.unattributed = {}
-            for agent_type, pid in scanned["unattributed"]:
-                if pid not in known:
-                    self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
+            if read:
+                # A process below the daemon is tracked, or a helper of one that is (#418).
+                known = set(self.held_pids.values()) | scanned["own"]
+                self.unattributed = {}
+                for agent_type, pid in scanned["unattributed"]:
+                    if pid not in known:
+                        self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
             self.swept_at = now
             self.extensions.notify(
                 "sweep.done", {"adopted": adopted, "live": len(live), "sweptAt": now}
@@ -2061,11 +2068,13 @@ class Daemon:
             }
 
     def _scan(self, cutoff: float | None) -> dict[str, Any]:
-        """Everything that touches the world and nothing that touches the store."""
+        """Everything that touches the world and nothing that touches the store. `recognized`
+        is None when the process table could not be read."""
         recognized: list[tuple[str, Any, int]] = []
         unattributed: list[tuple[str, int]] = []
         starts: dict[int, float] = {}
-        handles = list(self.scan())
+        scanned = self.scan()
+        handles = [] if scanned is None else list(scanned)
 
         for handle in handles:
             for agent_type, adapter in self.adapters.items():
@@ -2091,7 +2100,7 @@ class Daemon:
             except Exception:  # noqa: BLE001
                 log.exception("%s failed to enumerate sessions", agent_type)
         return {
-            "recognized": recognized,
+            "recognized": None if scanned is None else recognized,
             "enumerated": enumerated,
             "unattributed": unattributed,
             "starts": starts,
@@ -3124,7 +3133,10 @@ class Daemon:
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            kept = self._parents = (now, await asyncio.to_thread(discovery.parents))
+            table = await asyncio.to_thread(discovery.parents)
+            if table is None:
+                raise OSError("ps did not answer")
+            kept = self._parents = (now, table)
         return kept[1]
 
     async def _rpc_session_caller(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
@@ -6676,6 +6688,11 @@ class Daemon:
         pid = self.held_pids.get(row.session_id)
         if pid is None:
             handles = await asyncio.get_running_loop().run_in_executor(None, self.scan)
+            if handles is None:
+                raise UnsupportedOperation(
+                    f"resume: ps did not answer, so hage cannot tell whether a process runs"
+                    f" session {row.session_id}: try again"
+                )
             pid = next(
                 (h.pid for h in handles if _writes(adapter, h, row.agent_session_id) is not None),
                 None,
@@ -6829,7 +6846,15 @@ class Daemon:
         held = self.held_pids.get(row.session_id)
 
         def find() -> Writer | None:
-            for h in self.scan():
+            handles = self.scan()
+            if handles is None:
+                if held is None:
+                    raise UnsupportedOperation(
+                        f"ps did not answer, so hage cannot tell which process writes session"
+                        f" {row.session_id}: try again"
+                    )
+                return None
+            for h in handles:
                 claim = _writes(adapter, h, row.agent_session_id) if row.agent_session_id else None
                 if h.pid == held or claim is not None:
                     return Writer(h, claim)

@@ -92,8 +92,9 @@ in `app/tests/test_extension_load.py` fails any other import. `hage.agent_api` h
 - the ACP client (`AcpClient`, `spawn`, `ACP_PROTOCOL_VERSION`, `TextContentBlock`);
 - the omp/pi agent extension (`ExtensionHook`, `ExtensionHookPart`, `standing_env`) and the
   helpers of a hook's files (`copy_shim`, `shim_current`, `read_json`, `write_json`, `backup`);
-- process and path helpers (`is_alive`, `processes`, `new_request_id`, `Paths`,
-  `is_default_home`, `NO_SESSION_PERSISTENCE`, `names_below`);
+- process and path helpers (`is_alive`, `processes` (None when `ps` failed: never read it as
+  "no process runs"), `new_request_id`, `Paths`, `is_default_home`, `NO_SESSION_PERSISTENCE`,
+  `names_below`);
 - the doctor helpers (`Check`, `Feature`, `Fix`, `Found`, `binary`, `hook`, `folder`, `channel`,
   `extension_loaded`, `needs`, `not_found`, `hook_off`, `diagnose_feature`).
 

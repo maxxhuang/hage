@@ -185,13 +185,17 @@ do). Some concerns have their own checklist or map; the action then points to it
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
   A full-table `ps` read (`-A`, `-ax`, `-e`) that exits non-zero can leave out live processes,
-  even when it printed rows. A reader that acts on a process being absent (drops a record, finds
-  a process unused) treats that read as failed (#1001, #1008), and so do `discovery.table()` and
-  `web/retention.py` `process_table` (#1018). `discovery.sweep()`, `processes()` and `parents()`
-  do not yet: they still read the rows of a cut read, and an empty list when `ps` does not run.
+  even when it printed rows. Each full-table reader returns None for a read that did not run,
+  timed out or exited non-zero, never `[]`, `""` or `{}`, and a caller that acts on a process
+  being absent (ends a session, drops a record, finds a process unused) keeps its state on None
+  (#1001, #1008, #1018). Core reads the table through `discovery.table()`; `discovery.sweep()`,
+  `processes()` and `parents()` are built on it and return None too, and the daemon sweep then
+  keeps each session's process as the last sweep saw it. `web/retention.py` (rss) and
+  `web/servers.py` (lstart) read columns `table()` lacks; the cursor extension reads through
+  `extensions/cursor/processes.py` `table()`. Any other module spawns `ps` only for `ps -p`.
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`; partly manual
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents

@@ -515,6 +515,7 @@ def test_the_daemon_check_suggests_no_daemon_and_writes_nothing(tmp_path):
     assert "`codex --no-daemon`" in check.fix.text and not check.fix.commands
     assert "daemon_auto_start = false" in check.fix.text
     assert codex_daemon_found(home, {}).state == "ok"
+    assert codex_daemon_found(home, None).state == "unknown"
     # The daemon's argv names the real path: on macOS /tmp is /private/tmp (measured).
     (tmp_path / "link").symlink_to(tmp_path)
     assert codex_daemon_found(str(tmp_path / "link"), running).state == "broken"
