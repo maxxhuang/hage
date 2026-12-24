@@ -33,18 +33,29 @@ export function stateTone(x) {
 
 const badge = (text, tone) => h("span", {class: `flag sc-st st-${tone}`, text});
 
+// The trigger of an agent row as words: its cron (with its zone, which sets when it fires),
+// "every <interval>" or "at <time>".
+export function agentTrigger(x) {
+  if (x.cron) return x.tz ? `${x.cron} (${x.tz})` : x.cron;
+  return (x.every && `every ${x.every}`) || (x.at && `at ${x.at}`) || "";
+}
+
 export function agentWhen(x) {
   const word = SOURCE_WORDS[x.source] || x.source;
-  return x.cron ? `${word}: ${x.cron}` : word;
+  const t = agentTrigger(x);
+  return t ? `${word}: ${t}` : word;
 }
 
 export function label(x) {
-  return isHage(x) ? x.name : clip(x.prompt || x.sessionName || x.source, 60);
+  return isHage(x) ? x.name : clip(x.prompt || x.command || x.name || x.sessionName || x.source, 60);
 }
+
+// The name and command rows of an agent row's facts, when it has them.
+export const agentFactRows = (x) => [x.name && ["name", x.name], x.command && ["command", x.command]].filter(Boolean);
 
 // An active schedule that its agent can cancel (`cancellable`, from the agent's cancel prompt), in
 // a session hage drives, can be asked to cancel (#767, #768).
-export const canAsk = (x) => Boolean(x.cancellable) && x.state === "active" && Boolean(x.drives);
+export const canAsk = (x) => Boolean(x.cancellable) && (x.state === "active" || x.state === "paused") && Boolean(x.drives);
 // An ask whose turn has not ended: the row reads "cancel asked" until the reader sees the end.
 export const askOpen = (x) => Boolean(x.ask && !x.ask.answered && x.state === "active");
 
@@ -282,6 +293,7 @@ export function mount(base, item, model, icon, onClose = () => {}, names = () =>
       slot.facts.replaceChildren(dl([
         ["source", sourceMark(x, ic)],
         ["schedule", h("code", {text: agentWhen(x)})],
+        ...agentFactRows(x).map(([k, v]) => [k, k === "command" ? h("code", {text: v}) : v]),
         ["session", h("button", {class: "act", type: "button", text: x.sessionName || x.sessionId,
           onclick: () => base.openSession(x.sessionId)})],
         ["state", badge(agentState(x).text, agentState(x).tone)],

@@ -483,4 +483,39 @@ test("an OpenCode automation reads with its own words, and an unknown source rea
   assert.equal(agentWhen({source: "opencode-automation", cron: "0 * * * *"}), "opencode automation: 0 * * * *");
   assert.equal(agentWhen({source: "opencode-automation", cron: null}), "opencode automation");
   assert.equal(agentWhen({source: "other-source", cron: null}), "other-source");
+  assert.equal(agentWhen({source: "opencode-automation", every: "5 minutes"}), "opencode automation: every 5 minutes");
+  assert.equal(agentWhen({source: "opencode-automation", at: "in 1 minute"}), "opencode automation: at in 1 minute");
+  assert.equal(agentWhen({source: "opencode-automation", cron: "0 * * * *", tz: "Asia/Taipei"}),
+    "opencode automation: 0 * * * * (Asia/Taipei)");
+  assert.equal(agentWhen({source: "opencode-automation", every: "5 minutes", tz: "Asia/Taipei"}),
+    "opencode automation: every 5 minutes", "the zone does not change an interval");
+  assert.equal(agentWhen({source: "opencode-automation", at: "in 1 minute", tz: "UTC"}), "opencode automation: at in 1 minute");
+  assert.equal(agentWhen({source: "opencode-automation", command: "ls"}), "opencode automation");
+});
+
+test("an agent row is labelled by its prompt, command, name, session or source", async () => {
+  const {label} = await import(page("detail.js"));
+  const x = {source: "opencode-automation", sessionName: "s", name: "nightly", command: "make", prompt: "ping"};
+  assert.equal(label(x), "ping");
+  assert.equal(label({...x, prompt: null}), "make");
+  assert.equal(label({...x, prompt: null, command: null}), "nightly");
+  assert.equal(label({...x, prompt: null, command: null, name: null}), "s");
+  assert.equal(label({source: "opencode-automation"}), "opencode-automation");
+  assert.equal(label({...x, prompt: "p".repeat(80)}).length, 60);
+});
+
+test("a paused agent schedule can be asked to cancel", async () => {
+  const {canAsk} = await import(page("detail.js"));
+  const open = {source: "opencode-automation", state: "paused", drives: true, cancellable: true};
+  assert.equal(canAsk(open), true);
+  assert.equal(canAsk({...open, drives: false}), false);
+  assert.equal(canAsk({...open, state: "ended"}), false);
+});
+
+test("the agent facts list shows an agent schedule's name and command", async () => {
+  const {agentFactRows} = await import(page("detail.js"));
+  const keys = (x) => agentFactRows(x).map(([k]) => k);
+  assert.deepEqual(keys({source: "x"}), []);
+  assert.deepEqual(agentFactRows({name: "nightly", command: "make all"}), [["name", "nightly"], ["command", "make all"]]);
+  assert.deepEqual(keys({name: "n"}), ["name"]);
 });
