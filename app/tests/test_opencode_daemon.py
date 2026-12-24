@@ -308,6 +308,21 @@ async def test_a_session_of_the_users_store_takes_no_setting_and_is_not_forked(
     assert rig.fact("env") == []
 
 
+async def test_a_prompt_for_a_session_of_the_users_store_is_not_held_through_an_update(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    async with daemon_with(paths, adapter, rig) as d:
+        sid = (await discovered_row(paths, "ses_users"))["sessionId"]
+        d.drain.begin()
+        with pytest.raises(RemoteError, match="hage cannot resume"):
+            await call(paths, "session.prompt", {"sessionId": sid, "text": "after the update"})
+        assert d.store.held_prompts() == []
+        d.drain.end()
+    db.close()
+
+
 async def test_a_session_open_in_a_standalone_terminal_is_not_resumed_or_taken_over(
     paths, adapter, tmp_path, opencode_rigs
 ) -> None:
