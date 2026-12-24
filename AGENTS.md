@@ -89,6 +89,29 @@ reader, doctor checks, Settings tab and official icon; the measured per-agent fa
 that must be adapted per agent (a new adapter method, a per-agent map or branch, a measured on-disk
 fact, a resume or fork flag), update that checklist in the same change.
 
+### Rules and what enforces them
+
+When the owner corrects a mistake, fix it and add its rule here. If the rule is already here and
+says "review", make a check fail on it in the same change. Drop a row once its mistake cannot
+happen.
+
+| Rule | Enforced by |
+|---|---|
+| A built-in extension imports only `extension_api`, `agent_api`, the stdlib and pydantic | `test_extension_load.py` |
+| No live `~/.hage` in a test, no blocking call in an `async def`, no new Herdr call in core | `test_concern_lint.py` (whole tree) |
+| A test waits with `waits.until`, not a fixed sleep | `test_fixed_sleeps.py` (counts may only go down) |
+| A failed full-table `ps` read is `None`, never empty; only the owner modules spawn `ps` | `test_process_reads.py` |
+| Each CI check command also runs in `just check` | `test_ci_matches_check.py` |
+| No private data in tracked files | `scripts/check-private-paths.sh` |
+| Each per-agent place in `adding-a-coding-agent.md` | `test_agent_guards.py` |
+| Each concern has a Trigger, an Action and an Enforced by; doc line budgets | `test_agent_docs.py` |
+| A doc, README row or docstring says only what the code does or what was measured; mark the rest `not measured`, in the same change | review |
+| A fix covers the sibling paths and copies of the code it fixes, not only the case in the issue | review |
+| A comment explains only what the code cannot; no comment that narrates it | review |
+| Proof runs on the real agent, in each view, width and theme the change touches | review (`verify` skill) |
+| `(#N)`, never a close keyword; never amend on `main`; merge in your own worktree | review |
+| Move the issue's status at each stage, and close it and its labels when done | review (`docs/agents/issue-tracker.md`) |
+
 ## Scope and audience
 
 Each section above applies to every agent that works on hage, unless it says otherwise. This

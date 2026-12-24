@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import cache
 from pathlib import Path
 
@@ -15,7 +16,7 @@ CONCERNS = ROOT / "docs/agents/cross-cutting-concerns.md"
 
 # About 20% above each size when its budget was set. Raise a budget only with a reason.
 LINE_BUDGETS = {
-    "AGENTS.md": (129, "the root rules that every agent reads first"),
+    "AGENTS.md": (156, "the root rules that every agent reads first, and the rule table"),
     "CLAUDE.md": (2, "imports AGENTS.md; more would copy the rules"),
     "app/tests/AGENTS.md": (15, "the rules every test author reads"),
     "app/tests/CLAUDE.md": (2, "imports app/tests/AGENTS.md; more would copy the rules"),
@@ -131,3 +132,28 @@ def test_every_tracked_agent_doc_has_a_budget():
     agent_docs = {p for p in tracked_files() if Path(p).name in ("AGENTS.md", "CLAUDE.md")}
     budgeted = {p for p in LINE_BUDGETS if Path(p).name in ("AGENTS.md", "CLAUDE.md")}
     assert agent_docs == budgeted
+
+
+def rule_table_enforcers(text: str) -> list[str]:
+    """The files named in the Enforced by column of AGENTS.md's rule table."""
+    table = text.split("### Rules and what enforces them", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in table.splitlines() if line.startswith("| ") and "---" not in line]
+    return [
+        name
+        for row in rows[1:]
+        for name in re.findall(r"`([\w/.-]+\.(?:py|sh|md))`", row.split(" | ")[-1])
+    ]
+
+
+def test_each_enforcer_in_the_rule_table_exists():
+    names = rule_table_enforcers((ROOT / "AGENTS.md").read_text())
+    assert names
+    missing = [
+        n for n in names if not (ROOT / n).exists() and not (ROOT / "app/tests" / n).exists()
+    ]
+    assert missing == [], "a rule-table row in AGENTS.md names a file that does not exist"
+
+
+def test_a_rule_table_row_with_a_gone_test_is_found():
+    text = "### Rules and what enforces them\n\n| Rule | Enforced by |\n|---|---|\n| x | `test_gone.py` |\n"
+    assert rule_table_enforcers(text) == ["test_gone.py"]
