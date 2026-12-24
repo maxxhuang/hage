@@ -463,7 +463,7 @@ uv run hage schedule run now <schedule>   # fire it once now; refused while a ru
 uv run hage schedule runs <schedule>  # its run history; uv run hage schedule run <run-id> --follow streams one run's output until it ends
 uv run hage schedule cancel <run-id>  # stop a run in progress; the text says what stays
 uv run hage schedule new-kept <schedule>  # forget a gone kept session, so the next run starts a new one (the Needs you problem's action)
-uv run hage schedule ask-cancel <session> <schedule>  # ask the session's agent to cancel one of its own schedules (a claude session cron or an agy cron; see "Ask to cancel")
+uv run hage schedule ask-cancel <session> <schedule>  # ask the session's agent to cancel one of its own schedules (a claude session cron, an agy cron or an OpenCode automation; see "Ask to cancel")
 uv run hage schedule delete <schedule> # cancels a run in progress first, then deletes the schedule and its runs
 uv run hage schedule edit <schedule> --model <m> --effort <e> --mode <m> --fork <session> --agent <a> --end forget|archive|leave  # a schedule session's fields; an empty value clears one
 uv run hage schedule edit <schedule> --session <session>  # a prompt's or a message's session, with the checks of add; a new session resets its failed-in-a-row count
@@ -4000,7 +4000,7 @@ The scheduler has three settings, in the page's Settings:
 ### The agents' own schedules
 
 hage also reads the schedules that the coding agents keep themselves: claude's session crons,
-durable crons and wakeups, and agy's timers and crons. `session.list {schedules: true}` gives each
+durable crons and wakeups, agy's timers and crons, and OpenCode's automations. `session.list {schedules: true}` gives each
 row its agent's schedules, with their fires. A reader runs only when a view asks, never on a scan.
 A schedule is `active`, `asleep` (its session is gone; a claude cron comes back on resume) or
 `ended`. Its next fire is the agent's value, else one computed from its cron (`nextFireApprox`).
@@ -4027,6 +4027,16 @@ the open schedule with the same prompt, when only one has it; with two, the fire
 claude's `durable` option is a server-side flag: where it is off, a cron is session-only and no
 durable row shows.
 
+An OpenCode automation (`at`, `cron` or `every` trigger; prompt or shell action) is a row in
+OpenCode's store, made by the model through Code Mode and read for the session that made it
+(measured on OpenCode 2.6.6, 2026-12-25). It is kept in the store, so it is `asleep`, not `ended`,
+when its session is not running: any OpenCode that uses the store fires it. Its end is its own
+`expires_at`, not claude's seven days. A prompt fire is a message in the session; a shell fire
+shows as one fire with the time of its last run. A fork lists none, and a deleted automation leaves
+the list. hage does not mark the turn of a fire as scheduled and keeps no turn record for it: its prompt
+and reply show in the conversation, not as a hage turn. A
+paused OpenCode automation reads `ended`, and hage does not offer to cancel it.
+
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.
 It can ask the agent to cancel one: see **Ask to cancel** below. The Schedules view lists them
 with a source column.
@@ -4035,14 +4045,15 @@ with a source column.
 **Ask to cancel**. It sends one prompt to that session, as a turn with the sender `hage: cancel a
 schedule`: for a claude session cron, "Call the CronDelete tool once with id …, then reply OK.";
 for an agy cron, "Call the manage_task tool once with Action "kill" and TaskId "…", then reply
-OK.". The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
+OK."; for an OpenCode automation, "Call the execute tool once with the code `return await
+tools.automation.delete({id: "…"})`, then reply OK." (this needs OpenCode's Code Mode `execute` tool, on by default). The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
 same action is `hage schedule ask-cancel <session> <schedule>` and the `ext.scheduler.ask-cancel`
 socket method. An agent caller needs Drive, and an agent may not ask its own session.
 
 - **Which session.** Only a session hage drives, live and idle. A session that a terminal or a pane
   holds is never prompted (ADR 0002). A busy, asleep or foreign session is refused with its reason,
   and nothing is sent. An agent with no cancel prompt is refused too.
-- **Which schedule.** An open claude session cron, or an open agy cron made with `IsDaemon` true.
+- **Which schedule.** An open claude session cron, an open agy cron made with `IsDaemon` true, or an OpenCode automation that has not ended.
   `session.list {schedules: true}` marks each such row `cancellable`, from its agent's cancel
   prompt; an `asleep` or `ended` row is never `cancellable`. A claude durable cron and a wakeup have no button: their cancel is not measured (#767).
   An agy timer has none: agy holds the turn that made it on its stream until it fires, so the

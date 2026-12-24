@@ -164,6 +164,28 @@ Evidence is in `<evidence>/opencode-subagents/`: `journey.txt`, `samples.tsv`, `
 
 On main at 7ca40f3 (before #1088, with this walk, the scripted model and `vh_guard.py` copied in) S1, S2 and S3 pass and H1 (`no subagents`), H2 (`no background jobs`), H3 (`lastActivityAt` stays at the parent's own write) and H4 (`no skill uses`) fail: `TALLY: 3 passed, 4 failed`, `DONE CHECK: FAIL (4)`.
 
+### The agent's own automations (#1089)
+
+```sh
+.agents/skills/verify/scripts/opencode_schedules.sh [--opencode PATH]
+```
+
+One script with its own `vh up` and `vh down`, a real `opencode` (tested with v2.6.6) driven by hage over `opencode acp` (as in #1013, in hage's own OpenCode folders) and the scripted model. Through Code Mode the model creates automations (`execute` with `tools.automation.create`): the `JS:` rule of `opencode_fakemodel.py` makes one `execute` call with the code after `JS:`, and a user text with `return await tools.automation.<verb>(...)` (hage's cancel prompt) makes one `execute` call with that code. Waits: `HV_OCS_WAIT` (default 40 s) for a turn or a condition, `HV_OCS_FIRE` (default 100 s) for the first fire. The walk takes about 2.5 minutes. One `PASS`/`FAIL` line each, with the evidence in the line:
+
+- S1 (store): after the turn, the `automation` table has a cron (`* * * * *`, prompt `AUTOFIRE ping`) and an `at` ("in 1 minute") row with the OpenCode session's id.
+- S2: `session.list {"ids":["<s>"],"schedules":true}` lists both with source `opencode-automation`, state `active` and `cancellable: true`.
+- S3: a fire. The walk waits for a synthetic `msg_<automation id>_<n>` message in the session, records which process fired it (S3 fact line: processes of the instance outside the driven acp and its children) and the message types after it, and checks that the listed cron row has a `fires` entry. If no fire arrives within `HV_OCS_FIRE` the walk says so (`S3 fact: NO automation fire arrived ...`) and skips S3; it never fakes one.
+- S4: `hage schedule ask-cancel <session> <automation id>` exits 0; the model runs the `automation.delete` call; the row is gone from the store and from `session.list` schedules.
+- S5: after a new cron automation, `hage new --parent <s> --start fork`, one fork turn: the parent lists the automation, the fork lists none, and the `automation` table has the same row count (no copy for the fork).
+
+`vh_guard.py` needs no change: every call names a session the instance created.
+
+Measured on v2.6.6: a cron `* * * * *` fired within about 20 s to 60 s of creation in the hage-driven `opencode acp` alone (no service, no other OpenCode process: the acp holds the automation leader lease, and its `serve --stdio` child is the only other process). The fire is a `synthetic` message with a model turn after it (`assistant`, `idle`), and the row then reads `run_count` 1, `last_outcome` `fired`. So while hage keeps the session's acp running, a fire arrives with no other OpenCode on the store.
+
+Evidence is in `<evidence>/opencode-schedules/`: `journey.txt`, `S1-automation.json`, `S2-schedules.json`/`.txt`, `S3-*` (messages, automation rows, processes), `S4-*`, `S5-*`, the scripted model's log, OpenCode's `opencode.json` and log. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process).
+
+On base bfbb0ad (before #1089, no reader) S1 passes and S2 fails (`listed: 0`, no schedule is listed), then S3 (no `fires` entry), S4 (`no open agent schedule ... open: none`) and S5 (the parent lists nothing) fail: `DONE CHECK: FAIL (4)`.
+
 ### The claude-agent provider (#1012)
 
 ```sh
