@@ -4014,8 +4014,8 @@ The scheduler has three settings, in the page's Settings:
 hage also reads the schedules that the coding agents keep themselves: claude's session crons,
 durable crons and wakeups, agy's timers and crons, and OpenCode's automations. `session.list {schedules: true}` gives each
 row its agent's schedules, with their fires. A reader runs only when a view asks, never on a scan.
-A schedule is `active`, `asleep` (its session is gone; a claude cron comes back on resume) or
-`ended`. Its next fire is the agent's value, else one computed from its cron (`nextFireApprox`).
+A schedule is `active`, `asleep` (its session is gone; a claude cron comes back on resume),
+`paused` (an OpenCode automation that was paused) or `ended`. Its next fire is the agent's value, else one computed from its cron (`nextFireApprox`).
 Each fire names the turn it started (`turnId`: the record's id in claude, the step in agy), and once hage has read that turn, `hageTurnId` and `turnState` (#736, #761). A
 claude durable cron belongs to the session that holds its folder's `scheduled_tasks.lock`; with no
 lock, to the session that made it. An archived session's schedules show on its own page only.
@@ -4045,15 +4045,18 @@ OpenCode's store, made by the model through Code Mode and read for the session t
 when its session is not running: any OpenCode that uses the store fires it. Its end is its own
 `expires_at`, not claude's seven days. A prompt fire is a message in the session; a shell fire
 shows as one fire with the time of its last run. A fork lists none, and a deleted automation leaves
-the list. hage does not mark the turn of a fire as scheduled and keeps no turn record for it: its prompt
-and reply show in the conversation, not as a hage turn. A
-paused OpenCode automation reads `ended`, and hage does not offer to cancel it.
+the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. A paused automation reads
+`paused`, with no next fire, and can be cancelled (a pause keeps the row; measured on 2.6.6). The
+reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the
+period of an `every`, and one row that cannot be read does not hide the others. hage does not read
+OpenCode's config: with `automations: false` a session still lists its rows as cancellable, and an
+ask then ends with the schedule still running.
 
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.
 It can ask the agent to cancel one: see **Ask to cancel** below. The Schedules view lists them
 with a source column.
 
-**Ask to cancel (#767, #768).** The inspector of an active agent schedule in a live session has
+**Ask to cancel (#767, #768).** The inspector of an active or paused agent schedule in a live session has
 **Ask to cancel**. It sends one prompt to that session, as a turn with the sender `hage: cancel a
 schedule`: for a claude session cron, "Call the CronDelete tool once with id …, then reply OK.";
 for an agy cron, "Call the manage_task tool once with Action "kill" and TaskId "…", then reply
@@ -4065,9 +4068,9 @@ socket method. An agent caller needs Drive, and an agent may not ask its own ses
 - **Which session.** Only a session hage drives, live and idle. A session that a terminal or a pane
   holds is never prompted (ADR 0002). A busy, asleep or foreign session is refused with its reason,
   and nothing is sent. An agent with no cancel prompt is refused too.
-- **Which schedule.** An open claude session cron, an open agy cron made with `IsDaemon` true, or an OpenCode automation that has not ended.
+- **Which schedule.** An open claude session cron, an open agy cron made with `IsDaemon` true, or an OpenCode automation that has not ended (paused included).
   `session.list {schedules: true}` marks each such row `cancellable`, from its agent's cancel
-  prompt; an `asleep` or `ended` row is never `cancellable`. A claude durable cron and a wakeup have no button: their cancel is not measured (#767).
+  prompt; an `asleep` or `ended` row is never `cancellable`, a `paused` one is. A claude durable cron and a wakeup have no button: their cancel is not measured (#767).
   An agy timer has none: agy holds the turn that made it on its stream until it fires, so the
   session is never idle while it waits (measured on agy 1.5.23, 2026-12-04). An agy cron without
   `IsDaemon` true has none either: it keeps the turn that made it running until its last run (see

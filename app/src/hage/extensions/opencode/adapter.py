@@ -746,7 +746,7 @@ class OpencodeAdapter(AgentAdapter):
         """The model reaches the automation tools through Code Mode's `execute` (v2.6.6, #1089)."""
         if schedule.get("source") != opencode_schedules.SOURCE:
             return None
-        code = f'return await tools.automation.delete({{id: "{schedule["id"]}"}})'
+        code = f"return await tools.automation.delete({{id: {json.dumps(schedule['id'])}}})"
         return f"Call the execute tool once with the code `{code}`, then reply OK."
 
     def _member_read(

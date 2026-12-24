@@ -137,6 +137,7 @@ class AutomationRow:
     created_ms: int
     updated_ms: int
     session_id: str
+    tz: str | None = None
 
 
 @dataclass(frozen=True)
@@ -356,27 +357,48 @@ class Store:
             return []
         rows = self._rows(
             "select id, name, trigger, action, status, next_due_at, expires_at, last_run_at,"
-            " time_created, time_updated from automation where session_id = ?"
+            " time_created, time_updated, tz from automation where session_id = ?"
             " order by time_created, id",
             session_id,
         )
-        return [
-            AutomationRow(
-                r[0], r[1], _json(r[2]), _json(r[3]), r[4], r[5], r[6], r[7], r[8], r[9], session_id
+        found = []
+        for r in rows:
+            try:
+                trigger, action = _json(r[2]), _json(r[3])
+            except StoreFormatError:
+                continue  # one unreadable row must not hide the others
+            found.append(
+                AutomationRow(
+                    r[0],
+                    r[1],
+                    trigger,
+                    action,
+                    r[4],
+                    r[5],
+                    r[6],
+                    r[7],
+                    r[8],
+                    r[9],
+                    session_id,
+                    r[10],
+                )
             )
-            for r in rows
-        ]
+        return found
 
     def automation_fires(self, session_id: str) -> list[AutomationFire]:
         """The newest `FIRES_KEPT` automation messages of each automation, oldest first."""
-        path = "$.metadata.automation.id"
+
+        def field(path: str) -> str:
+            # SQLite may evaluate a where term before another: guard each extract itself.
+            return f"case when json_valid(data) then json_extract(data, '{path}') end"
+
         rows = self._rows(
             "select automation_id, id, time_created from ("
-            f" select json_extract(data, '{path}') as automation_id, id, time_created, seq,"
-            f" row_number() over (partition by json_extract(data, '{path}') order by seq desc)"
-            " as newest from session_message where session_id = ? and type = 'synthetic'"
-            " and json_extract(data, '$.metadata.source') = 'automation'"
-            f" and json_type(data, '{path}') = 'text'"
+            f" select {field('$.metadata.automation.id')} as automation_id, id, time_created, seq,"
+            f" row_number() over (partition by {field('$.metadata.automation.id')}"
+            " order by seq desc) as newest from session_message"
+            " where session_id = ? and type = 'synthetic'"
+            f" and {field('$.metadata.source')} = 'automation'"
             ") where newest <= ? order by seq",
             session_id,
             FIRES_KEPT,

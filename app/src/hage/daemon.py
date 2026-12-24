@@ -623,8 +623,10 @@ def _only_listed(cache: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
 
 
 def _only_open_cancellable(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """An asleep or ended schedule has nothing for its agent to cancel (#873)."""
-    return [{**s, "cancellable": s["cancellable"] and s["state"] == "active"} for s in rows]
+    """An asleep or ended schedule has nothing for its agent to cancel (#873); a paused one does."""
+    return [
+        {**s, "cancellable": s["cancellable"] and s["state"] in ("active", "paused")} for s in rows
+    ]
 
 
 def _lap(phases: dict[str, float], name: str, since: float) -> float:
