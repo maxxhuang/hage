@@ -81,6 +81,7 @@ On main at ef745f8 (before #1012) it fails A2 and B2: the OpenCode transcript an
 
 ## Gotchas
 
+- hage web sends no non-peek `session.read`: the Conversation view uses `session.watch`, which writes no activity. Only `hage read <s>` moves `lastActivityAt` from a read, and `vh hage read` refuses an OpenCode row hage did not create. So no walk reaches the read path of a discovered OpenCode session; the one activity value of sweeps and reads (#1067) is proven by `test_opencode_activity.py`, which sends `session.read` to a real daemon.
 - `claude -p` and a stream-json `claude` record their entrypoint as `sdk-cli` whatever `CLAUDE_CODE_ENTRYPOINT=cli` says. Only `opencode` is kept as set.
 - Never start an OpenCode service in a scratch home before `opencode service set port <p>`: the default port 49374 is the user's own service. `opencode models` with no flag also starts a detached service.
 - Never read either `service.json`: the one under `XDG_STATE_HOME` and the one under `XDG_CONFIG_HOME` hold the service password. `opencode service get port` reads only the port.
