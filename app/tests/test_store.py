@@ -253,7 +253,7 @@ def test_a_session_left_alive_by_a_dead_daemon_becomes_unknown_not_crashed(store
         mode="default",
         created_at=1.0,
     )
-    reconciled = store.reconcile_orphans()
+    reconciled = store.reconcile_orphans(crashed_by=1.0)
 
     assert [r.session_id for r in reconciled] == ["s_orphan"]
     row = store.get("s_orphan")
@@ -272,7 +272,7 @@ def test_reconciling_leaves_an_observed_exit_alone(store: Store):
         created_at=1.0,
     )
     store.mark_exited("s_done", liveness="exited-clean", reason="stopped by the app", exited_at=9.0)
-    store.reconcile_orphans()
+    store.reconcile_orphans(crashed_by=1.0)
 
     row = store.get("s_done")
     assert row.liveness == "exited-clean"
@@ -351,7 +351,7 @@ def test_the_decision_record_is_not_rewritten_by_a_second_answer(store: Store):
 def test_an_ask_outstanding_when_the_daemon_died_is_unreachable_not_answered(store: Store):
     """A timeout is itself an answer, and so is a default. Unreachable is neither."""
     _ask(store)
-    store.reconcile_orphans()
+    store.reconcile_orphans(crashed_by=1.0)
     ended = store.get_ask("a_1")
     assert ended.state == "unreachable"
     assert ended.chosen_option_id is None
