@@ -325,7 +325,7 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_stops(
     tmp_path, requests, monkeypatch
 ):
     monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
-    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 1.0)
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
     session, _ = await created(tmp_path)
     turn = asyncio.ensure_future(session.prompt("slow"))
     await until(lambda: len(sent(requests, "turn/start")) == 1)
@@ -334,7 +334,7 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_stops(
     started = time.monotonic()
     await session.stop()
     assert await asyncio.wait_for(steer, 5) is False
-    assert time.monotonic() - started < 0.5
+    assert time.monotonic() - started < 2.5
     assert await turn == "cancelled"
 
 
@@ -342,7 +342,7 @@ async def test_a_cancel_waiting_for_the_turn_id_ends_when_the_session_stops(
     tmp_path, requests, monkeypatch
 ):
     monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
-    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 1.0)
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
     session, _ = await created(tmp_path)
     turn = asyncio.ensure_future(session.prompt("slow"))
     await until(lambda: len(sent(requests, "turn/start")) == 1)
@@ -351,7 +351,24 @@ async def test_a_cancel_waiting_for_the_turn_id_ends_when_the_session_stops(
     started = time.monotonic()
     await session.stop()
     assert await asyncio.wait_for(cancel, 5) == []
-    assert time.monotonic() - started < 0.5
+    assert time.monotonic() - started < 2.5
+    assert await turn == "cancelled"
+
+
+async def test_a_steer_waiting_for_the_turn_id_does_not_wait_for_codex_to_exit(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setenv("FAKE_CODEX_EXIT_DELAY", "4")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    steer = asyncio.ensure_future(session.steer("early"))
+    await asyncio.sleep(0.05)
+    stopping = asyncio.ensure_future(session.stop())
+    assert await asyncio.wait_for(steer, 2.5) is False
+    await asyncio.wait_for(stopping, 10)
     assert await turn == "cancelled"
 
 

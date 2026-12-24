@@ -636,7 +636,7 @@ async def main() -> None:
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     while line := await reader.readline():
         asyncio.ensure_future(handle(json.loads(line)))
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.05 + float(os.environ.get("FAKE_CODEX_EXIT_DELAY", 0)))
 
 
 if __name__ == "__main__":
