@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 
 import pytest
@@ -307,40 +308,88 @@ def test_a_custom_config_home_of_the_login_shell_warns_when_hage_has_none(
     assert adapter.herdr_names_sessions() is False
 
 
+class FakeShell:
+    """One login shell process: `said` is its output, an exception its `communicate` raises."""
+
+    pid = 4321
+
+    def __init__(self, argv, said, kw, timeouts):
+        self.args, self.said, self.kw, self.timeouts = argv, said, kw, timeouts
+        self.returncode = None
+        self.reaped = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.wait()
+
+    def communicate(self, input=None, timeout=None):
+        self.timeouts.append(timeout)
+        said, self.said = self.said, ""
+        if isinstance(said, BaseException):
+            raise said
+        return said, ""
+
+    def kill(self):
+        pass
+
+    def wait(self, timeout=None):
+        self.reaped, self.returncode = True, 0
+        return 0
+
+    def poll(self):
+        return self.returncode
+
+
 @pytest.fixture
 def shell(monkeypatch):
-    """The login shell, faked: each call is noted, and its answer is the next item of `says`."""
+    """The login shell, faked: each start is noted, and its answer is the next item of `says`
+    (OSError: the start fails; TimeoutExpired: the shell does not answer in time)."""
     monkeypatch.setenv("SHELL", "/bin/fake-shell")
     login_shell_config_home.cache_clear()
     calls: list[tuple[list[str], dict]] = []
     says: list = []
+    started: list[FakeShell] = []
+    timeouts: list = []
 
-    def run(argv, **kw):
+    def popen(argv, **kw):
         calls.append((argv, kw))
         said = says.pop(0)
-        if isinstance(said, BaseException):
+        if isinstance(said, OSError):
             raise said
-        return completed(said)
+        started.append(FakeShell(argv, said, kw, timeouts))
+        return started[-1]
 
-    monkeypatch.setattr("subprocess.run", run)
-    yield calls, says
+    monkeypatch.setattr("subprocess.Popen", popen)
+    yield calls, says, started, timeouts
     login_shell_config_home.cache_clear()
 
 
 def test_the_login_shell_value_is_read_between_the_marks_away_from_the_terminal(shell):
-    calls, says = shell
+    calls, says, _, timeouts = shell
     says.append("motd\n<hage-xdg>/c<hage-xdg>bye\n")
     assert login_shell_config_home() == "/c"
     ((argv, kw),) = calls
     assert argv[:2] == ["/bin/fake-shell", "-lic"]
     assert "XDG_CONFIG_HOME" in argv[2] and "env" not in argv[2].split()
-    assert kw["stdin"] == subprocess.DEVNULL and kw["timeout"] <= 5
+    assert kw["stdin"] == subprocess.DEVNULL and timeouts[0] <= 5
     # Its own session: an interactive shell never takes the terminal `hage doctor` runs in.
     assert kw["start_new_session"] is True
 
 
+def test_a_login_shell_that_times_out_is_killed_with_all_it_started(shell, monkeypatch):
+    calls, says, started, _ = shell
+    killed: list = []
+    monkeypatch.setattr("os.killpg", lambda pid, sig: killed.append((pid, sig)))
+    says.append(subprocess.TimeoutExpired("sh", 5))
+    assert login_shell_config_home() is None
+    assert killed == [(FakeShell.pid, signal.SIGKILL)]
+    assert started[0].reaped
+
+
 def test_the_login_shell_is_asked_once(shell):
-    calls, says = shell
+    calls, says, *_ = shell
     says.append("<hage-xdg><hage-xdg>")
     assert login_shell_config_home() == login_shell_config_home() == ""
     assert len(calls) == 1
