@@ -367,8 +367,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   yields to it, also after the hook's connection drops, until that turn's end or until the store
   shows a write made after the drop (`hook_writers` in `daemon.py`, #1073, #1095). A turn end or a
   hold's drop acts only when its connection is the session's current hold: the next turn of the
-  same process holds on a new connection with the same pid (#1095). The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no
-  writer of a user's session; a created session is live while its own acp lives. The process of a
+  same process holds on a new connection with the same pid (#1095). The `serve` of a driven
+  `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
   held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
   #1014) is never ended or signalled, whatever its claim says.
 - **Action** (a per-session value in a process's environment, such as `HAGE_SESSION_ID`,
@@ -378,7 +378,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   so it only picks one session of the nearest agent process above the command; the parent
   walk decides (`_resolve_caller` in `daemon.py`). A lookup from a process to its session
   fails when the process runs more than one and nothing picks one: it never guesses.
-- **Enforced by**: `app/tests/test_own_session.py`, `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_daemon.py`; partly manual
+- **Enforced by**: `app/tests/test_own_session.py`, `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_opencode_liveness.py`; partly manual
 - **Paths**: `app/src/hage/discovery.py`, `app/src/hage/exitwatch.py`
 
 ### 19. The verification map

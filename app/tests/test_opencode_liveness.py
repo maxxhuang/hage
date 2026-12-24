@@ -532,22 +532,29 @@ async def test_a_private_server_that_outlives_its_tui_still_refuses_the_move_bes
 async def test_a_gone_writer_name_yields_once_the_store_shows_a_later_write(paths, live_pid, store):
     table = Processes()
     gone = await asyncio.create_subprocess_exec("sleep", "60")
-    async with (
-        running_daemon(paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}),
-        Plugin(paths, gone.pid, store.path) as plugin,
-    ):
-        table.handles += [server(live_pid, store), server(gone.pid, store)]
-        turn = await plugin.start_turn(SESSION)
-        await row_when(paths, lambda r: r["live"] and r["pid"] == gone.pid)
-        gone.kill()
+    try:
+        async with (
+            running_daemon(
+                paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+            ),
+            Plugin(paths, gone.pid, store.path) as plugin,
+        ):
+            table.handles += [server(live_pid, store), server(gone.pid, store)]
+            turn = await plugin.start_turn(SESSION)
+            await row_when(paths, lambda r: r["live"] and r["pid"] == gone.pid)
+            gone.kill()
+            await gone.wait()
+            table.handles.remove(server(gone.pid, store))
+            await turn.close()
+            await row_when(paths, lambda r: not r["live"])
+            later = int(time.time() * 1000) + 1000
+            store.message(SESSION, "msg_later", "user", {"text": "go on", "files": []}, later)
+            row = await row_when(paths, lambda r: r["live"])
+            assert row["pid"] == live_pid
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            gone.kill()
         await gone.wait()
-        table.handles.remove(server(gone.pid, store))
-        await turn.close()
-        await row_when(paths, lambda r: not r["live"])
-        later = int(time.time() * 1000) + 1000
-        store.message(SESSION, "msg_later", "user", {"text": "go on", "files": []}, later)
-        row = await row_when(paths, lambda r: r["live"])
-        assert row["pid"] == live_pid
 
 
 async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server_holds(
