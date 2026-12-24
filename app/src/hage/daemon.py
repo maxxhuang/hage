@@ -1444,6 +1444,13 @@ def _replay_size(adapter: Any, path: str, size: int) -> tuple[int, bool]:
     return size, budgeted
 
 
+def _resume_refused(adapter: Any, row: Any) -> str | None:
+    refuse = adapter.refuse_resume
+    if refuse is None or row.agent_session_id is None:
+        return None
+    return refuse(row.agent_session_id, row.transcript_path, row.origin)
+
+
 def _has_conversation(adapter: Any, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
     """`has_conversation`, or with `on_disk` one walk of the agent's records for every row
     (#543): a lookup by id globs every project folder, which a list call made for each row."""
@@ -1912,16 +1919,16 @@ class Daemon:
                 if not path:
                     continue
                 st, wal = stat_with_wal(path)
-                mtime = st.st_mtime
+                mtime: float | None = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
+                if adapter.member_written_at is not None and store_file(path) != path:
+                    mtime = adapter.member_written_at(path)
                 linger = adapter.resume_linger
             except OSError:
                 continue
             except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
                 log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
                 continue
-            if wal is not None:
-                mtime = max(mtime, wal.st_mtime)
-            if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
+            if mtime is not None and mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
                 written.append(row.session_id)
         return written
 
@@ -5444,7 +5451,7 @@ class Daemon:
             )
         if params.get("cwd") not in (None, parent.cwd):
             raise OperationUnavailable(f"a fork starts in its parent's directory, {parent.cwd}")
-        path = self._read_path(parent)
+        path = await asyncio.to_thread(self._read_path, parent)
         if not parent.agent_session_id or not path:
             raise OperationUnavailable(
                 f"nothing to fork yet: {parent.session_id} has no conversation on disk"
@@ -8182,6 +8189,8 @@ class Daemon:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
             return "never bound an agent session", cannot
+        if why := _resume_refused(adapter, row):
+            return why, cannot
         if not row.cwd:
             return "has no directory on record", cannot
         if not self.is_directory(row.cwd):
@@ -8289,6 +8298,8 @@ class Daemon:
                     " Take over or Fork into hage"
                 ) from None
         adapter.session_capabilities("created").require(name)
+        if not self._drives(row) and (why := _resume_refused(adapter, row)):
+            raise OperationUnavailable(f"session {row.session_id} {why}")
         return adapter
 
     def _drives(self, row: Any) -> bool:

@@ -1,15 +1,38 @@
+"""The `opencode` adapter: hage reads OpenCode's store (#1010, #1011) and drives a session over
+`opencode acp` (#1013).
+
+Measured on OpenCode 2.6.6 (`docs/research/opencode-column.md`, `docs/research/opencode-acp.md`).
+A session hage creates is in hage's own store, `<hage home>/opencode/data/opencode/opencode.db`; the
+user's sessions are in the user's store. Both are read, and only a session in hage's store is
+driven. The gate is in `session.py`, and the process tree of a session is in `tree.py`. hage's
+plugin for the sessions hage did not start is in `hook.py` (#1014).
+"""
+
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
 import os
+import re
+import shlex
+import shutil
 import time
-from collections.abc import Callable, Iterable, Sequence
+import uuid
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import replace
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 from hage.agent_api import (
+    ACP_PROTOCOL_VERSION,
+    CLIENT_CAPABILITIES,
+    CLIENT_INFO,
+    QUESTION_LOSS,
+    STANDING_LOSS,
+    STARTED_ENV,
     AgentAdapter,
     AskSurface,
     Capabilities,
@@ -18,32 +41,44 @@ from hage.agent_api import (
     Discovered,
     Feature,
     Fix,
+    ForkSource,
     Found,
     Gate,
+    ModelsSeen,
     OperationUnavailable,
     Origin,
     PaneStart,
+    PermissionGate,
     ProcessHandle,
     ReadResult,
-    UnsupportedOperation,
+    SessionModels,
+    UpdateSink,
+    acp_error_text,
     binary,
     needs,
+    not_found,
     read_only,
+    spawn,
 )
 from hage.agent_api import hook as hook_check
 
 from . import hook as opencode_hook
+from . import session as opencode_session
+from .home import OpencodeHome, process_env
 from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
 from .store import (
     SESSION_LIMIT,
     STORE_KEY,
     TESTED_MARKER,
     TURN_SPAN,
+    SignIn,
     Store,
     StoreFormatError,
+    holds_session,
     member_path,
     next_turn_offset,
     session_updates,
+    sign_in_of,
     snapshot,
     split_member,
     store_path,
@@ -55,6 +90,7 @@ from .transcripts import (
     opencode_records,
     store_record,
 )
+from .tree import Records, Tree
 
 log = logging.getLogger(__name__)
 
@@ -103,16 +139,105 @@ VERSION = Feature(
 )
 
 
+CREATE = Feature(
+    "opencode-create",
+    "Create, prompt and resume OpenCode sessions",
+    "required",
+    "opencode",
+    "you cannot create or resume OpenCode sessions",
+    (needs("opencode"),),
+)
+LOGIN = Feature(
+    "opencode-login",
+    "A model sign-in for the OpenCode sessions hage starts",
+    "optional",
+    "opencode",
+    "an OpenCode session hage starts may have no model to call: hage's OpenCode folders keep their"
+    " own sign-in",
+    (needs("opencode-login"),),
+)
+STANDING = Feature(
+    "opencode-standing",
+    "Standing text from extensions in OpenCode sessions hage starts",
+    "optional",
+    "opencode",
+    STANDING_LOSS,
+    (needs("opencode"),),
+)
+QUESTION = Feature(
+    "opencode-question",
+    "OpenCode's question tool reaches you in sessions hage starts",
+    "optional",
+    "opencode",
+    QUESTION_LOSS,
+    (needs("opencode"),),
+)
+PROCESS_CLEANUP = Feature(
+    "opencode-process-cleanup",
+    "End the processes a stopped or dead OpenCode session left",
+    "optional",
+    "opencode",
+    "a process that an OpenCode session left stays running until you end it by hand",
+    (needs("ps"),),
+)
+QUESTION_TOOL = "question"
+NOT_OURS = "this OpenCode session is not in hage's store, so hage cannot {} it"
+# Hidden from discovery: the row exists from `session/new`, before the daemon binds the session.
+CREATE_GRACE = 30.0
+SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+GATED_NOTE = (
+    "OpenCode asks before every tool except its question tool. Deny ends the whole turn, not just"
+    " the call; Allow and Deny are the only answers, and hage never saves an always"
+)
+UNGATED_NOTE = (
+    "hage sets no policy: OpenCode's own rules decide, and a call it does not ask about runs"
+)
+SIGN_IN = "{env} {command} auth login --standalone"
+NO_SIGN_IN = {
+    SignIn.NO_STORE: "hage's OpenCode store does not exist yet",
+    SignIn.NONE: "hage's OpenCode store has no active sign-in",
+    SignIn.UNREADABLE: "hage could not read the sign-ins of its OpenCode store",
+}
+LOGIN_NOTE = (
+    "warn: {why}. Sign in with `{login}`; a provider that a config file or an environment"
+    " variable sets is not seen here"
+)
+
+
 class OpencodeAdapter(AgentAdapter):
     agent_type = "opencode"
     records_reader = staticmethod(opencode_records)
     send_during_turn = "queue"
     session_env = "OPENCODE_SESSION_ID"
-    standing_route = None
+    driven_session_env = True
+    standing_route = "system-prompt"
     herdr_join_field = None
-    modes = ()
-    static_capabilities = Capabilities()
+    default_mode = opencode_session.DEFAULT_MODE
+    modes = tuple(opencode_session.MODES)
+    static_capabilities = Capabilities(
+        create=True,
+        prompt=True,
+        cancel=True,
+        set_mode=True,
+        load=True,
+        resume=True,
+        set_config=True,
+        fork=True,
+    )
     ask_surfaces = (
+        AskSurface(
+            "A",
+            "created",
+            "the ACP gate's reply; a cancel or a turn's end withdraws it, and a late answer is"
+            " refused; a Deny ends the whole turn",
+            when="modes with the gate: default, plan",
+        ),
+        AskSurface(
+            "N",
+            "created",
+            "none: hage sets no policy, and OpenCode's own rules decide",
+            when="mode auto",
+        ),
         AskSurface(
             "H",
             "foreign",
@@ -123,42 +248,94 @@ class OpencodeAdapter(AgentAdapter):
         AskSurface(
             "N",
             "foreign",
-            "none: without the plugin hage never asks for OpenCode and does not drive its"
-            " sessions yet (#1013)",
+            "none: without the plugin hage never asks for a session it does not drive",
             when="the hage plugin not installed",
         ),
     )
     hook = opencode_hook.OpencodeHook()
     glyph, brand, icon = "▣", "#131010", "icon.svg"
 
-    def __init__(self, store: str | None = None) -> None:
+    def __init__(
+        self,
+        store: str | None = None,
+        *,
+        command: str | None = None,
+        seen: ModelsSeen | None = None,
+    ) -> None:
         self._store = store
+        self._command = command
         self._titles: dict[str, str | None] = {}
+        self._where: dict[str, str] = {}
+        self._fresh: dict[str, float] = {}
         self._warned: set[str] = set()
+        self._models = SessionModels(self.agent_type, seen)
+        self._records = Records(lambda: self.home.processes)
 
     @property
     def store(self) -> str | None:
+        """The user's store, which hage reads and never writes."""
         return self._store or store_path()
+
+    @property
+    def home(self) -> OpencodeHome:
+        return OpencodeHome.under(self.hage_home)
+
+    @property
+    def command(self) -> str:
+        return self._command or os.environ.get("HAGE_OPENCODE") or "opencode"
 
     @property
     def process_signature(self) -> OpencodeSignature:
         return OpencodeSignature(names=NAMES, live_files=(STORE_FILES,), store=self.store)
 
     def session_capabilities(self, origin: Origin) -> Capabilities:
-        return read_only(self.static_capabilities)
+        if origin == "foreign":
+            return read_only(self.static_capabilities)
+        return self.static_capabilities
 
     def gate(self, mode: str | None) -> Gate:
-        return Gate(
-            coverage="unobserved",
-            note="hage does not drive OpenCode sessions yet; its own permissions decide",
-        )
+        if mode is None:
+            return Gate(
+                coverage="unobserved",
+                note="hage does not drive this OpenCode session; its own permissions decide",
+            )
+        _, gate_on = opencode_session.resolve_mode(mode)
+        if not gate_on:
+            return Gate(coverage="none", note=UNGATED_NOTE)
+        return Gate(coverage="partial", note=GATED_NOTE)
+
+    def question_tool(self, origin: Origin) -> str | None:
+        return QUESTION_TOOL if origin == "created" else None
 
     def has_conversation(self, agent_session_id: str, transcript_path: str | None) -> bool:
-        # Not measured whether a session with no message resumes; resume is not built (#1013).
-        return True
+        return self._known_store(agent_session_id, transcript_path) != "user"
+
+    def refuse_resume(
+        self, agent_session_id: str, transcript_path: str | None, origin: Origin
+    ) -> str | None:
+        store = self._known_store(agent_session_id, transcript_path)
+        if store == "hage" or (store is None and origin == "created"):
+            return None
+        return "is not in hage's OpenCode store, so hage cannot resume it"
+
+    def _known_store(
+        self, agent_session_id: str, transcript_path: str | None
+    ) -> Literal["hage", "user"] | None:
+        """The daemon asks on its loop, so no store is opened here."""
+        path = self._where.get(agent_session_id)
+        if transcript_path:
+            path = split_member(transcript_path)[0]
+        if path is None:
+            return None
+        return "hage" if path == str(self.home.store) else "user"
 
     def resume_argv(self, row: dict[str, Any]) -> list[str] | None:
-        """Without `--standalone`, `-s` opens the session in the shared background service."""
+        """`opencode -s` finds only a session of the user's store. Without `--standalone`, `-s`
+        opens the session in the shared background service. The row's path names the store that
+        holds the session, so no store is opened here: hage web asks for every row on its loop."""
+        path = row.get("transcript")
+        if path and split_member(path)[0] == str(self.home.store):
+            return None
         return ["opencode", "-s", row["agentSessionId"]]
 
     def pane_start(
@@ -180,7 +357,8 @@ class OpencodeAdapter(AgentAdapter):
 
     def recognize_processes(self, handle: ProcessHandle) -> list[Discovered]:
         """The store names no writer, so a server that holds it writes every busy top-level
-        session in it."""
+        session in it. Only the user's store is read: hage holds the `opencode acp` of each
+        session in hage's store."""
         found = invocation(handle.argv)
         if found is None:
             return []
@@ -215,18 +393,239 @@ class OpencodeAdapter(AgentAdapter):
             for r in rows
         ]
 
-    async def create_session(self, **kwargs: object) -> Any:
-        raise UnsupportedOperation("hage only reads OpenCode sessions")
+    def probe(self) -> None:
+        command = self.command
+        missing = (
+            not os.path.exists(command) if os.path.sep in command else shutil.which(command) is None
+        )
+        if missing:
+            raise OperationUnavailable(not_found(CREATE, OPENCODE, command))
 
-    async def resume_session(self, **kwargs: object) -> Any:
-        raise UnsupportedOperation("hage only reads OpenCode sessions")
+    async def sweep_processes(self) -> None:
+        await self._records.sweep()
 
-    async def fork_session(self, **kwargs: object) -> Any:
-        raise UnsupportedOperation("hage only reads OpenCode sessions")
+    async def create_session(
+        self,
+        *,
+        cwd: str,
+        mode: str | None,
+        on_update: UpdateSink,
+        config: dict[str, str] | None = None,
+        on_permission: PermissionGate | None = None,
+        read_dirs: Sequence[str] = (),
+        standing: str | None = None,
+        hage_session_id: str | None = None,
+    ) -> opencode_session.OpencodeSession:
+        async def attach(conn: Any, client: opencode_session.OpencodeClient) -> tuple[str, Any]:
+            created = await _answered(client, conn.new_session(cwd=cwd), "session/new")
+            return created.session_id, created
+
+        return await self._open(
+            cwd, mode, config, hage_session_id, on_update, on_permission, attach, standing, "create"
+        )
+
+    async def resume_session(
+        self,
+        *,
+        agent_session_id: str,
+        cwd: str,
+        mode: str | None,
+        config: dict[str, str] | None,
+        on_update: UpdateSink,
+        replay: bool = False,
+        not_before: float | None = None,
+        on_permission: PermissionGate | None = None,
+        read_dirs: Sequence[str] = (),
+        standing: str | None = None,
+        hage_session_id: str | None = None,
+    ) -> opencode_session.OpencodeSession:
+        """`session/load` replays the history before it replies; `session/resume` does not."""
+        if not await asyncio.to_thread(self._owns, agent_session_id):
+            raise OperationUnavailable(NOT_OURS.format("resume"))
+
+        async def attach(conn: Any, client: opencode_session.OpencodeClient) -> tuple[str, Any]:
+            if not replay:
+                reply = await _answered(
+                    client,
+                    conn.resume_session(cwd=cwd, session_id=agent_session_id),
+                    "session/resume",
+                )
+                return agent_session_id, reply
+            client.replaying = True
+            try:
+                reply = await _answered(
+                    client,
+                    conn.load_session(cwd=cwd, session_id=agent_session_id),
+                    "session/load",
+                )
+            finally:
+                client.replaying = False
+            return agent_session_id, reply
+
+        return await self._open(
+            cwd, mode, config, hage_session_id, on_update, on_permission, attach, standing, "resume"
+        )
+
+    async def fork_session(
+        self,
+        *,
+        parent: ForkSource,
+        mode: str | None,
+        on_update: UpdateSink,
+        config: dict[str, str] | None = None,
+        on_permission: PermissionGate | None = None,
+        standing: str | None = None,
+        hage_session_id: str | None = None,
+    ) -> opencode_session.OpencodeSession:
+        """A busy parent is refused: a fork of a running turn is not measured."""
+        if parent.busy:
+            raise OperationUnavailable(
+                "the session runs a turn now; fork it when the turn has ended"
+            )
+        if not await asyncio.to_thread(self._owns, parent.agent_session_id):
+            raise OperationUnavailable(NOT_OURS.format("fork"))
+
+        async def attach(conn: Any, client: opencode_session.OpencodeClient) -> tuple[str, Any]:
+            forked = await _answered(
+                client,
+                conn.fork_session(cwd=parent.cwd, session_id=parent.agent_session_id),
+                "session/fork",
+            )
+            return forked.session_id, forked
+
+        return await self._open(
+            parent.cwd,
+            mode,
+            config,
+            hage_session_id,
+            on_update,
+            on_permission,
+            attach,
+            standing,
+            "fork",
+        )
+
+    async def _open(
+        self,
+        cwd: str,
+        mode: str | None,
+        config: Mapping[str, str] | None,
+        hage_session_id: str | None,
+        on_update: UpdateSink,
+        on_permission: PermissionGate | None,
+        attach: Callable[[Any, opencode_session.OpencodeClient], Awaitable[tuple[str, Any]]],
+        standing: str | None,
+        how: Literal["create", "resume", "fork"],
+    ) -> opencode_session.OpencodeSession:
+        await asyncio.to_thread(self.probe)
+        launch = opencode_session.launch(cwd, mode, config, hage_session_id)
+        stack = AsyncExitStack()
+        try:
+            standing_file = await asyncio.to_thread(self._prepare, standing, launch.hage_session_id)
+            if standing_file is not None:
+                stack.callback(standing_file.unlink, missing_ok=True)
+            launch = replace(launch, standing_file=standing_file)
+            link, client = await self._connect(stack, launch, on_update, on_permission)
+            agent_session_id, reply = await attach(link.conn, client)
+            if how != "resume":
+                self._fresh[agent_session_id] = time.monotonic() + CREATE_GRACE
+                self._where[agent_session_id] = str(self.home.store)
+            session = opencode_session.OpencodeSession(
+                link,
+                agent_session_id,
+                self.session_capabilities("created"),
+                launch,
+                lambda r, first: self._models.reply(r, new=first, on_update=on_update),
+                can_steer=client.can_steer,
+            )
+            session.learn(reply, new=how == "create")
+            await self._state_the_settings(session, launch, reply)
+            return session
+        except Exception:
+            await stack.aclose()
+            raise
+
+    def _prepare(self, standing: str | None, hage_session_id: str | None) -> Path | None:
+        self.home.make()
+        return _write_standing(self.home, standing, hage_session_id)
+
+    async def _connect(
+        self,
+        stack: AsyncExitStack,
+        launch: opencode_session.Launch,
+        on_update: UpdateSink,
+        on_permission: PermissionGate | None,
+    ) -> tuple[opencode_session.Link, opencode_session.OpencodeClient]:
+        client = opencode_session.OpencodeClient(self._models.watch(on_update), on_permission)
+        content = json.dumps(opencode_session.content_config(launch.gate_on, launch.standing_file))
+        env = {
+            **process_env(os.environ, self.home, content),
+            **self.session_id_env(launch.hage_session_id),
+            STARTED_ENV: "1",
+        }
+        tree = Tree(self._records, stack)
+        conn, proc = await spawn(
+            stack,
+            client,
+            self.command,
+            "acp",
+            cwd=launch.cwd,
+            env=env,
+            intercept=_no_intercept,
+        )
+        await tree.spawned(proc)
+        stderr = asyncio.create_task(client.watch_stderr(proc))
+        stack.callback(stderr.cancel)
+        initialized = await _answered(
+            client,
+            conn.initialize(
+                protocol_version=ACP_PROTOCOL_VERSION,
+                client_capabilities=CLIENT_CAPABILITIES,
+                client_info=CLIENT_INFO,
+            ),
+            "initialize",
+        )
+        client.can_steer = opencode_session.offers_steering(initialized)
+        return opencode_session.Link(conn, proc, stack), client
+
+    async def _state_the_settings(
+        self,
+        session: opencode_session.OpencodeSession,
+        launch: opencode_session.Launch,
+        reply: Any,
+    ) -> None:
+        """The model is pinned even when none was asked for: the catalog can grow after the start
+        and change the default. The effort comes after it, as each model has its own."""
+        options = getattr(reply, "config_options", None)
+        model = launch.config.get("model") or opencode_session.current_value(options, "model")
+        if model:
+            await session.set_config_option("model", model)
+        if effort := launch.config.get("effort"):
+            await session.set_config_option("effort", effort)
+        await session.set_mode(launch.mode)
+
+    def _owns(self, agent_session_id: str) -> bool:
+        own = str(self.home.store)
+        return self._where.get(agent_session_id) == own or holds_session(own, agent_session_id)
+
+    def _store_of(self, agent_session_id: str) -> str | None:
+        known = self._where.get(agent_session_id)
+        if known is not None and os.path.isfile(known):
+            return known
+        own = str(self.home.store)
+        if holds_session(own, agent_session_id):
+            self._where[agent_session_id] = own
+            return own
+        user = self.store
+        return user if user and os.path.isfile(user) else None
 
     def read_path_for(self, agent_session_id: str) -> str | None:
-        store = self.store
-        return member_path(store, agent_session_id) if store and os.path.isfile(store) else None
+        path = self._store_of(agent_session_id)
+        return member_path(path, agent_session_id) if path else None
+
+    def member_written_at(self, path: str) -> float | None:
+        row = self._quietly(path, lambda store, session_id, _: store.session(session_id))
+        return None if row is None else row.activity_ms / 1000
 
     def enumerate_sessions(self, since: float | None) -> Iterable[Discovered]:
         return self._listed(None if since is None else int(since * 1000), SESSION_LIMIT)
@@ -234,23 +633,40 @@ class OpencodeAdapter(AgentAdapter):
     def inventory_sessions(self) -> Iterable[Discovered]:
         return self._listed(None, None)
 
+    def _stores(self) -> list[str]:
+        paths: list[str] = []
+        for path in (self.store, str(self.home.store)):
+            if path and path not in paths and os.path.isfile(path):
+                paths.append(path)
+        return paths
+
     def _listed(self, since_ms: int | None, limit: int | None) -> list[Discovered]:
-        path = self.store
-        if path is None or not os.path.isfile(path):
-            return []
-        try:
-            with Store(path) as store:
-                rows = store.sessions(since_ms, limit)
-                every = rows if since_ms is None and limit is None else store.sessions(None, limit)
-        except StoreFormatError as exc:
-            self._warn(path, exc)
-            return []
-        self._titles = {row.id: row.title for row in every}
-        return [Discovered(r.id, None, r.directory, r.activity_ms / 1000) for r in rows]
+        now = time.monotonic()
+        self._fresh = {i: t for i, t in self._fresh.items() if t > now}
+        titles: dict[str, str | None] = {}
+        listed: list[tuple[Any, str]] = []
+        for path in self._stores():
+            try:
+                with Store(path) as store:
+                    rows = store.sessions(since_ms, limit)
+                    every = (
+                        rows if since_ms is None and limit is None else store.sessions(None, limit)
+                    )
+            except StoreFormatError as exc:
+                self._warn(path, exc)
+                continue
+            titles.update({row.id: row.title for row in every})
+            listed += [(row, path) for row in rows if row.id not in self._fresh]
+        listed.sort(key=lambda item: (item[0].activity_ms, item[0].id), reverse=True)
+        if limit is not None:
+            listed = listed[:limit]
+        self._titles = titles
+        self._where.update({row.id: path for row, path in listed})
+        return [Discovered(r.id, None, r.directory, r.activity_ms / 1000) for r, _ in listed]
 
     def inventory_label(self, found: Discovered) -> dict[str, str | None]:
         title = _excerpt(self._titles.get(found.agent_session_id))
-        if title or not (path := self.store):
+        if title or not (path := self._store_of(found.agent_session_id)):
             return {"agentTitle": title, "firstPrompt": None}
         try:
             with Store(path) as store:
@@ -399,9 +815,26 @@ class OpencodeAdapter(AgentAdapter):
                 ),
                 self._store_found,
             ),
+            Check(
+                "opencode-login",
+                "file",
+                Fix("sign in to OpenCode in hage's folders: the check shows the command"),
+                self._login_found,
+            ),
             hook_check("opencode-plugin", "opencode", self.hook.state),
         )
-        return checks, (READ, STORE_FEATURE, PLUGIN, VERSION)
+        features = (
+            READ,
+            STORE_FEATURE,
+            PLUGIN,
+            VERSION,
+            CREATE,
+            LOGIN,
+            STANDING,
+            QUESTION,
+            PROCESS_CLEANUP,
+        )
+        return checks, features
 
     def _db_found(self, _: Any) -> Found:
         looked_for = "OpenCode's opencode.db"
@@ -418,30 +851,86 @@ class OpencodeAdapter(AgentAdapter):
 
     def _store_found(self, _: Any) -> Found:
         looked_for = "the tables hage reads and the newest migration of opencode.db"
-        path = self.store
-        if path is None or not os.path.isfile(path):
+        newest = None
+        for path in self._stores():
+            try:
+                with Store(path) as store:
+                    marker = store.marker()
+            except StoreFormatError as exc:
+                return Found(
+                    "broken",
+                    looked_for,
+                    path,
+                    reason=f"its format is not one hage reads ({exc}); hage shows no turn of it",
+                )
+            if marker is not None and marker > TESTED_MARKER:
+                return Found(
+                    "unknown",
+                    looked_for,
+                    marker,
+                    reason=(
+                        f"warn: the newest migration of {path} is newer than {TESTED_MARKER}, the"
+                        " one hage was tested with; hage reads on"
+                    ),
+                )
+            newest = max(filter(None, (newest, marker)), default=None)
+        if newest is None:
             return Found("ok", looked_for, "none yet")
-        try:
-            with Store(path) as store:
-                marker = store.marker()
-        except StoreFormatError as exc:
-            return Found(
-                "broken",
-                looked_for,
-                path,
-                reason=f"its format is not one hage reads ({exc}); hage shows no turn of it",
-            )
-        if marker is not None and marker > TESTED_MARKER:
-            return Found(
-                "unknown",
-                looked_for,
-                marker,
-                reason=(
-                    f"warn: its newest migration is newer than {TESTED_MARKER}, the one hage was"
-                    " tested with; hage reads on"
-                ),
-            )
-        return Found("ok", looked_for, f"readable, newest migration {marker}")
+        return Found("ok", looked_for, f"readable, newest migration {newest}")
+
+    def _login_found(self, paths: Any) -> Found:
+        looked_for = "a sign-in in hage's OpenCode store"
+        home = OpencodeHome.under(getattr(paths, "home", None) or self.hage_home)
+        signed = sign_in_of(str(home.store))
+        if signed is SignIn.SIGNED_IN:
+            return Found("ok", looked_for, "signed in")
+        login = SIGN_IN.format(
+            env=" ".join(f"{k}={shlex.quote(v)}" for k, v in home.env().items()),
+            command=shlex.quote(self.command),
+        )
+        return Found(
+            "unknown", looked_for, reason=LOGIN_NOTE.format(why=NO_SIGN_IN[signed], login=login)
+        )
+
+
+async def _answered(
+    client: opencode_session.OpencodeClient, awaiting: Awaitable[Any], method: str
+) -> Any:
+    wait = opencode_session.SPAWN_WAIT
+    try:
+        return await asyncio.wait_for(awaiting, wait)
+    except TimeoutError as exc:
+        raise await _refusal(client, f"opencode did not answer {method} in {wait:g} s") from exc
+    except Exception as exc:
+        raise await _refusal(client, f"opencode refused {method}: {acp_error_text(exc)}") from exc
+
+
+async def _refusal(client: opencode_session.OpencodeClient, reason: str) -> OperationUnavailable:
+    said = await client.stderr_said()
+    return OperationUnavailable(f"{reason}: {said}" if said else reason)
+
+
+def _no_intercept(_: dict[str, Any]) -> None:
+    """An intercept makes `spawn` read with a large line limit: a replayed tool output can exceed
+    the SDK's default."""
+
+
+def _write_standing(
+    home: OpencodeHome, text: str | None, hage_session_id: str | None
+) -> Path | None:
+    """OpenCode reads the file at each prompt, and adds a message to the conversation when its
+    path changes: the name is the hage session's, so a resume names the same path. One hage
+    session never runs two processes at once."""
+    if not text:
+        return None
+    home.standing.mkdir(mode=0o700, parents=True, exist_ok=True)
+    name = hage_session_id if hage_session_id and SAFE_NAME.fullmatch(hage_session_id) else None
+    path = home.standing / f"{name or uuid.uuid4().hex}.md"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.write(text)
+    return path
 
 
 def _excerpt(text: str | None) -> str | None:

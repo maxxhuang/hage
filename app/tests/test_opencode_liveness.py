@@ -14,8 +14,8 @@ from hage.extensions.opencode.adapter import OpencodeAdapter
 SESSION = "ses_busy"
 LIMIT = 10.0
 REFUSALS = {
-    "session.takeOver": "unsupported operation: resume",
-    "session.moveToHerdr": "which hage cannot resume",
+    "session.takeOver": "not in hage's OpenCode store, so hage cannot resume it",
+    "session.moveToHerdr": "not in hage's OpenCode store, so hage cannot resume it",
 }
 
 

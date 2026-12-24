@@ -70,9 +70,13 @@ DRIVERS: dict[tuple[str, str], str] = {
     " no automated row yet",
     ("codex", "G"): "codex app-server through the test daemon, mode default; rows S36, S37, S39"
     " are in test_codex_session.py (fake) and test_real_agents.py (real)",
+    (
+        "opencode",
+        "A",
+    ): "opencode acp through the test home (gate: allow once), in test_real_agents.py",
     ("opencode", "H"): "opencode acp through the test daemon with hage's plugin in a scratch"
     " config folder; the row is the done check opencode_plugin.sh, no automated row",
-    ("opencode", "N"): "opencode TUI in tmux, no hage plugin; no automated row (#1013)",
+    ("opencode", "N"): "opencode TUI in tmux, no hage plugin; no automated row",
 }
 
 

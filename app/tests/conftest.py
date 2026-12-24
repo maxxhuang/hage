@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from typing import Any
 
 import pytest
 import tested_with
+from opencode_rig import Rig, make_rig
 
 from hage.adapters import elicitation
 from hage.adapters.base import (
@@ -38,6 +40,7 @@ from hage.adapters.base import (
     read_only,
 )
 from hage.adapters.transcripts import read_records
+from hage.agent_api import process_table
 from hage.client import AUTOSTART_ENV, SUPERVISOR_ENV
 from hage.daemon import Daemon
 from hage.discovery import stop_process
@@ -1015,7 +1018,11 @@ def no_real_cursor_roots(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_opencode_store(tmp_path_factory, monkeypatch):
-    monkeypatch.setenv("OPENCODE_DB", str(tmp_path_factory.mktemp("opencode") / "opencode.db"))
+    """The user's store, and hage's own OpenCode folders under the default home, are scratch."""
+    scratch = tmp_path_factory.mktemp("opencode")
+    monkeypatch.setenv("OPENCODE_DB", str(scratch / "opencode.db"))
+    monkeypatch.delenv("OPENCODE_CONFIG_CONTENT", raising=False)
+    monkeypatch.setattr("hage.extensions.opencode.home.default_home", lambda: scratch / "hage")
 
 
 # The claude channel reads claude's registry to find sockets; a test never reaches a real one.
@@ -1120,6 +1127,46 @@ async def live_pid():
     with contextlib.suppress(ProcessLookupError):
         process.kill()
     await process.wait()
+
+
+@pytest.fixture
+async def opencode_rigs(tmp_path):
+    """Makes rigs of the fake `opencode acp`. Each rig stops its sessions at the end of the test,
+    and the test fails when a fake process of the rig is left."""
+    async with contextlib.AsyncExitStack() as stack:
+
+        def build(*options: str, root: Path | None = None, seen=None) -> Rig:
+            made = make_rig(root or tmp_path, *options, seen=seen)
+            stack.push_async_callback(made.close)
+            return made
+
+        yield build
+
+
+def path_with_failing_ps(directory: Path) -> str:
+    script = directory / "failing" / "ps"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 1\n")
+    script.chmod(0o755)
+    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.fixture
+async def foreign_process_and_child():
+    """A process that is no acp, and its child: a PID the process-record tests can wrongly claim."""
+    other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
+    try:
+        for _ in range(100):
+            children = [proc for proc in process_table() if proc.ppid == other.pid]
+            if children:
+                break
+            await asyncio.sleep(0.05)
+        assert children
+        yield other.pid, children[0].pid
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(other.pid, signal.SIGKILL)
+        other.wait()
 
 
 @pytest.fixture

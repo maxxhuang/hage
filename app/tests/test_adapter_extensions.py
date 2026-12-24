@@ -434,6 +434,18 @@ def test_doctor_keeps_the_ids_of_pis_checks(paths: Paths):
     }
 
 
+def test_every_agent_of_the_registry_works_in_the_home_it_was_given(paths: Paths):
+    """The registry builds the agents for a process outside the daemon (hage web, `hage
+    update-companions`); the daemon sets each one's home, and so must the registry."""
+    from hage.agents import registry
+
+    adapters, _ = registry(paths)
+    assert {name: a.hage_home for name, a in adapters.items()} == {
+        name: paths.home for name in adapters
+    }
+    assert Path(adapters["cursor"].config_dir).is_relative_to(paths.home)
+
+
 def test_omp_is_the_built_in_omp_extension(paths: Paths):
     from hage.agents import form, registry
 
@@ -649,10 +661,17 @@ def test_opencode_is_the_built_in_opencode_extension_after_cursor(paths: Paths):
 
 def test_doctor_has_the_ids_of_opencodes_checks_and_features(paths: Paths):
     diagnosis = preflight.diagnose(paths)
-    assert {"opencode", "opencode-db", "opencode-store"} <= set(diagnosis.found)
-    assert {"opencode-read", "opencode-store", "opencode-version"} <= {
-        d.feature.id for d in diagnosis.features
-    }
+    assert {"opencode", "opencode-db", "opencode-store", "opencode-login"} <= set(diagnosis.found)
+    assert {
+        "opencode-read",
+        "opencode-store",
+        "opencode-version",
+        "opencode-create",
+        "opencode-login",
+        "opencode-standing",
+        "opencode-question",
+        "opencode-process-cleanup",
+    } <= {d.feature.id for d in diagnosis.features}
 
 
 def test_doctor_says_ok_for_the_opencode_store_when_there_is_none_yet(paths: Paths):

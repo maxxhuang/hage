@@ -706,6 +706,11 @@ class AgentAdapter:
     # `read_path_for(agent_session_id)`: the file `session.read` reads when the row has no
     # transcript path (cursor's ACP store). It has no byte offsets, so no turn scan or replay reads it.
     read_path_for: Callable[[str], str | None] | None = None
+    # `member_written_at(path)`: when the session at a member path (`<store file>/<key>`) last
+    # wrote, in seconds; None when the store has no record of it. A write to any session of the
+    # store moves the store's mtime, so the check for a conversation written after a daemon stop
+    # asks for the session's own time. `None` here: the mtime of the file and its WAL.
+    member_written_at: Callable[[str], float | None] | None = None
     # `conversation_ids()`: every agent session id with a conversation file, in one walk of
     # the agent's records: `has_conversation` for many rows (#543). Only for an agent whose
     # `has_conversation` is `conversation_on_disk`, with the same file-name rule.
@@ -740,6 +745,9 @@ class AgentAdapter:
     reported_title: Callable[[str], str | None] | None = None
     # `refuse_prompt(text)`: why the agent cannot take this prompt, else None.
     refuse_prompt: Callable[[str], str | None] | None = None
+    # `refuse_resume(agent_session_id, transcript_path, origin)`: why hage cannot resume this one
+    # session of an agent it resumes, else None. The daemon asks on its loop: no store is opened.
+    refuse_resume: Callable[[str, str | None, Origin], str | None] | None = None
     # `subagents(transcript_path, agent_session_id)`, `background_jobs(...)` and `skills(...)`:
     # a list, or None when there is no transcript yet. `None` here: the agent has no reader.
     subagents: Callable[[str | None, str | None], list[dict[str, Any]] | None] | None = None

@@ -72,7 +72,7 @@ function keyIn(e, sid) {
 
 const PLACEHOLDER = {
   cannot: "hage cannot drive this agent",
-  unready: "nothing to resume yet",
+  unready: "hage cannot resume it",
   exited: "write to bring it back: Resume and send",
   idle: "write to the agent…",
 };
