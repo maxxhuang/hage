@@ -527,7 +527,8 @@ class CursorAdapter(AgentAdapter):
         with. A failure ends the process."""
         self.probe()
         launch = cursor_session.launch(cwd, mode, config, hage_session_id)
-        await self._check_model(launch.config)
+        if new:  # a resume's model is checked by the core against the agent's own catalog
+            await self._check_model(launch.config)
         stack = AsyncExitStack()
         try:
             tree = cursor_processes.Tree(self._processes, stack, launch.cwd)
