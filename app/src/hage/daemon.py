@@ -1547,6 +1547,9 @@ class Daemon:
         # The pid an agent's extension named for its session, for as long as it holds
         # its connection: the only route from a pi process to its session (#69).
         self.held_pids: dict[str, int] = {}
+        # The pid a held hook last named for its session's turn, kept after the hold drops
+        # while a shared writer still claims the session: that claim yields to it (#1073).
+        self.hook_writers: dict[str, int] = {}
         # pid → (when, the agent caller found above it): a command makes several calls.
         self._parents: tuple[float, dict[int, int]] | None = None
         # Live agent processes the sweep saw but could not attribute to a session.
@@ -2006,18 +2009,29 @@ class Daemon:
             no_terminal: set[str] = set()
             terminal_pids: dict[str, int] = {}
             roots = self._matching_roots()
+            shared_claims: set[str] = set()
             for agent_type, found, pid in scanned["recognized"]:
                 row = self._adopt(agent_type, found, now, adopted, roots)
                 if row is None:
                     continue
+                shared = found.terminal == "none"
+                if shared:
+                    shared_claims.add(row.session_id)
                 if found.terminal == "view":
                     terminal_pids[row.session_id] = pid
                 elif self._drives(row) and pid not in scanned["own"]:
                     second[row.session_id] = pid
+                elif shared and self.hook_writers.get(row.session_id, pid) != pid:
+                    continue
                 else:
                     live[row.session_id] = pid
-                    if found.terminal == "none":
+                    if shared:
                         no_terminal.add(row.session_id)
+            self.hook_writers = {
+                s: p
+                for s, p in self.hook_writers.items()
+                if s in shared_claims or s in self.held_pids
+            }
             self.second_writers = second
             self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
             self.pid_starts = scanned["starts"]
@@ -3638,6 +3652,7 @@ class Daemon:
         not at the sweep. hage sends a steer and a channel prompt down it."""
         if isinstance(pid, int) and pid > 0:
             self.held_pids[session_id] = pid
+            self.hook_writers[session_id] = pid
         self._held_sends[session_id] = send
         self._channels.hold(
             session_id,

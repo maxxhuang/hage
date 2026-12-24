@@ -13,7 +13,6 @@ NAMES = ("opencode", "opencode-cli")
 STORE_FILES = "*/opencode*.db"
 DESKTOP = "opencode-cli"
 SESSION_CLIENTS = ("tui", "run")
-CLIENTS = (*SESSION_CLIENTS, "acp")
 # `opencode --help` (2.6.6). Any other first word is the TUI's `[<directory>]`.
 SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp", "mini": "tui"}
 OTHER_SUBCOMMANDS = frozenset(
@@ -104,8 +103,9 @@ class OpencodeSignature(ProcessSignature):
     store: str | None = None
 
     def matches(self, handle: ProcessHandle) -> bool:
+        """A client with no `-s` writes nothing: its server holds the store and claims the busy row."""
         found = invocation(handle.argv)
-        return found is not None and found.kind in CLIENTS
+        return found is not None and (found.kind == "acp" or found.session is not None)
 
     def holds(self, path: str) -> bool:
         return super().holds(path) or (self.store is not None and same_file(path, self.store))

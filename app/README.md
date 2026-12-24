@@ -2607,9 +2607,13 @@ daemon halves changed, the page does not reload.
   (`serve --stdio`). That writer has no terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
-  none. The store names no writer: while any server holds the store, every busy row reads live,
-  also one whose own private server was killed; only the next service start continues such a
-  turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
+  none. A bare `opencode`, `mini` or `run` with no `-s` writes nothing (its server does), so
+  `hage discover` does not count it as a live process it could not match. The store names no
+  writer. With the plugin (below), the writer of a turn is the server that the plugin names, so
+  the row of a killed private server reads not live, also while the service holds the store;
+  after a daemon restart hage knows that again only from the plugin's next turn. Without the
+  plugin, while any server holds the store, every busy row reads live, also one whose own private
+  server was killed; only the next service start continues such a turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
   command has no `--standalone`, so it opens the session in the user's shared service. hage itself
   also creates, prompts, cancels, resumes and forks its own opencode sessions, each in its own
   `opencode acp` process (`HAGE_OPENCODE`). Such a process runs in hage's own OpenCode folders,
