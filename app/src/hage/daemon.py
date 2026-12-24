@@ -1032,6 +1032,8 @@ def _writes(adapter: AgentAdapter, handle: Any, agent_session_id: str) -> Discov
 class Writer(NamedTuple):
     handle: ProcessHandle
     claim: Discovered | None
+    # The other processes that write the session too, read in the same scan.
+    beside: tuple[Writer, ...] = ()
 
 
 class LiveSession:
@@ -6813,7 +6815,7 @@ class Daemon:
         writer = None if drives else await self._writer_process(row, adapter)
         mode, kept_from = self._kept_mode(row, adapter, writer.handle if writer else None)
         views = self._pane_only_views(row, adapter, writer)
-        refused = None if views else self._never_ended(row, adapter, writer)
+        refused = None if views else self._never_ended(row, adapter, writer, pane=True)
         pane_mode = mode
         if row.agent_session_id is not None:
             with contextlib.suppress(OperationUnavailable, UnsupportedOperation):
@@ -6906,7 +6908,7 @@ class Daemon:
             await self._stop_live(row.session_id, live, "hage ended it to move it to Herdr")
         elif not views:
             ended, pid, _ = await self._end_terminal(
-                row, adapter, writer, bool(params.get("force"))
+                row, adapter, writer, bool(params.get("force")), pane=True
             )
             if not ended:
                 return {"sessionId": row.session_id, "ended": False, "pid": pid}
@@ -6974,7 +6976,7 @@ class Daemon:
                     found.append(Writer(h, claim))
             own = next((w for w in found if w.claim and w.claim.terminal == "own"), None)
             if own and adapter.own_terminal_beats_shared:
-                return own
+                return own._replace(beside=tuple(w for w in found if w is not own and w.claim))
             # A shared writer that a pane cannot view decides, else the pane views one writer
             # while that one goes on writing beside it.
             unviewed = next(
@@ -6988,7 +6990,11 @@ class Daemon:
                 ),
                 None,
             )
-            return unviewed or next(iter(found), None)
+            chosen = unviewed or next(iter(found), None)
+            if chosen is None:
+                return None
+            beside = tuple(w for w in found if w is not chosen and w.claim is not None)
+            return chosen._replace(beside=beside)
 
         found = await asyncio.get_running_loop().run_in_executor(None, find)
         if found is None and held is not None:
@@ -7017,14 +7023,41 @@ class Daemon:
             and adapter.pane_views_writer(writer.handle)
         )
 
-    def _never_ended(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> str | None:
+    def _never_ended(
+        self, row: Any, adapter: AgentAdapter, writer: Writer | None, *, pane: bool = False
+    ) -> str | None:
         """Why a hand-over refuses to end this writer; `None` when it may."""
-        if writer is None or not self._writer_is_shared(row, adapter, writer):
+        if writer is None:
             return None
-        return (
-            f"is live with no known terminal: process {writer.handle.pid} writes many sessions,"
-            " and hage never ends it"
-        )
+        if self._writer_is_shared(row, adapter, writer):
+            return (
+                f"is live with no known terminal: process {writer.handle.pid} writes many"
+                " sessions, and hage never ends it"
+            )
+        other = self._beside(adapter, writer, pane=pane)
+        if other is not None:
+            return (
+                f"is also written by process {other}: ending process {writer.handle.pid}"
+                " would leave the session to it"
+            )
+        return None
+
+    def _beside(self, adapter: AgentAdapter, writer: Writer, *, pane: bool) -> int | None:
+        """A second writer that outlives the end of this one: not its child, and not a shared
+        writer the pane only views (`_one_writer`)."""
+        viewed = pane and adapter.pane_views_shared_writer
+        for w in writer.beside:
+            if w.handle.ppid == writer.handle.pid:
+                continue
+            if (
+                viewed
+                and w.claim
+                and w.claim.terminal == "none"
+                and adapter.pane_views_writer(w.handle)
+            ):
+                continue
+            return w.handle.pid
+        return None
 
     def _writer_is_shared(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
         """The process writes many sessions or has no terminal of its own: hage never ends it."""
@@ -7039,14 +7072,20 @@ class Daemon:
         return held_server or (writer.claim is not None and writer.claim.terminal == "none")
 
     async def _end_terminal(
-        self, row: Any, adapter: AgentAdapter, writer: Writer | None, force: bool
+        self,
+        row: Any,
+        adapter: AgentAdapter,
+        writer: Writer | None,
+        force: bool,
+        *,
+        pane: bool = False,
     ) -> tuple[bool, int | None, str | None]:
         """SIGTERM (SIGKILL with `force`) the process that writes the conversation, and
         wait for its exit. Returns whether it ended, its pid, and the mode it ran in."""
         mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
         if writer is None:
             return True, None, mode
-        if refusal := self._never_ended(row, adapter, writer):
+        if refusal := self._never_ended(row, adapter, writer, pane=pane):
             raise OperationUnavailable(f"session {row.session_id} {refusal}")
         pid = writer.handle.pid
         self._live(row.session_id, pid)

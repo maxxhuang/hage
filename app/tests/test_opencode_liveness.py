@@ -256,9 +256,9 @@ async def test_a_turn_end_that_names_no_pid_is_answered_when_no_writer_was_named
         assert "error" not in reply
 
 
-def private_server(pid: int, store: Db) -> ProcessHandle:
+def private_server(pid: int, store: Db, ppid: int | None = None) -> ProcessHandle:
     argv = ("opencode", "serve", "--stdio", "--port", "0")
-    return ProcessHandle(pid=pid, argv=argv, open_files=(store.path,))
+    return ProcessHandle(pid=pid, argv=argv, open_files=(store.path,), ppid=ppid)
 
 
 class Alive:
@@ -299,7 +299,7 @@ async def standalone_tui(paths, store, table):
 
     table.handles += [
         ProcessHandle(pid=tui.pid, argv=("opencode", "--standalone", "-s", SESSION)),
-        private_server(child.pid, store),
+        private_server(child.pid, store, ppid=tui.pid),
     ]
     return tui, child, asyncio.create_task(child_follows())
 
@@ -452,6 +452,33 @@ async def test_a_private_server_beside_the_service_still_refuses_the_move(
         finally:
             private.kill()
             await private.wait()
+
+
+async def test_moving_a_standalone_tui_beside_another_standalone_tui_ends_nothing(
+    paths, store, monkeypatch
+):
+    """Another standalone TUI's private server claims every busy session of the store: ending
+    this TUI mid-turn would leave the session to it, and the move refused after the end."""
+    table = Alive()
+    other = await asyncio.create_subprocess_exec("sleep", "60")
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        table.handles.append(private_server(other.pid, store))
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+            assert plan["pid"] is None and f"process {other.pid}" in plan["refused"]
+            with intercepted_signals(monkeypatch, tui.pid) as signals:
+                with pytest.raises(RemoteError, match=f"also written by process {other.pid}"):
+                    await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+            assert signals == [] and _alive(tui.pid)
+        finally:
+            other.kill()
+            await other.wait()
+            await reap(tui, child, follows)
 
 
 async def test_moving_a_standalone_tui_mid_turn_beside_the_service_opens_the_pane_on_the_service(
