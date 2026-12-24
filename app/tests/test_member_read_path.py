@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from test_reclaim_rpc import inventory
 from hage.adapters.base import Discovered
 from hage.daemon import _stat_key
 from hage.extension_api import store_file
+from hage.extensions.cursor.adapter import CursorAdapter
 from hage.paths import Paths
 
 ASSISTANT_TEXT = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "hi"}}
@@ -167,6 +169,31 @@ async def test_a_session_whose_store_was_written_after_it_stopped_is_continued_e
         assert d._written_after_stop([row]) == ["s_m"]
         d.store.set_interrupted("s_m", {"at": time.time() + 600, "turnCut": False})
         assert d._written_after_stop([d.store.get("s_m")]) == []
+
+
+async def test_a_cursor_write_inside_the_acp_linger_is_still_the_stops(paths: Paths, tmp_path):
+    """The cursor acp exits 2.15 to 2.23 s after its stop and may write its store until then. A
+    write 4.5 s after the mark is inside that linger plus the grace, so the mark stays."""
+    store = tmp_path / "store.db"
+    store.write_bytes(b"store")
+    wal = tmp_path / "store.db-wal"
+    wal.write_bytes(b"writes")
+    stopped_at = time.time() - 600
+    os.utime(store, (stopped_at, stopped_at))
+    os.utime(wal, (stopped_at + 4.5, stopped_at + 4.5))
+    async with running_daemon(paths, FakeAdapter(), adapters={"cursor": CursorAdapter()}) as d:
+        d.store.adopt(
+            session_id="s_c",
+            agent_type="cursor",
+            agent_session_id="chat_c",
+            cwd="/tmp",
+            transcript_path=str(store),
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        d.store.set_interrupted("s_c", {"at": stopped_at, "turnCut": False})
+        await d._continued_elsewhere()
+        assert d.store.get("s_c").interrupted is not None
 
 
 async def test_an_on_disk_session_with_no_path_is_read_at_its_member_path(paths: Paths, tmp_path):

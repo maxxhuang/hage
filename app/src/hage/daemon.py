@@ -169,6 +169,7 @@ RECENTLY_RESOLVED = 30 * 60
 # sessions and 182 MB, while everything on disk is ~5,000.
 DEFAULT_SINCE = 7 * 24 * 3600
 SWEEP_INTERVAL = 60.0
+HEARTBEAT_INTERVAL = 15.0
 # Seconds after a daemon stop's mark in which the stopped agent may still write its
 # conversation. Measured: at most 0.19 s, three sessions mid-turn (#912).
 STOP_WRITE_GRACE = 3.0
@@ -1563,6 +1564,9 @@ class Daemon:
         self._replies: set[asyncio.Task[None]] = set()
         self._stopped = False
         self._lock_file: Any = None
+        self._heartbeat: threading.Thread | None = None
+        self._heartbeat_stop = threading.Event()
+        self._last_heartbeat: float | None = None
         self._socket_id: tuple[int, int] | None = None
         # Set in serve() before the sweeper starts.
         self._stop_future: asyncio.Future[None]
@@ -1680,11 +1684,18 @@ class Daemon:
         except OSError as exc:
             fd.close()
             raise DaemonAlreadyRunning(str(self.paths.lock)) from exc
+        # Read before the pid write below resets the mtime.
+        stat = os.fstat(fd.fileno())
+        self._last_heartbeat = stat.st_mtime if stat.st_size else None
         fd.seek(0)
         fd.truncate()
         fd.write(str(os.getpid()))
         fd.flush()
         self._lock_file = fd
+        self._heartbeat = threading.Thread(
+            target=self._heartbeat_forever, name="hage-heartbeat", daemon=True
+        )
+        self._heartbeat.start()
 
     @property
     def holds_lock(self) -> bool:
@@ -1695,6 +1706,9 @@ class Daemon:
         stops without exiting must hand it back or nothing can take its place."""
         if self._lock_file is None:
             return
+        self._heartbeat_stop.set()
+        if self._heartbeat is not None:
+            self._heartbeat.join(1.0)
         with contextlib.suppress(Exception):
             fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
         with contextlib.suppress(Exception):
@@ -1729,10 +1743,26 @@ class Daemon:
     def reconcile(self) -> list[str]:
         """Re-adopt what the last daemon left behind. The agents died with it, so a row
         still claiming `alive` is a session whose exit nobody watched."""
-        orphans = self.store.reconcile_orphans()
+        orphans = self.store.reconcile_orphans(crashed_by=self._crashed_by())
         if orphans:
             log.info("re-adopted %d session(s) left by a previous daemon", len(orphans))
         return [r.session_id for r in orphans]
+
+    def _crashed_by(self) -> float:
+        """A crash came before the next heartbeat, at most two intervals after the last one."""
+        now = time.time()
+        if self._last_heartbeat is None:
+            return now
+        return min(now, self._last_heartbeat + 2 * HEARTBEAT_INTERVAL)
+
+    def _touch_lock(self) -> None:
+        with contextlib.suppress(OSError):
+            os.utime(self.paths.lock)
+
+    def _heartbeat_forever(self) -> None:
+        while not self._heartbeat_stop.is_set():
+            self._touch_lock()
+            self._heartbeat_stop.wait(HEARTBEAT_INTERVAL)
 
     async def serve(self, on_locked: Callable[[], Any] | None = None) -> None:
         self.acquire_lock()

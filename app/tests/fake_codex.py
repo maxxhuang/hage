@@ -543,7 +543,10 @@ async def handle(message: dict) -> None:
         turn_id = str(uuid.uuid4())
         active[thread_id] = turn_id
         write_rollout(thread_id, turn_id, params)
-        send({"id": call_id, "result": {"turn": {"id": turn_id, "status": "inProgress"}}})
+        if exit_after := os.environ.get("FAKE_CODEX_EXIT_AFTER_TURN_START"):
+            asyncio.get_running_loop().call_later(float(exit_after), os._exit, 3)
+        if not os.environ.get("FAKE_CODEX_HOLD_TURN_START"):
+            send({"id": call_id, "result": {"turn": {"id": turn_id, "status": "inProgress"}}})
         text = params["input"][0]["text"]
         asyncio.ensure_future(run_turn(thread_id, turn_id, text))
     elif method == "turn/steer":
@@ -635,7 +638,7 @@ async def main() -> None:
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     while line := await reader.readline():
         asyncio.ensure_future(handle(json.loads(line)))
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.05 + float(os.environ.get("FAKE_CODEX_EXIT_DELAY", 0)))
 
 
 if __name__ == "__main__":

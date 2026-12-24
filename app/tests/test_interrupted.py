@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import time
 
 from conftest import FakeAdapter, call, running_daemon
 
+from hage.journal import FORMAT
 from hage.paths import Paths
 
 
@@ -105,6 +108,116 @@ async def test_a_crashed_daemon_s_sessions_are_found_at_the_next_start(paths: Pa
         row = await _row(paths, sid)
         assert row["interrupted"]["turnCut"] is True
         assert "daemon" in row["livenessReason"]
+
+
+async def test_a_conversation_continued_while_the_daemon_was_down_clears_the_crash_mark(
+    paths: Paths, tmp_path
+):
+    """A crash is dated at the lock's last heartbeat. A write after that bound clears the mark;
+    an untouched conversation keeps it."""
+    adapter = FakeAdapter()
+    transcripts = {}
+    async with running_daemon(paths, adapter) as d:
+        continued, untouched = await _new(paths), await _new(paths)
+        for sid in (continued, untouched):
+            transcripts[sid] = tmp_path / f"{sid}.jsonl"
+            transcripts[sid].write_text("{}\n")
+            d.store.set_transcript(sid, str(transcripts[sid]))
+        d.live.clear()
+
+    heartbeat = time.time() - 600
+    os.utime(paths.lock, (heartbeat, heartbeat))
+    os.utime(transcripts[untouched], (heartbeat, heartbeat))
+    transcripts[continued].write_text("{}\n{}\n")
+
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, continued))["interrupted"] is None
+        assert (await _row(paths, untouched))["interrupted"] is not None
+
+
+async def test_a_write_at_the_crash_keeps_the_mark_after_a_quiet_session(paths: Paths, tmp_path):
+    """An idle agent writes its conversation when it exits with the daemon, long after its last
+    journal event. The mark is dated at the heartbeat, so that write keeps it."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid = await _new(paths)
+        transcript = tmp_path / "idle.jsonl"
+        transcript.write_text("{}\n")
+        d.store.set_transcript(sid, str(transcript))
+        d.live.clear()
+
+    heartbeat = time.time() - 600
+    paths.journals.mkdir(parents=True, exist_ok=True)
+    header = {"journal": FORMAT, "sessionId": sid, "transcriptSize": 0}
+    event = {
+        "sessionId": sid,
+        "seq": 1,
+        "at": heartbeat - 600,
+        "update": {
+            "sessionUpdate": "user_message_chunk",
+            "content": {"type": "text", "text": "hi"},
+        },
+    }
+    (paths.journals / f"{sid}.ndjson").write_text(
+        json.dumps(header) + "\n" + json.dumps(event) + "\n"
+    )
+    os.utime(paths.lock, (heartbeat, heartbeat))
+    os.utime(transcript, (heartbeat + 10, heartbeat + 10))
+
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, sid))["interrupted"] is not None
+
+
+async def test_a_write_more_than_two_heartbeats_after_the_last_one_clears_the_crash_mark(
+    paths: Paths, tmp_path
+):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid = await _new(paths)
+        transcript = tmp_path / "late.jsonl"
+        transcript.write_text("{}\n")
+        d.store.set_transcript(sid, str(transcript))
+        d.live.clear()
+
+    heartbeat = time.time() - 600
+    os.utime(paths.lock, (heartbeat, heartbeat))
+    os.utime(transcript, (heartbeat + 60, heartbeat + 60))
+
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, sid))["interrupted"] is None
+
+
+async def test_the_heartbeat_touches_the_lock_while_the_event_loop_is_blocked(
+    paths: Paths, monkeypatch
+):
+    monkeypatch.setattr("hage.daemon.HEARTBEAT_INTERVAL", 0.05)
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter):
+        old = time.time() - 600
+        os.utime(paths.lock, (old, old))
+        time.sleep(0.3)  # blocks the loop: only the heartbeat thread can touch the lock
+        assert paths.lock.stat().st_mtime > old + 1
+
+
+async def test_the_heartbeat_stops_with_the_daemon(paths: Paths, monkeypatch):
+    monkeypatch.setattr("hage.daemon.HEARTBEAT_INTERVAL", 0.05)
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        beat = d._heartbeat
+        assert beat is not None and beat.is_alive()
+    beat.join(2)
+    assert not beat.is_alive()
+    old = time.time() - 600
+    os.utime(paths.lock, (old, old))
+    await asyncio.sleep(0.2)
+    assert paths.lock.stat().st_mtime == old
+
+
+async def test_a_lock_that_cannot_be_touched_does_not_stop_the_daemon(paths: Paths):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        paths.lock.unlink()
+        d._touch_lock()
 
 
 async def test_a_resume_or_a_dismiss_clears_the_mark(paths: Paths):
