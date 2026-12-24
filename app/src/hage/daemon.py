@@ -7090,6 +7090,16 @@ class Daemon:
         if writer is None:
             return None
         if self._writer_is_shared(row, adapter, writer):
+            if (
+                pane
+                and adapter.pane_views_shared_writer
+                and not adapter.pane_views_writer(writer.handle)
+            ):
+                return (
+                    f"is live with no known terminal: process {writer.handle.pid} is a server"
+                    " that a Herdr pane cannot view (it holds the session's store), and hage"
+                    " never ends it"
+                )
             return (
                 f"is live with no known terminal: process {writer.handle.pid} writes many"
                 " sessions, and hage never ends it"
