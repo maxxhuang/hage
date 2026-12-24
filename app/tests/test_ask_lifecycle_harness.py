@@ -1,46 +1,16 @@
-"""The ask-lifecycle harness keeps its test claude out of the live daemon's view.
+"""The ask-lifecycle harness forgets the test rows the live daemon adopts.
 
-Unit checks of the two seams the harness owns: the env and argv of a claude TUI, and the
-live-daemon forget step. No agent runs and no socket is opened.
+Unit checks of the live-daemon forget step. No agent runs and no socket is opened.
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import ask_lifecycle
-from ask_lifecycle import CLAUDE_TUI, claude_tui_command, forget_test_rows
+from ask_lifecycle import forget_test_rows
 
 from hage.cli import Client
-
-
-def test_a_claude_tui_runs_under_a_scratch_home_linked_to_the_real_keychains(
-    tmp_path: Path, monkeypatch
-) -> None:
-    real = tmp_path / "real-home"
-    (real / "Library" / "Keychains").mkdir(parents=True)
-    monkeypatch.setenv("HOME", str(real))
-    run = tmp_path / "run"
-    settings = run / "claude-settings.json"
-
-    argv, env = claude_tui_command(run, settings, "default", "touch s1.txt")
-
-    home = Path(env["HOME"])
-    assert home.is_relative_to(run)
-    assert home != real
-    assert env == {"HOME": str(home)}
-    keychains = home / "Library" / "Keychains"
-    assert keychains.is_symlink()
-    assert os.readlink(keychains) == str(real / "Library" / "Keychains")
-    assert argv == [
-        *CLAUDE_TUI,
-        "--settings",
-        str(settings),
-        "--permission-mode",
-        "default",
-        "touch s1.txt",
-    ]
 
 
 class FakeClient:
@@ -75,7 +45,7 @@ async def test_the_live_forget_takes_the_rows_of_every_agent_not_isolated_under_
 
     forgotten = await forget_test_rows(client, [run])
 
-    assert forgotten == ["agy-1", "omp-1", "pi-1", "cursor-1"]
+    assert forgotten == ["claude-1", "agy-1", "omp-1", "pi-1", "cursor-1"]
     assert [p["sessionId"] for m, p in client.calls if m == "session.forget"] == forgotten
 
 
@@ -105,16 +75,25 @@ def live_daemon_here(tmp_path: Path, monkeypatch, agents_run: set[str]) -> Conne
 async def test_the_live_daemon_is_not_connected_when_only_isolated_agents_ran(
     tmp_path: Path, monkeypatch
 ) -> None:
-    spy = live_daemon_here(tmp_path, monkeypatch, {"claude", "codex", "opencode"})
+    spy = live_daemon_here(tmp_path, monkeypatch, {"codex", "opencode"})
 
     assert await ask_lifecycle.forget_in_live_daemon() == []
     assert spy.paths == []
 
 
+async def test_the_live_daemon_is_connected_when_a_claude_agent_ran(
+    tmp_path: Path, monkeypatch
+) -> None:
+    spy = live_daemon_here(tmp_path, monkeypatch, {"claude"})
+
+    assert await ask_lifecycle.forget_in_live_daemon() == []
+    assert len(spy.paths) == 1
+
+
 async def test_the_live_daemon_is_connected_when_a_non_isolated_agent_ran(
     tmp_path: Path, monkeypatch
 ) -> None:
-    spy = live_daemon_here(tmp_path, monkeypatch, {"claude", "omp"})
+    spy = live_daemon_here(tmp_path, monkeypatch, {"codex", "omp"})
 
     assert await ask_lifecycle.forget_in_live_daemon() == []
     assert len(spy.paths) == 1

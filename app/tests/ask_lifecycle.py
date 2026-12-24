@@ -46,7 +46,7 @@ QUOTA = re.compile(
 # (agent, surface) → the driver that runs it. An adapter that declares a surface with no
 # entry here fails `test_ask_surfaces.py` in the default run.
 DRIVERS: dict[tuple[str, str], str] = {
-    ("claude", "H"): "claude TUI in tmux under a scratch HOME, hook entries in a --settings file",
+    ("claude", "H"): "claude TUI in tmux, hook entries in a --settings file",
     ("claude", "A"): "claude-agent-acp through the test daemon",
     ("omp", "A"): "omp acp through the test daemon",
     ("omp", "O"): "omp TUI in tmux, --no-extensions -e <this home's extension>",
@@ -78,20 +78,6 @@ DRIVERS: dict[tuple[str, str], str] = {
     " config folder; the row is the done check opencode_plugin.sh, no automated row",
     ("opencode", "N"): "opencode TUI in tmux, no hage plugin; no automated row",
 }
-
-CLAUDE_TUI = ("claude", "--setting-sources", "project", "--model", "haiku")
-
-
-def claude_tui_command(
-    run_home: Path, settings: Path, mode: str, prompt: str
-) -> tuple[list[str], dict[str, str]]:
-    """The argv and env of the test claude TUI. Its HOME is a scratch folder under the run, and
-    the Keychains link keeps the sign-in (as `cursor_home` does). Only this process gets it."""
-    home = run_home / "claude-home"
-    (home / "Library").mkdir(parents=True)
-    (home / "Library" / "Keychains").symlink_to(Path(os.path.expanduser("~/Library/Keychains")))
-    argv = [*CLAUDE_TUI, "--settings", str(settings), "--permission-mode", mode, prompt]
-    return argv, {"HOME": str(home)}
 
 
 # -- processes ------------------------------------------------------------------
@@ -395,13 +381,14 @@ def agent_versions() -> dict[str, str]:
 # -- the live daemon --------------------------------------------------------------
 
 
-# The work folders this run made. The live daemon adopts the test sessions of every agent not
-# in ISOLATED_AGENTS as foreign rows; those rows are forgotten.
+# The work folders this run made. The live daemon adopts the test sessions of the agents not in
+# ISOLATED_AGENTS as foreign rows (they write to the real ~/.claude, ~/.omp, ~/.pi); those rows
+# are forgotten.
 WORKDIRS: list[Path] = []
 # The agents this run started, from `daemon()`.
 AGENTS_RUN: set[str] = set()
-# The live daemon never adopts their test sessions: scratch homes, or the ledger claim (claude ACP).
-ISOLATED_AGENTS = frozenset({"claude", "codex", "opencode"})
+# The live daemon never adopts these agents' test sessions: their test homes are scratch folders.
+ISOLATED_AGENTS = frozenset({"codex", "opencode"})
 
 
 async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
