@@ -92,10 +92,7 @@ skip() {
 shoot() {
   [[ -n "${HV_OCS_SHOT:-}" ]] || return 0
   mkdir -p "$HV_OCS_SHOT"
-  timeout 90 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --use-mock-keychain \
-    --disable-gpu --hide-scrollbars --user-data-dir="$HV_ROOT/shot-profile" --virtual-time-budget=15000 \
-    --window-size=1300,700 --screenshot="$HV_OCS_SHOT/$1.png" \
-    "http://127.0.0.1:$PORT/?view=scheduler.schedules" > /dev/null 2>&1 || true
+  timeout 90 node "$HERE/scheduler_shot.mjs" "$PORT" "$HV_ROOT/shot-profile" "$HV_OCS_SHOT/$1" 2>&1 | tee "$OUT/shot.json" | cut -c1-600
 }
 
 row_field() {
