@@ -13,6 +13,7 @@ from conftest import call, running_daemon
 from opencode_rig import Rig, until
 from test_opencode_adapter import Db
 
+from hage.adapters.base import ProcessHandle
 from hage.cli import RemoteError
 from hage.extensions.opencode import adapter as opencode_adapter
 
@@ -279,6 +280,62 @@ async def test_a_session_of_the_users_store_is_not_resumed_and_starts_no_process
             with pytest.raises(RemoteError, match="hage cannot resume"):
                 await call(paths, method, {"sessionId": row["sessionId"], **params})
     db.close()
+    assert rig.fact("env") == []
+
+
+async def test_a_session_of_the_users_store_takes_no_setting_and_is_not_forked(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    async with daemon_with(paths, adapter, rig):
+        sid = (await discovered_row(paths, "ses_users"))["sessionId"]
+        with pytest.raises(RemoteError, match="hage cannot resume"):
+            await call(
+                paths, "session.setConfig", {"sessionId": sid, "config": {"model": "fake/other"}}
+            )
+        assert (await call(paths, "session.config", {"sessionId": sid}))["config"] == {}
+        for method, params in (
+            ("session.setMode", {"mode": "plan"}),
+            ("session.cancel", {}),
+            ("session.stop", {}),
+        ):
+            with pytest.raises(RemoteError):
+                await call(paths, method, {"sessionId": sid, **params})
+        with pytest.raises(RemoteError, match="hage cannot fork"):
+            await call(paths, "session.new", {"parent": sid, "start": "fork"})
+    db.close()
+    assert rig.fact("env") == []
+
+
+async def test_a_session_open_in_a_standalone_terminal_is_not_resumed_or_taken_over(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    table: list[ProcessHandle] = []
+    tui = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        table.append(
+            ProcessHandle(pid=tui.pid, argv=("opencode", "-s", "ses_users", "--standalone"))
+        )
+        adapters = {"fake": adapter, "opencode": rig.adapter}
+        async with running_daemon(paths, adapter, scan=lambda: list(table), adapters=adapters):
+            row = await discovered_row(paths, "ses_users")
+            assert (row["terminalPid"], row["resumable"]) == (tui.pid, False)
+            assert "hage cannot resume" in row["notResumableReason"]
+            for method, params in (
+                ("session.resume", {}),
+                ("session.prompt", {"text": "hi"}),
+                ("session.takeOver", {}),
+            ):
+                with pytest.raises(RemoteError):
+                    await call(paths, method, {"sessionId": row["sessionId"], **params})
+            assert tui.returncode is None
+    finally:
+        tui.kill()
+        await tui.wait()
+        db.close()
     assert rig.fact("env") == []
 
 

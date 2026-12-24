@@ -1446,6 +1446,13 @@ def _replay_size(adapter: Any, path: str, size: int) -> tuple[int, bool]:
     return size, budgeted
 
 
+def _resume_refused(adapter: Any, row: Any) -> str | None:
+    refuse = adapter.refuse_resume
+    if refuse is None or row.agent_session_id is None:
+        return None
+    return refuse(row.agent_session_id, row.transcript_path, row.origin)
+
+
 def _has_conversation(adapter: Any, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
     """`has_conversation`, or with `on_disk` one walk of the agent's records for every row
     (#543): a lookup by id globs every project folder, which a list call made for each row."""
@@ -8178,8 +8185,7 @@ class Daemon:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
             return "never bound an agent session", cannot
-        refuse = adapter.refuse_resume
-        if refuse and (why := refuse(row.agent_session_id, row.transcript_path, row.origin)):
+        if why := _resume_refused(adapter, row):
             return why, cannot
         if not row.cwd:
             return "has no directory on record", cannot
@@ -8288,6 +8294,8 @@ class Daemon:
                     " Take over or Fork into hage"
                 ) from None
         adapter.session_capabilities("created").require(name)
+        if not self._drives(row) and (why := _resume_refused(adapter, row)):
+            raise OperationUnavailable(f"session {row.session_id} {why}")
         return adapter
 
     def _drives(self, row: Any) -> bool:
