@@ -4045,7 +4045,9 @@ OpenCode's store, made by the model through Code Mode and read for the session t
 when its session is not running: any OpenCode that uses the store fires it. Its end is its own
 `expires_at`, not claude's seven days. A prompt fire is a message in the session; a shell fire
 shows as one fire with the time of its last run. A fork lists none, and a deleted automation leaves
-the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. A paused automation reads
+the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. OpenCode sends hage no
+update for a fire, so hage reads the turn from the store: the extensions get its `turn.started`
+and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. A paused automation reads
 `paused`, with no next fire, and can be cancelled (a pause keeps the row; measured on 2.6.6). The
 reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the
 period of an `every`, and one row that cannot be read does not hide the others. hage does not read

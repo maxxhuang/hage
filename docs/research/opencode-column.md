@@ -464,7 +464,16 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   `{removed: true}` and the row is gone (`task-1111/m/measure-paused.sh`, raw output in
   `m/r-paused/`). hage reads a paused row as `paused`, not ended, with no next fire, and offers to
   cancel it. A fire is a hage turn: the turn scan starts a `scheduled` turn at the `synthetic`
-  message, whose `recordId` is the message id, and the fire's `hageTurnId` links to it. The reader
+  message, whose `recordId` is the message id, and the fire's `hageTurnId` links to it.
+  **[M, #1111, v2.6.6, 2026-12-25]** OpenCode sends hage no ACP update for a fire: the driven
+  session's journal has nothing from the three fires of the walk, though the store has their
+  `synthetic`, assistant and idle messages. hage tells the fire's `turn.started` and
+  `turn.ended` from the store scan, with the stored id (the `hageTurnId`), up to one sweep (60 s)
+  after the fire, because nothing else prompts a scan of an idle driven session. A fire in a
+  session hage drives is told by the scan only for a `scheduled` turn of a store-backed agent;
+  the driven prompts keep their own turns. A scan that otherwise tells nothing (a first read, or a driven turn's end scan, which read the fire in the walk) still tells a fire that started after the daemon did. The first driven prompt's turn id is the stored id
+  too: the leading `model-switched` and `agent-switched` messages of a new session are no turn,
+  so `next_turn_offset` gives the offset of the user message after them. The reader
   also gives `every`, `at`, `tz` (the trigger's, else the row's `tz` column), `periodSeconds`
   (`every` parsed) and `command`; an `every` or `cron` with a past `next_due_at` gets the next
   fire computed (`nextFireApprox`). A row whose `trigger` or `action` is not JSON is skipped, and

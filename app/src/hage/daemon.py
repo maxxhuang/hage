@@ -1648,6 +1648,7 @@ class Daemon:
         self.history = HistoryText(inference, store, read_bytes=self._history_read_bytes)
         self.turns.after_live_scan = self._history_on_sweep
         self.turns.on_turn = self._transcript_turn
+        self.turns.tells_quietly = self._store_wrote
         self.turns.before_tell = self._fresh_size
         self.inference = inference
         self.extensions = ExtensionHost(
@@ -3317,8 +3318,12 @@ class Daemon:
     def _transcript_turn(
         self, session_id: str, event: str, at: float | None, turn: dict[str, Any] | None = None
     ) -> None:
-        """A turn read from a transcript; a session hage drives tells its own turns."""
-        if session_id not in self.live:
+        """A turn read from a transcript. A session hage drives tells its own turns, except a
+        fire its store-backed agent wrote: nothing else tells that one."""
+        foreign = session_id not in self.live
+        if not foreign and not (turn and self._store_wrote(session_id, turn)):
+            return
+        if foreign:
             self._channels.transcript_turn(
                 session_id,
                 event,
@@ -3328,19 +3333,31 @@ class Daemon:
                     self.store.get(session_id).agent_type
                 ).channel_match_prompt,
             )
-            payload: dict[str, Any] = {"sessionId": session_id, "source": "transcript", "at": at}
-            if turn is not None:
-                payload["turnId"] = turn_id(session_id, turn["start_offset"])
-                payload |= self._channel_starter(session_id, turn)
-            if event == "turn.ended" and turn is not None:
-                payload |= {
-                    "finalText": turn.get("final_text"),
-                    "priorText": turn.get("prior_text"),
-                    "ended": ENDED.get(turn.get("end_reason") or "", "unknown"),
-                    "stopReason": turn.get("stop_reason"),
-                    "late": bool(turn.get("late")),
-                }
-            self._tell_turn(event, payload)
+        payload: dict[str, Any] = {
+            "sessionId": session_id,
+            "source": "transcript" if foreign else "scheduled",
+            "at": at,
+        }
+        if turn is not None:
+            payload["turnId"] = turn_id(session_id, turn["start_offset"])
+            payload |= self._channel_starter(session_id, turn)
+        if event == "turn.ended" and turn is not None:
+            payload |= {
+                "finalText": turn.get("final_text"),
+                "priorText": turn.get("prior_text"),
+                "ended": ENDED.get(turn.get("end_reason") or "", "unknown"),
+                "stopReason": turn.get("stop_reason"),
+                "late": bool(turn.get("late")),
+            }
+        self._tell_turn(event, payload)
+
+    def _store_wrote(self, session_id: str, turn: dict[str, Any]) -> bool:
+        """A scheduled turn of a driven session whose agent keeps a store. Its stream is no
+        turn (#869) and hage sent no prompt, so only the scan sees it (#1111)."""
+        if session_id not in self.live or turn.get("source") != "scheduled":
+            return False
+        row = self.store.get(session_id)
+        return self._adapter_of(row.agent_type).journal_position is not None
 
     def _channel_starter(self, session_id: str, turn: dict[str, Any]) -> dict[str, Any]:
         """A turn a channel started is told as its starter's, as a driven one is."""

@@ -441,6 +441,21 @@ class Store:
         )
         return idles + (1 if after else 0)
 
+    def turn_tail(self, session_id: str) -> tuple[int, int, int]:
+        """Finished turns, the messages after the last one, and how many of those are a model
+        or agent switch: a switch writes no record of a turn."""
+        [(idles, last)] = self._rows(
+            "select count(*), max(seq) from session_message where session_id = ? and type = 'idle'",
+            session_id,
+        )
+        [(after, switches)] = self._rows(
+            "select count(*), coalesce(sum(type in ('model-switched', 'agent-switched')), 0)"
+            " from session_message where session_id = ? and seq > ?",
+            session_id,
+            -1 if last is None else last,
+        )
+        return idles, after, switches
+
     def version(self, session_id: str) -> str:
         [message] = self._rows(
             "select count(*), max(time_updated) from session_message where session_id = ?",
@@ -628,4 +643,9 @@ def snapshot(store: Store, session_id: str, path: str) -> tuple[Cursor, float]:
 
 
 def next_turn_offset(store: Store, session_id: str) -> int:
-    return (store.turn_count(session_id) + 1) << TURN_SHIFT
+    """Where the scan puts the next prompt: after switches alone, the prompt is that turn's
+    next message."""
+    idles, after, switches = store.turn_tail(session_id)
+    if after == switches:
+        return offset_of(idles, after, 0)
+    return (idles + 2) << TURN_SHIFT

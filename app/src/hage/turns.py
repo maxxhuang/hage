@@ -503,6 +503,9 @@ class TurnIndex:
         self.after_live_scan: Callable[[str, AgentAdapter, str], None] | None = None
         # Told `turn.started` and `turn.ended` for turns a later scan finds, with their time.
         self.on_turn: Callable[..., None] | None = None
+        # A scan that tells nothing (a first read, a reset, an end the daemon tells itself) still
+        # tells a turn this says is no one else's, when it started after this index did.
+        self.tells_quietly: Callable[[str, dict[str, Any]], bool] | None = None
         # Awaited before `on_turn` is told, so the daemon's sync readers see the store as it is.
         self.before_tell: Callable[[str], Awaitable[None]] | None = None
         # The session's awaited pending ends (#899), oldest first, and told each one a scan applied.
@@ -553,9 +556,10 @@ class TurnIndex:
                 # A first scan or a reset reads history: its turns are not news. The daemon
                 # tells an agent's own end when it sees it, so a scan that applies an end does
                 # not tell it.
+                quiet = saved is None or done.reset or not notify
                 before = (
                     {t["start_offset"]: t for t in self.store.turns(session_id)}
-                    if self.on_turn and saved is not None and not done.reset and notify
+                    if self.on_turn
                     else None
                 )
                 self.store.save_turns(
@@ -570,6 +574,7 @@ class TurnIndex:
                         done.changed,
                         session_id not in self._scanned,
                         done.moved_ends,
+                        quiet,
                     )
             self._ends_covered[session_id] = noted
             self._scanned.add(session_id)
@@ -590,8 +595,11 @@ class TurnIndex:
         changed: list[dict[str, Any]],
         first: bool,
         moved_ends: frozenset[int] = frozenset(),
+        quiet: bool = False,
     ) -> None:
         for t in changed:
+            if quiet and not self._news_to_tell(session_id, t):
+                continue
             old = before.get(t["start_offset"])
             if old is None:
                 self.on_turn(session_id, "turn.started", t.get("started_at"), t)
@@ -604,6 +612,13 @@ class TurnIndex:
                 ended_at = t.get("ended_at")
                 late = first and (ended_at is None or ended_at < self.started_at)
                 self.on_turn(session_id, "turn.ended", ended_at, {**t, "late": late})
+
+    def _news_to_tell(self, session_id: str, turn: dict[str, Any]) -> bool:
+        return (
+            self.tells_quietly is not None
+            and (turn.get("started_at") or 0) >= self.started_at
+            and self.tells_quietly(session_id, turn)
+        )
 
     async def turns(
         self, session_id: str, adapter: AgentAdapter, path: str, *, live: bool

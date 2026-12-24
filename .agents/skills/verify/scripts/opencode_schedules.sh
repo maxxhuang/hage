@@ -323,14 +323,30 @@ ids = [f.get("hageTurnId") for f in json.load(sys.stdin) or [] if f.get("hageTur
 print(ids[0] if ids else "")
 '
   }
-  wait_for '[[ -n "$(fire_turn)" ]]' 15 > /dev/null
+  # One 60 s sweep scans the store (the fire sends no ACP update), plus margin.
+  wait_for '[[ -n "$(fire_turn)" ]]' 75 > /dev/null
   HTID=$(fire_turn)
   DETAIL="fires: $(sched_field "$SID" "$CRON_ID" fires | cut -c1-300)"
   check S3b "the listed fire has a hageTurnId" '[[ -n "$HTID" ]]'
-  wait_for '[[ -n "$HTID" ]] && grep -Eq "turn\.ended ($SID:)?$HTID( |:)" "$HAGE_HOME_DIR/daemon.log"' 15 > /dev/null
-  DETAIL="turn ${HTID:-none}; $(grep -E "turn\.ended" "$HAGE_HOME_DIR/daemon.log" | tail -3 | cut -c1-140 | tr '\n' '|')"
-  check S3c "the daemon log has turn.ended for the fire's turn" \
-    '[[ -n "$HTID" ]] && grep -Eq "turn\.ended ($SID:)?$HTID( |:)" "$HAGE_HOME_DIR/daemon.log"'
+  # The human turn's line carries another id and is older than the fire; only the fire's
+  # own line, logged at or after the fire's time, passes.
+  FIRE_MS=$(sqlite3 -readonly "$HDB" "select min(time_created) from session_message where session_id = '$AID' and id like 'msg_aut_%'")
+  fire_ended() {
+    [[ -n "$HTID" ]] || return 1
+    python3 -I -c '
+import re, sys, time
+log, sid, htid, fire_ms = sys.argv[1:]
+want = re.compile(r"turn\.ended (?:" + re.escape(sid) + ":)?" + re.escape(htid) + r"(?: |:)")
+for line in open(log, errors="replace"):
+    stamp = line[:23]
+    if want.search(line) and time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")) + int(stamp[20:23]) / 1000 >= int(fire_ms) / 1000:
+        sys.exit(0)
+sys.exit(1)
+' "$HAGE_HOME_DIR/daemon.log" "$SID" "$HTID" "$FIRE_MS"
+  }
+  wait_for 'fire_ended' 15 > /dev/null
+  DETAIL="turn ${HTID:-none} (fire at ${FIRE_MS:-?} ms); last turn.ended lines: $(grep -E "turn\.ended" "$HAGE_HOME_DIR/daemon.log" | tail -4 | cut -c1-110 | tr '\n' '|')"
+  check S3c "the daemon log has turn.ended for the fire's turn, logged at or after the fire" 'fire_ended'
 else
   say "S3 fact: NO automation fire arrived in ${FIRE_WAIT}s while only hage's OpenCode runs (acp ${S3_ACP:-gone}); S3 is skipped, not failed"
   echo "no fire in ${FIRE_WAIT}s; acp ${S3_ACP:-gone}" > "$OUT/S3-no-fire.txt"
