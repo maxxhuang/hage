@@ -448,7 +448,8 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Action**: the default suite must pass on the CI runner (`ubuntu-latest`, Linux, no agent
   binaries, no bun or toad). A test that needs a missing tool skips with a reason
   (`pytest.mark.skipif(shutil.which(...) is None, ...)`). A test of an async event waits for it
-  with a timeout, not one loop turn (a Linux pidfd and a macOS kqueue fire on different turns).
+  with a timeout, not one loop turn (a Linux pidfd and a macOS kqueue fire on different turns):
+  `waits.until`, not a fixed sleep (`fixed-sleeps.txt` counts may only go down).
   A test must not need an agent binary installed on the developer's machine. The runner has
   16 GiB: memory the suite keeps per test stops the runner ("received a shutdown signal") with no
   pytest summary.
@@ -469,7 +470,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   rule. `needs-info.yml` keeps a copy of the `wayfinder:*` list in `exempt-issue-labels`, because
   `actions/stale` has no glob; a map issue never gets `needs-info`, so it needs no `effort:*`
   entry. Change both together.
-- **Enforced by**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/tests/test_skip_triage.py`; partly manual
+- **Enforced by**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/tests/test_skip_triage.py`, `app/tests/test_fixed_sleeps.py`; partly manual
 - **Paths**: `.github/**`, `justfile`, `scripts/skip-triage.sh`
 
 ### 24. Acting as the human

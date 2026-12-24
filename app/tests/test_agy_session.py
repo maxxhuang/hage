@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import asks_about, call, running_daemon
+from waits import until
 
 from hage.adapters.base import OperationUnavailable, UnsupportedOperation
 from hage.cli import RemoteError
@@ -69,14 +70,6 @@ def tool_updates(updates: list[dict]) -> list[tuple[str, str]]:
         for u in updates
         if u["sessionUpdate"].startswith("tool_call")
     ]
-
-
-async def until(predicate, seconds: float = 5.0) -> None:
-    for _ in range(int(seconds / 0.01)):
-        if predicate():
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("never happened")
 
 
 # -- the adapter --------------------------------------------------------------

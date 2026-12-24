@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from conftest import call, running_daemon
+from waits import until
 
 from hage.adapters.base import Choice, ForkSource, OperationUnavailable
 from hage.cli import RemoteError
@@ -44,14 +45,6 @@ def texts(seen: list[dict]) -> str:
         for u in seen
         if u["update"]["sessionUpdate"] == "agent_message_chunk"
     )
-
-
-async def until(predicate, seconds: float = 5.0) -> None:
-    for _ in range(int(seconds / 0.01)):
-        if predicate():
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("never happened")
 
 
 class Gate:
