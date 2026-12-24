@@ -17,6 +17,7 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `opencode-plugin-ask`: a foreign session's ask is in `hage pending`; `hage allow` runs the call and OpenCode withdraws its ACP dialog (`$/cancel_request`); an answer at the dialog first ends the ask in hage as `ended-elsewhere`, `endedBy` `dialog` (#1014).
 - `opencode-plugin-standing`: the model of a foreign session gets hage's standing text in its system text (#1014).
 - `opencode-plugin-aside`: with `HAGE_STARTED=1` in the OpenCode process the plugin does nothing: no ask in hage, no standing text, no session adopted from a plugin event (#1014).
+- `opencode-one-activity`: a session in a turn keeps one `lastActivityAt` across sweeps, page opens and reads, also after a tool part ends in place (#1067).
 
 ## How to get to it (user POV)
 
@@ -78,6 +79,23 @@ No OpenCode runs. The script starts a real `claude` (tested with 2.1.311) under 
 - B1, B2, B3: two live stream-json `claude` processes, each held on a fifo: the control is a live claude session (B1), the OpenCode one is no claude row (B2), and the count of claude processes that hage cannot name stays at its baseline (B3). The machine's own claude processes are in that count, so the check compares and never expects 0. Each process ends by its exact pid.
 
 On main at ef745f8 (before #1012) it fails A2 and B2: the OpenCode transcript and the live process are claude sessions. C and B3 pass there too. Evidence is in `<evidence>/claude-agent/`.
+
+### One activity value (#1067)
+
+```sh
+.agents/skills/verify/scripts/opencode_activity.sh
+```
+
+No OpenCode runs. The script writes a synthetic store at `$HV_ROOT/home/.local/share/opencode/opencode.db`: the fixture schema, the `TESTED_MARKER` migration, and one top-level session in a turn. The turn has a user message at T, an assistant message at T+1000 ms, a `running` tool part at T+2000 ms, and no idle message. The session has `time_updated` = T, `time_busy` set and `time_idle` null. The listing activity is then (T+1000)/1000 s. Every step prints one `PASS`/`FAIL` line with the `lastActivityAt` that `hage ls --all --json` shows:
+
+- S1: `hage discover`.
+- S2: the page opens the row (a press on its plate) and its Conversation tab, then `hage read <id>` (a non-peek read).
+- S3: the tool part changes to `completed` in place at T+60000 ms (no new message, no session write), then the same open and read.
+- S4, S5: `hage discover` two times.
+
+`DONE CHECK: PASS` (exit 0) comes only when every step shows (T+1000)/1000 and a non-peek read ran. A different value gives `DONE CHECK: FAIL (<n>)` (exit 1). When no non-peek read ran, the result is `DONE CHECK: NO VERDICT` (exit 2). Evidence is in `<evidence>/opencode-activity/`: `journey.txt`, the `ls`, `discover`, `read` and page outputs, the shots, and the store at the end.
+
+Known limit (measured on main at 603b271): the walk cannot reach the read that #1067 is about. Only `session.read` without `peek` writes `lastActivityAt` from a read, and only `hage read` (a human or an agent) sends it. hage web does not forward it. For an OpenCode row, the Conversation tab shows "hage does not drive this session now, so there is no conversation to show. hage cannot drive this agent.". `vh hage read` refuses the row, because its origin is not `created`. Thus on main every step reads (T+1000)/1000 and the result is `NO VERDICT`. The adapter itself has the flip: on the S3 store, `OpencodeAdapter.read_session` gives `activity_at` T+60000 ms, while the listing gives T+1000 ms. The walk can give a verdict only when vh lets `hage read` read a row whose store is under the instance `HOME`.
 
 ## Gotchas
 
