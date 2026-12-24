@@ -2615,12 +2615,21 @@ daemon halves changed, the page does not reload.
   `OPENCODE_DB`, else `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`) with its folder
   and title, and shows its turns and tool calls, a running call included. For every session of the
   store, also one that hage did not start, it reads the plan (`hage plan`), the skill uses
-  (`hage skills`) and the reported model and effort (`hage ls`, `hage config`) from the store's
-  rows. A subagent's child
-  session is not listed. hage opens the store read-only, in place. hage shows a session as live
-  while the store marks a turn running in it and a process that holds the store runs: the shared
-  service (`opencode serve --service`, also the desktop app's `opencode-cli`) or a private server
-  (`serve --stdio`). That writer has no terminal of its own, so the row reads `live, no terminal`,
+  (`hage skills`; a subagent's own uses show with that subagent), the reported model and effort
+  (`hage ls`, `hage config`), the subagents (`hage subagents`, the fleet tree) and the background
+  jobs (`hage jobs`, `session.backgroundJobs`) from the store's rows. A subagent's child session
+  is not listed as a session of its own: it is a subagent of its parent, and the parent's
+  activity follows the newest write of any of its subagents. A background job is read while its
+  `job` row stands, and after it from the result message (exit code, output). A failed or
+  cancelled subagent, and a killed job, were not measured, so each reads `ended`. Limits: for a
+  session hage did not create, the parent's row is not live once its own turn ends, so hage shows
+  a subagent or job that still works as `ended` until it finishes (the daemon reads `running`
+  only for a live session); after the end it reads `done`. A writer killed with `kill -9` leaves
+  a child row busy, so under a live parent that child reads `running`. hage opens the store
+  read-only, in place. hage shows a session as live while the store marks a turn running in it
+  and a process that holds the store runs: the shared service (`opencode serve --service`, also
+  the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no
+  terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
   none. A bare `opencode`, `mini` or `run` with no `-s` writes nothing (its server does), so

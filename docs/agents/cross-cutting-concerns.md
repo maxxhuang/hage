@@ -207,12 +207,14 @@ do). Some concerns have their own checklist or map; the action then points to it
   session, not a session of its own). Each agent records subagents in its own way, so check each
   one: claude streams subagent calls into the parent with `parentToolUseId` and keeps them in
   `subagents/`, and its parent transcript stops while a subagent works (claude, omp and codex: the
-  session's last activity time also reads the subagents' files, `FileSource.companions`); omp streams only the
+  session's last activity time also reads the subagents' files, `FileSource.companions`; opencode: the
+  activity SQL reads the newest message of every descendant row, #1088); omp streams only the
   parent `task` call; agy runs a child conversation; codex writes a child rollout that names its parent, and its parent rollout stops while it waits (`wait_agent`); pi has none. Use `session.subagents` (#217)
   where it is enough, and fill the Subagents row of the support matrix. It gives the states
   of the glossary (`running`, `done`, `failed`, `stopped`, `ended`), a last step and times;
   `hage subagents` and the web Activity tab show it (#222; the built-in `subagents` extension), and the fleet tree and the Ledger (#225, `session.list {subagents: true}`); claude, omp and agy have a reader
-  (#223), codex too (#394). Cursor reads the parent's `Task` calls and the child's own store;
+  (#223), codex too (#394), opencode too (#1088: a child is a `session_v2` row with a `parent_id`, read
+  with its `job` rows and result messages). Cursor reads the parent's `Task` calls and the child's own store;
   for Hage-driven Cursor sessions, the child stores are in `chats/` under the isolated Cursor
   config, beside `acp-sessions/`, not under the external chats root (concern 35).
   A subagent that has its own conversation (agy), rollout (codex) or store (Cursor) must not
