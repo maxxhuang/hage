@@ -9,10 +9,11 @@ import time
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
-from test_message_feed import FeedAdapter
-from test_search_on_disk import Disk, method, scanned
+from test_message_feed import FeedAdapter, answer
+from test_search_on_disk import Disk, SharedStore, method, scanned
 
 from hage import extension_host
+from hage.adapters.base import Discovered
 from hage.client import RemoteError
 from hage.extension_host import BUILTINS
 from hage.web import PAGE_CORE
@@ -83,6 +84,48 @@ async def test_check_names_the_gone_folder_and_the_writer_with_a_next_step(paths
     )
     assert transcript["ok"] is True
     assert (writer["ok"], writer["reason"]) == (False, "a process writes the conversation now")
+
+
+def writer(out: dict) -> bool:
+    return next(c["ok"] for c in out["checks"] if c["name"] == "writer")
+
+
+async def test_a_session_of_a_shared_store_is_written_by_its_own_activity_not_the_stores(
+    paths, tmp_path
+):
+    adapter = FeedAdapter()
+    shared = SharedStore(adapter, tmp_path)
+    shared.add("d-1")
+    second = shared.add("d-2")
+    old = time.time() - 3600
+    shared.disk.rows = [Discovered(r.agent_session_id, None, r.cwd, old) for r in shared.disk.rows]
+    shared.write("d-2", second, answer("the carry column was dropped"), at=time.time())
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        quiet = await method(paths, "check", {"key": "fake/d-1"})
+        written = await method(paths, "check", {"key": "fake/d-2"})
+    assert (writer(quiet), writer(written)) == (True, False)
+
+
+async def test_a_held_session_of_a_shared_store_is_written_by_its_own_activity(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared = SharedStore(adapter, tmp_path)
+    shared.store.write_bytes(b"store, written by another session")
+    async with running_daemon(paths, adapter) as d:
+        for sid, at in (("d-1", time.time() - 3600), ("d-2", time.time())):
+            d.store.adopt(
+                session_id=f"s_{sid}",
+                agent_type="fake",
+                agent_session_id=sid,
+                cwd=str(tmp_path),
+                transcript_path=None,
+                last_activity_at=at,
+                discovered_at=time.time(),
+            )
+        await call(paths, "session.list", {"tempCwd": "show"})
+        quiet = await method(paths, "check", {"key": "fake/d-1"})
+        written = await method(paths, "check", {"key": "fake/d-2"})
+    assert (writer(quiet), writer(written)) == (True, False)
 
 
 async def test_resume_starts_the_session_with_the_model_and_effort_chosen(paths, tmp_path):
