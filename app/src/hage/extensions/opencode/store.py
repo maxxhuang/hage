@@ -279,6 +279,69 @@ class Store:
             found.setdefault(r[0], []).append(Part(r[1], r[2], r[3], r[4], r[5], _json(r[6])))
         return found
 
+    def newest_todos(self, session_id: str) -> tuple[list[tuple[Any, Any]], int] | None:
+        """The list of the newest `todowrite` call that has one, and the call's `time_updated`."""
+        rows = self._rows(
+            "select p.data, p.time_updated from session_part p"
+            " join session_message m on m.id = p.message_id"
+            " where p.session_id = ? and m.session_id = ? and p.type = 'tool'"
+            " and json_extract(p.data, '$.name') = 'todowrite'"
+            " order by m.seq desc, p.ordinal desc",
+            session_id,
+            session_id,
+        )
+        for data, updated in rows:
+            state = _json(data).get("state") or {}
+            found = (state.get("input") or {}).get("todos")
+            if state.get("status") != "error" and isinstance(found, list):
+                return [
+                    (t.get("content"), t.get("status")) for t in found if isinstance(t, dict)
+                ], updated
+        return None
+
+    def skill_calls(self, session_id: str) -> list[tuple[int, str, int]]:
+        """Each finished call of the `skill` tool: `(message seq, skill id, started ms)`."""
+        rows = self._rows(
+            "select m.seq, p.data, p.time_created from session_part p"
+            " join session_message m on m.id = p.message_id"
+            " where p.session_id = ? and m.session_id = ? and p.type = 'tool'"
+            " and json_extract(p.data, '$.name') = 'skill' order by m.seq, p.ordinal",
+            session_id,
+            session_id,
+        )
+        calls = []
+        for seq, data, created in rows:
+            state = _json(data).get("state") or {}
+            skill = (state.get("input") or {}).get("id")
+            if state.get("status") != "error" and isinstance(skill, str) and skill:
+                calls.append((seq, skill, created))
+        return calls
+
+    def turn_ends(self, session_id: str) -> list[int]:
+        """The `seq` of each `idle` message: a turn ends at each one."""
+        rows = self._rows(
+            "select seq from session_message where session_id = ? and type = 'idle' order by seq",
+            session_id,
+        )
+        return [seq for (seq,) in rows]
+
+    def model_record(self, session_id: str) -> dict[str, Any] | None:
+        """The model the session runs now: the newest `assistant` message that names one, else
+        the `session_v2.model` column. Each names the whole model, with its `variant`, so one
+        record is enough."""
+        rows = self._rows(
+            "select data from session_message where session_id = ?"
+            " and type = 'assistant'"
+            " and json_extract(data, '$.model.id') is not null order by seq desc limit 1",
+            session_id,
+        )
+        if rows:
+            return _json(rows[0][0])
+        column = self._rows("select model from session_v2 where id = ?", session_id)
+        if not column or column[0][0] is None:
+            return None
+        return {"model": _json(column[0][0])}
+
     def newest_compaction(self, session_id: str) -> tuple[int, int] | None:
         for seq, data in self._rows(
             "select seq, data from session_message where session_id = ? and type = 'compaction'"

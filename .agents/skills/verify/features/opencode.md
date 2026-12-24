@@ -1,12 +1,14 @@
 # OpenCode
 
-hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/share/opencode/opencode.db`) and tells which sessions are live (#1011). It also creates and drives sessions of its own, one `opencode acp` process for each, in its own OpenCode folders (`<hage home>/opencode/{data,config,state,cache}`), so they are in hage's store, not the user's (#1013). Only a server process holds the store: the shared service (`opencode serve --service`) or a private `opencode serve --stdio --port 0` (a child of `run --standalone`, `acp` or a `--standalone` TUI). A session is live when its row is busy (`time_busy > coalesce(time_idle, -1)`) and a server of hage's store runs; it shows as `live, no terminal`. The store names no writer, and a `kill -9` of the writer leaves the row busy. Facts: `docs/research/opencode-column.md` §4, §5 and §12.
+hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/share/opencode/opencode.db`) and tells which sessions are live (#1011). It also creates and drives sessions of its own, one `opencode acp` process for each, in its own OpenCode folders (`<hage home>/opencode/{data,config,state,cache}`), so they are in hage's store, not the user's (#1013). Only a server process holds the store: the shared service (`opencode serve --service`) or a private `opencode serve --stdio --port 0` (a child of `run --standalone`, `acp` or a `--standalone` TUI). A session is live when its row is busy (`time_busy > coalesce(time_idle, -1)`) and a server of hage's store runs; it shows as `live, no terminal`. The store names no writer, and a `kill -9` of the writer leaves the row busy. hage's plugin names the server of each turn, so with the plugin a killed private writer's row is not live, also while the service holds the store (#1073). Facts: `docs/research/opencode-column.md` §4, §5 and §12.
 
 ## Sub-features
 
 - `opencode-live-service`: a turn in the shared service (a default-mode `opencode run` joins it) is `live, no terminal` in `hage ls` while it runs.
 - `opencode-live-private`: a turn in a private writer (`opencode run --standalone`) is `live, no terminal` while it runs.
 - `opencode-writer-killed`: after a `kill -9` of the only writer, the row stays busy in the store, and `hage ls` shows the session not live.
+- `opencode-writer-named` (#1073): with hage's plugin installed, the `serve --stdio` of `run --standalone` holds its turn with its own pid (`hook.channels`); after a `kill -9` of it, the row is not live although the shared service still holds the store.
+- `opencode-unmatched-clients` (#1073): a client with no `-s` (default-mode `run`, `run --standalone`) is not counted in `hage discover`'s "could not be matched" line while its turn runs.
 - `opencode-idle`: after a clean turn end, the session is not live, also while the service still holds the store.
 - `opencode-create` (#1013): `hage new --agent opencode --mode default --model <provider/model>` starts a created session; its path is in hage's store, and the user's store is untouched. The acp process has hage's four XDG folders and a gate policy in its content config.
 - `opencode-gate`: in `default` and `plan` a shell command opens an ask that offers Allow and Deny only (no "always"). Allow runs it. A Deny ends the whole turn, and the command does not run. The `question` tool opens no permission ask: its form is the ask.
@@ -15,6 +17,9 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `opencode-resume-fork`: a resume starts a new acp on the same OpenCode session and the model sees the earlier turns; a fork (`hage new --parent <id> --start fork`) is a new session with `fork_session_id` set.
 - `opencode-model-mode`: `hage config <id> --model <m>` changes the model of the next turn; a live change from `default` to `plan` (through `hage acp-proxy`, as Toad does) makes OpenCode's agent `plan`. A change across the gate (`auto` and a gated mode) is refused.
 - `opencode-question`: the `question` tool is a Question ask (`hage answer <ask> 1=Blue`), and the answer reaches the model.
+- `opencode-plan` (#1087): the newest `todowrite` call of an OpenCode session is its plan: `hage plan <id>` prints `0/2  now: <the in_progress item>` for two todos, one `in_progress`, one `pending`.
+- `opencode-skills` (#1087): each `skill` tool call of the session is a skill use: `hage skills <id>` lists `probe-skill`.
+- `opencode-reported-model` (#1087): the model of the newest assistant message (`providerID/id`) is the session's `reported` in `hage ls --json` (`reported.model` `hvfake/scripted`).
 - `claude-agent-reader`: a Claude Code transcript that OpenCode's `claude-agent` provider wrote (`entrypoint: "opencode"`) is no claude row in `hage ls` (#1012).
 - `claude-agent-process`: a live `claude` that OpenCode's `claude-agent` provider started is no live claude session and no unmatched claude process (#1012).
 - `claude-agent-hook`: hage's claude hook does not answer in that `claude` (#1012).
@@ -42,13 +47,15 @@ The whole walk is one script. It starts its own instance with `vh up` and ends w
 
 It runs the OpenCode processes under `env -i` with the instance `HOME` and the four XDG folders inside it, so the store is the one the instance daemon reads. Before the service starts, it sets the scratch service to a free port (`opencode service set port`, never 49374) and checks it with `service get port`. Steps, each with a `hage discover` and a `hage ls --all` per poll:
 
-- A: `opencode service start`, then `opencode run --auto "RUN:sleep 25"` (it joins the scratch service): expect `live, no terminal`.
+- A: `opencode service start`, then `opencode run --auto "RUN:sleep 25"` (it joins the scratch service): expect `live, no terminal`. A2: `hage discover` names no unmatched live opencode process.
 - C: after that turn ends: expect not live (the service still runs).
+- E: `hage hook install --agent opencode`, then a restart of the service (a running server loads a new plugin file only at its next start), then `opencode run --auto "RUN:sleep 40"` in the service. E1 expects `live, no terminal`; E2: `hook.channels` gives the service's pid for the session; E3, after the turn ends: not live.
+- D: with the plugin, `opencode run --standalone --auto "RUN:sleep 40"` while the service still runs, so two servers hold the store. D1: the daemon's `hook.channels` gives the `serve --stdio` child's pid for the session. D2 expects `live, no terminal`; D3: no unmatched live opencode process. Then `kill -9` of that child by its exact pid; the service still holds the store and the row is still busy. D4: expect not live. Then `hage hook uninstall --agent opencode`, so B runs without the plugin.
 - B: `opencode service stop`, then `opencode run --standalone --auto "RUN:sleep 40"`; its `serve --stdio` child is the only process that holds the store. B1 expects `live, no terminal`. Then `kill -9` of that child by its exact pid (found as the child of the `run` client, checked by argv). B2: `sqlite3 -readonly` shows the row still busy. B3: expect not live.
 
-It prints one `PASS`/`FAIL` line per check with the `hage ls` state and the row's `live`, `noTerminal`, `liveness` and `livenessReason`, then `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)`. Exit 0 only on PASS, 1 on a failed check, 2 when the walk could not be set up. Evidence is in `<evidence>/opencode/`: `journey.txt`, each sweep's `discover` and `ls` output, `A-processes.txt` and `B-processes.txt`, the `run` outputs, the scripted model's log and OpenCode's log without password lines. Waits: `HV_OC_LIVE_WAIT` (default 15 s) and `HV_OC_WAIT` (default 40 s).
+It prints one `PASS`/`FAIL` line per check with the `hage ls` state and the row's `live`, `noTerminal`, `liveness` and `livenessReason`, then `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)`. Exit 0 only on PASS, 1 on a failed check, 2 when the walk could not be set up. Evidence is in `<evidence>/opencode/`: `journey.txt`, each sweep's `discover` and `ls` output, `A-processes.txt`, `D-processes.txt` and `B-processes.txt`, the `run` outputs, the scripted model's log and OpenCode's log without password lines. Waits: `HV_OC_LIVE_WAIT` (default 15 s) and `HV_OC_WAIT` (default 40 s).
 
-On main at 7dcad39 (before #1011) it fails A and B1: the rows read `unknown`, and `hage discover` says `2 live opencode process(es) could not be matched to a session`.
+On main at 7dcad39 (before #1011) it fails A and B1: the rows read `unknown`, and `hage discover` says `2 live opencode process(es) could not be matched to a session`. On main at c03dec1 (before #1073) it fails A2 and D3 (`1 live opencode process(es) could not be matched to a session`) and D4 (`live, no terminal` through the service's pid). The cleanup records a run's processes only while the run is still a child of the script, so it never signals a pid that the system gave to another process.
 
 ### The sessions hage creates (#1013)
 
@@ -95,6 +102,29 @@ Every check runs, whether an earlier one failed or not, and a `TALLY: <n> passed
 Negative controls, measured on this build: with `stepsAside` always true in `hage_plugin.ts` the plugin never reports, and the walk ends with `TALLY: 11 passed, 11 failed` and `DONE CHECK: FAIL (11)` (exit 1; A1, A2, B1, B2, C1 to C6 and S1 fail, and O1 still passes, so the instance folder lasts to the end). With it always false, a `HAGE_STARTED` server reports too, and `TALLY: 19 passed, 3 failed` shows H1, H2 and H3 failing. Keep the `cleanup` trap out of pipeline subshells: bash 3.2 runs the EXIT trap in a subshell when a pipeline hits an unbound variable under `set -u`, and `vh down` then deletes the instance in the middle of the run. The trap runs only in the main shell, and the helpers default their arguments (`${1:-}`).
 
 A guard note: `vh_guard.py` refuses a foreign session's ask for `hage allow`, `deny`, `answer`, `handback` and `show` unless that session's process runs with the instance's `HOME` (here the `opencode acp` process, whose `HOME` is the instance's). An ask that has ended is not in `hage pending`, so `hage show` of it is not checked.
+
+### The readers (#1087)
+
+```sh
+.agents/skills/verify/scripts/opencode_readers.sh [--opencode PATH]
+```
+
+One script with its own `vh up` and `vh down`, a real `opencode` (tested with v2.6.6) and the scripted model. The OpenCode processes run under `env -i` with the instance `HOME`, the four XDG folders, `OPENCODE_DISABLE_AUTOUPDATE=1` and `OPENCODE_DISABLE_CLAUDE_CODE=1`; the scratch project is under the instance (`$HV_ROOT/work/opencode-readers`), because OpenCode walks the skill folders up to `/`. No service starts, so no port is used. The probe skill is `<project>/.agents/skills/probe-skill/SKILL.md`.
+
+`todowrite` is not offered by default: the first run of this walk got `No tool named "todowrite" is currently available` and a `todowrite` part with status `error`. The tool sits behind the flag `todo` (the binary's own text: "Off by default in every build ... opt in with `OPENCODE_FLAGS=todo` or `experimental.todo: true`"), so the instance's `opencode.json` has `"experimental": {"todo": true}`. The script logs the offered tools of the request (`edit,execute,glob,grep,question,read,shell,skill,subagent,todowrite,webfetch,websearch,write`).
+
+A foreign session: one `opencode run --standalone --auto "PLAN: ..."` in the instance's own user store. On `PLAN:` the scripted model makes a `todowrite` call (`load probe skill` `in_progress`, `reply` `pending`), then a `skill` call (`probe-skill`), then ends with the text `plan done`. After the run ends, `hage discover` adopts the row (`origin: foreign`). One `PASS`/`FAIL` line each, with the evidence in the line:
+
+- S1, S2, S3 (store, `sqlite3 -readonly`): the `todowrite` part has two todos with the in-progress one named; the `skill` part has input id `probe-skill`; the newest assistant message has `model` `hvfake/scripted` (`variant` null).
+- H1: `hage plan <id>` first line is `0/2  now: load probe skill`. H2: `hage skills <id>` names `probe-skill`. H3: the row in `hage ls --all --temp --json` has `reported.model` `hvfake/scripted` (the same `reported` object `hage config <id>` prints as `reported:`).
+
+This session is foreign. `vh hage plan` and `vh hage skills` may name it, because `vh_guard.py` lets the read-only verbs `plan` and `skills` through for any row; a verb that drives a session is still refused.
+
+A second run, `opencode run --standalone --auto "/probe-skill"`, is no check: `opencode run` has no way to name a skill (no `--command` flag; the text is a plain prompt). The store then holds only `user`, `assistant` and `idle` messages and no tool part, so no `skill` message exists. A person's own `/skill` use comes through the TUI or the API (`POST /api/session/{id}/prompt` with `skills: [{id}]`, which makes a `skill` message `{id, metadata?, time, type, skill, name, text}` and a `skills` list on the `user` message, from the API text in the binary, not measured here). The walk records the message types in `B-store-message-types.txt`.
+
+Evidence is in `<evidence>/opencode-readers/`: `journey.txt`, `A-store-tools.txt`, `A-store-message-types.txt`, `A-plan.txt` and `.json`, `A-skills.txt` and `.json`, `A-ls.json`, `A-reported.txt`, `B-*`, the scripted model's log, OpenCode's `opencode.json` and log without password lines. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s). The walk takes about 20 s.
+
+On main at c03dec1 (before #1087) S1, S2 and S3 pass and it fails H1 (`no plan`), H2 (`no skill uses`) and H3 (`reported` is null): `DONE CHECK: FAIL (3)`.
 
 ### The claude-agent provider (#1012)
 

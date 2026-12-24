@@ -26,11 +26,13 @@ VH="$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/vh"
   started. Never set `HV_ROOT` to a folder you did not get from your own `$VH up`.
 - **Only sessions you created.** A daemon recognizes only agent processes whose files are under
   its own `HOME`. A foreign row can still appear, and it can be a real conversation. So `$VH hage`
-  and `$VH rpc` refuse any argument that names a session whose `origin` is not `created`. They
-  also refuse `session.takeOver`, and `session.moveToHerdr` unless the session's process runs with
-  this instance's `HOME`: its `pid` row, or the instance daemon for a chat hage drives. An ask verb
-  (`allow`, `deny`, `answer`, `handback`, `show`; `ask.answer`, `ask.handBack`, `ask.show`) on an ask of a
-  session that is not `created` follows the same rule: allowed only when that session's `pid` runs
+  and `$VH rpc` refuse any argument that names a session whose `origin` is not `created`, except
+  in the read-only verbs `hage plan` and `hage skills`, which add no writer. Those verbs can
+  copy a real conversation's plan or skill names into evidence, so name only sessions the walk
+  started. They also refuse `session.takeOver`, and `session.moveToHerdr` unless the session's
+  process runs with this instance's `HOME`: its `pid` row, or the instance daemon for a chat
+  hage drives. An ask verb (`allow`, `deny`, `answer`, `handback`, `show`; `ask.answer`,
+  `ask.handBack`, `ask.show`) on an ask of a session that is not `created` follows the same rule: allowed only when that session's `pid` runs
   with this instance's `HOME`, so a walk can answer the asks of a foreign agent it started itself. Do not work around a refusal.
 - **Never copy `~/.hage/hage.db`** or any file from `~/.hage` into an instance.
 - **Kill only the PIDs `$VH up` recorded**, through `$VH down`. Never `pkill`, `killall` or

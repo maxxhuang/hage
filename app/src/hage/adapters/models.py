@@ -8,7 +8,7 @@ import contextlib
 import json
 import logging
 import os
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -153,18 +153,32 @@ def reported_in(options: Iterable[Any] | None, effort_key: str = "effort") -> Re
     )
 
 
-def newest_reported(
-    path: str, reader: Callable[[dict[str, Any]], ReportedModel | None]
-) -> ReportedModel | None:
-    """A pane or foreign session's reported model, from the end of its records: the newest
-    record that names a model, and the newest that names an effort."""
-    model = effort = None
+def json_records_backwards(path: str) -> Iterator[dict[str, Any]]:
+    """The records of a JSONL file from its end; a line that is not a JSON object is skipped."""
     for line in lines_backwards(path):
         try:
             record = json.loads(line)
         except ValueError:
             continue
-        found = reader(record) if isinstance(record, dict) else None
+        if isinstance(record, dict):
+            yield record
+
+
+def newest_reported(
+    path: str, reader: Callable[[dict[str, Any]], ReportedModel | None]
+) -> ReportedModel | None:
+    """A pane or foreign session's reported model, from the end of its JSONL file: the newest
+    record that names a model, and the newest that names an effort."""
+    return newest_reported_in(json_records_backwards(path), reader)
+
+
+def newest_reported_in(
+    records: Iterable[dict[str, Any]], reader: Callable[[dict[str, Any]], ReportedModel | None]
+) -> ReportedModel | None:
+    """`newest_reported` over records given newest first, for a store that is no JSONL file."""
+    model = effort = None
+    for record in records:
+        found = reader(record)
         if found is None:
             continue
         model, effort = model or found.model, effort or found.effort

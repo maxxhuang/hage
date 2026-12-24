@@ -677,10 +677,6 @@ def test_only_a_created_session_has_a_question_tool():
     assert adapter.question_tool("foreign") is None
 
 
-def test_hage_reads_no_reported_model_from_a_store():
-    assert OpencodeAdapter().reported_model is None
-
-
 def test_the_fixture_store_lists_two_sessions_and_leaves_the_subagent_out(tmp_path):
     path = tmp_path / "opencode.db"
     connection = sqlite3.connect(path)
@@ -878,13 +874,14 @@ def test_a_store_that_is_not_there_gives_no_session(tmp_path):
 @pytest.mark.parametrize(
     ("argv", "is_unnamed_live_agent"),
     [
-        (("opencode",), True),
+        (("opencode",), False),
         (("opencode", "--standalone", "-s", "ses_x"), True),
-        (("/opt/oc/bin/opencode", "run", "hello"), True),
+        (("/opt/oc/bin/opencode", "run", "hello"), False),
+        (("opencode", "run", "--standalone", "hello"), False),
         (("opencode", "acp"), True),
-        (("opencode", "mini"), True),
+        (("opencode", "mini"), False),
         (("opencode", "mini", "-s", "ses_x"), True),
-        (("opencode", "run", "--fork", "-s", "ses_x"), True),
+        (("opencode", "run", "--fork", "-s", "ses_x"), False),
         (("opencode", "serve", "--service"), False),
         (("/opt/oc/opencode-cli", "serve", "--stdio", "--port", "0"), False),
         (("opencode", "models"), False),
@@ -894,7 +891,9 @@ def test_a_store_that_is_not_there_gives_no_session(tmp_path):
         (("cat", "/x/opencode"), False),
     ],
 )
-def test_only_a_client_is_a_live_agent_the_count_cannot_name(argv, is_unnamed_live_agent):
+def test_only_a_client_that_names_a_session_or_acp_is_a_live_agent_the_count_cannot_name(
+    argv, is_unnamed_live_agent
+):
     assert OpencodeAdapter().process_signature.matches(process(9, *argv)) is is_unnamed_live_agent
 
 

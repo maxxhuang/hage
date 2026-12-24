@@ -67,7 +67,13 @@ from .adapters.base import (
     UnsupportedOperation,
     sessions_held,
 )
-from .adapters.models import REPORTED_MODEL, ModelCatalog, newest_reported, reported_update
+from .adapters.models import (
+    REPORTED_MODEL,
+    ModelCatalog,
+    newest_reported,
+    newest_reported_in,
+    reported_update,
+)
 from .adapters.transcripts import DEFAULT_BUDGET, in_flight, summarized
 from .agent_skill import AgentSkill
 from .asks import Asks, NoSuchOption, StandingGrantTooWide
@@ -1560,6 +1566,8 @@ class Daemon:
         # The pid an agent's extension named for its session, for as long as it holds
         # its connection: the only route from a pi process to its session (#69).
         self.held_pids: dict[str, int] = {}
+        # The pid a hook last named for a session's turn; outlives the hold while a shared writer claims it (#1073).
+        self.hook_writers: dict[str, int] = {}
         # pid → (when, the agent caller found above it): a command makes several calls.
         self._parents: tuple[float, dict[int, int]] | None = None
         # Live agent processes the sweep saw but could not attribute to a session.
@@ -2053,18 +2061,27 @@ class Daemon:
         second: dict[str, int] = {}
         no_terminal: set[str] = set()
         terminal_pids: dict[str, int] = {}
+        shared_claims: set[str] = set()
         for agent_type, found, pid in scanned["recognized"]:
             row = self._adopt(agent_type, found, now, adopted, roots)
             if row is None:
                 continue
+            shared = found.terminal == "none"
+            if shared:
+                shared_claims.add(row.session_id)
             if found.terminal == "view":
                 terminal_pids[row.session_id] = pid
             elif self._drives(row) and pid not in scanned["own"]:
                 second[row.session_id] = pid
+            elif shared and self.hook_writers.get(row.session_id, pid) != pid:
+                continue
             else:
                 live[row.session_id] = pid
-                if found.terminal == "none":
+                if shared:
                     no_terminal.add(row.session_id)
+        self.hook_writers = {
+            s: p for s, p in self.hook_writers.items() if s in shared_claims or s in self.held_pids
+        }
         self.second_writers = second
         self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
         self.pid_starts = scanned["starts"]
@@ -2870,6 +2887,7 @@ class Daemon:
                 self._store_reported(seen.session_id, reported_update(hook.model))
         if hook.turn_end:
             self._scan_on_turn_end(agent_type, hook)
+            self._forget_hook_writer(agent_type, hook)
         if hook.action == "ask" and hook.agent_pid is not None:
             await self.asks.see_call(agent_type, part, hook.agent_pid, hook)
         if hook.action == "bind":
@@ -2928,6 +2946,15 @@ class Daemon:
             parent=parent,
             deadline=self._ask_deadlines().get(agent_type),
         )
+
+    def _forget_hook_writer(self, agent_type: str, hook: HookCall) -> None:
+        """A turn that ended names no writer for the next one."""
+        pid = hook.payload.get("pid")
+        if not hook.agent_session_id or pid is None:
+            return
+        row = self.store.find_binding(agent_type, hook.agent_session_id)
+        if row is not None and self.hook_writers.get(row.session_id) == pid:
+            del self.hook_writers[row.session_id]
 
     async def _rpc_hook_channels(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """Each held omp or pi extension and the frames it reads, for `hage doctor`: an agent
@@ -3671,6 +3698,7 @@ class Daemon:
         not at the sweep. hage sends a steer and a channel prompt down it."""
         if isinstance(pid, int) and pid > 0:
             self.held_pids[session_id] = pid
+            self.hook_writers[session_id] = pid
         self._held_sends[session_id] = send
         self._channels.hold(
             session_id,
@@ -3774,8 +3802,13 @@ class Daemon:
         if reader is None:
             return
         try:
-            mtime = os.stat(store_file(path)).st_mtime
+            if adapter.member_written_at is not None and store_file(path) != path:
+                mtime = await asyncio.to_thread(adapter.member_written_at, path)
+            else:
+                mtime = os.stat(store_file(path)).st_mtime
         except OSError:
+            return
+        if mtime is None:
             return
         last = self._records_read_at.get(session_id)
         if (last is not None and mtime <= last) or (
@@ -3784,7 +3817,11 @@ class Daemon:
             return
         self._records_read_at[session_id] = mtime
         try:
-            found = await asyncio.to_thread(newest_reported, path, reader)
+            if adapter.records_backwards is None:
+                found = await asyncio.to_thread(newest_reported, path, reader)
+            else:
+                records = adapter.records_backwards
+                found = await asyncio.to_thread(lambda: newest_reported_in(records(path), reader))
         except Exception:
             log.exception("reported model of %s", session_id)
             return

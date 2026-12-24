@@ -1841,6 +1841,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   loop, so it opens no store.
   An agent that starts child processes records them while its own process lives and ends what is
   left after it exits, each only while its PID, start time and command still match (concern 43).
+  Level 134 adds to `hage.agent_api`: `newest_reported_in(records, reader)` (`newest_reported` over
+  records given newest first) and the optional `AgentAdapter.records_backwards(path)`: the records
+  `reported_model` reads, for an agent whose read path is a member of a store, not a JSONL file.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2341,8 +2344,11 @@ lowest is the default agent until Settings names one. Every agent is one: the bu
 - `AgentAdapter.reported_model(record)` (level 74) gives the `ReportedModel` that one parsed
   record names (`model` None for a record that names only the effort), else None. For a pane
   or foreign session the daemon walks the records from the end with
-  `newest_reported(path, reader)`: the newest model, and the newest effort. claude, omp, pi
-  and codex have one (`pi_family_reported_model` is the omp and pi reader).
+  `newest_reported(path, reader)`: the newest model, and the newest effort. claude, omp, pi,
+  codex and opencode have one (`pi_family_reported_model` is the omp and pi reader). An agent
+  whose read path is a member of a store, not a JSONL file (opencode), also sets
+  `AgentAdapter.records_backwards(path)`: its records, newest first; the daemon then calls
+  `newest_reported_in(records, reader)` and reads again only when `member_written_at(path)` moved.
 - **The agent form** is what the page draws an agent with: `{agent, glyph, brand, icon,
   paneAsks, hookNote, steersByPosition, extension}`. `icon` is `/ext/<id>/<file>` (an agent with no icon is drawn as its
   glyph on its brand colour). `agent.list` gives it on each agent, the page has it from its first paint,
@@ -2606,16 +2612,25 @@ daemon halves changed, the page does not reload.
 - **`opencode`** (daemon half only, an adapter extension, `order` 70): the opencode coding agent.
   hage lists every top-level session of opencode's store (`opencode.db`, found by
   `OPENCODE_DB`, else `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`) with its folder
-  and title, and shows its turns and tool calls, a running call included. A subagent's child
+  and title, and shows its turns and tool calls, a running call included. For every session of the
+  store, also one that hage did not start, it reads the plan (`hage plan`), the skill uses
+  (`hage skills`) and the reported model and effort (`hage ls`, `hage config`) from the store's
+  rows. A subagent's child
   session is not listed. hage opens the store read-only, in place. hage shows a session as live
   while the store marks a turn running in it and a process that holds the store runs: the shared
   service (`opencode serve --service`, also the desktop app's `opencode-cli`) or a private server
   (`serve --stdio`). That writer has no terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
-  none. The store names no writer: while any server holds the store, every busy row reads live,
-  also one whose own private server was killed; only the next service start continues such a
-  turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
+  none. A bare `opencode`, `mini` or `run` with no `-s` writes nothing (its server does), so
+  `hage discover` does not count it as a live process it could not match. The store names no
+  writer. With the plugin (below), the writer of a turn is the server that the plugin names, so
+  the row of a killed private server reads not live, also while the service holds the store. A
+  daemon restart forgets it, but a running turn's plugin connects again within 5 s; only a writer
+  killed while the daemon was down stays unknown. Without the plugin, while any server holds the
+  store, every busy row reads live, also one whose own private server was killed; only the next
+  service start continues such a turn. `hage web` offers `opencode -s <id>` to reopen a session
+  (Focus, Open in Herdr). That
   command has no `--standalone`, so it opens the session in the user's shared service. hage itself
   also creates, prompts, cancels, resumes and forks its own opencode sessions, each in its own
   `opencode acp` process (`HAGE_OPENCODE`). Such a process runs in hage's own OpenCode folders,
@@ -2650,7 +2665,10 @@ daemon halves changed, the page does not reload.
   plugin (`hage hook install --agent opencode`) writes one file, `hage.ts` (`hage-<8 hex>.ts` for
   another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else `~/.config/opencode/plugins`;
   `HAGE_OPENCODE_PLUGINS` names another folder) and keeps every other entry. OpenCode loads it in
-  each server that reads your config folder; an `opencode acp` that hage starts reads hage's. For a session that hage did not start, it holds a connection while a turn runs
+  each server that reads your config folder; an `opencode acp` that hage starts reads hage's. A
+  server that already runs loads it only at its next start, so restart the shared service after
+  the install (`opencode service stop`, then `opencode service start`). For a session that hage
+  did not start, it holds a connection while a turn runs
   (the row is live, and the connection's drop ends it, even by `kill -9`), shows each tool-permission
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
@@ -5358,7 +5376,8 @@ The page also acts:
   alive; for one that is not alive it keeps the uses in memory until the transcript changes, so a session from before hage looked, in any state
   and from any starter, has its uses. A skill that a subagent uses (any level) is the
   session's use, named by that subagent; a codex child's rollout starts with a copy of its
-  parent's history, which is not read again. claude, codex, agy, omp and pi all have a reader;
+  parent's history, which is not read again. claude, codex, agy, omp, pi and opencode have a reader
+  (opencode: each `skill` tool call of the model in the store; a person's own `/skill` is not read yet);
   see `docs/agents/adding-a-coding-agent.md` for what each one records.
 - **Plan progress** (`session.plan`, `hage plan <id>`, and `plan` on each row of
   `session.list {plan: true}`, which hage web always asks for): the plan or todo list the agent
@@ -5371,7 +5390,8 @@ The page also acts:
   after that: the plan may be out of date). Only the session's own plan counts, not a
   subagent's. Sources: claude `TodoWrite`, or `TaskCreate` and `TaskUpdate` replayed; codex
   `update_plan`; omp `todo` (all phases in one list; an abandoned task leaves it); agy
-  `brain/<id>/task.md`, which agy writes only in planning mode. pi has no plan. hage keeps no
+  `brain/<id>/task.md`, which agy writes only in planning mode; opencode the newest `todowrite`
+  call in its store (an empty list is no plan). pi has no plan. hage keeps no
   plan: it reads the agent's record again at each call (in memory until the file changes).
 - **History**: the session panel has a **history** row after **activity** and **now**. Its
   **History** button (then **Hide history**) lists one entry per turn (the request, an end line,
