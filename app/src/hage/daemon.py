@@ -217,6 +217,10 @@ NOT_NAMED_REASON = (
     "Herdr names no session for this agent (its integration is not installed), so the first"
     " prompt was not typed"
 )
+PANE_NOT_NAMED = (
+    "Herdr names no session for this agent (`hage doctor` says why), so Focus in Herdr can lose"
+    " this pane when hage web restarts"
+)
 
 UNSUPPORTED = -32002
 ASK_NOT_FOUND = -32004
@@ -5259,23 +5263,26 @@ class Daemon:
         ):
             # The bridge sends it with `herdr agent prompt` once the agent is ready.
             on_argv, later = None, first
+        named = await asyncio.to_thread(adapter.herdr_names_sessions)
         unsent = None
-        if later and adapter.pane_prompt_waits_for_session:
-            named = await asyncio.get_running_loop().run_in_executor(
-                None, adapter.herdr_names_sessions
-            )
-            if not named:
-                unsent, later = later, None
+        if later and adapter.pane_prompt_waits_for_session and not named:
+            unsent, later = later, None
         try:
             pane = adapter.pane_start(mode=mode, prompt=on_argv, read_dirs=read_dirs, **configured)
             if pane is None:
                 raise UnsupportedOperation(f"{agent_type} cannot run in a Herdr pane")
             if fork is not None:
                 # Refused before the fork exists: a pane that cannot resume would leave it behind.
-                adapter.pane_start(mode=mode, prompt=None, resume=fork.agent_session_id)
+                await asyncio.to_thread(
+                    adapter.pane_start, mode=mode, prompt=None, resume=fork.agent_session_id
+                )
                 forked_id, forked_mode = await self._fork_and_let_go(adapter, fork, mode)
-                pane = adapter.pane_start(
-                    mode=forked_mode, prompt=on_argv, resume=forked_id, **configured
+                pane = await asyncio.to_thread(
+                    adapter.pane_start,
+                    mode=forked_mode,
+                    prompt=on_argv,
+                    resume=forked_id,
+                    **configured,
                 )
         except Exception:
             self._drop_handoff(session_id)
@@ -5332,6 +5339,7 @@ class Daemon:
             "description": row.description,
             "name": row.name,
             "prompted": prompt is not None or start == "seed",
+            **({} if named else {"paneNote": PANE_NOT_NAMED}),
         }
 
     async def _fork_and_let_go(

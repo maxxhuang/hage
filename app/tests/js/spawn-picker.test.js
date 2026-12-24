@@ -22,7 +22,7 @@ const CLAUDE = {agent: "claude", source: null, refreshedAt: null, refreshing: fa
   efforts: [], models: []};
 
 // The page over a daemon that answers agent.models from `catalogs` and records every call.
-function page(catalogs = {codex: CODEX, claude: CLAUDE}) {
+function page(catalogs = {codex: CODEX, claude: CLAUDE}, made = {}) {
   const calls = [];
   const timers = [];
   const agents = {defaultAgent: "codex", agents: [
@@ -31,7 +31,7 @@ function page(catalogs = {codex: CODEX, claude: CLAUDE}) {
   const answer = (method, params) => {
     if (method === "agent.list") return agents;
     if (method === "agent.models") return typeof catalogs[params.agent] === "function" ? catalogs[params.agent]() : catalogs[params.agent];
-    if (method === "session.new") return {sessionId: "s_new1234567", runsIn: params.runsIn, start: null, prompted: false};
+    if (method === "session.new") return {sessionId: "s_new1234567", runsIn: params.runsIn, start: null, prompted: false, ...made};
     if (method === "session.list") return {sessions: [], tasks: [], herdr: true};
     if (method === "ask.pending") return {asks: []};
     return {};
@@ -87,6 +87,13 @@ test("a pane run passes the pick too", async () => {
   p.run(`pickEffort(spawning, "high");`);
   await p.run("submitSpawn()").catch(() => {});
   assert.deepEqual([sent(p)[0].runsIn, sent(p)[0].config], ["pane", {effort: "high"}]);
+});
+
+test("a pane start's note goes into the notice", async () => {
+  const p = page(undefined, {paneNote: "Herdr names no session"});
+  await opened(p, "pane");
+  await p.run("submitSpawn()");
+  assert.match(p.run("ui.notice"), /in Herdr pane .*Herdr names no session/);
 });
 
 test("a typed id is sent as typed", async () => {
