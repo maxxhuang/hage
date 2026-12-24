@@ -1723,10 +1723,15 @@ class Daemon:
     def reconcile(self) -> list[str]:
         """Re-adopt what the last daemon left behind. The agents died with it, so a row
         still claiming `alive` is a session whose exit nobody watched."""
-        orphans = self.store.reconcile_orphans()
+        orphans = self.store.reconcile_orphans(last_event_at=self._last_event_at)
         if orphans:
             log.info("re-adopted %d session(s) left by a previous daemon", len(orphans))
         return [r.session_id for r in orphans]
+
+    def _last_event_at(self, session_id: str) -> float | None:
+        """Read before `end_open_turns` appends its entries, which carry this start's time."""
+        times = [e["at"] for e in self.journal.entries(session_id) if "at" in e]
+        return max(times, default=None)
 
     async def serve(self, on_locked: Callable[[], Any] | None = None) -> None:
         self.acquire_lock()

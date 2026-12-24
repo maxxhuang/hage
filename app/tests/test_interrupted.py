@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import time
 
 from conftest import FakeAdapter, call, running_daemon
 
+from hage.journal import FORMAT
 from hage.paths import Paths
 
 
@@ -105,6 +108,44 @@ async def test_a_crashed_daemon_s_sessions_are_found_at_the_next_start(paths: Pa
         row = await _row(paths, sid)
         assert row["interrupted"]["turnCut"] is True
         assert "daemon" in row["livenessReason"]
+
+
+async def test_a_conversation_continued_while_the_daemon_was_down_clears_the_crash_mark(
+    paths: Paths, tmp_path
+):
+    """A crash has no stop time, so the mark is dated at the session's last hage event. A write
+    after the crash is later than that and clears the mark; an untouched conversation keeps it."""
+    adapter = FakeAdapter()
+    transcripts = {}
+    async with running_daemon(paths, adapter) as d:
+        continued, untouched = await _new(paths), await _new(paths)
+        for sid in (continued, untouched):
+            transcripts[sid] = tmp_path / f"{sid}.jsonl"
+            transcripts[sid].write_text("{}\n")
+            d.store.set_transcript(sid, str(transcripts[sid]))
+        d.live.clear()
+
+    last_event = time.time() - 600
+    paths.journals.mkdir(parents=True, exist_ok=True)
+    for sid in (continued, untouched):
+        header = {"journal": FORMAT, "sessionId": sid, "transcriptSize": 0}
+        event = {
+            "sessionId": sid,
+            "seq": 1,
+            "at": last_event,
+            "update": {
+                "sessionUpdate": "user_message_chunk",
+                "content": {"type": "text", "text": "hi"},
+            },
+        }
+        lines = json.dumps(header) + "\n" + json.dumps(event) + "\n"
+        (paths.journals / f"{sid}.ndjson").write_text(lines)
+    os.utime(transcripts[untouched], (last_event, last_event))
+    transcripts[continued].write_text("{}\n{}\n")
+
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, continued))["interrupted"] is None
+        assert (await _row(paths, untouched))["interrupted"] is not None
 
 
 async def test_a_resume_or_a_dismiss_clears_the_mark(paths: Paths):
