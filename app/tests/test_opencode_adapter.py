@@ -826,6 +826,8 @@ def test_a_standalone_tui_that_names_a_session_is_that_sessions_own_terminal(db,
     [
         ("opencode", "run", "--standalone", "--session", "ses_busy", "hello"),
         ("opencode", "--standalone", "--fork", "-s", "ses_busy"),
+        ("opencode", "--prompt", "--standalone", "-s", "ses_busy"),
+        ("opencode", "-s", "ses_busy", "-p", "--standalone"),
     ],
 )
 def test_only_a_standalone_tui_is_a_sessions_own_terminal(db, argv):

@@ -414,7 +414,7 @@ class FakeAdapter(AgentAdapter):
         self.pane_default: str | None = None
         self.pane_env: dict[str, str] | None = None
         self.pane_modes: list[str | None] = []
-        # A `terminal_mode` that states a mode even for an empty argv, as opencode's did.
+        # A `terminal_mode` that states a mode even for an empty argv.
         self.terminal_says: str | None = None
         # claude chooses its id at start; agy and omp make theirs and hage learns it.
         self.pane_known_id = True

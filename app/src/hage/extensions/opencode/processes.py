@@ -49,7 +49,7 @@ def invocation(argv: Sequence[str]) -> Invocation | None:
     return Invocation(
         kind,
         _session(args) if kind in SESSION_CLIENTS else None,
-        STANDALONE_FLAG in args,
+        STANDALONE_FLAG in _flags(args),
     )
 
 
@@ -84,6 +84,19 @@ def _kind(args: Sequence[str]) -> Kind:
                 return SUBCOMMANDS[token]
             return "other" if token in OTHER_SUBCOMMANDS else "tui"
     return "tui"
+
+
+def _flags(args: Sequence[str]) -> set[str]:
+    """The flags of argv, not a word that is the value of a `VALUE_FLAGS` flag."""
+    flags: set[str] = set()
+    skip = False
+    for token in args:
+        if skip:
+            skip = False
+        elif token.startswith("-"):
+            flags.add(token)
+            skip = token in VALUE_FLAGS
+    return flags
 
 
 def _session(args: Sequence[str]) -> str | None:

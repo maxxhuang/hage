@@ -147,6 +147,24 @@ test("the dialog of a move that only opens a second view says nothing ends", () 
   assert.match(says[1], /second view/);
 });
 
+test("the dialog of a hand-over that will be refused says why, names no signal and offers no button", () => {
+  const x = row({agent: "opencode", pid: 7, sharedWriter: true});
+  const plan = {pid: null, endsNothing: false, refused: "process 7 writes many sessions, and hage never ends it",
+    mode: "default", modeFrom: "terminal", turnRunning: false, drives: false};
+  const says = Drive.handOverSays(x, "pane", plan);
+  assert.match(says.join(" "), /process 7 writes many sessions/);
+  assert.doesNotMatch(says.join(" "), /SIGTERM|new Herdr tab/);
+  assert.equal(Drive.canHandOver(plan), false);
+  assert.equal(Drive.canHandOver({...plan, refused: null}), true);
+  assert.equal(Drive.canHandOver(null), false);
+});
+
+test("a move's dialog states the mode its pane runs; a take over's the mode hage runs", () => {
+  const plan = {pid: 4242, mode: "bypassPermissions", paneMode: "plan", modeFrom: "default", drives: false};
+  assert.ok(Drive.handOverSays(row({}), "pane", plan).some((l) => l.startsWith("Mode: plan ")));
+  assert.ok(Drive.handOverSays(row({}), "hage", plan).some((l) => l.startsWith("Mode: bypassPermissions ")));
+});
+
 test("while it hands over, the button says Ending until the pid goes, then Loading", () => {
   const plan = {pid: 4242};
   assert.equal(Drive.handOverPhase(row({pid: 4242}), "hage", plan), "Ending…");

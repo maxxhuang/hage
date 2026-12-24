@@ -415,7 +415,57 @@ async def test_a_private_server_with_no_tui_client_is_never_a_second_view(
         not_gated(daemon, monkeypatch)
         table.handles.append(private_server(live_pid, store))
         row = await row_when(paths, lambda r: r["live"])
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["pid"], plan["endsNothing"]) == (None, False)
+        assert "hage never ends it" in plan["refused"]
         with intercepted_signals(monkeypatch, live_pid) as signals:
             with pytest.raises(RemoteError, match="no known terminal"):
                 await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
         assert signals == [] and _alive(live_pid)
+
+
+async def test_moving_a_standalone_tui_mid_turn_beside_the_service_opens_the_pane_on_the_service(
+    paths, store, live_pid, monkeypatch
+):
+    """SIGTERM mid-turn leaves the row busy, so the service then claims the session. The pane
+    joins that service as a view: the move must not be refused after the TUI is gone."""
+    table = Alive()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        table.handles.append(server(live_pid, store))
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            assert row["pid"] == tui.pid
+
+            with intercepted_signals(monkeypatch, live_pid) as signals:
+                moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+            assert signals == []
+            assert _alive(live_pid) and not _alive(tui.pid)
+            assert moved["pane"]["argv"] == ["opencode", "-s", SESSION]
+            assert (moved["ended"], moved["runsIn"]) == (True, "pane")
+        finally:
+            await reap(tui, child, follows)
+
+
+async def test_a_private_server_that_outlives_its_tui_still_refuses_the_move_beside_the_service(
+    paths, store, live_pid, monkeypatch
+):
+    table = Alive()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        follows.cancel()
+        table.handles.append(server(live_pid, store))
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            with pytest.raises(RemoteError, match=f"process {child.pid}"):
+                await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+            assert _alive(live_pid) and _alive(child.pid)
+        finally:
+            await reap(tui, child, follows)
