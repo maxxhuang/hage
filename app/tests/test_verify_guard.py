@@ -527,10 +527,10 @@ def test_a_read_only_verb_may_name_a_foreign_session_and_a_drive_verb_may_not(tm
     assert found.returncode == code, found.stderr
 
 
-def _guard_processes(root: Path) -> subprocess.CompletedProcess:
+def _guard_processes(root: Path, **env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-I", str(GUARD), "processes"],
-        env={"PATH": os.environ["PATH"], "HV_ROOT": str(root)},
+        env={"PATH": os.environ["PATH"], "HV_ROOT": str(root), **env},
         capture_output=True,
         text=True,
         timeout=60,
@@ -865,3 +865,209 @@ def test_a_read_only_rpc_may_name_a_foreign_session_and_a_drive_rpc_may_not(
     sessions = [{"sessionId": "s_foreign1", "origin": "foreign"}]
     found = _guard_rpc(tmp_path, sessions, method, {"sessionId": "s_foreign1"}, instance_home)
     assert found.returncode == code, found.stderr
+
+
+def test_process_check_reads_an_env_value_with_a_space_whole(tmp_path) -> None:
+    root = tmp_path / "hv root"
+    home = root / "home"
+    home.mkdir(parents=True)
+    user_folder = tmp_path / "user dir" / "data"
+    proc = _opencode_process(home, **{**_four_folders(home), "XDG_DATA_HOME": user_folder})
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 3
+    assert str(user_folder) in result.stderr
+
+
+def test_process_check_allows_an_instance_root_with_a_space(tmp_path) -> None:
+    root = tmp_path / "hv root"
+    home = root / "home"
+    home.mkdir(parents=True)
+    proc = _opencode_process(home, **_four_folders(home))
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 0, result.stderr
+
+
+# The grandchild's argv comes from GRANDCHILD, so only the grandchild names it.
+_SPAWN_CODE = (
+    "import json, os, subprocess, sys, time; "
+    "child = subprocess.Popen(sys.argv[1:] or json.loads(os.environ['GRANDCHILD'])); "
+    "print(child.pid, flush=True); time.sleep(60)"
+)
+
+
+def _instance_parent_of(tmp_path: Path, last_token: str) -> tuple[subprocess.Popen, list[int]]:
+    """A parent with a grandchild that runs with a reduced env: no HOME of the instance, no XDG_*.
+    Returns the parent and the pids under it."""
+    grandchild = [
+        "env",
+        "-i",
+        f"PATH={os.environ['PATH']}",
+        f"HOME={tmp_path / 'user-home'}",
+        sys.executable,
+        "-c",
+        "import time; time.sleep(60)",
+        last_token,
+    ]
+    parent = subprocess.Popen(
+        [sys.executable, "-c", _SPAWN_CODE, sys.executable, "-c", _SPAWN_CODE],
+        env={**_clean_env(), "GRANDCHILD": json.dumps(grandchild)},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert parent.stdout is not None
+    return parent, [int(parent.stdout.readline()), int(parent.stdout.readline())]
+
+
+def _stop_tree(parent: subprocess.Popen, pids: list[int]) -> None:
+    for pid in pids:
+        os.kill(pid, 9)
+    _stop(parent)
+
+
+@pytest.mark.parametrize("var", ["HV_DAEMON_PID", "HV_WEB_PID"])
+def test_process_check_takes_an_opencode_descendant_of_the_daemon_or_web(tmp_path, var) -> None:
+    root = tmp_path / "hv"
+    (root / "home").mkdir(parents=True)
+    parent, (middle, grandchild) = _instance_parent_of(tmp_path, "/opt/opencode-ai/bin/opencode")
+    try:
+        taken = _guard_processes(root, **{var: str(parent.pid)})
+        not_named = _guard_processes(root)
+    finally:
+        _stop_tree(parent, [grandchild, middle])
+    assert taken.returncode == 3
+    assert f"process {grandchild}" in taken.stderr
+    assert str(tmp_path / "user-home") in taken.stderr
+    assert not_named.returncode == 0, not_named.stderr
+
+
+def test_process_check_ignores_a_descendant_that_does_not_name_opencode(tmp_path) -> None:
+    root = tmp_path / "hv"
+    (root / "home").mkdir(parents=True)
+    parent, pids = _instance_parent_of(tmp_path, "/opt/helper/bin/git")
+    try:
+        result = _guard_processes(root, HV_DAEMON_PID=str(parent.pid))
+    finally:
+        _stop_tree(parent, pids)
+    assert result.returncode == 0, result.stderr
+
+
+def _fake_lsof(tmp_path: Path, sockets: str, default_port_listeners: str = "") -> Path:
+    """An `lsof` that prints canned `-F` records: the instance's sockets, and the listeners of
+    49374."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (tmp_path / "sockets").write_text(sockets)
+    (tmp_path / "listeners").write_text(default_port_listeners)
+    (fake_bin / "lsof").write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f"  *-iTCP:49374*) cat {quote(str(tmp_path / 'listeners'))} ;;\n"
+        f'  *"-a -iTCP -p "*) cat {quote(str(tmp_path / "sockets"))} ;;\n'
+        "esac\n"
+    )
+    (fake_bin / "lsof").chmod(0o755)
+    return fake_bin
+
+
+@pytest.mark.parametrize(
+    ("sockets", "listeners", "code"),
+    [
+        ("f5\nn127.0.0.1:49374\nTST=LISTEN\n", "", 3),
+        ("f5\nn127.0.0.1:49374\nTST=CLOSED\n", "", 0),
+        ("f5\nn127.0.0.1:50000->127.0.0.1:49374\nTST=ESTABLISHED\n", "", 0),
+        ("f5\nn127.0.0.1:50000->127.0.0.1:49374\nTST=ESTABLISHED\n", "p1\nf9\n", 3),
+    ],
+    ids=[
+        "instance-listener",
+        "bound-not-listening",
+        "remote-no-listener",
+        "remote-foreign-listener",
+    ],
+)
+def test_process_check_judges_the_default_service_port(tmp_path, sockets, listeners, code) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    proc = _opencode_process(home)
+    fake_bin = _fake_lsof(tmp_path, f"p{proc.pid}\n{sockets}", listeners)
+    try:
+        result = _guard_processes(root, PATH=f"{fake_bin}:{os.environ['PATH']}")
+    finally:
+        _stop(proc)
+    assert result.returncode == code, result.stderr
+    if code:
+        assert "port 49374" in result.stderr
+
+
+def test_down_runs_the_process_check_and_still_stops_and_cleans(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    (root / "h").mkdir()
+    evidence = tmp_path / "evidence"
+    # Detached, so it is reaped once it ends: a zombie child of the test still answers `kill -0`.
+    web_pid = int(
+        subprocess.run(
+            [
+                "sh",
+                "-c",
+                f'{quote(sys.executable)} -c "import time; time.sleep(60)" >/dev/null 2>&1 & echo $!',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout
+    )
+    bad = _opencode_process(home, **{**_four_folders(home), "XDG_DATA_HOME": tmp_path / "user"})
+    (root / "instance.env").write_text(
+        f"REPO={quote(str(REPO))}\n"
+        f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
+        f"EVIDENCE={quote(str(evidence))}\n"
+        f"WEB_PID={web_pid}\n"
+        "DAEMON_PID=\n"
+    )
+    try:
+        result = subprocess.run(
+            [str(VH), "down"],
+            cwd=REPO,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "HV_ROOT": str(root)},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        web_ended = (
+            subprocess.run(["kill", "-0", str(web_pid)], capture_output=True).returncode != 0
+        )
+    finally:
+        _stop(bad)
+        subprocess.run(["kill", "-9", str(web_pid)], capture_output=True)
+    assert result.returncode != 0
+    assert "XDG_DATA_HOME" in result.stderr
+    assert web_ended
+    assert not root.exists()
+    assert (evidence / "logs" / "live-daemon.txt").exists()
+
+
+def test_free_port_never_gives_the_default_service_port(tmp_path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    calls = tmp_path / "calls"
+    (fake_bin / "python3").write_text(
+        f"#!/bin/sh\necho x >> {quote(str(calls))}\n"
+        f'[ "$(wc -l < {quote(str(calls))})" -lt 3 ] && echo 49374 || echo 50001\n'
+    )
+    (fake_bin / "python3").chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", 'eval "$(sed -n "/^free_port()/,/^}/p" "$0")"; free_port', str(VH)],
+        env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.stdout.strip() == "50001", result.stderr

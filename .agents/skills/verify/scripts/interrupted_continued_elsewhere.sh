@@ -14,7 +14,7 @@ echo "rollout lines before the terminal run: $(wc -l < "$ROLL")"
   echo "{\"id\":2,\"method\":\"thread/resume\",\"params\":{\"threadId\":\"$T\"}}"
   echo "{\"id\":3,\"method\":\"turn/start\",\"params\":{\"threadId\":\"$T\",\"input\":[{\"type\":\"text\",\"text\":\"echo:by-hand\"}]}}"
   sleep 2
-} | HOME="$HV_ROOT/home" FAKE_CODEX_HOME="$HV_ROOT/home/.codex" timeout 20 "$HV_ROOT/bin/codex" app-server > /dev/null
+} | env -i PATH="$PATH" HOME="$HV_ROOT/home" FAKE_CODEX_HOME="$HV_ROOT/home/.codex" timeout 20 "$HV_ROOT/bin/codex" app-server > /dev/null
 echo "rollout lines after the terminal run: $(wc -l < "$ROLL")"
 "$VH" hage daemon start
 sleep 70  # one sweep (SWEEP_INTERVAL 60 s)
