@@ -3,10 +3,11 @@
 Measured on v2.6.6, 2026-12-25 (`docs/research/opencode-column.md` section 9). The model creates
 one through Code Mode (`tools.automation.create`); its `automation` row keeps the creating
 `session_id`, the `trigger` (`at`, `cron` or `every`) and the `action` (`prompt` or `shell`) as
-JSON text, and a `status` of `active`, `paused` (kept row, `next_due_at` kept; #1111) or `done`. A prompt fire is a `synthetic` message
-`msg_<automation id>_<run>` in the target session whose `metadata.source` is `automation`; a shell
-fire writes no message, only `last_run_at`. A prompt fire is a hage turn (`transcripts.message_updates`). `tools.automation.delete` removes the row, and no
-tombstone stays. Any opencode that uses the store fires it, not only the creator's process.
+JSON text, and a `status` of `active`, `paused` (it keeps its `next_due_at`) or `done`. A prompt
+fire is a `synthetic` message `msg_<automation id>_<run>` in the target session whose
+`metadata.source` is `automation`, and it starts a hage turn; a shell fire writes no message, only
+`last_run_at`. `tools.automation.delete` removes the row, and no tombstone stays. Any opencode
+that uses the store fires it, not only the creator's process.
 """
 
 from __future__ import annotations

@@ -367,22 +367,7 @@ class Store:
                 trigger, action = _json(r[2]), _json(r[3])
             except StoreFormatError:
                 continue  # one unreadable row must not hide the others
-            found.append(
-                AutomationRow(
-                    r[0],
-                    r[1],
-                    trigger,
-                    action,
-                    r[4],
-                    r[5],
-                    r[6],
-                    r[7],
-                    r[8],
-                    r[9],
-                    session_id,
-                    r[10],
-                )
-            )
+            found.append(AutomationRow(*r[:2], trigger, action, *r[4:10], session_id, r[10]))
         return found
 
     def automation_fires(self, session_id: str) -> list[AutomationFire]:
