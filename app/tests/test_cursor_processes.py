@@ -345,7 +345,7 @@ async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
         tree = processes.Tree(reaper, stack, folder)
         acp = SimpleNamespace(pid=pid, returncode=None)
         with monkeypatch.context() as broken:
-            broken.setattr(processes, "table", lambda: [])
+            broken.setattr(processes, "table", lambda: None)
             await tree.spawned(acp)
         acp.returncode = 0
     assert alive(child)
@@ -364,7 +364,7 @@ async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_s
 
         def read_while_the_acp_spawns() -> list[processes.Proc]:
             with monkeypatch.context() as broken:
-                broken.setattr(processes, "table", lambda: [])
+                broken.setattr(processes, "table", lambda: None)
                 asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
             return before
 
@@ -539,12 +539,17 @@ def test_the_start_time_is_read_in_the_c_locale(monkeypatch) -> None:
     assert seen["LC_ALL"] == "C"
 
 
-def test_a_failed_process_listing_is_an_empty_table(monkeypatch) -> None:
+def test_a_process_listing_that_times_out_is_no_table(monkeypatch) -> None:
     def broken(argv, **kwargs):
         raise subprocess.TimeoutExpired(argv, 20)
 
     monkeypatch.setattr(processes.subprocess, "run", broken)
-    assert processes.table() == []
+    assert processes.table() is None
+
+
+def test_a_process_listing_that_fails_after_its_rows_is_no_table(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("PATH", path_with_ps_that_drops_then_fails(tmp_path, os.getpid()))
+    assert processes.table() is None
 
 
 def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_fails(
@@ -552,14 +557,14 @@ def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_f
 ) -> None:
     client = processes.Proc(7, 1, "Sun Dec  6 20:19:00 2026", ACP_ARGV)
     monkeypatch.setattr(processes, "folder_of", lambda pid: None)
-    monkeypatch.setattr(processes, "table", lambda: [])
+    monkeypatch.setattr(processes, "table", lambda: None)
     assert processes._used_elsewhere([client], str(tmp_path))
 
 
 async def test_a_folder_is_not_free_when_the_process_read_fails(
     monkeypatch, tmp_path, folder
 ) -> None:
-    monkeypatch.setattr(processes, "table", lambda: [])
+    monkeypatch.setattr(processes, "table", lambda: None)
     reaper = processes.Reaper(lambda: tmp_path / "processes.json")
     assert not await reaper._free(folder, set())
 

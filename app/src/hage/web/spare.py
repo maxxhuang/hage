@@ -92,7 +92,10 @@ class SpareRefill:
                 continue
             await self._clicks_done()
             keep, _ = await self._keep()
-            usage, _ = await self._owned()
+            owned = await self._owned()
+            if owned is None:
+                return
+            usage, _ = owned
             used = sum(u.total for u in usage.values() if u.views)
             if not refill_room(self._kept(), keep, used, await self.memory_limit() * 1024):
                 return
