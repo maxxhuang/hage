@@ -20,6 +20,8 @@ from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.session import new_session_id
 
 OPENCODE_ID = re.compile(r"ses_[0-9a-f]{12}[0-9A-Za-z]{14}")
+# The conftest fakes the module's reader in every test; these tests drive the real one.
+login_shell_config_home = opencode_adapter.login_shell_config_home
 
 
 @pytest.fixture
@@ -299,11 +301,64 @@ def test_a_custom_config_home_of_the_login_shell_warns_when_hage_has_none(
     adapter, herdr, monkeypatch
 ):
     herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
-    monkeypatch.setattr(opencode_adapter, "login_shell_config_home", lambda: "/c", raising=False)
+    monkeypatch.setattr(opencode_adapter, "login_shell_config_home", lambda: "/c")
     found = herdr_check(adapter).probe(None)
     assert found.state == "unknown"
     assert "XDG_CONFIG_HOME is /c in your login shell" in found.reason
     assert adapter.herdr_names_sessions() is False
+
+
+@pytest.fixture
+def shell(monkeypatch):
+    """The login shell, faked: each call is noted, and its answer is the next item of `says`."""
+    monkeypatch.setenv("SHELL", "/bin/fake-shell")
+    login_shell_config_home.cache_clear()
+    calls: list[tuple[list[str], dict]] = []
+    says: list = []
+
+    def run(argv, **kw):
+        calls.append((argv, kw))
+        said = says.pop(0)
+        if isinstance(said, BaseException):
+            raise said
+        return completed(said)
+
+    monkeypatch.setattr("subprocess.run", run)
+    yield calls, says
+    login_shell_config_home.cache_clear()
+
+
+def test_the_login_shell_value_is_read_between_the_marks_away_from_the_terminal(shell):
+    calls, says = shell
+    says.append("motd\n<hage-xdg>/c<hage-xdg>bye\n")
+    assert login_shell_config_home() == "/c"
+    ((argv, kw),) = calls
+    assert argv[:2] == ["/bin/fake-shell", "-lic"]
+    assert "XDG_CONFIG_HOME" in argv[2] and "env" not in argv[2].split()
+    assert kw["stdin"] == subprocess.DEVNULL and kw["timeout"] <= 5
+    # Its own session: an interactive shell never takes the terminal `hage doctor` runs in.
+    assert kw["start_new_session"] is True
+
+
+def test_the_login_shell_is_asked_once(shell):
+    calls, says = shell
+    says.append("<hage-xdg><hage-xdg>")
+    assert login_shell_config_home() == login_shell_config_home() == ""
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "said", ["no marks\n", OSError("no shell"), subprocess.TimeoutExpired("sh", 5)]
+)
+def test_a_login_shell_that_does_not_answer_gives_no_value(shell, said):
+    shell[1].append(said)
+    assert login_shell_config_home() is None
+
+
+def test_no_login_shell_is_started_without_a_shell(shell, monkeypatch):
+    monkeypatch.delenv("SHELL")
+    assert login_shell_config_home() is None
+    assert shell[0] == []
 
 
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):

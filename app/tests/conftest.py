@@ -1047,6 +1047,12 @@ def no_real_herdr_integration(request, monkeypatch):
         monkeypatch.setattr(adapter, "herdr_names_sessions", lambda self: True)
 
 
+# The opencode doctor row reads XDG_CONFIG_HOME from the user's login shell; a test never starts it.
+@pytest.fixture(autouse=True)
+def no_login_shell(monkeypatch):
+    monkeypatch.setattr("hage.extensions.opencode.adapter.login_shell_config_home", lambda: None)
+
+
 @pytest.fixture
 def store() -> Store:
     s = Store.in_memory()

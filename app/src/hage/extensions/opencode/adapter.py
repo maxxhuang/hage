@@ -11,6 +11,7 @@ plugin for the sessions hage did not start is in `hook.py` (#1014).
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
@@ -198,6 +199,8 @@ QUESTION_TOOL = "question"
 HERDR_STATUS_TIMEOUT = 10.0
 # `herdr integration status` names an installed plugin older than this Herdr's: `outdated (vN < vM)`.
 OUTDATED_PLUGIN = re.compile(r"outdated \(v(\d+) < v(\d+)\)")
+SHELL_MARK = "<hage-xdg>"
+SHELL_TIMEOUT = 5.0
 AUTO_FLAGS = ("--auto", "--yolo", "--dangerously-skip-permissions")
 PANE_AUTO_MODES = ("auto", "bypassPermissions")
 NOT_OURS = "this OpenCode session is not in hage's store, so hage cannot {} it"
@@ -1010,9 +1013,12 @@ class OpencodeAdapter(AgentAdapter):
         line = next((x for x in done.stdout.splitlines() if x.startswith("opencode:")), None)
         if line is None:
             return Found("unknown", looked_for, reason="it lists no opencode row")
-        config_home = os.environ.get("XDG_CONFIG_HOME")
+        config_home, where = login_shell_config_home(), "your login shell"
+        if config_home is None:
+            config_home = os.environ.get("XDG_CONFIG_HOME")
+            where = "hage's own environment (not your terminal's)"
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
-        own = f"warn: XDG_CONFIG_HOME is {config_home} in hage's own environment (not your terminal's)"
+        own = f"warn: XDG_CONFIG_HOME is {config_home} in {where}"
         current = line.startswith("opencode: current")
         if custom and not current:
             return Found(
@@ -1101,6 +1107,29 @@ class OpencodeAdapter(AgentAdapter):
         return Found(
             "unknown", looked_for, reason=LOGIN_NOTE.format(why=NO_SIGN_IN[signed], login=login)
         )
+
+
+@functools.cache
+def login_shell_config_home() -> str | None:
+    """`XDG_CONFIG_HOME` as the user's login shell sets it ("" when unset), which a pane's
+    OpenCode reads, not hage's own. None: the shell did not answer."""
+    shell = os.environ.get("SHELL")
+    if not shell:
+        return None
+    try:
+        done = subprocess.run(
+            [shell, "-lic", f'printf "{SHELL_MARK}%s{SHELL_MARK}" "${{XDG_CONFIG_HOME-}}"'],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            start_new_session=True,
+            timeout=SHELL_TIMEOUT,
+            check=False,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    parts = done.stdout.split(SHELL_MARK)
+    return parts[1] if len(parts) == 3 else None
 
 
 def _same_folder(path: str, other: str) -> bool:
