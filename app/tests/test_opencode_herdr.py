@@ -395,6 +395,14 @@ def test_the_login_shell_is_asked_once(shell):
     assert len(calls) == 1
 
 
+def test_a_login_shell_that_did_not_answer_is_asked_again(shell):
+    calls, says, *_ = shell
+    says.extend([subprocess.TimeoutExpired("sh", 5), "<hage-xdg>/c<hage-xdg>"])
+    assert login_shell_config_home() is None
+    assert login_shell_config_home() == login_shell_config_home() == "/c"
+    assert len(calls) == 2
+
+
 @pytest.mark.parametrize(
     "said", ["no marks\n", OSError("no shell"), subprocess.TimeoutExpired("sh", 5)]
 )
