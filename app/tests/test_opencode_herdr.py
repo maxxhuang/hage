@@ -282,6 +282,16 @@ def test_an_outdated_integration_under_a_custom_config_home_does_not_offer_the_p
     assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
 
 
+def test_a_broken_integration_under_a_custom_config_home_keeps_herdrs_reason(
+    adapter, herdr, monkeypatch, tmp_path
+):
+    herdr("opencode: error (cannot parse /h/.config/opencode/x.js)\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "broken"
+    assert found.reason == "error (cannot parse /h/.config/opencode/x.js)"
+
+
 @pytest.mark.parametrize(
     ("status", "noted"),
     [("opencode: not installed (/h/x.js)\n", True), ("opencode: current (v13) (/h/x.js)\n", False)],
