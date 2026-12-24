@@ -9,7 +9,7 @@ const Layouts = (() => {
   const placement = (s) => ({panes: "docked", focus: "sheet"}[s.layout] || s.placement);
 
   const convDragMax = (layout, win, sidebar, rail = 0) => {
-    const w = layout === "panes" ? win.w - sidebar - LIST_MIN : win.w - 32;
+    const w = layout === "panes" ? win.w - sidebar - LIST_MIN - rail : win.w - 32;
     return {w: placement({layout}) === "sheet" ? w : Math.min(w, win.w - rail - CTX_MARGIN), h: win.h - 32};
   };
 

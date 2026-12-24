@@ -22,10 +22,13 @@ test("a Conversation drag leaves the list 320 px beside the sidebar in Three pan
   assert.deepEqual(Layouts.convDragMax("glass", {w: 1440, h: 900}, 0), {w: 1408, h: 868});
 });
 
+test("a Conversation drag leaves the list 320 px beside the sidebar and the side column in Three panes", () => {
+  assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 490), {w: 354, h: 868});
+  assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 690), {w: 154, h: 868});
+});
+
 test("a Conversation drag keeps the panel left of the side column, except the sheet, which sits above it", () => {
   assert.deepEqual(Layouts.convDragMax("glass", {w: 1440, h: 900}, 0, 490), {w: 934, h: 868});
-  assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 490), {w: 844, h: 868});
-  assert.deepEqual(Layouts.convDragMax("panes", {w: 1440, h: 900}, 276, 690), {w: 734, h: 868});
   assert.deepEqual(Layouts.convDragMax("focus", {w: 1440, h: 900}, 0, 490), {w: 1408, h: 868});
 });
 

@@ -934,6 +934,25 @@ async def test_the_narrow_session_sheet_stops_at_the_assistant_rail(paths):
     assert "max-width" not in sheet, "max-width:none lets the narrow sheet run under the rail"
 
 
+async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    [docked] = [
+        dict(decls)
+        for sel, decls in css_blocks(css)
+        if sel == ':root[data-layout="panes"] .ctx-docked'
+    ]
+    [wide] = [
+        dict(decls)
+        for sel, decls in css_blocks(css)
+        if sel == ':root[data-layout="panes"] .ctx-docked.panel-wide'
+    ]
+    for name, panel in (("docked", docked), ("wide", wide)):
+        assert "var(--xside-w,0px)" in panel["width"], (
+            f"the {name} inspector leaves the list its 320 px only if the rail is subtracted too"
+        )
+
+
 DEFAULT_SETTINGS = {
     "layout": "glass",
     "placement": "anchored",
