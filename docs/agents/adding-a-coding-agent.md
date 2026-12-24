@@ -1230,7 +1230,8 @@ process → session" says which each agent uses):
 - an extension hage installs that holds one connection per session and sends `sessionId` and
   `pid` (pi, omp; the shared `adapters/hage_extension.ts`, installed by `ExtensionHook`). Its `hook.permission`
   event `session_start` reads as a `hold`. The pid is live while the connection is held, and the
-  drop ends liveness at once, also on SIGKILL (#69). This is the only route for pi: pi opens its
+  drop ends liveness at once, also on SIGKILL (#69). The drop ends only the asks whose payload
+  named the same `pid` (or no pid): a second process of the session keeps its own (#1113). This is the only route for pi: pi opens its
   session file only to append and closes it again (measured, pi 0.80.3), so `lsof` sees nothing.
 
 **Process recognition takes only files under the agent's own home** (#419). A `live_files`
@@ -1430,7 +1431,8 @@ answered). Rules for what the hook offers and sends back (#64):
   `not-run`, the cause in the note, #121; the default: `unknown`). When the shim's
   `parentPid` is the agent itself (agy: measured, no shell between), let `read` set
   `HookCall.agent_pid = parent_pid`, so the 2 s pid check sees its exit and ends the
-  session's open asks. If the agent records a dialog decision only in a file the hook never
+  session's open asks of that pid (the asking pid is `agent_pid`, else an int `pid` in the
+  payload; an ask of no known pid ends at any exit of the session, #1113). If the agent records a dialog decision only in a file the hook never
   sees, give it `dropped(transcript_path, call_id)` → `Ending | None` and `drop_wait` (s; default `None`, it records none): the daemon
   looks for that long before `gone` (claude: the transcript rejection on No / Esc, 1 s, #131).
   If the agent's end for a call can reach the daemon before the ask for it opens (it sends the two

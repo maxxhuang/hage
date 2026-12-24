@@ -154,7 +154,7 @@ async def test_a_handed_back_ask_ends_when_the_agent_exits(
     async with daemon(paths, adapter) as d:
         parked, ask = await asked(paths, "toolu_5", **SUBAGENT)
         await asyncio.wait_for(parked, 2)
-        d.asks.process_gone(ask["sessionId"], "claude")
+        d.asks.process_gone(ask["sessionId"], "claude", None)
         ended = await shown(paths, ask)
         assert (ended["state"], ended["endedBy"], ended["result"]) == (
             "ended-elsewhere",

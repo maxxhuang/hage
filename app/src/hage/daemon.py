@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 import uuid
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
@@ -1620,6 +1620,11 @@ class Daemon:
         # The extension connection each session holds, to send it a steer, and the replies
         # owed on those sends, by request id.
         self._held_sends: dict[str, Any] = {}
+        # Hook calls not read yet per agent type, and holds of a bound session not registered
+        # yet: either may be the next turn of a process whose hold just dropped.
+        self._unread_hooks: Counter[str] = Counter()
+        self._unregistered_holds: Counter[str] = Counter()
+        self._settle_waits: list[asyncio.Future[None]] = []
         # Live delivery through each held extension (#360).
         self._channels = Channels(store, self._transcript_size, self._turn_end)
         # Sessions with a channel send the agent has not answered yet: its turn has not started.
@@ -2002,7 +2007,8 @@ class Daemon:
                     continue
                 self._process_ended(session_id)
                 with contextlib.suppress(UnknownSession):
-                    self.asks.process_gone(session_id, self.store.get(session_id).agent_type)
+                    agent_type = self.store.get(session_id).agent_type
+                    self.asks.process_gone(session_id, agent_type, pid)
 
     def _agent_pid_seen(self, session_id: str, pid: int) -> None:
         if session_id not in self.live_pids:
@@ -2939,7 +2945,11 @@ class Daemon:
         parent = params.get("parentPid")
         parent = parent if isinstance(parent, int) and parent > 1 else None
         # A part's read may read files and run `ps`.
-        hook = await asyncio.to_thread(part.read, params.get("event"), payload, parent)
+        self._unread_hooks[agent_type] += 1
+        try:
+            hook = await asyncio.to_thread(part.read, params.get("event"), payload, parent)
+        finally:
+            self._settle(self._unread_hooks, agent_type)
         if hook.model is not None and hook.agent_session_id:
             if (seen := self.store.find_binding(agent_type, hook.agent_session_id)) is not None:
                 self._store_reported(seen.session_id, reported_update(hook.model))
@@ -2965,18 +2975,30 @@ class Daemon:
             return {"stdout": None}
 
         if hook.action == "hold":
-            await self._until_bound(agent_type, hook.agent_session_id)
+            bound = self.store.find_binding(agent_type, hook.agent_session_id or "")
+            if bound is not None:
+                self._unregistered_holds[bound.session_id] += 1
+            try:
+                await self._until_bound(agent_type, hook.agent_session_id)
+                row = await self._session_for_hook(
+                    agent_type, hook, params.get("herdrPane", UNSAID)
+                )
+            except OperationUnavailable as exc:
+                return {"stdout": None, "declined": exc.reason}
+            finally:
+                # No await until `_hold` registers: a drop woken here sees it registered.
+                if bound is not None:
+                    self._settle(self._unregistered_holds, bound.session_id)
+            await self._hold(
+                agent_type, row.session_id, hook.payload.get("pid"), send, hook.payload
+            )
+            return {"stdout": None}
         try:
             row = await self._session_for_hook(agent_type, hook, params.get("herdrPane", UNSAID))
         except OperationUnavailable as exc:
             # Never an error back to the shim: it would be printed as a decision-shaped
             # failure when what is true is that this app is not answering.
             return {"stdout": None, "declined": exc.reason}
-        if hook.action == "hold":
-            await self._hold(
-                agent_type, row.session_id, hook.payload.get("pid"), send, hook.payload
-            )
-            return {"stdout": None}
         if hook.hook_only and not self._drives(row):
             return {
                 "stdout": None,
@@ -3777,6 +3799,9 @@ class Daemon:
         if isinstance(pid, int) and pid > 0:
             self.held_pids[session_id] = pid
             self.hook_writers[session_id] = HookWriter(pid)
+        else:
+            pid = None
+            self.held_pids.pop(session_id, None)
         self._held_sends[session_id] = send
         self._channels.hold(
             session_id,
@@ -3789,14 +3814,12 @@ class Daemon:
         try:
             await asyncio.get_running_loop().create_future()
         except asyncio.CancelledError:
+            if not self._stopped and self._held_sends.get(session_id) is send:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._until_settled(agent_type, session_id)
             # The next turn of the same server holds on a new connection: that process lives.
             current = self._held_sends.get(session_id)
-            if (
-                current is not send
-                and isinstance(pid, int)
-                and pid > 0
-                and self.held_pids.get(session_id) == pid
-            ):
+            if current is not send and pid is not None and self.held_pids.get(session_id) == pid:
                 raise
             if current is send:
                 del self._held_sends[session_id]
@@ -3809,9 +3832,24 @@ class Daemon:
             if not self._stopped:
                 # At a daemon stop the agent's turn still runs: its next hello names it.
                 self._channels.drop(session_id, send)
-                self.asks.process_gone(session_id, agent_type)
+                self.asks.process_gone(session_id, agent_type, pid)
                 self._ended_elsewhere(session_id)
             raise
+
+    def _settle(self, counts: Counter[str], key: str) -> None:
+        counts[key] -= 1
+        if counts[key] <= 0:
+            del counts[key]
+        waits, self._settle_waits = self._settle_waits, []
+        for waiting in waits:
+            if not waiting.done():
+                waiting.set_result(None)
+
+    async def _until_settled(self, agent_type: str, session_id: str) -> None:
+        while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
+            waiting = asyncio.get_running_loop().create_future()
+            self._settle_waits.append(waiting)
+            await waiting
 
     async def _until_bound(self, agent_type: str, agent_session_id: str | None) -> None:
         """Wait while hage starts a session whose agent id it does not know yet, so the hello

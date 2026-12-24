@@ -368,7 +368,12 @@ do). Some concerns have their own checklist or map; the action then points to it
   yields to it, also after the hook's connection drops, until that turn's end or until the store
   shows a write made after the drop (`hook_writers` in `daemon.py`, #1073, #1095). A turn end acts
   only when no other connection holds the session, and a hold's drop yields only to a newer hold
-  of the same pid: the next turn of one OpenCode server holds on a new connection (#1095). The `serve` of a driven
+  of the same pid: the next turn of one OpenCode server holds on a new connection (#1095). The
+  drop first waits until no hook call of its agent is still unread and no hold of its session is
+  still registering, so a next turn that is on its way counts as newer; a hold that names no pid
+  clears the session's held pid (#1113). The drop or exit of a process ends only the asks of its
+  pid and the asks whose pid is unknown (`process_gone`, the asking pid per ask in `asks.py`,
+  #1113). The `serve` of a driven
   `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
   held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
   #1014) is never ended or signalled, whatever its claim says.
