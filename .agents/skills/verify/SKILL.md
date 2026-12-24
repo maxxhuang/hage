@@ -31,9 +31,8 @@ VH="$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/vh"
   copy a real conversation's plan or skill names into evidence, so name only sessions the walk
   started. They also refuse `session.takeOver`, and `session.moveToHerdr` unless the session's
   process runs with this instance's `HOME`: its `pid` row, or the instance daemon for a chat
-  hage drives. An ask verb
-  (`allow`, `deny`, `answer`, `handback`, `show`; `ask.answer`, `ask.handBack`, `ask.show`) on an ask of a
-  session that is not `created` follows the same rule: allowed only when that session's `pid` runs
+  hage drives. An ask verb (`allow`, `deny`, `answer`, `handback`, `show`; `ask.answer`,
+  `ask.handBack`, `ask.show`) on an ask of a session that is not `created` follows the same rule: allowed only when that session's `pid` runs
   with this instance's `HOME`, so a walk can answer the asks of a foreign agent it started itself. Do not work around a refusal.
 - **Never copy `~/.hage/hage.db`** or any file from `~/.hage` into an instance.
 - **Kill only the PIDs `$VH up` recorded**, through `$VH down`. Never `pkill`, `killall` or
