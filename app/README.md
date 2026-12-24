@@ -1389,6 +1389,9 @@ one writer: two processes on it never see each other's turns and damage its reco
   the conversation: *"running in a terminal: Take over or Fork into hage"*. The sweep is up to a
   minute old, so it is not enough alone. The same refusal comes at once for a session whose
   process the sweep already saw, and `resumable` is false for it.
+- When the process list cannot be read (`ps` does not answer), a resume, a prompt on a session
+  that is not live, and Hand over (plan, Take over, Move to Herdr) refuse with *"ps did not
+  answer"*: a terminal may still run the conversation. Try again in a moment.
 - A session with **no directory on record** (some foreign agy rows) is not resumed.
 - A session with **no conversation on disk** is not resumable (#407). claude and codex save
   the conversation at the first prompt, pi and an omp in a terminal at the first reply (an omp

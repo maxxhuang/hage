@@ -147,3 +147,41 @@ async def test_a_sweep_whose_ps_does_not_answer_ends_no_live_session(
         await daemon.sweep()
         assert daemon.live_pids == {session_id: live_pid}
         assert daemon.store.get(session_id).exited_at is None
+
+
+def _counted_scan(adapter):
+    from hage import discovery
+
+    scans: list[None] = []
+
+    def scan():
+        scans.append(None)
+        return discovery.sweep([adapter.process_signature])
+
+    return scans, scan
+
+
+async def test_a_sweep_whose_ps_does_not_answer_still_counts_as_the_sweep(paths: Paths, ps_answer):
+    """`session.list` sweeps only until a sweep has run, so a failed `ps` must not sweep again (#1063)."""
+    adapter = FakeAdapter()
+    scans, scan = _counted_scan(adapter)
+    ps_answer.set(None)
+    async with running_daemon(paths, adapter, scan=scan):
+        await call(paths, "session.discover")
+        swept = len(scans)
+        await call(paths, "session.list")
+        await call(paths, "session.list")
+        assert len(scans) == swept
+
+
+async def test_a_sweep_whose_ps_does_not_answer_still_sends_sweep_done(
+    paths: Paths, ps_answer, monkeypatch
+):
+    adapter = FakeAdapter()
+    _, scan = _counted_scan(adapter)
+    ps_answer.set(None)
+    async with running_daemon(paths, adapter, scan=scan) as daemon:
+        sent: list[str] = []
+        monkeypatch.setattr(daemon.extensions, "notify", lambda method, params: sent.append(method))
+        await daemon.sweep()
+        assert "sweep.done" in sent

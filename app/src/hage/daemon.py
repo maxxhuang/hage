@@ -262,7 +262,6 @@ REPLAY_SCANS = 10
 # How long a session's missing file is looked for again, and how many sessions are kept.
 READ_PATH_MISS_SECONDS = 5.0
 READ_PATHS_KEPT = 4096
-_NOT_HELD = object()
 # The version and update notices that a ping or `session.list` carries, checked off the loop. The
 # check stats the package and reads the install record: on the loop, a replay's GIL stalls it (#730).
 NOTICE_REFRESH = 5.0
@@ -1130,9 +1129,7 @@ class _ExtensionCore:
     def __init__(self, daemon: Daemon) -> None:
         self._d = daemon
 
-    async def warm_read_paths(self, ref: str | None) -> None:
-        if ref is None:
-            return
+    async def warm_read_paths(self, ref: str) -> None:
         try:
             row = self._d.store.resolve(ref)
         except UnknownSession, AmbiguousSessionPrefix:
@@ -1379,7 +1376,7 @@ class _FeedCore:
         if row is None or row.agent_type not in self._d.adapters:
             return None
         adapter = self._d.adapters[row.agent_type]
-        transcript, path = await asyncio.to_thread(_locate, adapter, row)
+        transcript, path = await asyncio.to_thread(_locate_files, adapter, row)
         if transcript and not row.transcript_path:
             self.store.set_transcript(session_id, transcript)
         return (adapter, path) if path else None
@@ -1413,8 +1410,9 @@ def _store_of(adapter: Any, row: Any) -> str | None:
     return adapter.read_path_for(row.agent_session_id)
 
 
-def _locate(adapter: Any, row: Any) -> tuple[str | None, str | None]:
-    """The row's transcript, else its read path. Reads the agent's files: runs off the loop."""
+def _locate_files(adapter: Any, row: Any) -> tuple[str | None, str | None]:
+    """The row's transcript and its read path: the transcript, else the agent's store. Reads the
+    agent's files: runs off the loop."""
     transcript = _transcript_of(adapter, row)
     return transcript, transcript or _store_of(adapter, row)
 
@@ -2017,66 +2015,20 @@ class Daemon:
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
             adopted: list[str] = []
             roots = self._matching_roots()
-            if not scanned["read"]:
-                # Not read, so no process is known to be gone: liveness stays as it was.
-                for agent_type, found in scanned["enumerated"]:
-                    self._adopt(agent_type, found, now, adopted, roots)
-                return {
-                    "adopted": adopted,
-                    "live": len(self.live_pids),
-                    "unattributed": self.unattributed,
-                    "sweptAt": now,
-                    "since": cutoff,
-                }
-            live: dict[str, int] = {}
-            second: dict[str, int] = {}
-            no_terminal: set[str] = set()
-            terminal_pids: dict[str, int] = {}
-            for agent_type, found, pid in scanned["recognized"]:
-                row = self._adopt(agent_type, found, now, adopted, roots)
-                if row is None:
-                    continue
-                if found.terminal == "view":
-                    terminal_pids[row.session_id] = pid
-                elif self._drives(row) and pid not in scanned["own"]:
-                    second[row.session_id] = pid
-                else:
-                    live[row.session_id] = pid
-                    if found.terminal == "none":
-                        no_terminal.add(row.session_id)
-            self.second_writers = second
-            self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
-            self.pid_starts = scanned["starts"]
+            # Without a read of the process table no process is known to be gone, so the
+            # pid-based steps keep what the last read said.
+            read = scanned["read"]
+            live = self._recognize_running(scanned, now, adopted, roots) if read else {}
             for agent_type, found in scanned["enumerated"]:
                 self._adopt(agent_type, found, now, adopted, roots)
-
-            for r in self.store.list():
-                # A transcript is written only after the process started.
-                gone = r.session_id in self.live_pids or r.transcript_path
-                if gone and r.session_id not in live and r.session_id not in self.held_pids:
-                    if r.session_id in self.live_pids:
-                        self._process_ended(r.session_id)
-                    else:
-                        self._ended_elsewhere(r.session_id)
-            self.live_pids = {}
-            for session_id, pid in live.items():
-                self._live(session_id, pid)
-            await self._continued_elsewhere()
-            # A process below the daemon is tracked, or a helper of one that is (#418).
-            known = set(self.held_pids.values()) | scanned["own"]
-            self.unattributed = {}
-            for agent_type, pid in scanned["unattributed"]:
-                if pid not in known:
-                    self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
+            if read:
+                await self._reconcile_running(live, scanned)
             self.swept_at = now
             self.extensions.notify(
-                "sweep.done", {"adopted": adopted, "live": len(live), "sweptAt": now}
+                "sweep.done", {"adopted": adopted, "live": len(self.live_pids), "sweptAt": now}
             )
-            live_now = set(live) | set(self.live)
-            self.turns.sweep(
-                self._turn_targets(live_now),
-                live_now,
-            )
+            live_now = set(self.live_pids) | set(self.live)
+            self.turns.sweep(self._turn_targets(live_now), live_now)
             self._read_reported_models()
             self.feed.tick(self.live_sessions())
             # Last: its await lets a pid exit land, and the steps above use this sweep's scan.
@@ -2085,11 +2037,57 @@ class Daemon:
                 log.info("adopted %d foreign session(s)", len(adopted))
             return {
                 "adopted": adopted,
-                "live": len(live),
+                "live": len(self.live_pids),
                 "unattributed": self.unattributed,
                 "sweptAt": now,
                 "since": cutoff,
             }
+
+    def _recognize_running(
+        self, scanned: dict[str, Any], now: float, adopted: list[str], roots: dict[str, list[str]]
+    ) -> dict[str, int]:
+        """Adopts the sessions of the processes `ps` listed. Returns those that run and are
+        not a second writer; sets the other writers, and the terminal each one shows."""
+        live: dict[str, int] = {}
+        second: dict[str, int] = {}
+        no_terminal: set[str] = set()
+        terminal_pids: dict[str, int] = {}
+        for agent_type, found, pid in scanned["recognized"]:
+            row = self._adopt(agent_type, found, now, adopted, roots)
+            if row is None:
+                continue
+            if found.terminal == "view":
+                terminal_pids[row.session_id] = pid
+            elif self._drives(row) and pid not in scanned["own"]:
+                second[row.session_id] = pid
+            else:
+                live[row.session_id] = pid
+                if found.terminal == "none":
+                    no_terminal.add(row.session_id)
+        self.second_writers = second
+        self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
+        self.pid_starts = scanned["starts"]
+        return live
+
+    async def _reconcile_running(self, live: dict[str, int], scanned: dict[str, Any]) -> None:
+        for r in self.store.list():
+            # A transcript is written only after the process started.
+            gone = r.session_id in self.live_pids or r.transcript_path
+            if gone and r.session_id not in live and r.session_id not in self.held_pids:
+                if r.session_id in self.live_pids:
+                    self._process_ended(r.session_id)
+                else:
+                    self._ended_elsewhere(r.session_id)
+        self.live_pids = {}
+        for session_id, pid in live.items():
+            self._live(session_id, pid)
+        await self._continued_elsewhere()
+        # A process below the daemon is tracked, or a helper of one that is (#418).
+        known = set(self.held_pids.values()) | scanned["own"]
+        self.unattributed = {}
+        for agent_type, pid in scanned["unattributed"]:
+            if pid not in known:
+                self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
 
     def _scan(self, cutoff: float | None) -> dict[str, Any]:
         """Everything that touches the world and nothing that touches the store."""
@@ -7323,26 +7321,26 @@ class Daemon:
         again after a while. `look=False` reads only what is found already (#780 concern 30)."""
         if row.transcript_path:
             return row.transcript_path
-        held = self._held_read_path(row)
-        if held is not _NOT_HELD:
-            return held
+        held, path = self._held_read_path(row)
+        if held:
+            return path
         if not look:
             return None
         at = time.monotonic()
         return self._remember_read_path(row, self._look_for(row), at)
 
-    def _held_read_path(self, row: Any) -> Any:
-        """The read path already found for the row, or `_NOT_HELD`: a found path while its file
-        is there, a miss for `READ_PATH_MISS_SECONDS`."""
+    def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
+        """Whether a read path is held for the row, and it: a found path while its file is there,
+        or a miss (None) for `READ_PATH_MISS_SECONDS`."""
         held = self._read_paths.get((row.agent_type, row.agent_session_id))
         if held is None:
-            return _NOT_HELD
+            return False, None
         path, at = held
         if path is not None and os.path.exists(store_file(path)):
-            return path
+            return True, path
         if path is None and time.monotonic() - at < READ_PATH_MISS_SECONDS:
-            return None
-        return _NOT_HELD
+            return True, None
+        return False, None
 
     def _look_for(self, row: Any) -> str | None:
         """The file the agent names for the row. Reads the agent's files: runs off the loop."""
@@ -7358,7 +7356,7 @@ class Daemon:
     async def _warm_read_paths(self, rows: list[Any]) -> None:
         """Looks for the files of the rows whose read path is not known yet, in a thread, so
         the loop's `_read_path` finds them held (#1062, concern 30)."""
-        todo = [r for r in rows if not r.transcript_path and self._held_read_path(r) is _NOT_HELD]
+        todo = [r for r in rows if not r.transcript_path and not self._held_read_path(r)[0]]
         if not todo:
             return
         at = time.monotonic()

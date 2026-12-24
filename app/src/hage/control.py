@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -71,25 +72,28 @@ def spawn_detached(command: list[str], log: Path) -> None:
         )
 
 
+async def _answers_in_time(step: Callable[[], Awaitable[None]]) -> bool:
+    try:
+        async with asyncio.timeout(CALLER_WAIT):
+            await step()
+    except TimeoutError:
+        return False
+    return True
+
+
 async def _granted(paths: Paths, caller_facts: CallerFacts, method: str) -> bool:
     """Asks the daemon whether this caller may run the verb. A caller is checked only when a
     daemon runs: with none, no agent session can be running. False when no answer comes in time."""
-    try:
-        async with asyncio.timeout(CALLER_WAIT):
-            if await ping(paths) is not None:
-                await _caller_check(paths, caller_facts, method)
-    except TimeoutError:
-        return False
-    return True
+
+    async def step() -> None:
+        if await ping(paths) is not None:
+            await _caller_check(paths, caller_facts, method)
+
+    return await _answers_in_time(step)
 
 
 async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) -> bool:
-    try:
-        async with asyncio.timeout(CALLER_WAIT):
-            await _caller_check(paths, caller_facts, method)
-    except TimeoutError:
-        return False
-    return True
+    return await _answers_in_time(lambda: _caller_check(paths, caller_facts, method))
 
 
 def _unanswered(command: str) -> int:
@@ -103,8 +107,8 @@ def _unanswered(command: str) -> int:
 
 async def _caller_check(paths: Paths, caller_facts: CallerFacts, method: str) -> None:
     client = await Client.connect(paths)
-    client.facts = await caller_facts(client)
     try:
+        client.facts = await caller_facts(client)
         await client.call(method)
     finally:
         await client.close()

@@ -20,6 +20,20 @@ from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_ch
 from hage.cli import _main
 from hage.client import ping
 
+CALLER_CHECK_ANSWERS = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
+
+
+async def never_answers_the_caller_check(paths, answers: dict) -> asyncio.Server:
+    """A daemon that answers each method but `control.daemon`, so the caller check times out."""
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] != "control.daemon":
+                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+                await writer.drain()
+
+    return await asyncio.start_unix_server(daemon, path=str(paths.socket))
+
 
 def sigterm_daemon(monkeypatch, d) -> list[tuple[int, str]]:
     """`stop_process` sends SIGTERM to the in-process daemon: its own handler ends `serve`."""
@@ -591,21 +605,11 @@ async def test_daemon_stop_is_refused_when_the_daemon_never_answers_the_caller_c
     paths, monkeypatch, capsys
 ):
     signalled = []
-    answers = {
-        "daemon.ping": {"pid": 4242},
-        "agent.sessionEnv": {"names": []},
-        "update.status": {"supervisor": None},
-    }
-
-    async def daemon(reader, writer):
-        while (message := await jsonrpc.read_message(reader)) is not None:
-            if message["method"] != "control.daemon":
-                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
-                await writer.drain()
+    answers = {**CALLER_CHECK_ANSWERS, "update.status": {"supervisor": None}}
 
     monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
     monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: signalled.append(pid))
-    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    server = await never_answers_the_caller_check(paths, answers)
     try:
         async with asyncio.timeout(5):
             code = await _main(["--home", str(paths.home), "daemon", "stop"])
@@ -620,16 +624,8 @@ async def test_daemon_stop_is_refused_when_the_daemon_never_answers_the_caller_c
 async def test_daemon_start_is_refused_when_the_daemon_never_answers_the_caller_check(
     paths, fake_launch_agent, monkeypatch, capsys
 ):
-    answers = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
     monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
-
-    async def daemon(reader, writer):
-        while (message := await jsonrpc.read_message(reader)) is not None:
-            if message["method"] != "control.daemon":
-                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
-                await writer.drain()
-
-    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    server = await never_answers_the_caller_check(paths, CALLER_CHECK_ANSWERS)
     try:
         async with asyncio.timeout(5):
             code = await _main(["--home", str(paths.home), "daemon", "start"])

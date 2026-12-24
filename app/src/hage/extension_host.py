@@ -902,10 +902,15 @@ class Backend:
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]:
         self._serving()
         api = self.reg.manifest.api
-        return [
-            session_form_for(api, f)
-            for f in self.host.on_loop_warmed(session_id, lambda core: core.sessions(session_id))
-        ]
+
+        def listed(core: Core) -> list[dict[str, Any]]:
+            return core.sessions(session_id)
+
+        if session_id is None:
+            found = self.host.on_loop(listed)
+        else:
+            found = self.host.on_loop_warmed(session_id, listed)
+        return [session_form_for(api, f) for f in found]
 
     def resolve(self, handle: str) -> dict[str, Any]:
         self._serving()
@@ -1935,25 +1940,13 @@ class ExtensionHost:
     def in_loop_thread(self) -> bool:
         return threading.get_ident() == self._loop_thread
 
-    def on_loop_warmed(self, ref: str | None, fn: Callable[[Core], Any]) -> Any:
-        """`on_loop(fn)`, after the files of the sessions `ref` names are looked for off the loop."""
-        if self.core is None or self.loop is None:
+    def on_loop_warmed(self, ref: str, fn: Callable[[Core], Any]) -> Any:
+        """`on_loop(fn)`, after the files of the session `ref` names are looked for off the loop."""
+        if self.core is None:
             raise NotInDaemon("only in the daemon")
-        if self.in_loop_thread():
-            return fn(self.core)
-        core = self.core
-
-        async def run() -> Any:
-            await core.warm_read_paths(ref)
-            return fn(core)
-
-        made = run()
-        try:
-            future = asyncio.run_coroutine_threadsafe(made, self.loop)
-        except RuntimeError:
-            made.close()
-            raise NotInDaemon("the daemon has stopped") from None
-        return future.result(RPC_TIMEOUT)
+        if not self.in_loop_thread():
+            self.on_core_async(lambda core: core.warm_read_paths(ref))
+        return self.on_loop(fn)
 
     def on_loop(self, fn: Callable[[Core], Any]) -> Any:
         """Run `fn(core)` on the event loop, where the store lives, and wait for it."""
