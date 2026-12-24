@@ -257,7 +257,11 @@ verdict S5 "$([[ "$switched" == "hvfake/second variant=high" ]] && echo 1)" "sto
 
 adopt "$SID" B
 "$VH" hage skills "$HID" > "$OUT/B-skills.txt" 2>&1; "$VH" hage skills "$HID" --json > "$OUT/B-skills.json" 2>&1
-human=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); rows=d if isinstance(d, list) else d.get("skills", d.get("uses", [])); print(",".join(f"{u.get(\"name\")}:{u.get(\"origin\")}" for u in rows))' "$OUT/B-skills.json" 2>/dev/null)
+human=$(python3 - "$OUT/B-skills.json" <<'PY2'
+import json, sys
+print(",".join("%s:%s" % (u.get("name"), u.get("origin")) for u in json.load(open(sys.argv[1]))["skills"]))
+PY2
+)
 verdict H4 "$([[ "$human" == "probe-skill:human" ]] && echo 1)" "hage skills $HID --json gives \"$human\" (expect probe-skill:human, one use)"
 python3 - "$OUT/B-ls.json" "$SID" > "$OUT/B-reported.txt" <<'PY2'
 import json, sys
