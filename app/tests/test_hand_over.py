@@ -514,6 +514,30 @@ async def test_a_move_beside_a_viewed_shared_writer_still_refuses_a_second_termi
         await other.wait()
 
 
+async def test_take_over_beside_a_second_terminal_refuses_with_no_signal(
+    paths, live_pid, monkeypatch
+):
+    adapter, table = FakeAdapter(), Table()
+    other = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with running_daemon(paths, adapter, scan=table):
+            row = await _terminal(paths, adapter, table, live_pid)
+            adapter.processes[other.pid] = _found(other.pid)
+            table.handles.append(ProcessHandle(pid=other.pid, argv=("fake",)))
+            with (
+                signals_noted(monkeypatch) as signals,
+                pytest.raises(RemoteError, match=f"also written by process {other.pid}"),
+            ):
+                await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+            assert signals == []
+            assert adapter.resumed == []
+            assert (await _row(paths, row["sessionId"]))["liveness"] != "exited-clean"
+    finally:
+        other.kill()
+        await other.wait()
+    assert _running(live_pid)
+
+
 async def test_the_pane_start_of_a_hand_over_never_runs_on_the_daemon_loop(paths, live_pid):
     """opencode's `pane_start` may open hage's store to learn where a session lives."""
     adapter, table = FakeAdapter(), Table()
