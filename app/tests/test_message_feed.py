@@ -472,7 +472,7 @@ async def test_a_poke_after_the_feed_closes_does_nothing(paths, tmp_path, caplog
     assert "Traceback" not in caplog.text
 
 
-def test_a_driven_session_is_read_from_its_adapters_transcript_before_a_sweep(tmp_path):
+async def test_a_driven_session_is_read_from_its_adapters_transcript_before_a_sweep(tmp_path):
     rollout = tmp_path / "rollout.jsonl"
     rollout.write_text("")
 
@@ -489,5 +489,5 @@ def test_a_driven_session_is_read_from_its_adapters_transcript_before_a_sweep(tm
         get=lambda sid: row, set_transcript=lambda sid, path: saved.update({sid: path})
     )
     core = _FeedCore(SimpleNamespace(store=store, adapters={"codex": adapter}))
-    assert core.transcript("s_1") == (adapter, str(rollout))
+    assert await core.transcript("s_1") == (adapter, str(rollout))
     assert saved == {"s_1": str(rollout)}

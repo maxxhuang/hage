@@ -190,12 +190,12 @@ do). Some concerns have their own checklist or map; the action then points to it
   at `$COLUMNS` even with no terminal.
   A full-table `ps` read (`-A`, `-ax`, `-e`) that exits non-zero can leave out live processes,
   even when it printed rows. A reader that acts on a process being absent (drops a record, finds
-  a process unused) treats that read as failed (#1001, #1008), and so do `discovery.table()` and
-  `web/retention.py` `process_table` (#1018). `discovery.sweep()`, `processes()` and `parents()`
-  do not yet: they still read the rows of a cut read, and an empty list when `ps` does not run.
+  a process unused) treats that read as failed (#1001, #1008): it returns None, and its caller
+  skips the absence step. So do `discovery.table()` and `web/retention.py` `process_table`
+  (#1018), and `discovery.sweep()`, `processes()` and `parents()` (#1063).
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`; partly manual
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
@@ -605,7 +605,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   daemon loop's thread, as `test_the_version_check_never_runs_on_the_daemon_loop` does. hage
   web's loop, the Toad app and `hage acp-proxy` follow the same rule: the open trace (#742)
   writes from a thread (`test_hage_web_writes_the_trace_off_its_event_loop`).
-- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_opencode_session.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
+- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_opencode_session.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_read_path_off_loop.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
 - **Paths**: `app/src/hage/daemon.py`, `app/src/hage/web/__init__.py`, `app/src/hage/extensions/*/daemon.py`, `app/src/hage/extensions/*/jobs.py`, `app/src/hage/version_check.py`, `app/src/hage/update_check.py`
 
 ### 31. Fleet row changes arrive by an event

@@ -520,6 +520,11 @@ def test_the_daemon_check_suggests_no_daemon_and_writes_nothing(tmp_path):
     assert codex_daemon_found(str(tmp_path / "link"), running).state == "broken"
 
 
+def test_the_daemon_check_is_unknown_when_ps_does_not_answer(tmp_path):
+    found = codex_daemon_found(str(tmp_path), None)
+    assert (found.state, found.reason) == ("unknown", "`ps` did not answer")
+
+
 def test_no_index_and_no_state_db_is_no_title_and_no_error(tmp_path):
     (tmp_path / "state_5.sqlite").write_text("not a database")
     assert CodexAdapter(home=str(tmp_path)).reported_title(ID) is None
