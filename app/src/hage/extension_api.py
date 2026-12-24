@@ -72,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 134
+API_LEVEL = 135
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
