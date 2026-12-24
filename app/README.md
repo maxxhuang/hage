@@ -793,9 +793,9 @@ the next sweep, clears the mark when the conversation was written after the stop
 stopped agent still writes (its resume linger and 3 s). For an agent that keeps every session in
 one store, only a write by that session counts, not one by another session of the store. A start
 clears it before it resumes anything, so `hage update` does not resume such a session. After a
-crash, the mark is dated at the last sweep's heartbeat (the lock file's mtime, touched about every
-minute) plus up to two minutes, so a conversation written more than about two minutes after that
-heartbeat clears it at the next start, and an idle one keeps it. `hage ls` counts them;
+crash, the mark is dated at the last heartbeat (the daemon touches its lock file every 15 s), so a
+conversation written more than about 30 s after that heartbeat clears it at the next start, and an
+idle one keeps it. `hage ls` counts them;
 `hage ls --interrupted` lists them and `hage resume --interrupted` resumes them. hage web shows
 them as one problem in **Needs you** (see "The browser view"), with **Resume all** and a **×** that
 is the store's dismiss (the mark goes, for `hage ls` too), and keeps them in view in every span;

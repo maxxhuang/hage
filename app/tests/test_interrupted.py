@@ -162,23 +162,55 @@ async def test_a_write_at_the_crash_keeps_the_mark_after_a_quiet_session(paths: 
         json.dumps(header) + "\n" + json.dumps(event) + "\n"
     )
     os.utime(paths.lock, (heartbeat, heartbeat))
-    os.utime(transcript, (heartbeat + 60, heartbeat + 60))
+    os.utime(transcript, (heartbeat + 10, heartbeat + 10))
 
     async with running_daemon(paths, adapter):
         assert (await _row(paths, sid))["interrupted"] is not None
 
 
-async def test_a_sweep_tick_touches_the_lock(paths: Paths, monkeypatch):
-    monkeypatch.setattr("hage.daemon.SWEEP_INTERVAL", 0.05)
+async def test_a_write_more_than_two_heartbeats_after_the_last_one_clears_the_crash_mark(
+    paths: Paths, tmp_path
+):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid = await _new(paths)
+        transcript = tmp_path / "late.jsonl"
+        transcript.write_text("{}\n")
+        d.store.set_transcript(sid, str(transcript))
+        d.live.clear()
+
+    heartbeat = time.time() - 600
+    os.utime(paths.lock, (heartbeat, heartbeat))
+    os.utime(transcript, (heartbeat + 60, heartbeat + 60))
+
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, sid))["interrupted"] is None
+
+
+async def test_the_heartbeat_touches_the_lock_while_the_event_loop_is_blocked(
+    paths: Paths, monkeypatch
+):
+    monkeypatch.setattr("hage.daemon.HEARTBEAT_INTERVAL", 0.05)
     adapter = FakeAdapter()
     async with running_daemon(paths, adapter):
         old = time.time() - 600
         os.utime(paths.lock, (old, old))
-        for _ in range(500):
-            if paths.lock.stat().st_mtime > old + 1:
-                break
-            await asyncio.sleep(0.01)
+        time.sleep(0.3)  # blocks the loop: only the heartbeat thread can touch the lock
         assert paths.lock.stat().st_mtime > old + 1
+
+
+async def test_the_heartbeat_stops_with_the_daemon(paths: Paths, monkeypatch):
+    monkeypatch.setattr("hage.daemon.HEARTBEAT_INTERVAL", 0.05)
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        beat = d._heartbeat
+        assert beat is not None and beat.is_alive()
+    beat.join(2)
+    assert not beat.is_alive()
+    old = time.time() - 600
+    os.utime(paths.lock, (old, old))
+    await asyncio.sleep(0.2)
+    assert paths.lock.stat().st_mtime == old
 
 
 async def test_a_lock_that_cannot_be_touched_does_not_stop_the_daemon(paths: Paths):

@@ -157,7 +157,7 @@ prompt, a `session_info_update` with an automatic `title` comes (1 to 2 s), also
   [M]. So "agent stream after a resume, before any prompt" is none; every frame before the
   reply is replay (hage's `AcpClient.replaying` covers it).
 - Load with another cwd works; `meta.json` keeps the first cwd [M].
-- Load in a new process right after a `SIGKILL` of the old one works [M]: resume linger 0 s.
+- Load in a new process right after a `SIGKILL` of the old one works [M]. Resume linger 2.5 s (#1048).
 - Unknown id, an id with no `store.db`, or a CLI chat id: `-32602` with
   `data.message` `Session "<id>" not found` [M].
 - `session/list {cwd?}` returns `{sessionId, cwd, title, updatedAt}` for every ACP session with
@@ -393,7 +393,7 @@ Measured with a hooks file that logs each event [M]:
 | Create, prompt, cancel, resume | yes: `session/new`, `session/prompt`, `session/cancel`, `session/load` (replay before the reply). No `session/resume` [M] |
 | Prompt during a turn | cancels the running turn; no queue, no steer [M] |
 | Modes | `--force` before `acp` = no asks; default = asks; `plan`/`ask` by `session/set_mode`. `--auto-review`, `--sandbox`, `--mode` have no effect [M] |
-| Resume linger | 0 s: load in a new process right after a `SIGKILL` works [M] |
+| Resume linger | 2.5 s (#1048): load in a new process right after a `SIGKILL` works [M] |
 | `has_conversation` | first prompt (`store.db`); load before it fails "not found" [M] |
 | Fork | none (`-32601`) [M] |
 | Slash commands | `available_commands_update` after new and load: skills and commands, no input hints [M] |

@@ -372,6 +372,63 @@ async def test_a_steer_waiting_for_the_turn_id_does_not_wait_for_codex_to_exit(
     assert await turn == "cancelled"
 
 
+async def test_a_steer_waiting_for_the_turn_id_ends_when_codex_exits(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setenv("FAKE_CODEX_EXIT_AFTER_TURN_START", "0.3")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    steer = asyncio.ensure_future(session.steer("early"))
+    started = time.monotonic()
+    assert await asyncio.wait_for(steer, 4) is False
+    assert time.monotonic() - started < 2.5
+    with pytest.raises(OperationUnavailable):
+        await turn
+    await session.stop()
+
+
+async def test_a_cancel_waiting_for_the_turn_id_ends_when_codex_exits(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setenv("FAKE_CODEX_EXIT_AFTER_TURN_START", "0.3")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    cancel = asyncio.ensure_future(session.cancel())
+    started = time.monotonic()
+    assert await asyncio.wait_for(cancel, 4) == []
+    assert time.monotonic() - started < 2.5
+    with pytest.raises(OperationUnavailable):
+        await turn
+    await session.stop()
+
+
+async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_dies_first(
+    tmp_path, requests, monkeypatch
+):
+    """The exit reader can clear the pending turn/start before it is sent: the turn never gets
+    an id, and only the die path can end the steer's wait."""
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    steer = asyncio.ensure_future(session.steer("early"))
+    await asyncio.sleep(0.05)
+    started = time.monotonic()
+    session._die("codex app-server exited with code 3")
+    assert await asyncio.wait_for(steer, 4) is False
+    assert time.monotonic() - started < 2.5
+    with pytest.raises(OperationUnavailable):
+        await turn
+    await session._end()
+
+
 # -- the gate ------------------------------------------------------------------------
 
 
