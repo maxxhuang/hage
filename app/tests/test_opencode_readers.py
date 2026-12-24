@@ -210,6 +210,20 @@ def test_a_session_with_no_model_anywhere_reports_nothing(db):
     assert reported(db) is None
 
 
+def test_a_store_with_no_model_column_reports_nothing_and_still_warns_of_a_real_break(
+    db, caplog
+):
+    db.session(SID)
+    turn(db, 1, "go", call("todowrite", todos(("a", "pending")), "c1"))
+    db.db.execute("alter table session_v2 drop column model")
+    adapter = adapter_of(db)
+    assert newest_reported_in(adapter.records_backwards(path_of(db)), adapter.reported_model) is None
+    assert "not read" not in caplog.text
+    db.db.execute("update session_part set data = 'not json'")
+    assert adapter.plan(path_of(db), SID) is None
+    assert "not read" in caplog.text
+
+
 def test_a_store_that_cannot_be_read_gives_nothing_and_raises_nothing(tmp_path):
     from hage.extensions.opencode.adapter import OpencodeAdapter
 
