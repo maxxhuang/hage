@@ -496,7 +496,7 @@ body.docked .top,body.docked .wrap{margin-left:28px;margin-right:0;width:calc(10
 
 /* a narrow window: every placement becomes a bottom sheet */
 @media (max-width:900px){
-  .ctx:not(.ctx-inline){top:auto !important;left:0 !important;right:var(--xside-w,0px);bottom:0;width:auto;
+  .ctx:not(.ctx-inline){top:auto !important;left:0 !important;right:var(--xside-w,0px);bottom:0;width:auto;max-width:none;
     max-height:55vh;border-radius:var(--r-l) var(--r-l) 0 0}
   .ctx-anchored::before{display:none}
   body.docked .top,body.docked .wrap{margin:0 auto;width:calc(100vw - 32px)}
@@ -761,7 +761,7 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 :root[data-layout="glass"] .wrap{padding-top:6px}
 
 /* ---- Three panes: a sidebar, the list, and an inspector that slides in from the right ---- */
-:root[data-layout="panes"]{--side:276px}
+:root[data-layout="panes"]{--side:276px;--panel-room:calc(100vw - var(--side) - var(--xside-w,0px) - 320px)}
 :root[data-layout="panes"] #root{margin-left:var(--side);margin-right:var(--ctx-room,0px)}
 :root[data-layout="panes"] .side{position:fixed;z-index:70;left:0;top:0;bottom:0;width:var(--side);overflow:auto;
   padding:18px 12px 32px;display:flex;flex-direction:column;gap:6px;
@@ -799,10 +799,14 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 :root[data-layout="panes"] .legend{margin-top:4px;padding-top:8px;font-size:11.5px}
 :root[data-layout="panes"] .legend-keys{gap:4px 16px}
 /* the inspector: full height on the right; #root's right margin follows it frame by frame */
-:root[data-layout="panes"] .ctx-docked{width:min(420px,calc(100vw - var(--side) - var(--xside-w,0px) - 320px));border-radius:0;padding-top:8px;background:var(--glass-thick)}
-:root[data-layout="panes"] .ctx-docked.panel-wide{width:min(var(--conv-w,980px),calc(100vw - var(--side) - var(--xside-w,0px) - 320px))}
+:root[data-layout="panes"] .ctx-docked{width:max(320px,min(420px,var(--panel-room)));border-radius:0;padding-top:8px;background:var(--glass-thick)}
+:root[data-layout="panes"] .ctx-docked.panel-wide{width:max(320px,min(var(--conv-w,980px),var(--panel-room)))}
 /* a narrow window makes the inspector a bottom sheet, which takes no width from the list */
-@media (max-width:900px){:root[data-layout="panes"] #root{margin-right:0}}
+@media (max-width:900px){
+  :root[data-layout="panes"] #root{margin-right:0}
+  :root[data-layout="panes"] .ctx-docked{width:auto}
+  :root[data-layout="panes"] .ctx-docked.panel-wide{width:auto}
+}
 
 /* ---- Focus + sheet: a large title, waiting sessions as cards, two-line rows, a bottom sheet ---- */
 /* the Ledger is a reading column; the Constellation takes the window's width */
