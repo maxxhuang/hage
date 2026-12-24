@@ -67,7 +67,13 @@ from .adapters.base import (
     UnsupportedOperation,
     sessions_held,
 )
-from .adapters.models import REPORTED_MODEL, ModelCatalog, newest_reported, reported_update
+from .adapters.models import (
+    REPORTED_MODEL,
+    ModelCatalog,
+    newest_reported,
+    newest_reported_in,
+    reported_update,
+)
 from .adapters.transcripts import DEFAULT_BUDGET, in_flight, summarized
 from .agent_skill import AgentSkill
 from .asks import Asks, NoSuchOption, StandingGrantTooWide
@@ -3743,8 +3749,13 @@ class Daemon:
         if reader is None:
             return
         try:
-            mtime = os.stat(store_file(path)).st_mtime
+            if adapter.member_written_at is not None and store_file(path) != path:
+                mtime = await asyncio.to_thread(adapter.member_written_at, path)
+            else:
+                mtime = os.stat(store_file(path)).st_mtime
         except OSError:
+            return
+        if mtime is None:
             return
         last = self._records_read_at.get(session_id)
         if (last is not None and mtime <= last) or (
@@ -3753,7 +3764,11 @@ class Daemon:
             return
         self._records_read_at[session_id] = mtime
         try:
-            found = await asyncio.to_thread(newest_reported, path, reader)
+            if adapter.records_backwards is None:
+                found = await asyncio.to_thread(newest_reported, path, reader)
+            else:
+                records = adapter.records_backwards
+                found = await asyncio.to_thread(lambda: newest_reported_in(records(path), reader))
         except Exception:
             log.exception("reported model of %s", session_id)
             return

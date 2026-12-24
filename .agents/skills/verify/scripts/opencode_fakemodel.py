@@ -3,7 +3,9 @@
 Usage: opencode_fakemodel.py <logfile> [<marker> ...]. It binds a free port on 127.0.0.1 and
 prints it on the first line of stdout. Rules on the last user message of a request that offers
 tools: `RUN:<cmd>` answers one `shell` tool call; `ASK:` answers one `question` tool call; after a
-tool result it answers `done: <output head>`; any other request gets the text `ok`. Each log line
+tool result it answers `done: <output head>`; `PLAN:` answers a `todowrite` call (two todos, one
+`in_progress`, one `pending`), then a `skill` call for `probe-skill`, then the text `plan done`; any
+other request gets the text `ok`. Each log line
 lists, in `seen`, the markers that the request's system text contains.
 """
 
@@ -34,9 +36,32 @@ def seen_in_system(body):
     return [marker for marker in MARKERS if marker in system]
 
 
+PLAN_TODOS = [
+    {"content": "load probe skill", "status": "in_progress"},
+    {"content": "reply", "status": "pending"},
+]
+
+
+def plan_step(msgs, body):
+    """The scripted call of a `PLAN:` turn, by the tool results since the last user message."""
+    if not body.get("tools"):
+        return None
+    start = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
+    if "PLAN:" not in text_of(msgs[start].get("content") if start >= 0 else ""):
+        return None
+    done = sum(1 for m in msgs[start + 1 :] if m.get("role") == "tool")
+    steps = [
+        ("tool", "todowrite", {"todos": PLAN_TODOS}),
+        ("tool", "skill", {"id": "probe-skill"}),
+    ]
+    return steps[done] if done < len(steps) else ("text", "plan done")
+
+
 def decide(body):
     msgs = body.get("messages", [])
     last = msgs[-1] if msgs else {}
+    if (step := plan_step(msgs, body)) is not None:
+        return step
     if last.get("role") == "tool":
         return ("text", "done: " + text_of(last.get("content"))[:300].replace("\n", " | "))
     users = [m for m in msgs if m.get("role") == "user"]

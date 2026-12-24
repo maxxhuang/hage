@@ -377,7 +377,8 @@ print(json.dumps(p))' "$WORK" "$prompt" "$mode")
     local want_words="-s $oid"; [[ "$auto" == 1 ]] && want_words="--auto -s $oid"
     ok=0; [[ "$words" == "$want_words" ]] && ok=1
     verdict "${id}b" "$ok" "pane process $pid argv: $cmd (no -p$([[ $auto == 1 ]] || echo ', no --auto'))"
-    env_of "$pid" | tr ' ' '\n' | grep -E '^(HAGE_|HERDR_|XDG_DATA_HOME=|HOME=)' | sed 's/^\(HERDR_SOCKET_PATH=\).*/\1<path>/' > "$OUT/$id-tui-env.txt"
+    # Variable names only: an environment value is never written or printed.
+    env_of "$pid" | tr ' ' '\n' | grep -E '^(HAGE_|HERDR_|XDG_DATA_HOME=|HOME=)' | sed 's/=.*//' > "$OUT/$id-tui-env.txt"
     local hits ctl
     hits=$(env_of "$pid" | tr ' ' '\n' | grep -cE '^(HAGE_STARTED|HAGE_SESSION_ID|HAGE_HOME)=')
     ctl=$(env_of "$pid" | tr ' ' '\n' | grep -c '^HERDR_PANE_ID=')

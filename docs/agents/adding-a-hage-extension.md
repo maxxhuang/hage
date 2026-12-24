@@ -906,7 +906,10 @@ Add the point to the host first, in its own commit, then build the extension on 
   loop, so it opens no store.
   An agent that starts child processes records them while its own process lives and ends what is
   left after it exits, each only while its PID, start time and command still match (concern 43).
-  Level 134 adds `AgentAdapter.pane_prompt_on_argv` (`False`: the first prompt of a Herdr pane is
+  Level 134 adds to `hage.agent_api`: `newest_reported_in(records, reader)` (`newest_reported` over
+  records given newest first) and the optional `AgentAdapter.records_backwards(path)`: the records
+  `reported_model` reads, for an agent whose read path is a member of a store, not a JSONL file.
+  Level 135 adds `AgentAdapter.pane_prompt_on_argv` (`False`: the first prompt of a Herdr pane is
   typed by the bridge, never put on argv). The built-in `opencode` sets it (#1021).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)

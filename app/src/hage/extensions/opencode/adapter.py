@@ -64,6 +64,7 @@ from hage.agent_api import (
 from hage.agent_api import hook as hook_check
 
 from . import hook as opencode_hook
+from . import readers as opencode_readers
 from . import session as opencode_session
 from .home import OpencodeHome, process_env
 from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
@@ -664,6 +665,36 @@ class OpencodeAdapter(AgentAdapter):
     def read_path_for(self, agent_session_id: str) -> str | None:
         path = self._store_of(agent_session_id)
         return member_path(path, agent_session_id) if path else None
+
+    reported_model = staticmethod(opencode_readers.reported_model)
+
+    def records_backwards(self, path: str) -> Iterable[dict[str, Any]]:
+        record = self._quietly(path, lambda store, sid, _: store.model_record(sid))
+        return () if record is None else (record,)
+
+    def plan(
+        self, transcript_path: str | None, agent_session_id: str | None = None
+    ) -> dict[str, Any] | None:
+        return self._member_read(transcript_path, agent_session_id, opencode_readers.plan)
+
+    def skills(
+        self, transcript_path: str | None, agent_session_id: str | None = None
+    ) -> list[dict[str, Any]] | None:
+        return self._member_read(transcript_path, agent_session_id, opencode_readers.skill_uses)
+
+    def _member_read(
+        self,
+        transcript_path: str | None,
+        agent_session_id: str | None,
+        read: Callable[[Store, str], Any],
+    ) -> Any:
+        """`read` of a session's rows; None when there is no store, or its format is not read."""
+        path = transcript_path or (
+            self.read_path_for(agent_session_id) if agent_session_id else None
+        )
+        if path is None:
+            return None
+        return self._quietly(path, lambda store, sid, _: read(store, sid))
 
     def member_written_at(self, path: str) -> float | None:
         row = self._quietly(path, lambda store, session_id, _: store.session(session_id))

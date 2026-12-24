@@ -679,10 +679,6 @@ def test_only_a_created_session_has_a_question_tool():
     assert adapter.question_tool("foreign") is None
 
 
-def test_hage_reads_no_reported_model_from_a_store():
-    assert OpencodeAdapter().reported_model is None
-
-
 def test_the_fixture_store_lists_two_sessions_and_leaves_the_subagent_out(tmp_path):
     path = tmp_path / "opencode.db"
     connection = sqlite3.connect(path)
