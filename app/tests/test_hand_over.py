@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import subprocess
 import sys
 import threading
@@ -490,8 +491,9 @@ async def test_a_hand_over_plan_for_a_shared_writer_the_pane_cannot_view_names_t
         row = await _shared(paths, adapter, table, live_pid)
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
         assert (plan["endsNothing"], plan["pid"]) == (False, None)
-        assert f"process {live_pid} writes many sessions" in plan["refused"]
-        with pytest.raises(RemoteError, match=plan["refused"]):
+        assert f"process {live_pid} is a server that a Herdr pane cannot view" in plan["refused"]
+        assert "many sessions" not in plan["refused"]
+        with pytest.raises(RemoteError, match=re.escape(plan["refused"])):
             await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
     assert _running(live_pid)
 

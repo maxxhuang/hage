@@ -437,7 +437,8 @@ async def test_a_private_server_with_no_tui_client_is_never_a_second_view(
         row = await row_when(paths, lambda r: r["live"])
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
         assert (plan["pid"], plan["endsNothing"]) == (None, False)
-        assert "hage never ends it" in plan["refused"]
+        assert f"process {live_pid} is a server that a Herdr pane cannot view" in plan["refused"]
+        assert "many sessions" not in plan["refused"]
         with intercepted_signals(monkeypatch, live_pid) as signals:
             with pytest.raises(RemoteError, match="no known terminal"):
                 await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
@@ -460,7 +461,10 @@ async def test_a_private_server_beside_the_service_still_refuses_the_move(
             row = await row_when(paths, lambda r: r["live"])
             plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
             assert (plan["pid"], plan["endsNothing"]) == (None, False)
-            assert f"process {private.pid}" in plan["refused"]
+            assert (
+                f"process {private.pid} is a server that a Herdr pane cannot view (it holds the session's store)"
+                in plan["refused"]
+            )
             with (
                 intercepted_signals(monkeypatch, live_pid) as to_service,
                 intercepted_signals(monkeypatch, private.pid) as to_private,
