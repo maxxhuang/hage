@@ -895,7 +895,9 @@ def test_a_store_that_is_not_there_gives_no_session(tmp_path):
         (("cat", "/x/opencode"), False),
     ],
 )
-def test_only_a_client_that_names_a_session_or_acp_is_a_live_agent_the_count_cannot_name(argv, is_unnamed_live_agent):
+def test_only_a_client_that_names_a_session_or_acp_is_a_live_agent_the_count_cannot_name(
+    argv, is_unnamed_live_agent
+):
     assert OpencodeAdapter().process_signature.matches(process(9, *argv)) is is_unnamed_live_agent
 
 
