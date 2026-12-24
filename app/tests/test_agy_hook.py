@@ -539,6 +539,13 @@ def deadline(paths, seconds: float) -> None:
     paths.settings.write_text(json.dumps({"askDeadline": {"agy": seconds}}))
 
 
+async def past_the_deadline(paths, d, message: dict):
+    """The hook's reply and its one ask, read from the store once the deadline ended it."""
+    reply = await asyncio.wait_for(call(paths, "hook.permission", message), 2)
+    (ask,) = [a for r in d.store.list() for a in d.store.asks_for_session(r.session_id)]
+    return reply, ask
+
+
 async def test_an_ask_nobody_answers_ends_cancelled_at_its_deadline(paths, adapter) -> None:
     """No decision at the deadline: agy's own policy decides, not agy's hook timeout,
     which denies (#128)."""
@@ -546,11 +553,8 @@ async def test_an_ask_nobody_answers_ends_cancelled_at_its_deadline(paths, adapt
     async with running_daemon(
         paths, adapter, adapters={"agy": AgyAdapter(home=str(paths.home / "agy"))}
     ) as d:
-        asking = asyncio.create_task(call(paths, "hook.permission", run_command()))
-        ask = await first_ask(paths)
-        result = await asyncio.wait_for(asking, 2)
+        result, ended = await past_the_deadline(paths, d, run_command())
         assert result["stdout"] is None
-        ended = d.store.get_ask(ask["askId"])
         assert (ended.state, ended.ended_by, ended.result) == ("cancelled", "policy", None)
         assert ended.note == "no answer in 0.3 s; agy's policy decided"
 
@@ -611,11 +615,9 @@ async def test_a_call_agy_runs_after_the_deadline_records_ran(paths, adapter) ->
     async with running_daemon(
         paths, adapter, adapters={"agy": AgyAdapter(home=str(paths.home / "agy"))}
     ) as d:
-        asking = asyncio.create_task(call(paths, "hook.permission", run_command(7)))
-        ask = await first_ask(paths)
-        await asyncio.wait_for(asking, 2)
+        _, ask = await past_the_deadline(paths, d, run_command(7))
         await call(paths, "hook.permission", event("PostToolUse", 7, "run_command"))
-        ended = d.store.get_ask(ask["askId"])
+        ended = d.store.get_ask(ask.ask_id)
         assert (ended.state, ended.result) == ("cancelled", "ran")
 
 
@@ -626,11 +628,9 @@ async def test_a_turn_that_ends_with_no_post_tool_use_after_the_deadline_records
     async with running_daemon(
         paths, adapter, adapters={"agy": AgyAdapter(home=str(paths.home / "agy"))}
     ) as d:
-        asking = asyncio.create_task(call(paths, "hook.permission", run_command(7)))
-        ask = await first_ask(paths)
-        await asyncio.wait_for(asking, 2)
+        _, ask = await past_the_deadline(paths, d, run_command(7))
         await call(paths, "hook.permission", event("Stop"))
-        ended = d.store.get_ask(ask["askId"])
+        ended = d.store.get_ask(ask.ask_id)
         assert (ended.state, ended.result) == ("cancelled", "unknown")
 
 
