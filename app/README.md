@@ -4026,7 +4026,8 @@ OpenCode's store, made by the model through Code Mode and read for the session t
 when its session is not running: any OpenCode that uses the store fires it. Its end is its own
 `expires_at`, not claude's seven days. A prompt fire is a message in the session; a shell fire
 shows as one fire with the time of its last run. A fork lists none, and a deleted automation leaves
-the list. hage does not mark the turn of a fire as scheduled, and does not show it as a turn. A
+the list. hage does not mark the turn of a fire as scheduled and keeps no turn record for it: its prompt
+and reply show in the conversation, not as a hage turn. A
 paused OpenCode automation reads `ended`, and hage does not offer to cancel it.
 
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.

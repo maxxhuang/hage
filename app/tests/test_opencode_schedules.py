@@ -204,6 +204,17 @@ def test_only_the_newest_fifty_fires_are_kept(owned):
     assert row["fires"][-1]["turnId"] == "msg_aut_c_60"
 
 
+def test_a_busy_automation_does_not_push_out_the_fires_of_another(owned):
+    automation(owned, "aut_c", {"type": "cron", "cron": "* * * * *"}, prompt_action())
+    automation(owned, "aut_d", {"type": "cron", "cron": "0 9 * * *"}, prompt_action())
+    fire(owned, S, "aut_d", 1, T0)
+    for run in range(1, 61):
+        fire(owned, S, "aut_c", run, T0 + run * 1000)
+    rows = {r["id"]: r for r in schedules(owned)}
+    assert rows["aut_d"]["fires"] == [{"at": T0 / 1000, "turnId": "msg_aut_d_1"}]
+    assert len(rows["aut_c"]["fires"]) == 50
+
+
 def test_a_shell_fire_has_no_message_so_last_run_at_is_the_one_fire(owned):
     automation(
         owned,
