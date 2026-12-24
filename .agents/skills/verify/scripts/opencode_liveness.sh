@@ -176,8 +176,9 @@ print(", ".join(f"{k}={r.get(k)!r}" for k in ("live", "noTerminal", "liveness", 
 PY
 }
 
-# Sweeps until the row's state is what `want` asks (live: exactly "live, no terminal"; notlive: a
-# row whose state does not start with "live"), or the wait ends. `hold` is a condition that must
+# Sweeps until the row's state is what `want` asks (live: exactly "live, no terminal"; viewed:
+# exactly "live", a live row with a client as its terminal; notlive: a row whose state does not
+# start with "live"), or the wait ends. `hold` is a condition that must
 # stay true while it polls (the turn still busy), so a slow sweep cannot pass on a later state.
 check() {
   local id="$1" step="$2" sid="$3" want="$4" limit="$5" hold="${6:-true}" n=0 ok=0
@@ -187,6 +188,7 @@ check() {
     sweep_and_read "$id" "$sid" "$n"
     case "$want" in
       live) [[ "$STATE" == "live, no terminal" ]] && ok=1 ;;
+      viewed) [[ "$STATE" == live ]] && ok=1 ;;
       notlive) [[ "$STATE" != "(no row)" && "$STATE" != live* ]] && ok=1 ;;
     esac
     (( ok )) && break
@@ -198,6 +200,7 @@ check() {
   fields=$(row_fields "$id" "$sid")
   label="$step: $sid expected not live"
   [[ $want == live ]] && label="$step: $sid expected \"live, no terminal\""
+  [[ $want == viewed ]] && label="$step: $sid expected \"live\" (its -s client is the terminal)"
   if (( ok )); then
     echo "PASS $id $label; hage ls state \"$STATE\" ($fields)"
   else
@@ -372,7 +375,7 @@ if (( $(shell_calls) > SHELLS )) && alive "$RUN_F2"; then
   record_tree "$RUN_F2"
   say "F: the service took the prompt into $SID_F; writers: $(store_writers | tr '\n' ' '); $(store_row "$SID_F" | tr '\n' ' ')"
   { ps -ww -A -o pid=,ppid=,command= | awk -v a="$RUN_F2" -v s="$SERVICE_PID" '$1==a || $2==a || $1==s || $2==s'; } > "$OUT/F-processes.txt"
-  check F3 "the session continued in the service without the plugin" "$SID_F" live "$LIVE_WAIT" \
+  check F3 "the session continued in the service without the plugin" "$SID_F" viewed "$LIVE_WAIT" \
     '[[ "$(store_state "$SID_F")" == busy ]] && alive $RUN_F2'
   wait_for "! alive $RUN_F2" 60 || setup_fail "the continued turn F did not end"
   wait "$RUN_F2"; say "F: continued run client exited $?"; RUN_F2=""
