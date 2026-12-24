@@ -1530,7 +1530,8 @@ async def spawn_in_pane(b, **params) -> httpx2.Response:
 
 async def settled(b: httpx2.AsyncClient) -> None:
     """The pane start runs on after the spawn reply; wait for it to end."""
-    await asyncio.gather(*list(b.pane_starts))
+    async with asyncio.timeout(10):
+        await asyncio.gather(*list(b.pane_starts))
 
 
 async def session_rows(paths: Paths) -> list[dict]:

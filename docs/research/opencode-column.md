@@ -421,9 +421,9 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
     child up.
 - **Skill uses [M]**: tool `skill`, input `{"id":"probe-skill"}`, result
   `<skill_content name="probe-skill">…Base directory for this skill: <folder>…`. The project
-  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`. A person's pick (the TUI's `@`/`/`
-  skill pick, or `POST /api/session/{id}/prompt` with `skills:[{id, mention?}]`) makes no
-  separate row: the `user` message holds `skills:[{id, name, text, mention?}]`. The experimental
+  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`. A person's pick sent with
+  `POST /api/session/{id}/prompt` and `skills:[{id, mention?}]` makes no separate row (the TUI's
+  pick sends the same list, from its client code; the TUI was not driven): the `user` message holds `skills:[{id, name, text, mention?}]`. The experimental
   `POST /api/experimental/session/{id}/skill` (`{id, resume}`) writes a `skill` message
   `{time, skill, name, text}`. `opencode run "/probe-skill"` is plain text (measured
   2026-12-25, hage #1093).

@@ -452,7 +452,8 @@ class Store:
         message's `skills` and from a `skill` message."""
         rows = self._rows(
             "select seq, type, data, time_created from session_message"
-            " where session_id = ? and type in ('user', 'skill') order by seq",
+            " where session_id = ? and (type = 'skill' or (type = 'user'"
+            " and json_type(data, '$.skills') = 'array')) order by seq",
             session_id,
         )
         picks = []

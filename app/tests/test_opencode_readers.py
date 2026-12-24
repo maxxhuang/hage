@@ -147,6 +147,16 @@ def test_a_skill_a_person_picks_on_a_user_message_is_a_human_use_in_its_turn(db)
     assert found[0]["at"] == (T0 + 10_000) / 1000
 
 
+def test_each_skill_of_a_users_list_is_a_human_use(db):
+    db.session(SID)
+    pick(db, "u1", "/a /b go", [named("a"), named("b")], T0 + 10_000)
+    turn(db, 1, None, call("skill", {"id": "b"}, "c1"))
+    assert [(u["name"], u["origin"], u["turn"]) for u in skills(db)] == [
+        ("a", "human", 0),
+        ("b", "human", 0),
+    ]
+
+
 def test_a_skill_message_is_a_human_use_in_its_turn(db):
     db.session(SID)
     turn(db, 1, "go")
@@ -242,7 +252,13 @@ def test_a_model_switched_message_after_an_assistant_message_is_the_reported_mod
 def test_an_assistant_message_after_a_switch_is_the_reported_model_again(db):
     db.session(SID)
     said(db, "m1", "model-switched", {"id": "sonnet", "providerID": "claude-agent"}, T0 + 1000)
-    said(db, "a1", "assistant", {"id": "haiku", "providerID": "claude-agent"}, T0 + 2000)
+    said(
+        db,
+        "a1",
+        "assistant",
+        {"id": "haiku", "providerID": "claude-agent", "variant": "default"},
+        T0 + 2000,
+    )
     assert reported(db) == ReportedModel("claude-agent/haiku")
 
 
