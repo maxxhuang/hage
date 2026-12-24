@@ -134,6 +134,8 @@ class NotInDaemon(RuntimeError):
 class Core(Protocol):
     """What the daemon gives the host. Called on the event loop."""
 
+    async def warm_read_paths(self, ref: str | None) -> None: ...
+
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]: ...
 
     def resolve(self, handle: str) -> dict[str, Any]: ...
@@ -902,13 +904,14 @@ class Backend:
         api = self.reg.manifest.api
         return [
             session_form_for(api, f)
-            for f in self.host.on_loop(lambda core: core.sessions(session_id))
+            for f in self.host.on_loop_warmed(session_id, lambda core: core.sessions(session_id))
         ]
 
     def resolve(self, handle: str) -> dict[str, Any]:
         self._serving()
         return session_form_for(
-            self.reg.manifest.api, self.host.on_loop(lambda core: core.resolve(handle))
+            self.reg.manifest.api,
+            self.host.on_loop_warmed(handle, lambda core: core.resolve(handle)),
         )
 
     def forgotten(self) -> list[dict[str, Any]]:
@@ -974,7 +977,9 @@ class Backend:
         self, session_id: str, cursor: dict[str, Any] | None, budget: int, *, tail: bool
     ) -> dict[str, Any]:
         self._serving()
-        adapter, path = self.host.on_loop(lambda core: core.transcript_of(session_id))
+        adapter, path = self.host.on_loop_warmed(
+            session_id, lambda core: core.transcript_of(session_id)
+        )
         read = (
             adapter.read_tail(path, budget)
             if tail
@@ -990,7 +995,9 @@ class Backend:
 
     def transcript_records(self, session_id: str) -> dict[str, Any]:
         self._serving()
-        adapter, path = self.host.on_loop(lambda core: core.transcript_of(session_id))
+        adapter, path = self.host.on_loop_warmed(
+            session_id, lambda core: core.transcript_of(session_id)
+        )
         return {"agent": adapter.agent_type, "records": adapter.read_records(path)}
 
     def model(self) -> _Model | None:
@@ -1927,6 +1934,26 @@ class ExtensionHost:
 
     def in_loop_thread(self) -> bool:
         return threading.get_ident() == self._loop_thread
+
+    def on_loop_warmed(self, ref: str | None, fn: Callable[[Core], Any]) -> Any:
+        """`on_loop(fn)`, after the files of the sessions `ref` names are looked for off the loop."""
+        if self.core is None or self.loop is None:
+            raise NotInDaemon("only in the daemon")
+        if self.in_loop_thread():
+            return fn(self.core)
+        core = self.core
+
+        async def run() -> Any:
+            await core.warm_read_paths(ref)
+            return fn(core)
+
+        made = run()
+        try:
+            future = asyncio.run_coroutine_threadsafe(made, self.loop)
+        except RuntimeError:
+            made.close()
+            raise NotInDaemon("the daemon has stopped") from None
+        return future.result(RPC_TIMEOUT)
 
     def on_loop(self, fn: Callable[[Core], Any]) -> Any:
         """Run `fn(core)` on the event loop, where the store lives, and wait for it."""

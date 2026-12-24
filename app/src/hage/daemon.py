@@ -262,6 +262,7 @@ REPLAY_SCANS = 10
 # How long a session's missing file is looked for again, and how many sessions are kept.
 READ_PATH_MISS_SECONDS = 5.0
 READ_PATHS_KEPT = 4096
+_NOT_HELD = object()
 # The version and update notices that a ping or `session.list` carries, checked off the loop. The
 # check stats the package and reads the install record: on the loop, a replay's GIL stalls it (#730).
 NOTICE_REFRESH = 5.0
@@ -1129,6 +1130,15 @@ class _ExtensionCore:
     def __init__(self, daemon: Daemon) -> None:
         self._d = daemon
 
+    async def warm_read_paths(self, ref: str | None) -> None:
+        if ref is None:
+            return
+        try:
+            row = self._d.store.resolve(ref)
+        except UnknownSession, AmbiguousSessionPrefix:
+            return
+        await self._d._warm_read_paths([row])
+
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]:
         return self._d.extension_sessions(session_id)
 
@@ -1364,20 +1374,19 @@ class _FeedCore:
             return self.store.get(session_id)
         return None
 
-    def transcript(self, session_id: str) -> tuple[Any, str] | None:
+    async def transcript(self, session_id: str) -> tuple[Any, str] | None:
         row = self.session(session_id)
         if row is None or row.agent_type not in self._d.adapters:
             return None
         adapter = self._d.adapters[row.agent_type]
-        path = _transcript_of(adapter, row)
-        if path and not row.transcript_path:
-            self.store.set_transcript(session_id, path)
-        path = path or _store_of(adapter, row)
+        transcript, path = await asyncio.to_thread(_locate, adapter, row)
+        if transcript and not row.transcript_path:
+            self.store.set_transcript(session_id, transcript)
         return (adapter, path) if path else None
 
     async def turn_starts(self, session_id: str) -> list[int]:
         """Scanned first, so a turn that just ended is there."""
-        adapter, path = self.transcript(session_id) or (None, None)
+        adapter, path = (await self.transcript(session_id)) or (None, None)
         if adapter is not None:
             with contextlib.suppress(FileNotFoundError):
                 live = session_id in self.live() or self._d.turns.holds_live(session_id)
@@ -1402,6 +1411,12 @@ def _store_of(adapter: Any, row: Any) -> str | None:
     if adapter is None or not row.agent_session_id or adapter.read_path_for is None:
         return None
     return adapter.read_path_for(row.agent_session_id)
+
+
+def _locate(adapter: Any, row: Any) -> tuple[str | None, str | None]:
+    """The row's transcript, else its read path. Reads the agent's files: runs off the loop."""
+    transcript = _transcript_of(adapter, row)
+    return transcript, transcript or _store_of(adapter, row)
 
 
 @contextlib.contextmanager
@@ -7277,23 +7292,48 @@ class Daemon:
         again after a while. `look=False` reads only what is found already (#780 concern 30)."""
         if row.transcript_path:
             return row.transcript_path
-        key = (row.agent_type, row.agent_session_id)
-        now = time.monotonic()
-        held = self._read_paths.get(key)
-        if held is not None:
-            path, at = held
-            if path is not None and os.path.exists(store_file(path)):
-                return path
-            if path is None and now - at < READ_PATH_MISS_SECONDS:
-                return None
+        held = self._held_read_path(row)
+        if held is not _NOT_HELD:
+            return held
         if not look:
             return None
+        at = time.monotonic()
+        return self._remember_read_path(row, self._look_for(row), at)
+
+    def _held_read_path(self, row: Any) -> Any:
+        """The read path already found for the row, or `_NOT_HELD`: a found path while its file
+        is there, a miss for `READ_PATH_MISS_SECONDS`."""
+        held = self._read_paths.get((row.agent_type, row.agent_session_id))
+        if held is None:
+            return _NOT_HELD
+        path, at = held
+        if path is not None and os.path.exists(store_file(path)):
+            return path
+        if path is None and time.monotonic() - at < READ_PATH_MISS_SECONDS:
+            return None
+        return _NOT_HELD
+
+    def _look_for(self, row: Any) -> str | None:
+        """The file the agent names for the row. Reads the agent's files: runs off the loop."""
         adapter = self.adapters.get(row.agent_type)
-        path = _transcript_of(adapter, row) or _store_of(adapter, row)
+        return _transcript_of(adapter, row) or _store_of(adapter, row)
+
+    def _remember_read_path(self, row: Any, path: str | None, at: float) -> str | None:
         if len(self._read_paths) >= READ_PATHS_KEPT:
             self._read_paths.clear()
-        self._read_paths[key] = (path, now)
+        self._read_paths[(row.agent_type, row.agent_session_id)] = (path, at)
         return path
+
+    async def _warm_read_paths(self, rows: list[Any]) -> None:
+        """Looks for the files of the rows whose read path is not known yet, in a thread, so
+        the loop's `_read_path` finds them held (#1062, concern 30)."""
+        todo = [r for r in rows if not r.transcript_path and self._held_read_path(r) is _NOT_HELD]
+        if not todo:
+            return
+        at = time.monotonic()
+        found = await asyncio.to_thread(lambda: [self._look_for(r) for r in todo])
+        for row, path in zip(todo, found, strict=True):
+            self._remember_read_path(row, path, at)
 
     def _read_path_fresh(self, row: Any) -> str | None:
         """`_read_path` that looks again instead of holding a miss: a store written since is found

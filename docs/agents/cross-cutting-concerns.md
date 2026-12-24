@@ -601,7 +601,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   daemon loop's thread, as `test_the_version_check_never_runs_on_the_daemon_loop` does. hage
   web's loop, the Toad app and `hage acp-proxy` follow the same rule: the open trace (#742)
   writes from a thread (`test_hage_web_writes_the_trace_off_its_event_loop`).
-- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_opencode_session.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
+- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_opencode_session.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_read_path_off_loop.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
 - **Paths**: `app/src/hage/daemon.py`, `app/src/hage/web/__init__.py`, `app/src/hage/extensions/*/daemon.py`, `app/src/hage/extensions/*/jobs.py`, `app/src/hage/version_check.py`, `app/src/hage/update_check.py`
 
 ### 31. Fleet row changes arrive by an event
