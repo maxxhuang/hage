@@ -778,19 +778,25 @@ def test_a_ps_that_fails_after_printing_its_rows_is_not_read(monkeypatch, tmp_pa
     assert discovery.table() is None
 
 
-def test_the_sweep_and_the_process_map_still_read_the_rows_of_a_ps_that_fails(monkeypatch):
+@pytest.mark.parametrize("code", [None, 1], ids=["ps-does-not-run", "ps-cut-short"])
+def test_the_sweep_and_the_process_map_read_nothing_when_ps_does_not_answer(monkeypatch, code):
+    """A process missing from a failed `ps` is unknown, not gone (#1063)."""
     import subprocess
 
     from hage import discovery
 
-    out = {"ps": "  7     1 00:10 /usr/bin/claude\n  8     7 00:05 node\n", "lsof": ""}
+    out = "  7     1 00:10 /usr/bin/claude\n  8     7 00:05 node\n"
     monkeypatch.setattr(
-        discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 1, out[argv[0]])
+        discovery,
+        "_run",
+        lambda argv, timeout: (
+            None if code is None else subprocess.CompletedProcess(argv, code, out)
+        ),
     )
     assert discovery.table() is None
-    assert [h.pid for h in discovery.sweep([])] == [7, 8]
-    assert discovery.processes() == {7: (1, ("/usr/bin/claude",)), 8: (7, ("node",))}
-    assert discovery.parents() == {7: 1, 8: 7}
+    assert discovery.sweep([]) is None
+    assert discovery.processes() is None
+    assert discovery.parents() is None
 
 
 def test_a_long_command_line_is_read_whole_in_a_narrow_terminal(monkeypatch):

@@ -2016,11 +2016,22 @@ class Daemon:
             cutoff = None if since == 0 else now - (since if since is not None else DEFAULT_SINCE)
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
             adopted: list[str] = []
+            roots = self._matching_roots()
+            if not scanned["read"]:
+                # Not read, so no process is known to be gone: liveness stays as it was.
+                for agent_type, found in scanned["enumerated"]:
+                    self._adopt(agent_type, found, now, adopted, roots)
+                return {
+                    "adopted": adopted,
+                    "live": len(self.live_pids),
+                    "unattributed": self.unattributed,
+                    "sweptAt": now,
+                    "since": cutoff,
+                }
             live: dict[str, int] = {}
             second: dict[str, int] = {}
             no_terminal: set[str] = set()
             terminal_pids: dict[str, int] = {}
-            roots = self._matching_roots()
             for agent_type, found, pid in scanned["recognized"]:
                 row = self._adopt(agent_type, found, now, adopted, roots)
                 if row is None:
@@ -2085,7 +2096,8 @@ class Daemon:
         recognized: list[tuple[str, Any, int]] = []
         unattributed: list[tuple[str, int]] = []
         starts: dict[int, float] = {}
-        handles = list(self.scan())
+        listed = self.scan()
+        handles = [] if listed is None else list(listed)
 
         for handle in handles:
             for agent_type, adapter in self.adapters.items():
@@ -2111,6 +2123,7 @@ class Daemon:
             except Exception:  # noqa: BLE001
                 log.exception("%s failed to enumerate sessions", agent_type)
         return {
+            "read": listed is not None,
             "recognized": recognized,
             "enumerated": enumerated,
             "unattributed": unattributed,
@@ -3127,6 +3140,8 @@ class Daemon:
         except Exception:  # noqa: BLE001 - no process table: no caller, not a failure
             log.exception("cannot read the process table for a command's caller")
             return []
+        if parents is None:
+            return []
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -3139,12 +3154,16 @@ class Daemon:
             pid = parents.get(pid)
         return []
 
-    async def _parents_of(self, pid: int) -> dict[int, int]:
-        """The process table, read again when it is old or does not have `pid` yet."""
+    async def _parents_of(self, pid: int) -> dict[int, int] | None:
+        """The process table, read again when it is old or does not have `pid` yet. None when
+        ps did not answer."""
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            kept = self._parents = (now, await asyncio.to_thread(discovery.parents))
+            parents = await asyncio.to_thread(discovery.parents)
+            if parents is None:
+                return None
+            kept = self._parents = (now, parents)
         return kept[1]
 
     async def _rpc_session_caller(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
@@ -6696,6 +6715,11 @@ class Daemon:
         pid = self.held_pids.get(row.session_id)
         if pid is None:
             handles = await asyncio.get_running_loop().run_in_executor(None, self.scan)
+            if handles is None:
+                raise UnsupportedOperation(
+                    f"resume: session {row.session_id} cannot be checked: ps did not answer,"
+                    " so a terminal may still run it; try again"
+                )
             pid = next(
                 (h.pid for h in handles if _writes(adapter, h, row.agent_session_id) is not None),
                 None,
@@ -6849,7 +6873,14 @@ class Daemon:
         held = self.held_pids.get(row.session_id)
 
         def find() -> Writer | None:
-            for h in self.scan():
+            handles = self.scan()
+            if handles is None:
+                if held is None:
+                    raise OperationUnavailable(
+                        f"ps did not answer: no process is known to write session {row.session_id}"
+                    )
+                return None
+            for h in handles:
                 claim = _writes(adapter, h, row.agent_session_id) if row.agent_session_id else None
                 if h.pid == held or claim is not None:
                     return Writer(h, claim)
