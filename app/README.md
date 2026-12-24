@@ -4163,6 +4163,12 @@ in** hage.
   the default model of the user's own Cursor. A moved chat keeps its own model and effort, so its
   resume takes none. The trust dialog is answered in the pane. hage trusts the folder of a gated
   Cursor session that it drives, so a pane in that folder probably shows no dialog (inferred).
+  opencode (a new session only: `opencode -s <id>` with an id hage chooses, in default mode and
+  the user's folders, so it joins the shared service; `--auto` for `auto`; `plan` and a model or
+  effort are refused; the first prompt is typed after the pane is ready, never put on argv).
+  **Focus in Herdr** needs Herdr's opencode plugin (`herdr integration install opencode`, doctor
+  row `herdr-opencode-integration`, which warns when `XDG_CONFIG_HOME` is not `~/.config`).
+  Move to Herdr is not offered for opencode yet.
   A first prompt with a line break
   waits until Herdr says the chat is named (after the dialog is answered), up to 60 s, then is
   typed in. With no Herdr cursor integration it is not typed at all: it stays unsent at once. pi stays greyed out. For omp and agy the id is learned: the row waits until Herdr

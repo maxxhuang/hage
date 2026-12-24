@@ -5109,7 +5109,9 @@ class Daemon:
             first = seeded["prompt"] + (prompt or seeded["alone"])
             read_dirs = seeded["readDirs"]
         on_argv, later = first, None
-        if first is not None and HERDR_ARGV_REFUSES.search(first):
+        if first is not None and (
+            not adapter.pane_prompt_on_argv or HERDR_ARGV_REFUSES.search(first)
+        ):
             # The bridge sends it with `herdr agent prompt` once the agent is ready.
             on_argv, later = None, first
         unsent = None
@@ -5124,6 +5126,8 @@ class Daemon:
             if pane is None:
                 raise UnsupportedOperation(f"{agent_type} cannot run in a Herdr pane")
             if fork is not None:
+                # Refused before the fork exists: a pane that cannot resume would leave it behind.
+                adapter.pane_start(mode=mode, prompt=None, resume=fork.agent_session_id)
                 forked_id, forked_mode = await self._fork_and_let_go(adapter, fork, mode)
                 pane = adapter.pane_start(
                     mode=forked_mode, prompt=on_argv, resume=forked_id, **configured
