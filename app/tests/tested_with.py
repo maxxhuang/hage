@@ -6,8 +6,10 @@ row, which the guard in `test_agent_guards.py` compares with `tested.json`."""
 from __future__ import annotations
 
 import datetime
+import functools
 import json
 import re
+import shutil
 import tempfile
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -21,6 +23,7 @@ from hage.adapters.base import TestedWith, tested_file
 from hage.paths import Paths
 
 REPO = Path(__file__).resolve().parents[2]
+ROOT = REPO / "app"  # the run's rootdir; tested_with_plugin sets it at configure
 README = REPO / "app" / "README.md"
 MATRIX = REPO / "docs" / "agents" / "adding-a-coding-agent.md"
 NOT_TESTED = "not tested yet"
@@ -40,10 +43,28 @@ def agents_of(nodeid: str, agents: Iterable[str]) -> set[str]:
     return {agent for agent in agents if agent in words or f"{agent}s" in words}
 
 
-def note_collect(report: Any, root: Path = REPO / "app") -> None:
+def nameless(nodeids: Iterable[str], agents: Iterable[str]) -> list[str]:
+    """The node ids that name no agent, sorted."""
+    agents = list(agents)
+    return sorted(n for n in nodeids if not agents_of(n, agents))
+
+
+@functools.cache
+def every_adapter() -> dict[str, Any]:
+    """Every agent hage knows, in order: core's and the built-in adapter extensions'."""
+    from hage.agents import registry
+
+    root = tempfile.mkdtemp(prefix="hage-r", dir="/tmp")
+    try:
+        return registry(Paths.resolve(root, ledger=Path(root) / "ledger"))[0]
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def note_collect(report: Any, root: Path | None = None) -> None:
     """A module that failed to collect, or skipped whole with real-agent tests in it: its
     real-agent tests are never reported."""
-    path = root / report.nodeid
+    path = (root or ROOT) / report.nodeid
     whole = report.skipped and path.suffix == ".py" and "real_agent" in path.read_text()
     if report.failed or whole:
         UNCOLLECTED.add(report.nodeid)
@@ -185,7 +206,4 @@ def finish(config: Any, exitstatus: int, registered: Callable[[], Mapping[str, A
     readme, matrix = with_tested(README.read_text(), MATRIX.read_text(), new)
     README.write_text(readme)
     MATRIX.write_text(matrix)
-    unnamed = [n for n in sorted({*SELECTED, *OUTCOMES, *DESELECTED}) if not agents_of(n, tested)]
-    return [f"tested-with: {agent}: {line}" for agent, line in said.items()] + [
-        f"tested-with: {nodeid} names no agent, so it counts for none" for nodeid in unnamed
-    ]
+    return [f"tested-with: {agent}: {line}" for agent, line in said.items()]

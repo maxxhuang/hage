@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import fcntl
-import functools
 import importlib.util
 import json
 import os
@@ -18,7 +17,9 @@ from typing import Any
 
 import pytest
 import tested_with
+import tested_with_plugin
 from opencode_rig import Rig, make_rig
+from tested_with import every_adapter
 
 from hage.adapters import elicitation
 from hage.adapters.base import (
@@ -137,41 +138,14 @@ def pytest_collection_modifyitems(config, items):
             items[:] = [item for item in items if not item.get_closest_marker(marker)]
 
 
-# -- the tested-with versions (tests/tested_with.py) --------------------------------
+# -- the tested-with hooks (tests/tested_with_plugin.py) ------------------------
 
 
-def pytest_deselected(items):
-    tested_with.DESELECTED.update(i.nodeid for i in items if i.get_closest_marker("real_agent"))
-
-
-def pytest_collectreport(report):
-    tested_with.note_collect(report)
-
-
-def pytest_collection_finish(session):
-    tested_with.SELECTED.update(
-        i.nodeid for i in session.items if i.get_closest_marker("real_agent")
-    )
-
-
-def pytest_runtest_logreport(report):
-    if "real_agent" in report.keywords:
-        tested_with.note(report)
+def pytest_configure(config):
+    config.pluginmanager.register(tested_with_plugin, "tested-with-hooks")
 
 
 # -- the ask-lifecycle results file (tests/ask_lifecycle.py) -------------------
-
-
-@functools.cache
-def every_adapter() -> dict[str, Any]:
-    """Every agent hage knows, in order: core's and the built-in adapter extensions'."""
-    from hage.agents import registry
-
-    root = tempfile.mkdtemp(prefix="hage-r", dir="/tmp")
-    try:
-        return registry(Paths.resolve(root, ledger=Path(root) / "ledger"))[0]
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
 
 
 def builtin(id_: str) -> Any:
