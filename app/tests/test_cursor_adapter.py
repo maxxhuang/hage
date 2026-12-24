@@ -726,9 +726,9 @@ async def test_a_running_tool_feeds_its_result_once_when_it_completes(tmp_path, 
 def test_a_write_to_a_stores_wal_changes_what_its_readers_key_on(tmp_path):
     store = tmp_path / "store.db"
     store.write_bytes(b"store")
-    before = _stat_key(str(store))
+    before = _stat_key(str(store), None)
     (tmp_path / "store.db-wal").write_bytes(b"new writes")
-    assert _stat_key(str(store)) != before
+    assert _stat_key(str(store), None) != before
 
 
 def test_a_write_to_a_stores_wal_changes_the_prose_and_inferred_snapshots(tmp_path):

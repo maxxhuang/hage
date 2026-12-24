@@ -1125,8 +1125,11 @@ activity_at, plain)`: for a member path it is the store's inode and the session'
 session's activity comes from `enumerate_sessions`, so give it the session's real last write. For
 opencode that is the greatest of `session_v2.time_updated`, `session_v2.time_idle` and the newest
 `session_message.time_created`, because `time_updated` is the turn start and a write after it does
-not raise it (measured on v2.6.6 stores, 2026-12-22). **Guarded by `test_member_read_path.py`** (each place it names, and
-the keys of prose, inferred and search); a new place that stats a read path is **Manual** (concern
+not raise it (measured on v2.6.6 stores, 2026-12-22). A read's `activity_at` (`ReadResult`) sets
+`lastActivityAt` too, so it must be the same value as the listing's, else the value flips between
+reads and sweeps and each flip changes the key (opencode: `snapshot` reads the listing's activity,
+#1067). **Guarded by `test_member_read_path.py`** (each place it names, and the keys of prose,
+inferred and search) and `test_opencode_activity.py`; a new place that stats a read path is **Manual** (concern
 34, checked at review). The store is the whole record: the reader opens it read-only (`?mode=ro`, so the
 WAL is read in place), checks the tables and columns it uses and raises `StoreFormatError`
 otherwise (doctor `broken`, the read refused, no reduced read). A store written by a newer app is
