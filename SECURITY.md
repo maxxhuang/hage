@@ -140,7 +140,8 @@ access. The points below say what hage protects, and what it stores, opens and r
   for a Cursor payload. `hage hook install --agent cursor` adds entries that run hage's cursor shim
   from `~/.cursor/hooks.json` (or `HAGE_CURSOR_HOOKS`), keeping the file's other entries; Cursor runs
   them with your permissions, and they decide nothing. At session start the shim (and hage's omp and pi extension, before each turn) also
-  asks `hook.standing` for the standing text, which goes into the model's context. That text
+  asks `hook.standing` for the standing text, which goes into the model's context (hage's OpenCode
+  plugin does the same at each model step). That text
   comes from the extensions loaded in the daemon; nothing of it is stored on disk.
 - **Cursor sessions.** For a session hage creates in Cursor, hage starts `cursor-agent acp` (the
   binary `HAGE_CURSOR` names, else the one on your `PATH`) with your permissions, one process per
@@ -171,6 +172,25 @@ access. The points below say what hage protects, and what it stores, opens and r
   messages and tool output of every opencode session of the user, so a session's `read` access
   level, the search index and the journal see that text as they see any agent's. hage creates or
   prompts no opencode session and starts no opencode process yet.
+- **OpenCode plugin.** `hage hook install --agent opencode` writes one TypeScript file, `hage.ts`
+  (`hage-<8 hex>.ts` for another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else
+  `~/.config/opencode/plugins`; `HAGE_OPENCODE_PLUGINS` names another folder). It touches no other
+  file of that folder. OpenCode loads every file there in its server, so the plugin runs with your
+  permissions and with all that OpenCode can do; it is opt-in, and `hage hook uninstall --agent
+  opencode` or `hage uninstall` removes only that file. The daemon rewrites the file at its start
+  when it differs from the one this hage version ships. The plugin connects to the daemon's socket
+  (your user's, in hage's home), which is baked into the file, and sends only: a session's id, its
+  place in `opencode.db`, its folder, the server's pid, each tool-permission ask (the action, its
+  resources such as a shell command, and the pattern OpenCode would remember), the text of a
+  question OpenCode asks, and the turn's start and end. The journal and the ask log keep that text
+  as they keep any agent's asks. From the daemon it takes the standing text, which it adds to the
+  model's system text, and a person's answer to an ask. It passes that answer to OpenCode as
+  `once` or `reject` and never as `always`, which would write a rule for the whole project. An ask
+  stays open at OpenCode's own dialog, where it can be answered first. No hage action signals the
+  process of a plugin connection, whatever else says it may: a server writes many sessions, so
+  hage never ends it. The plugin does nothing inside a server that hage started (`HAGE_STARTED`),
+  except the shared service; it catches every error, and with no daemon it does nothing. It never
+  reads OpenCode's files or its credentials.
 - **`hage uninstall`.** It runs with your user permissions. It sends SIGTERM to a process only
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each
   `web-<port>.pid` file in the hage home. It runs `uv tool uninstall hage` (on the default home

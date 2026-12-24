@@ -6860,7 +6860,13 @@ class Daemon:
         mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
         if writer is None:
             return True, None, mode
-        if writer.claim is not None and writer.claim.terminal == "none":
+        part = adapter.hook
+        held_server = (
+            part is not None
+            and part.held_process_writes_many
+            and writer.handle.pid == self.held_pids.get(row.session_id)
+        )
+        if held_server or (writer.claim is not None and writer.claim.terminal == "none"):
             raise OperationUnavailable(
                 f"session {row.session_id} is live with no known terminal: process"
                 f" {writer.handle.pid} writes many sessions, and hage never ends it"

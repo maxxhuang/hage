@@ -485,8 +485,18 @@ def test_a_newer_migration_is_a_warning_and_hage_reads_on(db):
 
 def test_the_checks_name_the_binary_the_store_and_the_features_that_need_them():
     checks, features = OpencodeAdapter().checks()
-    assert [c.id for c in checks] == ["opencode", "opencode-db", "opencode-store"]
-    assert {f.id for f in features} == {"opencode-read", "opencode-store", "opencode-version"}
+    assert [c.id for c in checks] == [
+        "opencode",
+        "opencode-db",
+        "opencode-store",
+        "opencode-plugin",
+    ]
+    assert {f.id for f in features} == {
+        "opencode-read",
+        "opencode-store",
+        "opencode-plugin",
+        "opencode-version",
+    }
     assert checks[0].fix.override == "HAGE_OPENCODE"
 
 

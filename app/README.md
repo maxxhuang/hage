@@ -92,7 +92,7 @@ node`).
 | `agy` | the Antigravity CLI, on `PATH` (or set `HAGE_AGY`) | no new, resumed or reopened agy sessions |
 | `codex` | `brew install --cask codex` or `npm install -g @openai/codex` (or set `HAGE_CODEX`) | no new, resumed, forked or reopened codex sessions; hage still finds and reads them |
 | `cursor-agent` (optional) | `curl https://cursor.com/install -fsS \| bash` (or set `HAGE_CURSOR`), signed in with `cursor-agent login` | no new, resumed or reopened cursor-agent sessions (creating and resuming need `cursor-agent acp`, and a sign-in); hage still finds and reads them. hage's own sessions keep their Cursor settings in `<hage home>/cursor/config`, not in `~/.cursor`. A plan that a session in plan mode makes is a Question ask (approve or reject). A model the list of `cursor-agent --list-models` does not name is refused before the start, and leaves no session row. A session hage created is read from its own store (`acp-sessions/<id>/store.db`), so its turns, Activity, artifacts, branch and handoff work as for a foreign chat; a turn ends when its ACP prompt ends. A turn that Cursor answers only with its plan refusal (`Upgrade your plan to continue`) or its usage limit (`Your team has reached its usage limit …`) ends as an error, not as a reply: the row shows the error, and `hage watch` shows Cursor's text. Cursor writes no store for a refused turn, so `hage read`, `hage activity` and `hage watch` show it from hage's journal: its prompt and Cursor's text, in its place between the stored turns. A driven chat with no model starts on Cursor's default, which a plan can refuse; give it a model the plan can use. Reading needs no binary: the chats are in `$CURSOR_CONFIG_DIR` (else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`) and the transcripts in `$CURSOR_DATA_DIR` (else `~/.cursor`). Subagents, background jobs, the plan, the branch and skill uses are read from the chat's store; a store in a format hage does not read (`hage doctor`, `cursor-store`), or no store at all, shows none of them, and its chats show the transcript only, marked "reduced fidelity" in `hage ls`, `hage read` and the web session panel. On Linux (measured on cursor-agent 2026.12.02 in a container, no sign-in: [cursor-linux](../docs/research/cursor-linux.md)) the paths are the same; sign-in is the file `~/.config/cursor/auth.json` unless a desktop session has a keyring. A running Cursor chat is not matched to its process (`hage doctor`, `cursor-live`), so it shows as not live. |
-| `opencode` (optional) | `curl -fsSL https://opencode.ai/install \| bash` (or set `HAGE_OPENCODE`) | hage cannot say when the installed opencode is newer than the one it was tested with. It reads the sessions in opencode's store, `opencode.db`, with no binary (see "hage extensions", `opencode`). hage creates, prompts and resumes no opencode session yet |
+| `opencode` (optional) | `curl -fsSL https://opencode.ai/install \| bash` (or set `HAGE_OPENCODE`) | hage cannot say when the installed opencode is newer than the one it was tested with. It reads the sessions in opencode's store, `opencode.db`, with no binary (see "hage extensions", `opencode`). hage creates, prompts and resumes no opencode session yet. `hage hook install --agent opencode` adds an optional plugin for sessions that hage did not start |
 | `claude` (optional) | `npm install -g @anthropic-ai/claude-code` | no Subject, Activity, History text or artifact descriptions, no reopening claude sessions (or set `HAGE_INFERENCE=off`) |
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
 | `herdr integration install cursor` (optional, with `herdr`) | Herdr's cursor hook, in `~/.cursor/hooks.json` (`herdr integration status` lists cursor as `current`) | **Focus in Herdr** does not find a cursor-agent chat that starts in a pane; hage still starts and moves one there |
@@ -116,6 +116,7 @@ hage hook install --agent codex  # backs up ~/.codex/config.toml; hooks.json is 
 hage hook install --agent omp    # an extension in omp's folder
 hage hook install --agent pi     # an extension in ~/.pi/agent/extensions (liveness, standing text)
 hage hook install --agent cursor # entries in ~/.cursor/hooks.json and the hage skill; the others stay (liveness, standing text)
+hage hook install --agent opencode # one file, hage.ts, in OpenCode's plugins folder; the others stay (liveness, asks, standing text)
 hage hook status                 # says "(stale — reinstall)" after an upgrade changed the hook
 hage hook prune                  # removes entries whose shim file is gone, after a backup
 ```
@@ -1437,7 +1438,7 @@ one writer: two processes on it never see each other's turns and damage its reco
 | `HAGE_MODEL` | The model for Subject, Activity and History text (default `claude-sonnet-5`). |
 | `JEV_API_KEY` (or `TYPESAFE_API_KEY`) | A TypeSafe key: Jev judges which files and links the agent names are results for you (see "Artifacts"). Without it every file and link is kept and the page header says so. Jev also gates the Assistant's loose-end model (only while model summaries are on); without a key that model reads every turn end. |
 | `HAGE_CLAUDE_SESSIONS` | The folder of claude's registry files (`<pid>.json`) that the claude channel reads to find each session's socket, instead of `~/.claude/sessions`. In a home other than `~/.hage` the channel reaches no claude session unless this is set. For tests. |
-| `HAGE_CLAUDE_SETTINGS`, `HAGE_AGY_HOOKS`, `HAGE_CURSOR_HOOKS`, `HAGE_CODEX_CONFIG`, `HAGE_OMP_EXTENSIONS`, `HAGE_PI_EXTENSIONS` | Where `hage hook install` writes (`HAGE_CODEX_CONFIG`: the `config.toml` hage also reads codex's reviewer from), instead of the agent's own file or folder. For tests. |
+| `HAGE_CLAUDE_SETTINGS`, `HAGE_AGY_HOOKS`, `HAGE_CURSOR_HOOKS`, `HAGE_CODEX_CONFIG`, `HAGE_OMP_EXTENSIONS`, `HAGE_PI_EXTENSIONS`, `HAGE_OPENCODE_PLUGINS` | Where `hage hook install` writes (`HAGE_CODEX_CONFIG`: the `config.toml` hage also reads codex's reviewer from), instead of the agent's own file or folder. For tests. |
 | `HAGE_CLAUDE_SKILLS`, `HAGE_OMP_SKILLS`, `HAGE_PI_SKILLS`, `HAGE_AGY_SKILLS`, `HAGE_CURSOR_SKILLS` | The skill root that `hage hook install` writes the hage skill into (`<root>/hage/SKILL.md`), instead of the agent's own. A home other than `~/.hage` writes the skill only when this is set. For tests. |
 | `HAGE_CLAUDE_MANAGED_SETTINGS`, `HAGE_CLAUDE_REMOTE_SETTINGS`, `HAGE_AGY_SETTINGS`, `HAGE_AGY_ADMIN` | Where hage reads claude's managed and remote settings and agy's policy files, instead of the system files (`HAGE_AGY_ADMIN` is a list, split like `PATH`). For tests. |
 
@@ -1809,6 +1810,11 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   gives what changes when a session changes: for a member path the store's inode and the
   session's own `activity_at`, else `plain(stat, wal)`; None when the file is not there. Key a
   cache of a session on it, so a write to another session of the store does not make it stale.
+  Level 132 adds to `hage.agent_api`: `HookPart.end_may_precede_ask` (a call's end can reach
+  hage before its ask opens, so the ask ends when it opens) and `HookPart.held_process_writes_many`
+  (the held connection's process runs many sessions, so hage never ends it), and on
+  `ExtensionHook` the parameter `template` (the file it renders) and a `folder` that may be a
+  function, read at each use. The built-in `opencode` uses them for its plugin (#1014).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2585,11 +2591,25 @@ daemon halves changed, the page does not reload.
   also one whose own private server was killed; only the next service start continues such a
   turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
   command has no `--standalone`, so it opens the session in the user's shared service. hage itself
-  creates, prompts and resumes no opencode session yet (#1013). A Claude Code session that
+  creates, prompts and resumes no opencode session yet (#1013). The optional plugin
+  (`hage hook install --agent opencode`) writes one file, `hage.ts` (`hage-<8 hex>.ts` for another
+  hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else `~/.config/opencode/plugins`;
+  `HAGE_OPENCODE_PLUGINS` names another folder) and keeps every other entry. OpenCode loads it in
+  each server. For a session that hage did not start, it holds a connection while a turn runs
+  (the row is live, and the connection's drop ends it, even by `kill -9`), shows each tool-permission
+  ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
+  `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
+  dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question
+  OpenCode asks shows as an ask that only OpenCode's dialog can answer. The plugin does nothing in a
+  server that hage started (`HAGE_STARTED`), except the shared service, and it never throws: with no
+  daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
+  it differs from this version's. `hage doctor` shows the row "See OpenCode sessions hage did not
+  start live, answer their asks and give them standing text" (`opencode-plugin`: `missing`, `too
+  old` or `ok`), and `hage hook uninstall --agent opencode` removes the file. A Claude Code session that
   opencode's `claude-agent` provider runs (its transcript and its `claude` process say
   `entrypoint: "opencode"`) is not a claude session in hage: its turns show in the opencode
   session, and hage's claude hook does not load there. Its `hage doctor` group is
-  `opencode` (`opencode`, `opencode-db`, `opencode-store`): `opencode-store` says `broken` for a
+  `opencode` (`opencode`, `opencode-db`, `opencode-store`, `opencode-plugin`): `opencode-store` says `broken` for a
   store hage cannot read, and warns when the store is newer than the one hage was tested with
   (hage then reads on). `hage extensions off opencode` switches it off at the next daemon start.
 

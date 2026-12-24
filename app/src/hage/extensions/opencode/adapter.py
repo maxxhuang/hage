@@ -30,7 +30,9 @@ from hage.agent_api import (
     needs,
     read_only,
 )
+from hage.agent_api import hook as hook_check
 
+from . import hook as opencode_hook
 from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
 from .store import (
     SESSION_LIMIT,
@@ -82,6 +84,15 @@ STORE_FEATURE = Feature(
     "a session of a store hage does not read shows no turns, or turns that are wrong",
     (needs("opencode-store"),),
 )
+PLUGIN = Feature(
+    "opencode-plugin",
+    "See OpenCode sessions hage did not start live, answer their asks and give them standing text",
+    "optional",
+    "opencode",
+    "an OpenCode session started outside hage is seen live only from the process table, its asks"
+    " stay at OpenCode's own dialog, and it gets no standing text",
+    (needs("opencode-plugin"),),
+)
 VERSION = Feature(
     "opencode-version",
     "Check the installed OpenCode against the version hage was tested with",
@@ -103,12 +114,21 @@ class OpencodeAdapter(AgentAdapter):
     static_capabilities = Capabilities()
     ask_surfaces = (
         AskSurface(
+            "H",
+            "foreign",
+            "the plugin's `permission.replied` (OpenCode's own dialog answered first) or the end of"
+            " the tool call, by request id; its held connection drops when the server exits",
+            when="the hage plugin installed",
+        ),
+        AskSurface(
             "N",
             "foreign",
-            "none: hage never asks for OpenCode and does not drive its sessions yet (#1013)",
-            when="always",
+            "none: without the plugin hage never asks for OpenCode and does not drive its"
+            " sessions yet (#1013)",
+            when="the hage plugin not installed",
         ),
     )
+    hook = opencode_hook.OpencodeHook()
     glyph, brand, icon = "▣", "#131010", "icon.svg"
 
     def __init__(self, store: str | None = None) -> None:
@@ -379,8 +399,9 @@ class OpencodeAdapter(AgentAdapter):
                 ),
                 self._store_found,
             ),
+            hook_check("opencode-plugin", "opencode", self.hook.state),
         )
-        return checks, (READ, STORE_FEATURE, VERSION)
+        return checks, (READ, STORE_FEATURE, PLUGIN, VERSION)
 
     def _db_found(self, _: Any) -> Found:
         looked_for = "OpenCode's opencode.db"

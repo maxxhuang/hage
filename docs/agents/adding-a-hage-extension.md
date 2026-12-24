@@ -889,6 +889,11 @@ Add the point to the host first, in its own commit, then build the extension on 
   gives what changes when a session changes: for a member path the store's inode and the
   session's own `activity_at`, else `plain(stat, wal)`; None when the file is not there. Key a
   cache of a session on it, so a write to another session of the store does not make it stale.
+  Level 132 adds to `hage.agent_api`: `HookPart.end_may_precede_ask` (a call's end can reach
+  hage before its ask opens, so the ask ends when it opens) and `HookPart.held_process_writes_many`
+  (the held connection's process runs many sessions, so hage never ends it), and on
+  `ExtensionHook` the parameter `template` (the file it renders) and a `folder` that may be a
+  function, read at each use. The built-in `opencode` uses them for its plugin (#1014).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.
