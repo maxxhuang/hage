@@ -924,6 +924,16 @@ async def test_no_layout_hides_a_needs_you_heading(paths):
     assert hidden == [], "the headings of Needs you follow one rule in every layout"
 
 
+async def test_the_narrow_session_sheet_stops_at_the_assistant_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    [sheet] = [dict(decls) for sel, decls in css_blocks(css) if sel == ".ctx:not(.ctx-inline)"]
+    assert sheet.get("right") == "var(--xside-w,0px)", (
+        "the sheet stops at the rail, so its controls stay clickable"
+    )
+    assert "max-width" not in sheet, "max-width:none lets the narrow sheet run under the rail"
+
+
 DEFAULT_SETTINGS = {
     "layout": "glass",
     "placement": "anchored",
