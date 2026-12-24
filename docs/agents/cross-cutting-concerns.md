@@ -454,8 +454,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   16 GiB: memory the suite keeps per test stops the runner ("received a shutdown signal") with no
   pytest summary.
   Keep the Python, shell and scan steps of [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
-  in step with `just check`. `just check` also runs the advisory `concern-lint`, which CI does not.
-  The separate Node job runs the JS suite even where pytest would skip it; use
+  in step with `just check`: each command of a CI check job must run in a recipe that `check`
+  runs. `just check` also runs the advisory `concern-lint`, which CI does not.
+  The Node job and `just test-js-all` run the JS suite even where pytest would skip it; use
   `just test-js <name>` for one file. See [test rules](../../app/tests/AGENTS.md)
   for markers and daemon cleanup. Pin a new action by full commit SHA with a
   `# vX.Y.Z` comment, and run `actionlint` and `zizmor` on the workflow
@@ -470,7 +471,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   rule. `needs-info.yml` keeps a copy of the `wayfinder:*` list in `exempt-issue-labels`, because
   `actions/stale` has no glob; a map issue never gets `needs-info`, so it needs no `effort:*`
   entry. Change both together.
-- **Enforced by**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/tests/test_skip_triage.py`, `app/tests/test_fixed_sleeps.py`; partly manual
+- **Enforced by**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/tests/test_skip_triage.py`, `app/tests/test_fixed_sleeps.py`, `app/tests/test_ci_matches_check.py`; partly manual
 - **Paths**: `.github/**`, `justfile`, `scripts/skip-triage.sh`
 
 ### 24. Acting as the human
