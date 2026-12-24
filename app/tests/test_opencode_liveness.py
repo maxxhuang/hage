@@ -565,7 +565,7 @@ async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server
             table.handles += [server(named.pid, store), server(live_pid, store)]
             first = await plugin.start_turn(SESSION)
             await row_when(paths, lambda r: r["live"] and r["pid"] == named.pid)
-            await plugin.start_turn(SESSION)
+            second = await plugin.start_turn(SESSION)
             await asyncio.sleep(0.2)
             await first.send("session.execution.succeeded", plugin.who(SESSION))
             await first.close()
@@ -574,6 +574,12 @@ async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server
             assert (row["live"], row["pid"]) == (True, named.pid)
             held = (await call(paths, "hook.channels"))["sessions"]
             assert [h["pid"] for h in held if h["sessionId"] == row["sessionId"]] == [named.pid]
+            named.kill()
+            await named.wait()
+            table.handles.remove(server(named.pid, store))
+            await second.close()
+            row = await row_when(paths, lambda r: not r["live"])
+            assert row["pid"] is None
     finally:
         with contextlib.suppress(ProcessLookupError):
             named.kill()
