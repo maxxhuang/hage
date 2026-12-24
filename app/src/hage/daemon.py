@@ -3747,7 +3747,7 @@ class Daemon:
             if self._held_sends.get(session_id) is not send:
                 raise
             del self._held_sends[session_id]
-            if self.held_pids.get(session_id) == pid:
+            if session_id in self.held_pids and self.held_pids[session_id] == pid:
                 del self.held_pids[session_id]
             named = self.hook_writers.get(session_id)
             if named is not None and named.pid == pid:
