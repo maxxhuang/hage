@@ -651,8 +651,9 @@ async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server
         await named.wait()
 
 
+@pytest.mark.parametrize("window", ["read", "session"])
 async def test_a_turn_that_ends_before_the_next_turn_of_its_server_holds_keeps_the_open_ask(
-    paths, live_pid, store, monkeypatch
+    paths, live_pid, store, monkeypatch, window
 ):
     table = Processes()
     async with (
@@ -679,7 +680,17 @@ async def test_a_turn_that_ends_before_the_next_turn_of_its_server_holds_keeps_t
                 asyncio.run_coroutine_threadsafe(first_turn_ends(), loop).result()
             return read(event, payload, parent)
 
-        monkeypatch.setattr(part, "read", read_while_the_first_turn_ends)
+        session_for_hook = daemon._session_for_hook
+
+        async def session_while_the_first_turn_ends(agent_type, hook, pane):
+            if hook.payload.get("frames") == [NEXT]:
+                await first_turn_ends()
+            return await session_for_hook(agent_type, hook, pane)
+
+        if window == "read":
+            monkeypatch.setattr(part, "read", read_while_the_first_turn_ends)
+        else:
+            monkeypatch.setattr(daemon, "_session_for_hook", session_while_the_first_turn_ends)
         await plugin.start_turn(SESSION, frames=[NEXT])
         held = await held_with(paths, NEXT)
         assert held["pid"] == live_pid
