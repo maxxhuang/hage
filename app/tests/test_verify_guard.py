@@ -523,3 +523,223 @@ def test_a_read_only_verb_may_name_a_foreign_session_and_a_drive_verb_may_not(tm
         timeout=30,
     )
     assert found.returncode == code, found.stderr
+
+
+def _guard_processes(root: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-I", str(GUARD), "processes"],
+        env={"PATH": os.environ["PATH"], "HV_ROOT": str(root)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def _clean_env() -> dict[str, str]:
+    # The test run may set XDG_* itself; an instance process must start from none.
+    return {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "OPENCODE_"))}
+
+
+def _opencode_process(home: Path, **folders: Path) -> subprocess.Popen:
+    pairs = [f"{name}={path}" for name, path in folders.items()]
+    return subprocess.Popen(
+        ["env", f"HOME={home}", *pairs, sys.executable, "-c", "import time; time.sleep(60)"],
+        env=_clean_env(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _stop(*procs: subprocess.Popen) -> None:
+    for proc in procs:
+        proc.kill()
+        proc.wait()
+
+
+def _four_folders(home: Path) -> dict[str, Path]:
+    return {
+        "XDG_CONFIG_HOME": home / ".config",
+        "XDG_DATA_HOME": home / ".local" / "share",
+        "XDG_STATE_HOME": home / ".local" / "state",
+        "XDG_CACHE_HOME": home / ".cache",
+    }
+
+
+@pytest.mark.parametrize("var", ["XDG_DATA_HOME", "XDG_STATE_HOME"])
+def test_process_check_refuses_an_instance_process_with_a_folder_of_the_user(tmp_path, var) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    user_folder = tmp_path / "user" / "opencode-folder"
+    proc = _opencode_process(home, **{**_four_folders(home), var: user_folder})
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 3
+    assert f"process {proc.pid}" in result.stderr
+    assert var in result.stderr
+    assert str(user_folder) in result.stderr
+
+
+def test_process_check_allows_an_instance_process_with_all_four_folders_inside(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    proc = _opencode_process(home, **_four_folders(home))
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 0, result.stderr
+
+
+def test_process_check_allows_an_instance_process_whose_folder_defaults_are_inside(
+    tmp_path,
+) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    proc = _opencode_process(home)
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 0, result.stderr
+
+
+def test_process_check_refuses_an_instance_process_with_a_user_home_for_the_defaults(
+    tmp_path,
+) -> None:
+    root = tmp_path / "hv"
+    (root / "home").mkdir(parents=True)
+    user_home = tmp_path / "user-home"
+    proc = _opencode_process(user_home, XDG_CONFIG_HOME=root / "home" / ".config")
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc)
+    assert result.returncode == 3
+    assert "XDG_DATA_HOME" in result.stderr
+
+
+def test_process_check_runs_in_every_mode_when_hv_root_is_set(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    proc = _opencode_process(home, **{**_four_folders(home), "XDG_DATA_HOME": tmp_path / "user"})
+    sessions = tmp_path / "sessions.json"
+    sessions.write_text("{}")
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", str(GUARD), "cli", str(sessions), str(sessions), "ls"],
+            env={"PATH": os.environ["PATH"], "HV_ROOT": str(root)},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    finally:
+        _stop(proc)
+    assert result.returncode == 3
+    assert "XDG_DATA_HOME" in result.stderr
+
+
+_LISTEN_CODE = (
+    "import socket, sys, time; s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(); "
+    "print(s.getsockname()[1], flush=True); time.sleep(60)"
+)
+_CONNECT_CODE = (
+    "import socket, sys, time; c = socket.create_connection(('127.0.0.1', int(sys.argv[1]))); "
+    "print('up', flush=True); time.sleep(60)"
+)
+
+
+def _user_service(tmp_path: Path) -> tuple[subprocess.Popen, int]:
+    proc = subprocess.Popen(
+        [
+            "env",
+            f"HOME={tmp_path / 'user-home'}",
+            sys.executable,
+            "-c",
+            _LISTEN_CODE,
+            "serve",
+            "--service",
+        ],
+        env=_clean_env(),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None
+    return proc, int(proc.stdout.readline())
+
+
+def _connecting_instance_process(home: Path, port: int) -> subprocess.Popen:
+    proc = subprocess.Popen(
+        ["env", f"HOME={home}", sys.executable, "-c", _CONNECT_CODE, str(port)],
+        env=_clean_env(),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None
+    assert proc.stdout.readline().strip() == "up"
+    return proc
+
+
+def test_process_check_refuses_an_instance_process_connected_to_a_user_service(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    service, port = _user_service(tmp_path)
+    client = _connecting_instance_process(home, port)
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(client, service)
+    assert result.returncode == 3
+    assert f"port {port}" in result.stderr
+
+
+def test_process_check_allows_an_instance_process_not_connected_to_a_user_service(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    service, _ = _user_service(tmp_path)
+    proc = _opencode_process(home)
+    try:
+        result = _guard_processes(root)
+    finally:
+        _stop(proc, service)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("name", ["XDG_DATA_HOME", "OPENCODE_CONFIG"])
+def test_up_refuses_an_env_that_names_an_opencode_folder_or_setting(name) -> None:
+    # --agents bogus makes `up` die on its next check if the --env refusal is missing, so a
+    # broken check starts no instance.
+    result = subprocess.run(
+        [str(VH), "up", "--agents", "bogus", "--env", f"{name}=/x"],
+        cwd=REPO,
+        env={"PATH": os.environ["PATH"], "HOME": str(Path.home())},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 1
+    assert name in result.stderr
+    assert "--agents" not in result.stderr
+
+
+def test_process_check_refuses_when_the_process_table_cannot_be_read(tmp_path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "ps").write_text("#!/bin/sh\nexit 1\n")
+    (fake_bin / "ps").chmod(0o755)
+    result = subprocess.run(
+        [sys.executable, "-I", str(GUARD), "processes"],
+        env={"PATH": f"{fake_bin}:{os.environ['PATH']}", "HV_ROOT": str(tmp_path / "hv")},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 3
+    assert "could not run" in result.stderr
