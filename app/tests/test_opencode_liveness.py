@@ -136,7 +136,6 @@ async def test_taking_over_or_moving_a_live_opencode_session_is_refused_and_the_
 async def test_a_busy_row_is_not_live_once_the_writer_its_plugin_named_is_gone(
     paths, live_pid, store
 ):
-    """The service holds the store too, but the plugin named the private server as the writer."""
     table = Processes()
     private = await asyncio.create_subprocess_exec("sleep", "60")
     try:

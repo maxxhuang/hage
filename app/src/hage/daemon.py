@@ -1547,8 +1547,7 @@ class Daemon:
         # The pid an agent's extension named for its session, for as long as it holds
         # its connection: the only route from a pi process to its session (#69).
         self.held_pids: dict[str, int] = {}
-        # The pid a held hook last named for its session's turn, kept after the hold drops
-        # while a shared writer still claims the session: that claim yields to it (#1073).
+        # The pid a hook last named for a session's turn; outlives the hold while a shared writer claims it (#1073).
         self.hook_writers: dict[str, int] = {}
         # pid → (when, the agent caller found above it): a command makes several calls.
         self._parents: tuple[float, dict[int, int]] | None = None

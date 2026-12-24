@@ -120,7 +120,6 @@ sweep_and_read() {
   say "$step sweep $n: $(grep -e 'newly adopted' -e opencode "$OUT/$step-discover-$n.txt" | sed 's/^ *//' | paste -sd ';' -) | state: $STATE"
 }
 
-# One sweep; PASS when `hage discover` names no live opencode process that it could not match.
 unmatched_check() {
   local id="$1" step="$2" file="$OUT/$1-discover.txt" said
   "$VH" hage discover > "$file" 2>&1
@@ -133,7 +132,6 @@ unmatched_check() {
   fi
 }
 
-# The pid of the held plugin connection of native session $1, from the daemon's `hook.channels`.
 held_pid() {
   "$VH" hage ls --all --json > "$OUT/held-ls.json" 2>/dev/null
   "$PY" - "$HAGE_HOME_DIR/daemon.sock" "$OUT/held-ls.json" "$1" <<'PY'

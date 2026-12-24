@@ -103,7 +103,7 @@ class OpencodeSignature(ProcessSignature):
     store: str | None = None
 
     def matches(self, handle: ProcessHandle) -> bool:
-        """A client with no `-s` writes nothing: its server holds the store and claims the busy row."""
+        """A client with no `-s` writes nothing; its server claims the busy row."""
         found = invocation(handle.argv)
         return found is not None and (found.kind == "acp" or found.session is not None)
 
