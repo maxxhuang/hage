@@ -208,7 +208,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   one: claude streams subagent calls into the parent with `parentToolUseId` and keeps them in
   `subagents/`, and its parent transcript stops while a subagent works (claude, omp and codex: the
   session's last activity time also reads the subagents' files, `FileSource.companions`; opencode: the
-  activity SQL reads the newest message of every descendant row, #1088); omp streams only the
+  activity SQL reads the newest message of every descendant row, #1088, and the liveness SQL counts a busy descendant row, #1100); omp streams only the
   parent `task` call; agy runs a child conversation; codex writes a child rollout that names its parent, and its parent rollout stops while it waits (`wait_agent`); pi has none. Use `session.subagents` (#217)
   where it is enough, and fill the Subagents row of the support matrix. It gives the states
   of the glossary (`running`, `done`, `failed`, `stopped`, `ended`), a last step and times;
@@ -363,8 +363,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   session's. A terminal that only shows a session (`view`, the row's `terminalPid`) is its
   terminal, not its writer: its exit ends no ask and no liveness. Say what the feature does for
   a session **live with no known terminal** (`GLOSSARY.md`). A server that holds a store file
-  writes every busy session in it (opencode's `serve`): match it only against the store it
-  holds. When a held hook named another process as the writer of the session's turn, that claim
+  writes every session in it whose own or any descendant row is busy (opencode's `serve`: a
+  top-level session, #1100): match it only against the store it holds. When a held hook named another process as the writer of the session's turn, that claim
   yields to it, also after the hook's connection drops, until that turn's end or until the store
   shows a write made after the drop (`hook_writers` in `daemon.py`, #1073, #1095). A turn end acts
   only when no other connection holds the session, and a hold's drop yields only to a newer hold

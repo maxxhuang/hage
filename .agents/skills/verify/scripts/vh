@@ -55,7 +55,12 @@ inst_env() {
 
 save() { echo "$1=$(printf %q "$2")" >> "$HV_ROOT/instance.env"; }
 
-free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+# The user's OpenCode service takes 49374, which is in the ephemeral range.
+free_port() {
+  local port
+  while port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])') && [[ "$port" == 49374 ]]; do :; done
+  echo "$port"
+}
 
 alive() { kill -0 "$1" 2>/dev/null; }
 
@@ -183,7 +188,7 @@ cmd_doctor() {
   check "web $WEB_PID owns port $PORT" '[[ "$(lsof -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null)" == "$WEB_PID" ]]'
   check "web answers with this run's token" '[[ "$(raw_rpc session.list "{}" | head -c 10)" == "{\"result\":" ]]'
   check "instance is not the live daemon (live: ${live:-none})" '[[ "$DAEMON_PID" != "$live" ]]'
-  check "no process of this instance uses the user's OpenCode folders or service port" 'HV_ROOT="$HV_ROOT" python3 "$(dirname "$0")/vh_guard.py" processes'
+  check "no process of this instance uses the user's OpenCode folders or service port" 'guard_processes'
   [[ $ok == 1 ]] && echo "doctor: instance $HV_ROOT is worth driving" || { echo "doctor: do not drive $HV_ROOT; run vh down and vh up again"; return 1; }
 }
 
@@ -191,6 +196,10 @@ raw_rpc() {
   curl -s -H "X-Hage-Token: $TOKEN" -H "Content-Type: application/json" \
     -d "{\"method\":\"$1\",\"params\":$2}" "http://127.0.0.1:$PORT/api/rpc"
 }
+
+guard_env() { HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="${DAEMON_PID:-}" HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"; }
+
+guard_processes() { guard_env python3 "$(dirname "$0")/vh_guard.py" processes; }
 
 guard() {
   # errexit exits the shell without running a RETURN trap, so the failure is caught here.
@@ -212,7 +221,7 @@ guard() {
       raw_rpc ask.pending '{}' > "$asks"; } || status=$?
   fi
   if [[ "$status" == 0 ]]; then
-    HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="${DAEMON_PID:-}" HV_ROOT="$HV_ROOT" python3 "$(dirname "$0")/vh_guard.py" "$1" "$sessions" "$asks" "${@:2}" || status=$?
+    guard_env python3 "$(dirname "$0")/vh_guard.py" "$1" "$sessions" "$asks" "${@:2}" || status=$?
   fi
   rm -f "$sessions" "$asks"
   return "$status"
@@ -253,7 +262,9 @@ cmd_record() {
 
 cmd_down() {
   load
-  local pid lock
+  local pid lock checked=0
+  # Checked before the stop, so a process that the last call started is seen; down goes on.
+  guard_processes || checked=$?
   lock=$(lock_holder)
   # The web first: it would start a new daemon if it found none. The lock holder last: `hage
   # daemon start` makes a daemon that DAEMON_PID does not name.
@@ -274,6 +285,7 @@ $left"
   echo "live daemon at up: ${LIVE_DAEMON_PID_AT_UP:-none}; at down: $(live_daemon_pid)" > "$EVIDENCE/logs/live-daemon.txt"
   rm -rf "$HV_ROOT"
   echo "vh: removed $HV_ROOT; evidence kept in $EVIDENCE"
+  [[ "$checked" == 0 ]] || die "the process check refused (see above); down stopped and cleaned the instance anyway"
 }
 
 case "${1:-}" in

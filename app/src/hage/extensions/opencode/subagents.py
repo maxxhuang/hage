@@ -3,9 +3,10 @@
 Measured on v2.6.6 (`docs/research/opencode-column.md` section 9). A subagent is a `session_v2`
 row with a `parent_id`. Its `job` row stands while its work runs; each time it goes idle the
 parent gets a `synthetic` `<background-result kind="subagent">` whose `state` attribute is
-`running` while the child still has work and `completed` at the last one (`metadata.state` is
-`completed` in all of them). A background shell has a `job` row while it runs; its result goes to
-the session that ran it.
+`running` while the child still has work, then `completed`, `error` or `cancelled` at the last one.
+A background shell has a `job` row while it runs; its result, with `state` `completed`,
+`cancelled` or `error`, goes to the session that ran it. `_SUBAGENT_STATES` and `_SHELL_STATES`
+map those values to hage's states; a value not measured is `ended`.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ OUTPUT_LIMIT = 16 * 1024
 _OPEN = re.compile(r'\A<background-result kind="(\w+)" (?:sessionID|id)="([^"]*)" state="([^"]*)"')
 _HEAD = re.compile(r"\A<background-result\b.*?>", re.DOTALL)
 _CLOSE = "</background-result>"
+_SUBAGENT_STATES = {"completed": "done", "error": "failed", "cancelled": "stopped"}
+_SHELL_STATES = {"cancelled": "stopped", "error": "failed"}
 
 
 def subagents(store: Store, session_id: str) -> list[dict[str, Any]]:
@@ -83,18 +86,19 @@ def _subagent(
 def _state(
     store: Store, child: ChildRow, result: tuple[str, int] | None
 ) -> tuple[str, float | None]:
-    """Only the last result's `state` attribute is read; a value not measured is `ended`."""
+    """Only the last result's `state` attribute is read. A busy child or a standing job row reads
+    `running` first; a `running` result with a standing job row is `running`. Else `_SUBAGENT_STATES`
+    maps it, and a value not in it is `ended`."""
     standing = store.job_rows(child.id)
     if child.busy or any(named == child.id for _, named in standing):
         return "running", None
     if result is None:
         return "ended", None
     state, at = result
-    if state == "completed":
-        return "done", at / 1000
-    if state == "running" and standing:
-        return "running", None
-    return "ended", None
+    if state == "running":
+        return ("running", None) if standing else ("ended", None)
+    mapped = _SUBAGENT_STATES.get(state)
+    return (mapped, at / 1000) if mapped else ("ended", None)
 
 
 def _step_text(step: tuple[str, Any] | None) -> str | None:
@@ -153,11 +157,11 @@ def _shell_results(
         if not opened or opened[1] != "shell" or meta.get("source") != "shell" or not job_id:
             continue
         exit_code = meta.get("exit")
-        code = exit_code if isinstance(exit_code, int) else None
-        if opened[3] != "completed":
-            state = "ended"
+        code = exit_code if isinstance(exit_code, int) and not meta.get("signal") else None
+        if opened[3] == "completed":
+            state = "stopped" if meta.get("signal") else "failed" if code else "done"
         else:
-            state = "failed" if code else "done"
+            state = _SHELL_STATES.get(opened[3], "ended")
         output = _body(text, message.data.get("description"))
         found[job_id] = (state, code, message.created_ms / 1000, output[-OUTPUT_LIMIT:])
     return found

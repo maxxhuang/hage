@@ -8,9 +8,9 @@ tool result it answers `done: <output head>`; `PLAN:` answers a `todowrite` call
 `JS:<code>` answers one `execute` (Code Mode) call with that code; a user text with the snippet
 `return await tools.automation.<verb>(...)` (hage's cancel prompt, with or without backticks) answers one
 `execute` call with it; `SUB:` answers a `subagent` call (agent `general`, prompt `CHILD: ...`), then a `shell` call with
-`background: true` (`sleep 20; echo parent-bg`), then the text `sub done`. A `CHILD:` request (the
+`background: true` (`sleep 30; echo parent-bg`), then the text `sub done`. A `CHILD:` request (the
 subagent's turn) answers a background `shell` (`sleep 8; echo child-bg`), a `skill` call (`probe-skill`), three foreground `shell`
-calls (`sleep 4; echo child-fg<n>`: the child writes every 4 s while the parent is silent), a nested
+calls (`sleep 6; echo child-fg<n>`: the child works 18 s while the parent is silent), a nested
 `subagent` call (`CHILD2: ...`) when the tool is offered, then the text `child done`. `CHILD2:`
 answers the text `grandchild done`. Any other request gets the text `ok`. Each log line lists, in
 `seen`, the markers that the request's system text contains.
@@ -88,7 +88,7 @@ def sub_step(msgs, body):
             ("tool", "shell", {"command": "sleep 8; echo child-bg", "description": "child background", "background": True}),
             ("tool", "skill", {"id": "probe-skill"}),
             *[
-                ("tool", "shell", {"command": f"sleep 4; echo child-fg{n}", "description": f"child foreground {n}"})
+                ("tool", "shell", {"command": f"sleep 6; echo child-fg{n}", "description": f"child foreground {n}"})
                 for n in (1, 2, 3)
             ],
         ]
@@ -99,7 +99,7 @@ def sub_step(msgs, body):
         return steps[done] if done < len(steps) else ("text", "child done")
     steps = [
         ("tool", "subagent", {"agent": "general", "description": "child task", "prompt": "CHILD: run the commands, then answer"}),
-        ("tool", "shell", {"command": "sleep 20; echo parent-bg", "description": "parent background", "background": True}),
+        ("tool", "shell", {"command": "sleep 30; echo parent-bg", "description": "parent background", "background": True}),
     ]
     return steps[done] if done < len(steps) else ("text", "sub done")
 
@@ -253,5 +253,9 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 server = Server(("127.0.0.1", 0), Handler)
+# 49374 is the user's OpenCode service port; vh refuses an instance that listens on it.
+while server.server_address[1] == 49374:
+    taken, server = server, Server(("127.0.0.1", 0), Handler)
+    taken.server_close()
 print(server.server_address[1], flush=True)
 server.serve_forever()
