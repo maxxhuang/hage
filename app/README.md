@@ -1410,7 +1410,11 @@ one writer: two processes on it never see each other's turns and damage its reco
 - **Hand over** a session live in a terminal (#191). `session.handOverPlan` reads its process
   now (pid, the mode its argv states, `paneMode` for the mode a pane would run, whether a turn
   seems open) and changes nothing. For a shared writer that hage will not end, `refused` gives
-  the reason and `pid` is null: the dialog shows the reason and offers no button.
+  the reason and `pid` is null: the dialog shows the reason and its button is disabled. When
+  the pane would refuse to start (an OpenCode pane has no plan mode), `paneRefused` gives that
+  reason: the Move dialog shows it and disables its button, and the Take over dialog does not
+  change. A Take over of a pane row whose process hage has not seen yet is refused and ends
+  nothing (every agent): try again when its agent runs.
   `session.takeOver` sends the process SIGTERM, waits up to 10 s for the exit (a kqueue or pidfd
   watch), then resumes the conversation in hage in the terminal's mode (claude
   `--permission-mode`, omp `--approval-mode`, agy `--mode`; else the agent's default); origin,
@@ -1423,7 +1427,9 @@ one writer: two processes on it never see each other's turns and damage its reco
   service), nothing ends: the pane is a second view and the dialog says so. If the resume or the
   pane fails after the end, there is no retry: the session is exited with the reason, and
   Resume and send stays. `agent.list` says per agent `takeOver`, `moveToHerdr` and
-  `paneViewsSharedWriter` (a move of a shared writer's session opens a second view).
+  `paneViewsSharedWriter` (a move of a shared writer's session opens a second view). Each
+  `session.list` row says `takeOver`: it is live in a terminal, and hage could resume it but for
+  that terminal. It is false for an OpenCode session of your own store: hage cannot resume it.
 - A session hage drives that a process **outside hage's own process tree** also runs is
   **flagged, not stopped**: `secondWriter` on its row names that process, and the panel says
   *"hage drives this session; do not resume it in a terminal"*. hage tells its own agent
@@ -5691,7 +5697,8 @@ The page also acts:
   - A prompt that was not sent goes back into the box, marked *not sent* in the trail under the
     box: a refused send, and agy's queued prompts that an Interrupt drops (`notSent`).
   - A session **live in a terminal** has no box. It shows its pid and tty, and the hand-over
-    buttons its agent allows: **Take over…** (end the process, resume in hage), **Move to
+    buttons its agent and the row allow: **Take over…** (end the process, resume in hage; only
+    when hage could resume the session but for its terminal), **Move to
     Herdr…** (end it, resume in a new Herdr tab; only with Herdr, not for a pane row) and **Fork
     into hage…** (a fork run in hage, or a seeded child where the agent cannot fork). The line
     above the buttons names only what is offered; for a shared writer (codex's daemon, opencode's service) it says a

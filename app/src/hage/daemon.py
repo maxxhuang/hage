@@ -6876,17 +6876,25 @@ class Daemon:
         mode, kept_from = self._kept_mode(row, adapter, writer.handle if writer else None)
         views = self._pane_only_views(row, adapter, writer)
         refused = None if views else self._never_ended(row, adapter, writer, pane=True)
-        pane_mode = mode
+        pane_mode, pane_refused = mode, None
         if row.agent_session_id is not None:
-            with contextlib.suppress(OperationUnavailable, UnsupportedOperation):
+            try:
                 pane = await self._move_pane(row, adapter, mode, kept_from)
-                pane_mode = (pane.mode if pane else None) or mode
+            except (OperationUnavailable, UnsupportedOperation) as exc:
+                pane_refused = str(exc)
+            else:
+                if pane is None:
+                    pane_refused = f"{row.agent_type} cannot run in a Herdr pane"
+                else:
+                    pane_mode = pane.mode or mode
         return {
             "sessionId": row.session_id,
             "drives": drives,
             "endsNothing": views,
             # A hand-over that will be refused ends nothing: no pid is named for a signal.
             "refused": refused,
+            # Only a Move starts a pane: Take over's dialog reads the same plan.
+            "paneRefused": pane_refused,
             "pid": None if views or refused or not writer else writer.handle.pid,
             "mode": mode,
             "paneMode": pane_mode,
@@ -7090,6 +7098,16 @@ class Daemon:
         if writer is None:
             return None
         if self._writer_is_shared(row, adapter, writer):
+            if (
+                pane
+                and adapter.pane_views_shared_writer
+                and not adapter.pane_views_writer(writer.handle)
+            ):
+                return (
+                    f"is live with no known terminal: process {writer.handle.pid} is a server"
+                    " that a Herdr pane cannot view (it holds the session's store), and hage"
+                    " never ends it"
+                )
             return (
                 f"is live with no known terminal: process {writer.handle.pid} writes many"
                 " sessions, and hage never ends it"
@@ -7916,6 +7934,9 @@ class Daemon:
         read_paths = await asyncio.to_thread(
             lambda: {r.session_id: self._read_path(r) for r in rows}
         )
+        take_over = await asyncio.to_thread(
+            lambda: {r.session_id: self._takes_over(r, on_disk) for r in rows}
+        )
         sessions = [
             {
                 "sessionId": r.session_id,
@@ -7945,6 +7966,7 @@ class Daemon:
                 "readable": bool(read_paths[r.session_id]),
                 "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
                 "notResumableReason": why and why[0],
+                "takeOver": take_over[r.session_id],
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
@@ -8125,6 +8147,7 @@ class Daemon:
                 self.terminal_pids.get(r.session_id),
                 self._shared_writer(r.session_id),
                 self._not_resumable(r, on_disk=on_disk),
+                self._takes_over(r, on_disk),
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
@@ -8616,6 +8639,13 @@ class Daemon:
             return live.agent.process_started_at if live.agent is not None else None
         pid = self._pid_of(session_id)
         return self.pid_starts.get(pid) if pid is not None else None
+
+    def _takes_over(self, row: Any, on_disk: dict[str, set[str]]) -> bool:
+        """Live in a terminal, and resumable but for that: Take over passes its checks."""
+        return (
+            self._in_terminal(row)
+            and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
+        )
 
     def _in_terminal(self, row: Any) -> bool:
         """Another process is, or may be, the writer now. A pane is, until hage sees its
