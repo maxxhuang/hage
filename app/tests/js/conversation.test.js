@@ -61,6 +61,13 @@ test("a session hage cannot resume says why, with no button", () => {
   }
 });
 
+test("a session hage cannot resume gives the daemon's reason on the tab", () => {
+  const reason = "is not in hage's OpenCode store, so hage cannot resume it";
+  const said = Conversation.says({drives: false, notResumableReason: reason}, null, "unready");
+  assert.match(said.text, /It is not in hage's OpenCode store, so hage cannot resume it\.$/);
+  assert.match(Conversation.says({drives: false}, null, "unready").text, /nothing to resume yet/);
+});
+
 test("a session live in a terminal offers its hand-over buttons on the tab, not below it", () => {
   const said = Conversation.says({drives: false}, null, "terminal");
   assert.equal(said.handOver, true);

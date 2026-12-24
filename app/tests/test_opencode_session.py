@@ -461,6 +461,7 @@ async def test_a_resume_that_wants_the_replay_loads_the_session_and_marks_the_fr
 
 
 async def test_a_resume_of_a_session_the_process_does_not_know_is_refused(rig: Rig) -> None:
+    rig.put_in_hages_store("ses_missing")
     with pytest.raises(OperationUnavailable, match="session not found"):
         await rig.adapter.resume_session(
             agent_session_id="ses_missing",
@@ -517,6 +518,21 @@ async def test_a_session_that_is_not_in_hages_store_is_not_forked(
     source = ForkSource("ses_theirs", str(tmp_path), "unused", busy=False)
     with pytest.raises(OperationUnavailable, match="not in hage's store"):
         await other.adapter.fork_session(parent=source, mode="auto", on_update=lambda f: None)
+
+
+async def test_a_session_that_is_not_in_hages_store_is_not_resumed(
+    opencode_rigs, tmp_path: Path
+) -> None:
+    other = opencode_rigs(root=tmp_path / "other")
+    with pytest.raises(OperationUnavailable, match="not in hage's store"):
+        await other.adapter.resume_session(
+            agent_session_id="ses_theirs",
+            cwd=str(tmp_path),
+            mode="auto",
+            config=None,
+            on_update=lambda f: None,
+        )
+    assert other.fact("env") == []
 
 
 async def test_an_opencode_that_is_not_installed_is_refused_with_the_fix(tmp_path: Path) -> None:

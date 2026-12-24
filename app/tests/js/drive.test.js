@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const Drive = require("../../src/hage/web/static/drive-model.js");
 
 const claude = {agent: "claude", create: true};
+const OURS = "is not in hage's OpenCode store, so hage cannot resume it";
 const row = (over) => ({sessionId: "s_1", agent: "claude", drives: false, turn: null, duringTurn: null,
   pid: null, runsIn: "hage", exitedAt: 1, resumable: true, ...over});
 
@@ -65,6 +66,8 @@ test("the state line names where the session is and what writing to it does", ()
   assert.equal(Drive.stateLine(row({pid: 7}), "terminal"), "live in a terminal: one writer at a time");
   assert.equal(Drive.stateLine(row({resumable: false}), "unready"),
     "not resumable yet: it has no conversation on disk");
+  assert.equal(Drive.stateLine(row({resumable: false, notResumableReason: OURS}), "unready"),
+    "not resumable · it is not in hage's OpenCode store, so hage cannot resume it");
   assert.equal(Drive.stateLine(row({agent: "codex"}), "cannot"), "hage cannot drive codex sessions");
 });
 

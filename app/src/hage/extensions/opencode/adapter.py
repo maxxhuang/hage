@@ -169,6 +169,7 @@ PROCESS_CLEANUP = Feature(
     (needs("ps"),),
 )
 QUESTION_TOOL = "question"
+NOT_OURS = "this OpenCode session is not in hage's store, so hage cannot {} it"
 # Hidden from discovery: the row exists from `session/new`, before the daemon binds the session.
 CREATE_GRACE = 30.0
 SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
@@ -287,7 +288,26 @@ class OpencodeAdapter(AgentAdapter):
         return QUESTION_TOOL if origin == "created" else None
 
     def has_conversation(self, agent_session_id: str, transcript_path: str | None) -> bool:
-        return True
+        return self._known_store(agent_session_id, transcript_path) != "user"
+
+    def refuse_resume(
+        self, agent_session_id: str, transcript_path: str | None, origin: Origin
+    ) -> str | None:
+        store = self._known_store(agent_session_id, transcript_path)
+        if store == "hage" or (store is None and origin == "created"):
+            return None
+        return "is not in hage's OpenCode store, so hage cannot resume it"
+
+    def _known_store(
+        self, agent_session_id: str, transcript_path: str | None
+    ) -> Literal["hage", "user"] | None:
+        """The daemon asks on its loop, so no store is opened here."""
+        path = self._where.get(agent_session_id)
+        if transcript_path:
+            path = split_member(transcript_path)[0]
+        if path is None:
+            return None
+        return "hage" if path == str(self.home.store) else "user"
 
     def resume_argv(self, row: dict[str, Any]) -> list[str] | None:
         """`opencode -s` finds only a session of the user's store. Without `--standalone`, `-s`
@@ -400,6 +420,8 @@ class OpencodeAdapter(AgentAdapter):
         hage_session_id: str | None = None,
     ) -> opencode_session.OpencodeSession:
         """`session/load` replays the history before it replies; `session/resume` does not."""
+        if not await asyncio.to_thread(self._owns, agent_session_id):
+            raise OperationUnavailable(NOT_OURS.format("resume"))
 
         async def attach(conn: Any, client: opencode_session.OpencodeClient) -> tuple[str, Any]:
             if not replay:
@@ -441,9 +463,7 @@ class OpencodeAdapter(AgentAdapter):
                 "the session runs a turn now; fork it when the turn has ended"
             )
         if not await asyncio.to_thread(self._owns, parent.agent_session_id):
-            raise OperationUnavailable(
-                "this OpenCode session is not in hage's store, so hage cannot fork it"
-            )
+            raise OperationUnavailable(NOT_OURS.format("fork"))
 
         async def attach(conn: Any, client: opencode_session.OpencodeClient) -> tuple[str, Any]:
             forked = await _answered(

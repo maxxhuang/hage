@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-import sqlite3
 import time
-from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -15,6 +13,7 @@ from conftest import call, running_daemon
 from opencode_rig import Rig, until
 from test_opencode_adapter import Db
 
+from hage.adapters.base import ProcessHandle
 from hage.cli import RemoteError
 from hage.extensions.opencode import adapter as opencode_adapter
 
@@ -166,18 +165,6 @@ async def test_a_stop_during_a_turn_leaves_no_turn_running(
         assert rig.fact("eof")[0]["in_turn"] is False
 
 
-def hold_in_store(rig: Rig, *agent_session_ids: str) -> None:
-    """Puts the sessions in hage's OpenCode store, as OpenCode would have written them."""
-    store = rig.adapter.home.store
-    store.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(store)) as db:
-        db.execute("create table if not exists session_v2 (id text primary key)")
-        db.executemany(
-            "insert or ignore into session_v2 values (?)", [(i,) for i in agent_session_ids]
-        )
-        db.commit()
-
-
 async def row_of(paths, session_id: str) -> dict:
     return (await call(paths, "session.list", {"ids": [session_id]}))["sessions"][0]
 
@@ -190,7 +177,7 @@ async def test_the_daemon_forks_a_session_that_goes_on_apart_from_its_parent(
         made = await new_session(paths, tmp_path, mode="default")
         parent = made["sessionId"]
         await call(paths, "session.prompt", {"sessionId": parent, "text": "the parent said this"})
-        hold_in_store(rig, made["agentSessionId"])
+        rig.put_in_hages_store(made["agentSessionId"])
         d._read_paths.clear()
 
         fork = await call(paths, "session.new", {"parent": parent, "start": "fork"})
@@ -221,7 +208,7 @@ async def test_the_daemon_refuses_to_fork_a_parent_that_runs_a_turn(
         made = await new_session(paths, tmp_path)
         sid = made["sessionId"]
         await call(paths, "session.prompt", {"sessionId": sid, "text": "hello"})
-        hold_in_store(rig, made["agentSessionId"])
+        rig.put_in_hages_store(made["agentSessionId"])
         d._read_paths.clear()
         turn = asyncio.create_task(
             call(paths, "session.prompt", {"sessionId": sid, "text": "hold"})
@@ -256,7 +243,7 @@ async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
     async with daemon_with(paths, adapter, rig) as d:
         made = await new_session(paths, tmp_path)
         await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
-        hold_in_store(rig, made["agentSessionId"])
+        rig.put_in_hages_store(made["agentSessionId"])
         d._read_paths.clear()
         rig.adapter._where.clear()
         looked_by.clear()
@@ -264,6 +251,106 @@ async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
         await call(paths, "session.stop", {"sessionId": made["sessionId"]})
     assert source.agent_session_id == made["agentSessionId"]
     assert looked_by and forking not in looked_by
+
+
+def users_session(rig: Rig, tmp_path: Path, agent_session_id: str = "ses_users") -> Db:
+    (rig.root / "user").mkdir(parents=True, exist_ok=True)
+    db = Db(rig.root / "user" / "opencode.db")
+    db.session(agent_session_id, title="Mine", cwd=work_in(tmp_path), idle=int(time.time() * 1000))
+    return db
+
+
+async def discovered_row(paths, agent_session_id: str) -> dict:
+    await call(paths, "session.discover", {"since": 0})
+    rows = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
+    return next(r for r in rows if r["agentSessionId"] == agent_session_id)
+
+
+async def test_a_session_of_the_users_store_is_not_resumed_and_starts_no_process(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    async with daemon_with(paths, adapter, rig):
+        row = await discovered_row(paths, "ses_users")
+        assert (row["origin"], row["resumable"]) == ("foreign", False)
+        assert "hage cannot resume" in row["notResumableReason"]
+        for method, params in (("session.resume", {}), ("session.prompt", {"text": "hi"})):
+            with pytest.raises(RemoteError, match="hage cannot resume"):
+                await call(paths, method, {"sessionId": row["sessionId"], **params})
+    db.close()
+    assert rig.fact("env") == []
+
+
+async def test_a_session_of_the_users_store_takes_no_setting_and_is_not_forked(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    async with daemon_with(paths, adapter, rig):
+        sid = (await discovered_row(paths, "ses_users"))["sessionId"]
+        with pytest.raises(RemoteError, match="hage cannot resume"):
+            await call(
+                paths, "session.setConfig", {"sessionId": sid, "config": {"model": "fake/other"}}
+            )
+        assert (await call(paths, "session.config", {"sessionId": sid}))["config"] == {}
+        for method, params in (
+            ("session.setMode", {"mode": "plan"}),
+            ("session.cancel", {}),
+            ("session.stop", {}),
+        ):
+            with pytest.raises(RemoteError):
+                await call(paths, method, {"sessionId": sid, **params})
+        with pytest.raises(RemoteError, match="hage cannot fork"):
+            await call(paths, "session.new", {"parent": sid, "start": "fork"})
+    db.close()
+    assert rig.fact("env") == []
+
+
+async def test_a_prompt_for_a_session_of_the_users_store_is_not_held_through_an_update(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    async with daemon_with(paths, adapter, rig) as d:
+        sid = (await discovered_row(paths, "ses_users"))["sessionId"]
+        d.drain.begin()
+        with pytest.raises(RemoteError, match="hage cannot resume"):
+            await call(paths, "session.prompt", {"sessionId": sid, "text": "after the update"})
+        assert d.store.held_prompts() == []
+        d.drain.end()
+    db.close()
+
+
+async def test_a_session_open_in_a_standalone_terminal_is_not_resumed_or_taken_over(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    db = users_session(rig, tmp_path)
+    table: list[ProcessHandle] = []
+    tui = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        table.append(
+            ProcessHandle(pid=tui.pid, argv=("opencode", "-s", "ses_users", "--standalone"))
+        )
+        adapters = {"fake": adapter, "opencode": rig.adapter}
+        async with running_daemon(paths, adapter, scan=lambda: list(table), adapters=adapters):
+            row = await discovered_row(paths, "ses_users")
+            assert (row["terminalPid"], row["resumable"]) == (tui.pid, False)
+            assert "hage cannot resume" in row["notResumableReason"]
+            for method, params in (
+                ("session.resume", {}),
+                ("session.prompt", {"text": "hi"}),
+                ("session.takeOver", {}),
+            ):
+                with pytest.raises(RemoteError):
+                    await call(paths, method, {"sessionId": row["sessionId"], **params})
+            assert tui.returncode is None
+    finally:
+        tui.kill()
+        await tui.wait()
+        db.close()
+    assert rig.fact("env") == []
 
 
 STOPPED_AGO = 600.0

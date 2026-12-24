@@ -177,6 +177,7 @@ async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
             await tree.spawned(acp)
         acp.returncode = 0
     assert _running(child)
+    assert not read_process_record(tmp_path / "processes.json").get("trees")
 
 
 async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_spawn(
@@ -201,6 +202,7 @@ async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_s
             await records.sweep()
         acp.returncode = 0
     assert _running(child), "the PID was another process's when that table was read"
+    assert not read_process_record(tmp_path / "processes.json").get("trees")
 
 
 async def test_a_sweep_leaves_an_acp_that_started_while_it_read_the_process_table(

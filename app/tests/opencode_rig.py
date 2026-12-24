@@ -7,9 +7,11 @@ import asyncio
 import json
 import os
 import signal
+import sqlite3
 import stat
 import sys
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -74,6 +76,16 @@ class Rig:
             for proc in process_table()
             if proc.pid in started and str(self.root) in " ".join(proc.argv)
         ]
+
+    def put_in_hages_store(self, *agent_session_ids: str) -> None:
+        store = self.adapter.home.store
+        store.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(store)) as db:
+            db.execute("create table if not exists session_v2 (id text primary key)")
+            db.executemany(
+                "insert or ignore into session_v2 values (?)", [(i,) for i in agent_session_ids]
+            )
+            db.commit()
 
     async def close(self) -> None:
         """Stops every session of the rig, and fails when a fake acp process outlives that."""

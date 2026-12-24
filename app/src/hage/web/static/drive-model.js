@@ -55,7 +55,8 @@ const DriveModel = (() => {
   function stateLine(x, m) {
     return {
       cannot: `hage cannot drive ${x.agent} sessions`,
-      unready: "not resumable yet: it has no conversation on disk",
+      unready: x.notResumableReason ? `not resumable · it ${x.notResumableReason}`
+        : "not resumable yet: it has no conversation on disk",
       terminal: noKnownTerminal(x) ? `live with no known terminal: a shared ${x.agent} process writes it`
         : `live ${where(x)}: one writer at a time`,
       resuming: "resuming…",

@@ -28,7 +28,8 @@ const ConversationModel = (() => {
           : "hage does not drive this session now. Resume it to see the conversation:"
             + " a new process continues it, and no prompt is sent."};
       }
-      const text = `hage does not drive this session now, so there is no conversation to show. ${WHY[mode] || ""}`.trim();
+      const why = mode === "unready" && x.notResumableReason ? `It ${x.notResumableReason}.` : WHY[mode] || "";
+      const text = `hage does not drive this session now, so there is no conversation to show. ${why}`.trim();
       return mode === "terminal" ? {text, handOver: true} : {text};
     }
     if (!ready(x)) return {text: "Resuming…", busy: true};

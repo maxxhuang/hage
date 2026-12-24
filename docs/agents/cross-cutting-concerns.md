@@ -718,13 +718,16 @@ do). Some concerns have their own checklist or map; the action then points to it
   message, or changes how a turn is started, queued, cancelled, replayed or ended.
 - **Action**: enforce [ADR 0002](../adr/0002-drive-any-session-one-writer-at-a-time.md).
   `origin` is how a session was born; current writer and liveness determine what hage may do.
-  Resume requires no other writer, including for a session hage created. A handover waits for
+  Resume requires no other writer, including for a session hage created. An agent whose process
+  cannot reach every session names the ones it cannot resume (`refuse_resume`): the daemon refuses
+  their resume, prompt, settings and take-over before any process starts (opencode: the user's
+  store, #1013). A handover waits for
   the old writer to exit; a fork is a new identity. A view attaches or replays; it does not
   resume a session just by opening. For live delivery use the adapter's measured channel
   contract (Claude: [ADR 0003](../adr/0003-claude-gets-agent-messages-only-through-its-own-queue.md)).
   Keep the human's draft and active turn safe; distinguish a refusal, a queued send and a
   turn that started. Test what a retry or disconnect does to a pending send.
-- **Enforced by**: `app/tests/test_hand_over.py`, `app/tests/test_live_delivery.py`; partly manual
+- **Enforced by**: `app/tests/test_hand_over.py`, `app/tests/test_live_delivery.py`, `app/tests/test_opencode_daemon.py`; partly manual
 - **Paths**: `app/src/hage/live_channel.py`, `app/src/hage/turns.py`, `app/src/hage/hops.py`, `app/src/hage/handoff.py`, `app/src/hage/extensions/*/channel.py`, `app/src/hage/extensions/*/fork.py`, `app/src/hage/extensions/agent-messages/**`, `app/src/hage/extensions/handoff/**`
 - **Attribution**: stamp the real sender in the daemon (human, agent session, extension,
   schedule, or acting rule) and preserve it, the request/turn identity and the applicable
