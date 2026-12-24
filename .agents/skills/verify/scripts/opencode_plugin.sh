@@ -160,6 +160,8 @@ ask_ended() {
   out=$("$VH" hage show "${1:-}" 2>&1)
   grep -q "^ask " <<< "$out" && ! grep -q "^ask .*(pending)" <<< "$out"
 }
+# The turn or process end says "ended by: nobody".
+ask_ended_by() { "$VH" hage show "${1:-}" 2>&1 | grep -q "^ended by: ${2:-} "; }
 adopted_count() { grep -c "from a permission hook" "$HAGE_HOME_DIR/daemon.log" 2>/dev/null || true; }
 is_live() { [[ "$(row_field "${1:-}" live)" == True ]]; }
 is_not_live() { local v; v=$(row_field "${1:-}" live); [[ "$v" == False ]]; }
@@ -171,11 +173,11 @@ for line in open(sys.argv[1] + "/acp.jsonl"):
     d = json.loads(line)
     if d["step"] == "ready":
         print(d["session"])' "${1:-}" 2>/dev/null; }
-acp_form_line() { grep -F '"step": "form", "n": 1' "$ACP3_DIR/acp.jsonl" 2>/dev/null | head -1 | cut -c1-200; }
+acp_form_line() { grep -E '"step": "form", "n": 1[,}]' "$ACP3_DIR/acp.jsonl" 2>/dev/null | head -1 | cut -c1-200; }
 ask_is_observe_only() { "$PY" -c '
 import json, sys
 a = json.load(open(sys.argv[1]))["asks"]
-sys.exit(0 if len(a) == 1 and a[0]["name"] == "question" and a[0]["kinds"] == [] and not a[0]["canHandBack"] else 1)' "${1:-}"; }
+sys.exit(0 if len(a) == 1 and a[0]["name"] == "question" and a[0]["kind"] == "other" and a[0]["kinds"] == [] and not a[0]["canHandBack"] else 1)' "${1:-}"; }
 doctor_row() {
   "$VH" hage doctor 2>&1 | tee "$1" | awk -v title="$PLUGIN_ROW" '
     index($0, title) { show = 1; print; next }
@@ -310,10 +312,10 @@ QASK1=$(first_ask)
 "$VH" hage pending > "$OUT/Q-pending.txt" 2>&1
 pending_json > "$OUT/Q-pending.json"
 "$VH" hage show "$QASK1" > "$OUT/Q-show-pending.txt" 2>&1
-verdict Q1 "hage pending shows one Question ask (${QASK1:-none}), observe only (no options, not handed back; $(head -2 "$OUT/Q-pending.txt" | tr '\n' ' ' | tr -s ' ')) and hage show has the question text" \
-  '(( PENDING_SEEN == 0 )) && [[ -n "$QASK1" ]] && ask_is_observe_only "$OUT/Q-pending.json" && grep -q "Which color do you prefer, red or blue?" "$OUT/Q-show-pending.txt" && grep -q "(pending)" "$OUT/Q-show-pending.txt"'
+verdict Q1 "hage pending shows one Question ask (${QASK1:-none}), kind other, observe only (no options, not handed back; $(head -2 "$OUT/Q-pending.txt" | tr '\n' ' ' | tr -s ' ')) and hage show has the question text and no hage answer" \
+  '(( PENDING_SEEN == 0 )) && [[ -n "$QASK1" ]] && ask_is_observe_only "$OUT/Q-pending.json" && grep -q "Which color do you prefer, red or blue?" "$OUT/Q-show-pending.txt" && grep -q "(pending)" "$OUT/Q-show-pending.txt" && grep -q "hage only observes this ask" "$OUT/Q-show-pending.txt" && ! grep -q "hage allow" "$OUT/Q-show-pending.txt"'
 echo "accept=Blue" > "$ACP3_DIR/form.1"
-verdict Q2 "the answer at OpenCode's dialog ended the ask in hage" '[[ -n "$QASK1" ]] && wait_for "ask_ended $QASK1" "$WAIT"'
+verdict Q2 "the answer at OpenCode's dialog ended the ask in hage, ended by: dialog" '[[ -n "$QASK1" ]] && wait_for "ask_ended_by $QASK1 dialog" "$WAIT"'
 "$VH" hage show "$QASK1" > "$OUT/Q-show-answered.txt" 2>&1
 say "Q2: $(tr '\n' ' ' < "$OUT/Q-show-answered.txt" | cut -c1-400)"
 verdict Q3 "the ask ended as ended-elsewhere, ended by: dialog, result: ran, at the end of its tool call ($(grep '^ended-elsewhere:' "$OUT/Q-show-answered.txt"))" \
@@ -327,11 +329,12 @@ QASK2=$(first_ask)
 verdict Q6 "hage pending shows the second Question ask (${QASK2:-none})" \
   '(( PENDING_SEEN == 0 )) && [[ -n "$QASK2" && "$QASK2" != "$QASK1" ]]'
 echo "decline" > "$ACP3_DIR/form.2"
-verdict Q7 "the decline at OpenCode's dialog ended the ask in hage" '[[ -n "$QASK2" ]] && wait_for "ask_ended $QASK2" "$WAIT"'
+verdict Q7 "the decline at OpenCode's dialog ended the ask in hage, ended by: dialog" '[[ -n "$QASK2" ]] && wait_for "ask_ended_by $QASK2 dialog" "$WAIT"'
 "$VH" hage show "$QASK2" > "$OUT/Q-show-declined.txt" 2>&1
 say "Q7: $(tr '\n' ' ' < "$OUT/Q-show-declined.txt" | cut -c1-400)"
 verdict Q8 "the declined ask ended as ended-elsewhere, ended by: dialog, result: not-run, by form.cancelled ($(grep '^ended-elsewhere:' "$OUT/Q-show-declined.txt"))" \
   'grep -q "ended-elsewhere: cancelled at OpenCode.s own dialog" "$OUT/Q-show-declined.txt" && grep -q "ended by: dialog" "$OUT/Q-show-declined.txt" && grep -q "result: not-run" "$OUT/Q-show-declined.txt"'
+touch "$ACP3_DIR/release"
 wait_for "acp_step $ACP3_DIR exit" 60 > /dev/null
 
 verdict S1 "the scripted model got hage's standing text in its system text" \

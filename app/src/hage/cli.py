@@ -2976,7 +2976,9 @@ def _print_ask(ask: dict[str, Any]) -> None:
     print("\noptions the agent offered:")
     for option in ask["options"]:
         print(f"  {option.get('kind'):<14} {option.get('name', '')}")
-    if questions is not None:
+    if not ask["options"]:
+        print("\nhage only observes this ask: answer it at the agent's own dialog")
+    elif questions is not None:
         print(
             f"\nanswer with:  hage answer {ask['askId']} 1=<choice> ..."
             f"   |   hage deny {ask['askId']}"
