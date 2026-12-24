@@ -86,6 +86,8 @@ class Records:
         if not procs:
             log.warning("ps gave no process table: the processes of %s are left", root)
             return
+        if root in {proc.key for proc in procs}:  # a sweep can read its table before an acp starts
+            return
         await end_processes(owned, why)
         after = {proc.key for proc in await asyncio.to_thread(process_table)}
         if after and not any(proc.key in after for proc in owned):
