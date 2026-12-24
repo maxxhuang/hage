@@ -8,7 +8,7 @@ from typing import Any
 
 from test_opencode_adapter import T0, Db, adapter_of, db  # noqa: F401
 
-from hage.agent_api import ReportedModel, newest_reported
+from hage.agent_api import ReportedModel, newest_reported_in
 
 SID = "ses_a"
 
@@ -26,11 +26,19 @@ def call(name: str, tool_input: dict[str, Any], call_id: str) -> dict[str, Any]:
     }
 
 
-def turn(db: Db, n: int, prompt: str, *calls: dict[str, Any]) -> None:
+def turn(
+    db: Db, n: int, prompt: str | None, *calls: dict[str, Any], status: str = "completed"
+) -> None:
     at = T0 + n * 10_000
-    db.message(SID, f"u{n}", "user", {"text": prompt, "files": []}, at)
+    if prompt is not None:
+        db.message(SID, f"u{n}", "user", {"text": prompt, "files": []}, at)
     db.message(SID, f"a{n}", "assistant", {"content": []}, at + 1000)
     for ordinal, data in enumerate(calls):
+        data = (
+            {**data, "state": {**data["state"], "status": status}}
+            if status != "completed"
+            else data
+        )
         db.part(SID, f"a{n}", ordinal, "tool", data, at + 2000 + ordinal * 100)
     db.message(SID, f"i{n}", "idle", {"outcome": "succeeded"}, at + 5000)
 
@@ -49,7 +57,7 @@ def skills(db: Db):
 
 def reported(db: Db):
     adapter = adapter_of(db)
-    return newest_reported(adapter.records_backwards(path_of(db)), adapter.reported_model)
+    return newest_reported_in(adapter.records_backwards(path_of(db)), adapter.reported_model)
 
 
 def test_the_plan_is_the_newest_todowrite_call(db):
@@ -109,10 +117,37 @@ def test_a_skill_tool_call_is_a_model_use_in_its_turn(db):
     assert found[0]["at"] == (T0 + 10_000 + 2000) / 1000
 
 
-def test_a_skill_the_person_typed_is_a_human_use(db):
+def test_a_skill_loaded_in_a_turn_with_no_prompt_is_a_use_of_that_turn(db):
+    db.session(SID)
+    turn(db, 1, "go", call("skill", {"id": "probe-skill"}, "c1"))
+    turn(db, 2, None, call("skill", {"id": "probe-skill"}, "c2"))
+    assert [(u["name"], u["turn"]) for u in skills(db)] == [("probe-skill", 0), ("probe-skill", 1)]
+
+
+def test_a_slash_prompt_is_plain_text_and_the_skill_call_is_the_models(db):
     db.session(SID)
     turn(db, 1, "/probe-skill do it", call("skill", {"id": "probe-skill"}, "c1"))
-    assert [(u["name"], u["origin"]) for u in skills(db)] == [("probe-skill", "human")]
+    assert [(u["name"], u["origin"]) for u in skills(db)] == [("probe-skill", "model")]
+
+
+def test_a_skill_call_that_errored_is_no_use(db):
+    db.session(SID)
+    turn(db, 1, "go", call("skill", {"id": "nope"}, "c1"), status="error")
+    turn(db, 2, "again", call("skill", {"id": "real"}, "c2"))
+    assert [u["name"] for u in skills(db)] == ["real"]
+
+
+def test_a_todowrite_that_errored_leaves_the_older_plan(db):
+    db.session(SID)
+    turn(db, 1, "go", call("todowrite", todos(("a", "pending")), "c1"))
+    turn(
+        db,
+        2,
+        "bad",
+        call("todowrite", todos(("x", "pending"), ("y", "pending")), "c2"),
+        status="error",
+    )
+    assert plan(db)["total"] == 1
 
 
 def test_a_session_with_no_skill_call_has_an_empty_list_and_none_to_read_has_none(db):
@@ -141,11 +176,11 @@ def test_the_reported_model_is_the_newest_assistant_message(db):
     assert reported(db) == ReportedModel("claude-agent/sonnet")
 
 
-def test_a_model_switch_after_the_last_reply_is_the_reported_model(db):
+def test_a_model_switched_message_is_not_read(db):
     db.session(SID)
     said(db, "a1", "assistant", {"id": "haiku", "providerID": "claude-agent"}, T0 + 1000)
     said(db, "m1", "model-switched", {"id": "sonnet", "providerID": "claude-agent"}, T0 + 2000)
-    assert reported(db) == ReportedModel("claude-agent/sonnet")
+    assert reported(db) == ReportedModel("claude-agent/haiku")
 
 
 def test_the_effort_is_the_variant_and_default_is_no_effort(db):
@@ -193,3 +228,14 @@ def test_a_row_that_is_not_json_does_not_raise_into_core(db):
     db.db.execute("update session_part set data = 'not json'")
     assert plan(db) is None
     assert skills(db) is None
+
+
+def test_a_store_with_no_model_column_still_lists_and_reads_sessions(db):
+    db.session(SID)
+    turn(db, 1, "go", call("todowrite", todos(("a", "pending")), "c1"))
+    said(db, "a9", "assistant", {"id": "haiku", "providerID": "claude-agent"}, T0 + 9000)
+    db.db.execute("alter table session_v2 drop column model")
+    adapter = adapter_of(db)
+    assert [s.agent_session_id for s in adapter.inventory_sessions()] == [SID]
+    assert plan(db)["total"] == 1
+    assert reported(db) == ReportedModel("claude-agent/haiku")

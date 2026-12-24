@@ -52,7 +52,6 @@ REQUIRED = {
         "parent_id",
         "directory",
         "title",
-        "model",
         "time_created",
         "time_updated",
         "time_busy",
@@ -292,24 +291,16 @@ class Store:
             session_id,
         )
         for data, updated in rows:
-            found = ((_json(data).get("state") or {}).get("input") or {}).get("todos")
-            if isinstance(found, list):
+            state = _json(data).get("state") or {}
+            found = (state.get("input") or {}).get("todos")
+            if state.get("status") != "error" and isinstance(found, list):
                 return [
                     (t.get("content"), t.get("status")) for t in found if isinstance(t, dict)
                 ], updated
         return None
 
-    def prompts(self, session_id: str) -> list[tuple[int, str]]:
-        """The person's typed prompts: `(seq, text)`."""
-        rows = self._rows(
-            "select seq, data from session_message where session_id = ? and type = 'user'"
-            " order by seq",
-            session_id,
-        )
-        return [(seq, text if isinstance(text, str) else "") for seq, text in _texts(rows)]
-
     def skill_calls(self, session_id: str) -> list[tuple[int, str, int]]:
-        """Each call of the `skill` tool: `(message seq, skill id, started ms)`."""
+        """Each finished call of the `skill` tool: `(message seq, skill id, started ms)`."""
         rows = self._rows(
             "select m.seq, p.data, p.time_created from session_part p"
             " join session_message m on m.id = p.message_id"
@@ -320,18 +311,27 @@ class Store:
         )
         calls = []
         for seq, data, created in rows:
-            skill = ((_json(data).get("state") or {}).get("input") or {}).get("id")
-            if isinstance(skill, str) and skill:
+            state = _json(data).get("state") or {}
+            skill = (state.get("input") or {}).get("id")
+            if state.get("status") != "error" and isinstance(skill, str) and skill:
                 calls.append((seq, skill, created))
         return calls
 
+    def turn_ends(self, session_id: str) -> list[int]:
+        """The `seq` of each `idle` message: a turn ends at each one."""
+        rows = self._rows(
+            "select seq from session_message where session_id = ? and type = 'idle' order by seq",
+            session_id,
+        )
+        return [seq for (seq,) in rows]
+
     def model_record(self, session_id: str) -> dict[str, Any] | None:
-        """The model the session runs now: the newest `assistant` or `model-switched` message
-        that names one, else the `session_v2.model` column. Each names the whole model, with its
-        `variant`, so one record is enough."""
+        """The model the session runs now: the newest `assistant` message that names one, else
+        the `session_v2.model` column. Each names the whole model, with its `variant`, so one
+        record is enough."""
         rows = self._rows(
             "select data from session_message where session_id = ?"
-            " and type in ('assistant', 'model-switched')"
+            " and type = 'assistant'"
             " and json_extract(data, '$.model.id') is not null order by seq desc limit 1",
             session_id,
         )
@@ -361,10 +361,6 @@ class Store:
 
 def _session_row(r: tuple[Any, ...]) -> SessionRow:
     return SessionRow(r[0], r[1] or "", session_title(r[2]), r[3] or 0)
-
-
-def _texts(rows: list[tuple[Any, ...]]) -> list[tuple[int, Any]]:
-    return [(seq, _json(data).get("text")) for seq, data in rows]
 
 
 def _json(text: Any) -> dict[str, Any]:

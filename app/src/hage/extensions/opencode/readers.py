@@ -7,6 +7,7 @@ part sends the whole list in `state.input.todos`; a `skill` tool part has `state
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from typing import Any
 
 from hage.agent_api import ReportedModel, Uses, in_time_order, plan_progress
@@ -23,19 +24,13 @@ def plan(store: Store, session_id: str) -> dict[str, Any] | None:
 
 
 def skill_uses(store: Store, session_id: str) -> list[dict[str, Any]]:
-    """A use is per turn: a turn starts at a typed prompt, and a prompt that names the skill
-    (`/name`) makes the use the person's."""
-    events: list[tuple[int, str | tuple[str, int]]] = [
-        (seq, text) for seq, text in store.prompts(session_id)
-    ] + [(seq, (skill, created)) for seq, skill, created in store.skill_calls(session_id)]
+    """A use is per turn, and a turn ends at each `idle` message (an agent-woken turn has no
+    `user` message). Only the model's `skill` tool calls are read."""
+    ends = store.turn_ends(session_id)
     uses = Uses()
-    turn = 0
-    for _, event in sorted(events, key=lambda e: e[0]):
-        if isinstance(event, str):
-            uses.turn(turn, event)
-            turn += 1
-        else:
-            uses.loaded(event[0], None, event[1] / 1000)
+    for seq, skill, created in store.skill_calls(session_id):
+        uses.turn(bisect_left(ends, seq))
+        uses.loaded(skill, None, created / 1000)
     return in_time_order(uses.rows)
 
 
