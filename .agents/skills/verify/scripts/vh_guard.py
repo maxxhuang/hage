@@ -28,7 +28,8 @@ NEVER_RPC = {"session.takeOver"}
 OWN_PROCESS_RPC = {"session.moveToHerdr"}
 ASK_VERBS = {"allow", "deny", "answer", "handback", "show"}
 # They only read a session: no second writer, so a foreign row is fine.
-READ_VERBS = {"plan", "skills"}
+READ_VERBS = {"plan", "skills", "subagents", "jobs"}
+READ_RPC = {"session.subagents", "session.backgroundJobs"}
 
 
 def refuse(why: str) -> None:
@@ -271,6 +272,8 @@ def main() -> None:
         if method in NEVER_RPC:
             refuse(f"{method} ends or moves a real terminal process")
         params = json.loads(params_json)
+        if method in READ_RPC:
+            return
         if method in OWN_PROCESS_RPC:
             check_own_process(params.get("sessionId"), sessions, os.environ.get("HV_HOME"),
                               os.environ.get("HV_DAEMON_PID"))

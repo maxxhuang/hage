@@ -523,11 +523,9 @@ def question_tool_problems(adapters: dict[str, Any]) -> list[str]:
 WITHOUT = {
     "subagents": {
         "pi": "pi has no subagents",
-        "opencode": "not built: a subagent is a child row of the store (#1015)",
     },
     "background_jobs": {
         "pi": "pi's bash has no background mode (#370)",
-        "opencode": "not built: a background job is a `job` row of the store (#1015)",
     },
     "branch": {
         "omp": "omp records no branch (18.20.0, 2026-11-16)",

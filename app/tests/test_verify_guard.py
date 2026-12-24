@@ -508,7 +508,9 @@ def test_rpc_ask_method_allowed_only_for_foreign_session_in_the_instance_home(
 GUARD = REPO / ".agents" / "skills" / "verify" / "scripts" / "vh_guard.py"
 
 
-@pytest.mark.parametrize(("verb", "code"), [("plan", 0), ("skills", 0), ("prompt", 3)])
+@pytest.mark.parametrize(
+    ("verb", "code"), [("plan", 0), ("skills", 0), ("subagents", 0), ("jobs", 0), ("prompt", 3)]
+)
 def test_a_read_only_verb_may_name_a_foreign_session_and_a_drive_verb_may_not(tmp_path, verb, code):
     sessions = tmp_path / "sessions.json"
     sessions.write_text(
@@ -847,3 +849,19 @@ def test_process_check_refuses_when_the_process_table_cannot_be_read(tmp_path) -
     )
     assert result.returncode == 3
     assert "could not run" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("method", "code"),
+    [
+        ("session.subagents", 0),
+        ("session.backgroundJobs", 0),
+        ("session.send", 3),
+    ],
+)
+def test_a_read_only_rpc_may_name_a_foreign_session_and_a_drive_rpc_may_not(
+    tmp_path, instance_home, method, code
+) -> None:
+    sessions = [{"sessionId": "s_foreign1", "origin": "foreign"}]
+    found = _guard_rpc(tmp_path, sessions, method, {"sessionId": "s_foreign1"}, instance_home)
+    assert found.returncode == code, found.stderr
