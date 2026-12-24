@@ -298,6 +298,7 @@ def daemon_log(paths: Paths) -> Iterator[None]:
 @contextlib.asynccontextmanager
 async def daemon(rig: Rig, adapters: dict[str, Any], scan: Any = None) -> AsyncIterator[Daemon]:
     """One daemon lifetime over the rig's store; leaving the block stops it."""
+    AGENTS_RUN.update(adapters)
     d = Daemon(rig.paths, Store.open(rig.paths.db), adapters, scan=scan)
     task = asyncio.create_task(d.serve())
     for _ in range(500):
@@ -394,11 +395,13 @@ def agent_versions() -> dict[str, str]:
 # -- the live daemon --------------------------------------------------------------
 
 
-# The work folders this run made. The live daemon adopts the test omp and pi sessions as
-# foreign rows (they write to the real ~/.omp and ~/.pi); those rows are forgotten.
+# The work folders this run made. The live daemon adopts the test sessions of every agent not
+# in ISOLATED_AGENTS as foreign rows; those rows are forgotten.
 WORKDIRS: list[Path] = []
-# omp and pi keep their login in their agent dir, so they cannot run under a scratch HOME.
-FORGET_AGENTS = ("omp", "pi")
+# The agents this run started, from `daemon()`.
+AGENTS_RUN: set[str] = set()
+# The live daemon never adopts their test sessions: scratch homes, or the ledger claim (claude ACP).
+ISOLATED_AGENTS = frozenset({"claude", "codex", "opencode"})
 
 
 async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
@@ -407,7 +410,7 @@ async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
     forgotten = []
     for r in rows:
         cwd = r.get("cwd") or ""
-        if r.get("agent") in FORGET_AGENTS and any(cwd.startswith(p) for p in prefixes):
+        if r.get("agent") not in ISOLATED_AGENTS and any(cwd.startswith(p) for p in prefixes):
             await client.call("session.forget", {"sessionId": r["sessionId"]})
             forgotten.append(r["sessionId"])
     return forgotten
@@ -416,7 +419,7 @@ async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
 async def forget_in_live_daemon() -> list[str]:
     """`session.forget` is undone by `session.unforget`; nothing else is touched."""
     live = Paths(default_home())
-    if not live.socket.exists() or not WORKDIRS:
+    if not live.socket.exists() or not WORKDIRS or not AGENTS_RUN - ISOLATED_AGENTS:
         return []
     from hage.cli import Client
 

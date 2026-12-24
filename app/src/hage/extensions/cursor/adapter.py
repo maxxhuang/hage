@@ -527,7 +527,7 @@ class CursorAdapter(AgentAdapter):
         with. A failure ends the process."""
         self.probe()
         launch = cursor_session.launch(cwd, mode, config, hage_session_id)
-        if new:  # a resume's model is checked by the core against the agent's own catalog
+        if new:  # a resume sends its model as typed; cursor refuses an unknown one at session/load
             await self._check_model(launch.config)
         stack = AsyncExitStack()
         try:
