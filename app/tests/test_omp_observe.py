@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -236,13 +237,13 @@ async def test_omps_question_is_observed_until_it_is_answered(paths, adapter) ->
         assert "User selected: Yes" in shown["note"]
 
 
-async def held(paths) -> asyncio.StreamWriter:
+async def held(paths, **more) -> asyncio.StreamWriter:
     reader, writer = await asyncio.open_unix_connection(str(paths.socket))
     request = {
         "jsonrpc": "2.0",
         "id": 1,
         "method": "hook.permission",
-        "params": event("session_start"),
+        "params": event("session_start", **more),
     }
     writer.write((json.dumps(request) + "\n").encode())
     await writer.drain()
@@ -300,9 +301,9 @@ async def test_a_replaced_hold_still_ends_the_waits_of_its_process_once_its_repl
     paths, adapter
 ) -> None:
     async with daemon(paths, adapter):
-        first = await held(paths)
+        first = await held(paths, pid=os.getpid())
         await asyncio.sleep(0.2)
-        second = await held(paths)
+        second = await held(paths, pid=os.getpid())
         await asyncio.sleep(0.2)
         second.close()
         await asyncio.sleep(0.2)
@@ -316,6 +317,29 @@ async def test_a_replaced_hold_still_ends_the_waits_of_its_process_once_its_repl
         await until(gone)
         shown = await ended(paths, ask["askId"])
         assert "omp process ended" in shown["note"]
+
+
+async def test_an_omp_process_that_dies_while_another_holds_its_session_ends_its_waits(
+    paths, adapter
+) -> None:
+    async with daemon(paths, adapter):
+        first = await held(paths, pid=os.getpid())
+        await asyncio.sleep(0.2)
+        second = await held(paths, pid=os.getppid())
+        await asyncio.sleep(0.2)
+        await call(paths, "hook.permission", requested())
+        [ask] = await pending(paths)
+        first.close()
+        try:
+
+            async def gone() -> bool:
+                return await pending(paths) == []
+
+            await until(gone)
+            shown = await ended(paths, ask["askId"])
+            assert "omp process ended" in shown["note"]
+        finally:
+            second.close()
 
 
 # -- the real extension, under bun --------------------------------------------
