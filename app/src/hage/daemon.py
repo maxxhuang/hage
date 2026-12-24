@@ -2018,6 +2018,7 @@ class Daemon:
             terminal_pids: dict[str, int] = {}
             roots = self._matching_roots()
             shared_claims: set[str] = set()
+            own_claims: dict[str, int] = {}
             for agent_type, found, pid in scanned["recognized"]:
                 row = self._adopt(agent_type, found, now, adopted, roots)
                 if row is None:
@@ -2025,6 +2026,8 @@ class Daemon:
                 shared = found.terminal == "none"
                 if shared:
                     shared_claims.add(row.session_id)
+                elif found.terminal == "own":
+                    own_claims[row.session_id] = pid
                 if found.terminal == "view":
                     terminal_pids[row.session_id] = pid
                 elif self._drives(row) and pid not in scanned["own"]:
@@ -2035,6 +2038,12 @@ class Daemon:
                     live[row.session_id] = pid
                     if shared:
                         no_terminal.add(row.session_id)
+            # A process that is the session's own terminal beats a shared one that holds it too
+            # (a standalone TUI and its private server).
+            for session_id, pid in own_claims.items():
+                if session_id in no_terminal:
+                    live[session_id] = pid
+                    no_terminal.discard(session_id)
             self.hook_writers = {
                 s: p
                 for s, p in self.hook_writers.items()
@@ -6922,7 +6931,12 @@ class Daemon:
     def _pane_only_views(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
         """A move to a pane ends nothing: a shared writer keeps the session, and the pane's
         agent is a second view of it."""
-        return adapter.pane_views_shared_writer and self._writer_is_shared(row, adapter, writer)
+        return (
+            adapter.pane_views_shared_writer
+            and writer is not None
+            and self._writer_is_shared(row, adapter, writer)
+            and adapter.pane_views_writer(writer.handle)
+        )
 
     def _writer_is_shared(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
         """The process writes many sessions or has no terminal of its own: hage never ends it."""

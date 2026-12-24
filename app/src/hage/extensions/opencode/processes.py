@@ -24,6 +24,8 @@ VALUE_FLAGS = frozenset(
 )
 SESSION_FLAGS = ("-s", "--session")
 FORK_FLAG = "--fork"
+STANDALONE_FLAG = "--standalone"
+SERVICE_FLAG = "--service"
 # `ps` joins argv with spaces, so the desktop's `…/Application Support/…/opencode-cli` comes in pieces.
 SPLIT_PATH_PIECES = 4
 
@@ -34,6 +36,8 @@ class Invocation:
 
     kind: Kind
     session: str | None = None
+    # `--standalone`: the TUI runs its own private server and never joins the shared service.
+    standalone: bool = False
 
 
 def invocation(argv: Sequence[str]) -> Invocation | None:
@@ -42,7 +46,11 @@ def invocation(argv: Sequence[str]) -> Invocation | None:
         return None
     args = argv[start + 1 :]
     kind = _kind(args)
-    return Invocation(kind, _session(args) if kind in SESSION_CLIENTS else None)
+    return Invocation(
+        kind,
+        _session(args) if kind in SESSION_CLIENTS else None,
+        STANDALONE_FLAG in args,
+    )
 
 
 def _program(argv: Sequence[str]) -> int | None:

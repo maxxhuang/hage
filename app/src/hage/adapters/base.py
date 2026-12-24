@@ -852,6 +852,11 @@ class AgentAdapter:
         """`own_session_env` for the agent process hage starts for one session."""
         return own_session_env(hage_session_id, self.hage_home)
 
+    def pane_views_writer(self, handle: ProcessHandle) -> bool:
+        """With `pane_views_shared_writer`: whether a pane's agent only views what this process
+        writes. A process the pane's agent would not join returns False."""
+        return True
+
     def terminal_env(self, hage_session_id: str, hage_home: Path) -> dict[str, str] | None:
         """`own_session_env` for a terminal hage opens for one session; `None` for an agent
         that takes none there (`terminal_session_env`)."""

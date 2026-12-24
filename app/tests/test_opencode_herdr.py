@@ -85,10 +85,64 @@ def test_the_first_prompt_is_never_on_argv(adapter):
     assert adapter.pane_prompt_on_argv is False
 
 
-def test_resuming_in_a_pane_is_not_built_so_move_to_herdr_is_not_offered(adapter):
-    with pytest.raises(OperationUnavailable):
-        started(adapter, resume="ses_d6bc19000001AbCdEfGhIjKlMn")
-    assert Daemon._move_offer(adapter) is False
+USER_ID = "ses_d6bc19000001AbCdEfGhIjKlMn"
+
+
+@pytest.fixture
+def ours(adapter) -> str:
+    """A session of hage's own store."""
+    adapter._where["ses_ours"] = str(adapter.home.store)
+    return "ses_ours"
+
+
+def test_a_session_of_the_users_store_resumes_in_default_mode_in_the_users_folders(adapter):
+    pane = started(adapter, resume=USER_ID)
+    assert pane.argv == ["opencode", "-s", USER_ID]
+    assert (pane.mode, pane.env, pane.agent_session_id) == ("default", None, None)
+
+
+def test_a_session_of_hages_store_resumes_standalone_with_only_hages_data_home(adapter, ours):
+    pane = started(adapter, resume=ours)
+    assert pane.argv == ["opencode", "--standalone", "-s", ours]
+    assert pane.env == {"XDG_DATA_HOME": str(adapter.home.data)}
+    assert pane.mode == "default"
+
+
+@pytest.mark.parametrize("resume", [USER_ID, "ses_ours"])
+@pytest.mark.parametrize("mode", ["auto", "bypassPermissions"])
+def test_a_resume_states_auto_only_when_it_is_asked_for(adapter, ours, resume, mode):
+    pane = started(adapter, resume=resume, mode=mode)
+    assert "--auto" in pane.argv and pane.mode == "auto"
+    for none in (None, "default"):
+        pane = started(adapter, resume=resume, mode=none)
+        assert "--auto" not in pane.argv and pane.mode == "default"
+
+
+@pytest.mark.parametrize("resume", [USER_ID, "ses_ours"])
+def test_a_resume_in_plan_is_refused(adapter, ours, resume):
+    with pytest.raises(OperationUnavailable, match="plan"):
+        started(adapter, resume=resume, mode="plan")
+
+
+def test_a_resume_with_a_model_in_the_row_config_is_not_refused_and_puts_none_on_argv(adapter):
+    pane = started(adapter, resume=USER_ID, config={"model": "a/b", "effort": "high"})
+    assert pane.argv == ["opencode", "-s", USER_ID]
+
+
+def test_the_resume_probe_of_the_agent_list_opens_no_store_but_hages(adapter, monkeypatch):
+    opened = []
+    monkeypatch.setattr(
+        "hage.extensions.opencode.adapter.holds_session",
+        lambda path, session_id: opened.append(path) or False,
+    )
+    monkeypatch.setattr("hage.extensions.opencode.adapter.Store", None)
+    assert Daemon._move_offer(adapter) is True
+    assert opened == [str(adapter.home.store)]
+
+
+def test_a_standalone_tui_ends_with_its_child_after_a_linger_that_covers_the_exit(adapter):
+    assert 0.17 < adapter.resume_linger <= 1.0
+    assert adapter.pane_views_shared_writer is True
 
 
 @pytest.mark.parametrize(

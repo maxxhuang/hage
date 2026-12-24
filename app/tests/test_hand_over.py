@@ -339,7 +339,7 @@ async def test_agent_list_says_which_hand_overs_each_agent_offers(paths):
         assert fake["moveToHerdr"] is False
 
 
-def test_pi_and_opencode_have_no_move_to_herdr_and_the_others_do():
+def test_pi_has_no_move_to_herdr_and_the_others_do():
     from conftest import every_adapter
 
     from hage.daemon import Daemon
@@ -352,7 +352,7 @@ def test_pi_and_opencode_have_no_move_to_herdr_and_the_others_do():
         "pi": False,
         "codex": True,
         "cursor": True,
-        "opencode": False,
+        "opencode": True,
     }
 
 
@@ -430,6 +430,15 @@ async def test_a_pane_env_leaves_the_adapters_own_terminal_env_in_place(paths):
         assert any(k.startswith("HAGE_") for k in env)
 
 
+@contextlib.contextmanager
+def signals_noted(monkeypatch):
+    """The signals the daemon sends, none delivered; undone before the fixtures end their pids."""
+    with monkeypatch.context() as patched:
+        seen: list = []
+        patched.setattr("hage.daemon.os.kill", lambda *a: seen.append(a))
+        yield seen
+
+
 async def _shared(paths, adapter, table, pid):
     adapter.held[pid] = [_daemon_thread(pid, "t-1")]
     table.handles.append(ProcessHandle(pid=pid, argv=("fake", "serve")))
@@ -442,14 +451,13 @@ async def test_move_of_a_shared_writers_session_ends_nothing_when_a_pane_only_vi
 ):
     adapter, table = FakeAdapter(), Table()
     adapter.pane_views_shared_writer = True
-    signals = []
-    monkeypatch.setattr("hage.daemon.os.kill", lambda *a: signals.append(a))
     async with running_daemon(paths, adapter, scan=table):
         row = await _shared(paths, adapter, table, live_pid)
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
         assert (plan["endsNothing"], plan["pid"]) == (True, None)
 
-        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        with signals_noted(monkeypatch) as signals:
+            moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
 
         assert signals == []
         assert (moved["ended"], moved["runsIn"], moved["pane"]["argv"][:3]) == (
@@ -476,11 +484,9 @@ async def test_take_over_of_a_shared_writers_session_is_refused_with_no_signal(
 ):
     adapter, table = FakeAdapter(), Table()
     adapter.pane_views_shared_writer = True
-    signals = []
-    monkeypatch.setattr("hage.daemon.os.kill", lambda *a: signals.append(a))
     async with running_daemon(paths, adapter, scan=table):
         row = await _shared(paths, adapter, table, live_pid)
-        with pytest.raises(RemoteError, match="no known terminal"):
+        with signals_noted(monkeypatch) as signals, pytest.raises(RemoteError, match="no known"):
             await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
         assert signals == []
         assert (await _row(paths))["pid"] == live_pid

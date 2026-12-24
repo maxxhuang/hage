@@ -2,23 +2,23 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
+import signal
 import subprocess
 
 import pytest
 from conftest import call, running_daemon
-from opencode_wire import Plugin
+from opencode_wire import Plugin, intercepted_signals
 from test_opencode_adapter import T0, Db
 
 from hage.adapters.base import ProcessHandle
 from hage.cli import RemoteError, _main
 from hage.extensions.opencode.adapter import OpencodeAdapter
 
+REAL_KILL = os.kill
 SESSION = "ses_busy"
 LIMIT = 10.0
-REFUSALS = {
-    "session.takeOver": "not in hage's OpenCode store, so hage cannot resume it",
-    "session.moveToHerdr": "cannot open an OpenCode session in a Herdr pane yet",
-}
+REFUSAL = "not in hage's OpenCode store, so hage cannot resume it"
 
 
 @pytest.fixture
@@ -118,8 +118,8 @@ async def test_a_session_whose_turn_ended_is_not_live_while_the_server_runs(path
         await row_when(paths, lambda r: not r["live"])
 
 
-async def test_taking_over_or_moving_a_live_opencode_session_is_refused_and_the_service_keeps_running(
-    paths, live_pid, store
+async def test_a_service_session_has_no_take_over_and_the_service_keeps_running(
+    paths, live_pid, store, monkeypatch
 ):
     table = Processes()
     async with running_daemon(
@@ -127,10 +127,13 @@ async def test_taking_over_or_moving_a_live_opencode_session_is_refused_and_the_
     ):
         table.handles.append(server(live_pid, store))
         row = await row_when(paths, lambda r: r["live"])
-        for method, refusal in REFUSALS.items():
-            with pytest.raises(RemoteError, match=refusal):
-                await call(paths, method, {"sessionId": row["sessionId"]})
+        with intercepted_signals(monkeypatch, live_pid) as signals:
+            for params in ({}, {"force": True}):
+                with pytest.raises(RemoteError, match=REFUSAL):
+                    await call(paths, "session.takeOver", {"sessionId": row["sessionId"], **params})
+        assert signals == []
         assert _alive(live_pid)
+        assert (await row_when(paths, lambda r: r["live"]))["pid"] == live_pid
 
 
 async def test_a_busy_row_is_not_live_once_the_writer_its_plugin_named_is_gone(
@@ -251,3 +254,168 @@ async def test_a_turn_end_that_names_no_pid_is_answered_when_no_writer_was_named
         unnamed = {k: v for k, v in plugin.who(SESSION).items() if k != "pid"}
         reply = await turn.send("session.execution.succeeded", unnamed)
         assert "error" not in reply
+
+
+def private_server(pid: int, store: Db) -> ProcessHandle:
+    argv = ("opencode", "serve", "--stdio", "--port", "0")
+    return ProcessHandle(pid=pid, argv=argv, open_files=(store.path,))
+
+
+class Alive:
+    """The process table of the processes that still run."""
+
+    def __init__(self) -> None:
+        self.handles: list[ProcessHandle] = []
+
+    def __call__(self) -> list[ProcessHandle]:
+        return [h for h in self.handles if _alive(h.pid)]
+
+
+async def reap(tui, child, follows) -> None:
+    for process in (tui, child):
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        await process.wait()
+    follows.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await follows
+
+
+def not_gated(daemon, monkeypatch) -> None:
+    monkeypatch.setattr(daemon, "is_directory", lambda path: True)
+    monkeypatch.setattr(daemon, "_probe_failure", lambda agent_type, adapter: None)
+
+
+async def standalone_tui(paths, store, table):
+    """A `--standalone` TUI of the session with its private server, which exits a moment after
+    it (measured 0.07 to 0.17 s)."""
+    tui = await asyncio.create_subprocess_exec("sleep", "60")
+    child = await asyncio.create_subprocess_exec("sleep", "60")
+
+    async def child_follows() -> None:
+        await tui.wait()
+        await asyncio.sleep(0.15)
+        REAL_KILL(child.pid, signal.SIGKILL)
+
+    table.handles += [
+        ProcessHandle(pid=tui.pid, argv=("opencode", "--standalone", "-s", SESSION)),
+        private_server(child.pid, store),
+    ]
+    return tui, child, asyncio.create_task(child_follows())
+
+
+async def test_a_standalone_tui_that_names_the_session_is_its_own_terminal_whatever_the_order(
+    paths, store
+):
+    for tui_first in (True, False):
+        table = Alive()
+        async with running_daemon(
+            paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+        ):
+            tui, child, follows = await standalone_tui(paths, store, table)
+            if not tui_first:
+                table.handles.reverse()
+            try:
+                row = await row_when(paths, lambda r: r["live"])
+                assert (row["pid"], row["noTerminal"], row["sharedWriter"]) == (
+                    tui.pid,
+                    False,
+                    False,
+                )
+            finally:
+                await reap(tui, child, follows)
+
+
+async def test_moving_a_standalone_tui_ends_exactly_its_pid_and_waits_out_its_child(
+    paths, store, monkeypatch
+):
+    table = Alive()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        table.handles.reverse()  # its server first: the TUI is still the process to end
+        signals = []
+        monkeypatch.setattr(
+            "hage.daemon.os.kill",
+            lambda pid, sig: (signals.append((pid, sig)), REAL_KILL(pid, sig)),
+        )
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+
+            moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+            assert signals == [(tui.pid, signal.SIGTERM)]
+            assert not _alive(tui.pid) and not _alive(child.pid)
+            assert moved["pane"]["argv"] == ["opencode", "-s", SESSION]
+            assert (moved["mode"], moved["runsIn"], "env" in moved["pane"]) == (
+                "default",
+                "pane",
+                False,
+            )
+        finally:
+            await reap(tui, child, follows)
+
+
+async def test_a_standalone_tui_in_auto_keeps_auto_in_its_pane(paths, store, monkeypatch):
+    table = Alive()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        table.handles[0] = ProcessHandle(
+            pid=tui.pid, argv=("opencode", "--standalone", "--auto", "-s", SESSION)
+        )
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+            assert moved["pane"]["argv"] == ["opencode", "--auto", "-s", SESSION]
+        finally:
+            await reap(tui, child, follows)
+
+
+async def test_a_service_session_moves_to_herdr_with_nothing_ended_and_its_service_live(
+    paths, live_pid, store, monkeypatch
+):
+    table = Processes()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        table.handles.append(server(live_pid, store))
+        row = await row_when(paths, lambda r: r["live"])
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["endsNothing"], plan["pid"], plan["mode"]) == (True, None, "default")
+
+        with intercepted_signals(monkeypatch, live_pid) as signals:
+            moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+        assert signals == []
+        assert moved["pane"]["argv"] == ["opencode", "-s", SESSION]
+        assert (moved["mode"], moved["runsIn"], "env" in moved["pane"]) == (
+            "default",
+            "pane",
+            False,
+        )
+        assert _alive(live_pid)
+        assert (await row_when(paths, lambda r: r["runsIn"] == "pane"))["pid"] == live_pid
+
+
+async def test_a_private_server_with_no_tui_client_is_never_a_second_view(
+    paths, live_pid, store, monkeypatch
+):
+    """A `--standalone` TUI with no `-s` runs the session in a private server: a default pane
+    would join the service and write the same conversation beside it."""
+    table = Processes()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        table.handles.append(private_server(live_pid, store))
+        row = await row_when(paths, lambda r: r["live"])
+        with intercepted_signals(monkeypatch, live_pid) as signals:
+            with pytest.raises(RemoteError, match="no known terminal"):
+                await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        assert signals == [] and _alive(live_pid)

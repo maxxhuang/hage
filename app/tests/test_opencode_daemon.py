@@ -366,8 +366,12 @@ async def test_a_session_open_in_a_standalone_terminal_is_not_resumed_or_taken_o
         adapters = {"fake": adapter, "opencode": rig.adapter}
         async with running_daemon(paths, adapter, scan=lambda: list(table), adapters=adapters):
             listed = await discovered_row(paths, "ses_users")
-            assert (listed["terminalPid"], listed["resumable"]) == (tui.pid, False)
-            assert "hage cannot resume" in listed["notResumableReason"]
+            assert (listed["pid"], listed["terminalPid"], listed["resumable"]) == (
+                tui.pid,
+                None,
+                False,
+            )
+            assert "runs in a terminal" in listed["notResumableReason"]
             for method, params in (
                 ("session.resume", {}),
                 ("session.prompt", {"text": "hi"}),
@@ -700,3 +704,85 @@ async def test_a_hand_over_stops_at_the_held_process_when_the_adapter_allows_eve
                 await call(paths, method, {"sessionId": found["sessionId"], "force": True})
         assert signalled == []
         assert daemon.held_pids[found["sessionId"]] == live_pid
+
+
+async def test_a_session_hage_made_moves_to_a_standalone_pane_in_hages_data_home_with_no_hage_env(
+    paths, adapter, tmp_path, opencode_rigs, monkeypatch
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path, mode="default")
+        await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
+        rig.put_in_hages_store(made["agentSessionId"])
+        monkeypatch.setattr(d, "_probe_failure", lambda agent_type, adapter: None)
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+
+        pane = moved["pane"]
+        assert pane["argv"] == ["opencode", "--standalone", "-s", made["agentSessionId"]]
+        assert pane["env"] == {"XDG_DATA_HOME": str(rig.adapter.home.data)}
+        assert (moved["mode"], moved["runsIn"]) == ("default", "pane")
+
+
+async def test_a_session_hage_made_in_auto_moves_to_a_pane_that_states_auto(
+    paths, adapter, tmp_path, opencode_rigs, monkeypatch
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path, mode="auto")
+        await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
+        rig.put_in_hages_store(made["agentSessionId"])
+        monkeypatch.setattr(d, "_probe_failure", lambda agent_type, adapter: None)
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+
+        assert moved["pane"]["argv"] == [
+            "opencode",
+            "--auto",
+            "--standalone",
+            "-s",
+            made["agentSessionId"],
+        ]
+        assert moved["mode"] == "auto"
+
+
+async def test_a_session_hage_made_in_plan_is_not_ended_when_the_pane_cannot_take_it(
+    paths, adapter, tmp_path, opencode_rigs, monkeypatch
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path, mode="plan")
+        await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
+        rig.put_in_hages_store(made["agentSessionId"])
+        monkeypatch.setattr(d, "_probe_failure", lambda agent_type, adapter: None)
+
+        with pytest.raises(RemoteError, match="plan"):
+            await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+
+        assert made["sessionId"] in d.live
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+
+
+async def test_a_fork_of_a_session_hage_made_resumes_in_a_standalone_pane_in_hages_data_home(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig) as d:
+        made = await new_session(paths, tmp_path, mode="default")
+        parent = made["sessionId"]
+        await call(paths, "session.prompt", {"sessionId": parent, "text": "the parent said this"})
+        rig.put_in_hages_store(made["agentSessionId"])
+        d._read_paths.clear()
+
+        fork = await call(
+            paths, "session.new", {"parent": parent, "start": "fork", "runsIn": "pane"}
+        )
+
+        forked_id = rig.sent("session/fork")[0]
+        assert forked_id["params"]["sessionId"] == made["agentSessionId"]
+        pane = fork["pane"]
+        assert pane["argv"][:3] == ["opencode", "--standalone", "-s"]
+        assert pane["argv"][3] != made["agentSessionId"]
+        assert pane["env"] == {"XDG_DATA_HOME": str(rig.adapter.home.data)}
+        assert (fork["forked"], fork["runsIn"], fork["mode"]) == (True, "pane", "default")
+        await call(paths, "session.stop", {"sessionId": parent})
