@@ -1,8 +1,9 @@
 """OpenCode's plan, skill uses and reported model, read from a session's rows in the store (#1087).
 
 Measured on v2.6.6 (`docs/research/opencode-column.md` sections 8 and 9): a `todowrite` tool
-part sends the whole list in `state.input.todos`; a `skill` tool part has `state.input.id`; each
-`assistant` message and `session_v2.model` name `{id, providerID, variant}`.
+part sends the whole list in `state.input.todos`; a `skill` tool part has `state.input.id`; a
+person's pick is `skills[].id` on a `user` message or `skill` on a `skill` message; each
+`assistant` and `model-switched` message and `session_v2.model` name `{id, providerID, variant}`.
 """
 
 from __future__ import annotations
@@ -25,12 +26,18 @@ def plan(store: Store, session_id: str) -> dict[str, Any] | None:
 
 def skill_uses(store: Store, session_id: str) -> list[dict[str, Any]]:
     """A use is per turn, and a turn ends at each `idle` message (an agent-woken turn has no
-    `user` message). Only the model's `skill` tool calls are read."""
+    `user` message). A person's pick and the model's `skill` tool call are read; a person's pick
+    of a skill makes it a `human` use, even if the model also loads it in that turn."""
     ends = store.turn_ends(session_id)
     uses = Uses()
-    for seq, skill, created in store.skill_calls(session_id):
+    people = [(seq, 0, skill, created) for seq, skill, created in store.person_skills(session_id)]
+    models = [(seq, 1, skill, created) for seq, skill, created in store.skill_calls(session_id)]
+    for seq, by_model, skill, created in sorted(people + models, key=lambda use: use[:2]):
         uses.turn(bisect_left(ends, seq))
-        uses.loaded(skill, None, created / 1000)
+        if by_model:
+            uses.loaded(skill, None, created / 1000)
+        else:
+            uses.used("human", skill, None, created / 1000)
     return in_time_order(uses.rows)
 
 
