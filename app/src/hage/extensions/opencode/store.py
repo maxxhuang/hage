@@ -467,6 +467,8 @@ class Store:
         )
         if rows:
             return _json(rows[0][0])
+        if not self._rows("select 1 from pragma_table_info('session_v2') where name = 'model'"):
+            return None
         column = self._rows("select model from session_v2 where id = ?", session_id)
         if not column or column[0][0] is None:
             return None
