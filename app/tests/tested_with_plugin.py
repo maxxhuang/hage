@@ -21,9 +21,8 @@ def pytest_collection_finish(session):
     tested_with.SELECTED.update(
         i.nodeid for i in session.items if i.get_closest_marker("real_agent")
     )
-    unnamed = tested_with.nameless(
-        [*tested_with.SELECTED, *tested_with.DESELECTED], tested_with.every_adapter()
-    )
+    candidates = [*tested_with.SELECTED, *tested_with.DESELECTED]
+    unnamed = tested_with.nameless(candidates, tested_with.every_adapter()) if candidates else []
     if unnamed:
         session.shouldfail = (
             "real-agent tests that name no agent (put the agent in the name or the parameter "

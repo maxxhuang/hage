@@ -197,7 +197,11 @@ PLUGIN = "tested_with_plugin"
 
 @pytest.fixture
 def empty_run_state(monkeypatch):
-    """The run's state, empty for one inner pytest run."""
+    """The run's state, empty for one inner pytest run, and three fake agents. The real registry
+    stays out: pytester rolls sys.modules back at teardown and would unload its adapters."""
+    monkeypatch.setattr(
+        tested_with, "every_adapter", lambda: dict.fromkeys(["claude", "pi", "codex"])
+    )
     for name, empty in [
         ("UNCOLLECTED", set()),
         ("SELECTED", set()),
@@ -206,6 +210,13 @@ def empty_run_state(monkeypatch):
         ("ROOT", tested_with.ROOT),
     ]:
         monkeypatch.setattr(tested_with, name, empty)
+
+
+@pytest.fixture
+def pytester(pytester):
+    """Inner runs set the asyncio fixture loop scope, so pytest-asyncio prints no warning."""
+    pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
+    return pytester
 
 
 def test_the_plugin_hooks_record_selected_deselected_failed_and_skipped_whole_end_to_end(
@@ -274,30 +285,96 @@ def test_a_real_sweep_for_no_second_writer():
     assert tested_with.OUTCOMES == {}
 
 
-def dynamic_marks(source: str) -> list[int]:
-    """The lines that build a marker with getattr from a name that is not a string literal."""
+def test_a_run_with_no_real_agent_test_does_not_build_the_adapter_registry(
+    pytester, empty_run_state, monkeypatch
+):
+    def built():
+        raise AssertionError("the adapter registry was built")
 
-    def is_mark(node: ast.expr) -> bool:
+    monkeypatch.setattr(tested_with, "every_adapter", built)
+    pytester.makepyfile(test_plain="def test_x():\n    pass\n")
+
+    result = pytester.runpytest_inprocess("-p", PLUGIN)
+
+    assert result.ret == 0
+
+
+@pytest.mark.parametrize(
+    "filter_args", [["-m", "not real_agent"], ["-k", "not no_second_writer"]], ids=["mark", "name"]
+)
+def test_a_nameless_real_agent_test_deselected_by_a_filter_still_fails_the_run(
+    pytester, empty_run_state, filter_args
+):
+    pytester.makepyfile(
+        test_sweep="""
+import pytest
+
+@pytest.mark.real_agent
+def test_a_real_sweep_for_no_second_writer():
+    pass
+"""
+    )
+
+    result = pytester.runpytest_inprocess("-p", PLUGIN, *filter_args)
+
+    node = "test_sweep.py::test_a_real_sweep_for_no_second_writer"
+    assert result.ret != 0
+    assert node in (result.stdout.str() + result.stderr.str())
+    assert tested_with.DESELECTED == {node}
+
+
+def dynamic_marks(source: str) -> list[int]:
+    """The lines that reach a marker by a name that is not a string literal: a getattr on the
+    mark registry or on a name bound to it, and any call to the registry's `__getattr__`."""
+    tree = ast.parse(source)
+
+    def is_mark(node: ast.expr, names: set[str]) -> bool:
         return (isinstance(node, ast.Attribute) and node.attr == "mark") or (
-            isinstance(node, ast.Name) and node.id == "mark"
+            isinstance(node, ast.Name) and (node.id == "mark" or node.id in names)
         )
 
-    return [
-        node.lineno
-        for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "getattr"
-        and len(node.args) >= 2
-        and is_mark(node.args[0])
-        and not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
-    ]
+    assigns = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
+    names: set[str] = set()
+    grew = True
+    while grew:
+        before = len(names)
+        for node in assigns:
+            if is_mark(node.value, names):
+                names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        grew = len(names) > before
+
+    lines = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr == "__getattr__":
+            if is_mark(func.value, names):
+                lines.append(node.lineno)
+        elif (
+            isinstance(func, ast.Name)
+            and func.id == "getattr"
+            and len(node.args) >= 2
+            and is_mark(node.args[0], names)
+            and not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+        ):
+            lines.append(node.lineno)
+    return sorted(lines)
 
 
 def test_the_guard_flags_a_marker_whose_name_is_not_a_string_literal():
     assert dynamic_marks('mark = getattr(pytest.mark, "real_" + "agent")\n') == [1]
     assert dynamic_marks('name = "agent"\ngetattr(mark, name)\n') == [2]
     assert dynamic_marks('getattr(pytest.mark, "real_agent")\n') == []
+
+
+def test_the_guard_flags_a_getattr_on_a_name_bound_to_the_mark_registry():
+    assert dynamic_marks('m = pytest.mark\ngetattr(m, "real_" + "agent")\n') == [2]
+
+
+def test_the_guard_flags_a_call_to_the_mark_registrys_getattr_dunder():
+    assert dynamic_marks('pytest.mark.__getattr__("real_agent")\n') == [1]
+    assert dynamic_marks('m = pytest.mark\nm.__getattr__("real_agent")\n') == [2]
 
 
 def test_no_test_module_builds_a_marker_from_a_name_that_is_not_a_literal():
