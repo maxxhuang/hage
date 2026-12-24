@@ -176,6 +176,24 @@ def test_a_synthetic_message_of_another_source_is_not_a_fire(owned):
     assert row["fires"] == []
 
 
+def test_a_fire_message_in_another_session_is_not_this_sessions_fire(owned):
+    owned.session(OTHER)
+    automation(owned, "aut_c", {"type": "cron", "cron": "* * * * *"}, prompt_action())
+    fire(owned, S, "aut_c", 1, T0 + 1000)
+    fire(owned, OTHER, "aut_c", 2, T0 + 2000)
+    [row] = schedules(owned)
+    assert [f["turnId"] for f in row["fires"]] == ["msg_aut_c_1"]
+
+
+@pytest.mark.parametrize("automation_meta", ["aut_c", 5, ["aut_c"], {"id": 7}, {"name": "x"}])
+def test_a_message_whose_automation_metadata_has_no_text_id_is_not_a_fire(owned, automation_meta):
+    automation(owned, "aut_c", {"type": "cron", "cron": "* * * * *"}, prompt_action())
+    meta = {"source": "automation", "automation": automation_meta}
+    owned.message(S, "msg_odd", "synthetic", {"metadata": meta, "text": "x"}, T0 + 1000)
+    [row] = schedules(owned)
+    assert row["fires"] == []
+
+
 def test_only_the_newest_fifty_fires_are_kept(owned):
     automation(owned, "aut_c", {"type": "cron", "cron": "* * * * *"}, prompt_action())
     for run in range(1, 61):

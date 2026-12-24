@@ -23,6 +23,7 @@ PLACES = 1 << INDEX_SHIFT
 INDEXES = 1 << (TURN_SHIFT - INDEX_SHIFT)
 TURN_SPAN = 1 << TURN_SHIFT
 SESSION_LIMIT = 2000
+FIRES_KEPT = 50
 
 # `time_updated` is the turn start; the newest write is a message or `time_idle`. A parent's own
 # rows stop while its subagent works, so the newest write of a descendant counts too.
@@ -362,18 +363,20 @@ class Store:
         ]
 
     def automation_fires(self, session_id: str) -> list[AutomationFire]:
+        """The newest `FIRES_KEPT` automation messages of each automation, oldest first."""
+        path = "$.metadata.automation.id"
         rows = self._rows(
-            "select id, time_created, data from session_message where session_id = ?"
-            " and type = 'synthetic' and json_extract(data, '$.metadata.source') = 'automation'"
-            " order by seq",
+            "select automation_id, id, time_created from ("
+            f" select json_extract(data, '{path}') as automation_id, id, time_created, seq,"
+            f" row_number() over (partition by json_extract(data, '{path}') order by seq desc)"
+            " as newest from session_message where session_id = ? and type = 'synthetic'"
+            " and json_extract(data, '$.metadata.source') = 'automation'"
+            f" and json_type(data, '{path}') = 'text'"
+            ") where newest <= ? order by seq",
             session_id,
+            FIRES_KEPT,
         )
-        found = []
-        for message_id, created, data in rows:
-            automation = (_json(data).get("metadata") or {}).get("automation") or {}
-            if isinstance(automation.get("id"), str):
-                found.append(AutomationFire(automation["id"], message_id, created))
-        return found
+        return [AutomationFire(*r) for r in rows]
 
     def last_step(self, session_id: str) -> tuple[str, Any] | None:
         """The newest tool call as `(name, input)`, or text as `("", text)`."""

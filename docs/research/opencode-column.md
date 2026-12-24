@@ -422,8 +422,9 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model
   was not offered `todowrite` (a Code Mode search for it found nothing); the tool has a flag
   (`flags.todo.enabled`, [S] `core/src/tool/plugin/todo.ts`).
-- **Schedules [M, v2.6.6, 2026-12-25, #1089]**: the TUI lists `/automation`. The model is offered
-  Code Mode `execute`, not `automation_*` tools; `tools.automation.create({name, trigger, action,
+- **Schedules [M, v2.6.6, 2026-12-25, #1089]**: the TUI lists `/automation`. With a scripted OpenAI-compatible
+  model and the default config (Code Mode on), the model is offered Code Mode `execute`, not
+  `automation_*` tools; the cancel prompt needs `execute`, and no real-model ask-cancel ran; `tools.automation.create({name, trigger, action,
   expires?})` makes a row in `automation` with the creator's `session_id`, `trigger` JSON
   (`{"type":"at","at":<resolved time>}`, `{"type":"cron","cron"}`, `{"type":"every","every"}`),
   `action` JSON (`{"type":"prompt","prompt","to":{"session":<creator>}}` or `{"type":"shell",
@@ -435,7 +436,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   `{removed: true}` and the row is gone (no tombstone; old fire messages stay). A private `serve`
   fired them with the creating `run` gone: any opencode on the store fires them (leader lease
   `automation:leader`, TTL 60 s [S] `core/src/automation.ts`). Status values `active|paused|done`
-  [S]. hage reads them in `extensions/opencode/schedules.py`.
+  [S]; `paused` was not measured (no pause call was made), so hage reads it as `stopped` from
+  source only. hage reads them in `extensions/opencode/schedules.py`.
 
 ## 10. Title and branch
 

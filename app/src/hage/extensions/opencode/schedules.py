@@ -16,7 +16,6 @@ from typing import Any
 from .store import AutomationFire, AutomationRow, Store
 
 SOURCE = "opencode-automation"
-FIRES_KEPT = 50
 _ENDED = {"done": "done", "paused": "stopped"}
 
 
@@ -52,7 +51,7 @@ def _row(row: AutomationRow, fires: list[AutomationFire]) -> dict[str, Any]:
 
 def _fires(row: AutomationRow, fires: list[AutomationFire]) -> list[dict[str, Any]]:
     if fires:
-        return [{"at": f.created_ms / 1000, "turnId": f.message_id} for f in fires[-FIRES_KEPT:]]
+        return [{"at": f.created_ms / 1000, "turnId": f.message_id} for f in fires]
     if row.last_run_ms is not None:
         return [{"at": row.last_run_ms / 1000, "turnId": None}]
     return []

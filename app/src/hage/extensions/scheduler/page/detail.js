@@ -15,7 +15,8 @@ const LIVE = new Set(["running", "waiting"]);
 const RUN_TONE = {running: "run", waiting: "caution", succeeded: "ok", failed: "fail", cancelled: "soft",
   interrupted: "faint", skipped: "faint", missed: "faint"};
 const SOURCE_WORDS = {"session-cron": "session cron", wakeup: "one wakeup", "durable-cron": "durable cron",
-  "agy-cron": "agy cron", "agy-timer": "agy timer"};
+  "agy-cron": "agy cron", "agy-timer": "agy timer",
+  "opencode-automation": "opencode automation"};
 
 const ms = (sec) => sec * 1000;
 export const isHage = (x) => Boolean(x.when);

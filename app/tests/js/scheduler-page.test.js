@@ -477,3 +477,10 @@ test("the Cards Review names the end of run of a new or kept session, and none f
   const prompt = reviewRows(draft("prompt", {target: "s_9", targetName: "nightly"}), names);
   assert.equal(labels(prompt).includes("End"), false);
 });
+
+test("an OpenCode automation reads with its own words, and an unknown source reads as itself", async () => {
+  const {agentWhen} = await import(page("detail.js"));
+  assert.equal(agentWhen({source: "opencode-automation", cron: "0 * * * *"}), "opencode automation: 0 * * * *");
+  assert.equal(agentWhen({source: "opencode-automation", cron: null}), "opencode automation");
+  assert.equal(agentWhen({source: "other-source", cron: null}), "other-source");
+});

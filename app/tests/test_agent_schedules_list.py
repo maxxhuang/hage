@@ -186,25 +186,28 @@ async def test_a_fire_names_the_stored_turn_its_record_started(paths: Paths) -> 
     assert (fire["hageTurnId"], fire["turnState"]) == (f"{sid}:0", "completed")
 
 
-async def test_an_opencode_automation_of_a_session_that_is_not_alive_is_asleep_and_can_be_cancelled(
+async def test_an_opencode_automation_of_a_stopped_session_sleeps_until_its_own_expiry(
     paths: Paths,
 ) -> None:
-    """#1089: the row's own `expiresAt` and the store-wide resume note reach the list."""
+    """#1089: the row's `expiresAt` is used as is, and the store-wide resume note reaches the list."""
 
     class Cancels(FakeAdapter):
         def cancel_schedule_prompt(self, schedule):
-            return "cancel it" if schedule["source"] == "opencode-automation" else None
+            return "cancel it"
 
     adapter = Cancels()
+    expires = time.time() + 3600
     adapter.schedule_list = [
-        cron(id="aut_x", source="opencode-automation", expiresAt=time.time() + 3600)
+        cron(id="aut_x", source="opencode-automation", expiresAt=expires),
     ]
     async with running_daemon(paths, adapter):
-        await new_session(paths)
+        sid = await new_session(paths)
+        await call(paths, "session.stop", {"sessionId": sid})
         [row] = (await call(paths, "session.list", {"schedules": True, "tempCwd": "show"}))[
             "sessions"
         ]
     [only] = row["schedules"]
-    assert only["cancellable"] is True
-    assert only["state"] in ("active", "asleep")
-    assert only["expiresAt"] > time.time()
+    assert only["state"] == "asleep"
+    assert only["resumeNote"] == "Fires in any opencode that uses its store."
+    assert only["cancellable"] is False
+    assert only["expiresAt"] == expires

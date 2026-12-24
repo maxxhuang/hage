@@ -4026,7 +4026,8 @@ OpenCode's store, made by the model through Code Mode and read for the session t
 when its session is not running: any OpenCode that uses the store fires it. Its end is its own
 `expires_at`, not claude's seven days. A prompt fire is a message in the session; a shell fire
 shows as one fire with the time of its last run. A fork lists none, and a deleted automation leaves
-the list. hage does not mark the turn of a fire as scheduled.
+the list. hage does not mark the turn of a fire as scheduled, and does not show it as a turn. A
+paused OpenCode automation reads `ended`, and hage does not offer to cancel it.
 
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.
 It can ask the agent to cancel one: see **Ask to cancel** below. The Schedules view lists them
@@ -4037,7 +4038,7 @@ with a source column.
 schedule`: for a claude session cron, "Call the CronDelete tool once with id …, then reply OK.";
 for an agy cron, "Call the manage_task tool once with Action "kill" and TaskId "…", then reply
 OK."; for an OpenCode automation, "Call the execute tool once with the code `return await
-tools.automation.delete({id: "…"})`, then reply OK.". The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
+tools.automation.delete({id: "…"})`, then reply OK." (this needs OpenCode's Code Mode `execute` tool, on by default). The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
 same action is `hage schedule ask-cancel <session> <schedule>` and the `ext.scheduler.ask-cancel`
 socket method. An agent caller needs Drive, and an agent may not ask its own session.
 
