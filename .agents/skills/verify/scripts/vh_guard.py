@@ -23,6 +23,8 @@ NEVER_RPC = {"session.takeOver"}
 # Ends the chat's writer process: allowed only when that process runs with the instance's HOME.
 OWN_PROCESS_RPC = {"session.moveToHerdr"}
 ASK_VERBS = {"allow", "deny", "answer", "handback", "show"}
+# They only read a session: no second writer, so a foreign row is fine.
+READ_VERBS = {"plan", "skills"}
 
 
 def refuse(why: str) -> None:
@@ -111,6 +113,8 @@ def main() -> None:
     created = {r["sessionId"] for r in sessions if r.get("origin") == "created"}
     if mode == "cli":
         args = [a for a in rest if not a.startswith("-")]
+        if rest and rest[0] in READ_VERBS:
+            return
         for a in args:
             check_handle(a, handles)
         if rest and rest[0] in ASK_VERBS and len(args) > 1:

@@ -67,16 +67,6 @@ OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_CONFIG_HOME="$OCH/.config" XDG_DATA_HOME="$OCH/.local/share"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
   OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_CLAUDE_CODE=1 TMPDIR="$HV_ROOT/tmp" LANG=en_US.UTF-8 TERM=dumb)
-# The instance's own hage CLI, for the two read-only verbs below. `vh hage` refuses a name or id of
-# a session whose origin is not `created`, and these sessions are foreign by design (the walk runs
-# them in the instance HOME). The call gets the vh instance environment (inst_env of vh), nothing else.
-hage_ro() {
-  case "$1" in plan|skills) ;; *) echo "hage_ro: only plan and skills" >&2; return 2 ;; esac
-  env -i PATH="$HV_ROOT/bin:$PATH" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL="${SHELL:-/bin/zsh}" \
-    TMPDIR="$HV_ROOT/tmp" LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-xterm-256color}" \
-    HOME="$HV_ROOT/home" HAGE_HOME="$HAGE_HOME_DIR" HAGE_INFERENCE=off HAGE_NOTIFY=off HV_BUILD="$REPO" \
-    timeout 60 "$PY" -m hage "$@"
-}
 FAKEMODEL_PID="" RUN_PID=""
 FAILS=0 LEFT_OVER=0
 
@@ -223,8 +213,8 @@ adopt "$SID" A
 if [[ -z "$HID" ]]; then
   fail H0 "hage ls has no row for $SID after $WAIT s"
 fi
-hage_ro plan "$HID" > "$OUT/A-plan.txt" 2>&1; hage_ro plan "$HID" --json > "$OUT/A-plan.json" 2>&1
-hage_ro skills "$HID" > "$OUT/A-skills.txt" 2>&1; hage_ro skills "$HID" --json > "$OUT/A-skills.json" 2>&1
+"$VH" hage plan "$HID" > "$OUT/A-plan.txt" 2>&1; "$VH" hage plan "$HID" --json > "$OUT/A-plan.json" 2>&1
+"$VH" hage skills "$HID" > "$OUT/A-skills.txt" 2>&1; "$VH" hage skills "$HID" --json > "$OUT/A-skills.json" 2>&1
 python3 - "$OUT/A-ls.json" "$SID" > "$OUT/A-reported.txt" <<'PY'
 import json, sys
 rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("agentSessionId") == sys.argv[2]]
