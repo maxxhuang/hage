@@ -8178,6 +8178,9 @@ class Daemon:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
             return "never bound an agent session", cannot
+        refuse = adapter.refuse_resume
+        if refuse and (why := refuse(row.agent_session_id, row.transcript_path, row.origin)):
+            return why, cannot
         if not row.cwd:
             return "has no directory on record", cannot
         if not self.is_directory(row.cwd):

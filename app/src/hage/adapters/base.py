@@ -741,6 +741,9 @@ class AgentAdapter:
     reported_title: Callable[[str], str | None] | None = None
     # `refuse_prompt(text)`: why the agent cannot take this prompt, else None.
     refuse_prompt: Callable[[str], str | None] | None = None
+    # `refuse_resume(agent_session_id, transcript_path, origin)`: why hage cannot resume this one
+    # session of an agent it resumes, else None. The daemon asks on its loop: no store is opened.
+    refuse_resume: Callable[[str, str | None, Origin], str | None] | None = None
     # `subagents(transcript_path, agent_session_id)`, `background_jobs(...)` and `skills(...)`:
     # a list, or None when there is no transcript yet. `None` here: the agent has no reader.
     subagents: Callable[[str | None, str | None], list[dict[str, Any]] | None] | None = None

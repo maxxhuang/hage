@@ -1823,6 +1823,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   `AgentAdapter.member_written_at(path)`: when the session at a member path last wrote. The check
   for a conversation written after a daemon stop asks it for a member path, so a write by another
   session of the store does not clear the mark; without it, the file's and its WAL's mtime count.
+  And it adds the optional `AgentAdapter.refuse_resume(agent_session_id, transcript_path, origin)`:
+  why hage cannot resume one session of an agent it resumes, else None. The daemon asks it on its
+  loop, so it opens no store.
   An agent that starts child processes records them while its own process lives and ends what is
   left after it exits, each only while its PID, start time and command still match (concern 43).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it

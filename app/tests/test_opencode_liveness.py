@@ -14,8 +14,8 @@ from hage.extensions.opencode.adapter import OpencodeAdapter
 SESSION = "ses_busy"
 LIMIT = 10.0
 REFUSALS = {
-    "session.takeOver": "writes many sessions, and hage never ends it",
-    "session.moveToHerdr": "opencode cannot run in a Herdr pane",
+    "session.takeOver": "not in hage's OpenCode store, so hage cannot resume it",
+    "session.moveToHerdr": "not in hage's OpenCode store, so hage cannot resume it",
 }
 
 

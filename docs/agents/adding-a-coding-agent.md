@@ -887,6 +887,12 @@ that explains the member.
   on the adapter. The daemon calls it on `session.prompt` and on a spawn's first prompt (not in
   a pane), before any resume or turn, and refuses with the reason. agy: its own CLI commands
   (`CLI_COMMANDS`, measured) end `agy -p` stream-json, so hage does not send them (#229).
+- **Sessions hage cannot resume** (optional): `refuse_resume(agent_session_id, transcript_path,
+  origin) -> str | None` on the adapter, for an agent whose sessions hage resumes but not every
+  one. The daemon asks it for a row's `resumable` and before a resume, a take-over or a prompt to
+  a session it does not drive, and refuses with the reason. It runs on the daemon's loop: decide
+  from the row's path or a cache, never open a store. opencode: a session of the user's store,
+  which hage's OpenCode folders cannot see (#1013).
 - **Title outside the transcript** (optional): if the agent keeps its own title in another file,
   add `reported_title(agent_session_id) -> str | None` (agy). The fleet row uses it only when the
   transcript has no `session_info_update` title. It is read on every fleet poll, so cache it on
