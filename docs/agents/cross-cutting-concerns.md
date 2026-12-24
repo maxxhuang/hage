@@ -362,7 +362,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   a session **live with no known terminal** (`GLOSSARY.md`). A server that holds a store file
   writes every busy session in it (opencode's `serve`): match it only against the store it
   holds. The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no
-  writer of a user's session; a created session is live while its own acp lives.
+  writer of a user's session; a created session is live while its own acp lives. The process of a
+  held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
+  #1014) is never ended or signalled, whatever its claim says.
 - **Action** (a per-session value in a process's environment, such as `HAGE_SESSION_ID`,
   #583): never put it on a process that runs many sessions, or that starts a shared one (a
   codex TUI starts codex's daemon, which keeps that environment). Put `HAGE_HOME` beside it:
@@ -370,7 +372,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   so it only picks one session of the nearest agent process above the command; the parent
   walk decides (`_resolve_caller` in `daemon.py`). A lookup from a process to its session
   fails when the process runs more than one and nothing picks one: it never guesses.
-- **Enforced by**: `app/tests/test_own_session.py`, `app/tests/test_opencode_adapter.py`; partly manual
+- **Enforced by**: `app/tests/test_own_session.py`, `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_daemon.py`; partly manual
 - **Paths**: `app/src/hage/discovery.py`, `app/src/hage/exitwatch.py`
 
 ### 19. The verification map
@@ -721,7 +723,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   Resume requires no other writer, including for a session hage created. An agent whose process
   cannot reach every session names the ones it cannot resume (`refuse_resume`): the daemon refuses
   their resume, prompt, settings and take-over before any process starts (opencode: the user's
-  store, #1013). A handover waits for
+  store, #1013). An answer to an ask is no write it refuses: the asks of hage's OpenCode plugin
+  stay answerable for such a session (#1014). A handover waits for
   the old writer to exit; a fork is a new identity. A view attaches or replays; it does not
   resume a session just by opening. For live delivery use the adapter's measured channel
   contract (Claude: [ADR 0003](../adr/0003-claude-gets-agent-messages-only-through-its-own-queue.md)).

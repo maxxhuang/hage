@@ -258,6 +258,106 @@ async def test_a_hook_ask_and_its_call_id_meet_in_either_order(
     assert (await reply)["ended"] == "dialog"
 
 
+@pytest.fixture
+def ends_first(asks: Asks, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(asks.adapters["fake"].hook, "end_may_precede_ask", True, raising=False)
+
+
+def ending(session: str = "s3") -> HookCall:
+    return HookCall(
+        action="end",
+        agent_session_id=f"agent-{session}",
+        endings=(Ending("per_1", "not-run", "dialog", "rejected at its own dialog"),),
+    )
+
+
+def opening(asks: Asks, store: Store, session: str = "s3", **kw: Any) -> asyncio.Task[dict]:
+    return asyncio.create_task(
+        asks.from_hook(
+            "fake",
+            asks.adapters["fake"].hook,
+            store.get(session),
+            hook(session, call_key="per_1", **kw),
+            parent=None,
+            deadline=None,
+        )
+    )
+
+
+async def stays_open(asks: Asks, store: Store, reply: asyncio.Task[dict]) -> None:
+    [opened_id] = await opened(store)
+    assert store.get_ask(opened_id).state == "pending"
+    asks.close_all("the test is over")
+    await reply
+
+
+@pytest.mark.parametrize("end_first", [True, False])
+async def test_an_ask_and_its_end_meet_in_either_order(
+    asks: Asks, store: Store, ends_first: None, end_first: bool
+) -> None:
+    if end_first:
+        asks.end_calls("fake", ending())
+    reply = opening(asks, store)
+    if not end_first:
+        [opened_id] = await opened(store)
+        assert store.get_ask(opened_id).state == "pending"
+        asks.end_calls("fake", ending())
+    try:
+        said = await asyncio.wait_for(reply, 2)
+    except TimeoutError:
+        asks.close_all("the ask never ended")
+        raise AssertionError("the ask stays open although its end was seen") from None
+    assert said["ended"] == "dialog" and store.pending_asks() == []
+    done = store.get_ask(said["askId"])
+    assert (done.state, done.ended_by, done.result) == ("ended-elsewhere", "dialog", "not-run")
+
+
+async def test_an_end_that_came_first_ends_an_observed_ask_too(
+    asks: Asks, store: Store, ends_first: None
+) -> None:
+    asks.end_calls("fake", ending())
+    said = await asyncio.wait_for(opening(asks, store, action="observe", options=[]), 2)
+    assert store.get_ask(said["askId"]).state == "ended-elsewhere"
+
+
+async def test_an_end_before_the_session_is_known_still_ends_its_ask_when_it_opens(
+    asks: Asks, store: Store, ends_first: None
+) -> None:
+    store.create_session(
+        session_id="s4",
+        agent_type="fake",
+        origin="foreign",
+        cwd="/tmp",
+        mode="default",
+        created_at=1.0,
+    )
+    asks.end_calls("fake", ending("s4"))
+    store.bind_agent_session("s4", "agent-s4")
+    reply = opening(asks, store, "s4")
+    try:
+        said = await asyncio.wait_for(reply, 2)
+    except TimeoutError:
+        asks.close_all("the ask never ended")
+        raise AssertionError("the ask stays open although its end was seen") from None
+    assert said["ended"] == "dialog"
+
+
+async def test_a_part_that_does_not_declare_it_keeps_no_end_for_a_later_ask(
+    asks: Asks, store: Store
+) -> None:
+    asks.end_calls("fake", ending())
+    await stays_open(asks, store, opening(asks, store))
+
+
+async def test_an_end_is_used_once_by_the_ask_it_names(
+    asks: Asks, store: Store, ends_first: None
+) -> None:
+    asks.end_calls("fake", ending())
+    first = await asyncio.wait_for(opening(asks, store), 2)
+    assert first["ended"] == "dialog"
+    await stays_open(asks, store, opening(asks, store))
+
+
 async def test_a_stopping_daemon_closes_every_ask(asks: Asks, store: Store) -> None:
     gate = asks.open_gate("s1", CALL, [ALLOW])
     waiting = asyncio.create_task(asks.wait_gate(gate))

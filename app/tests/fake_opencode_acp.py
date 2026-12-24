@@ -398,6 +398,7 @@ async def main() -> None:
             "OPENCODE_CONFIG_CONTENT": os.environ.get("OPENCODE_CONFIG_CONTENT"),
             "opencode_variables": sorted(k for k in os.environ if k.startswith("OPENCODE_")),
             "HAGE_SESSION_ID": os.environ.get("HAGE_SESSION_ID"),
+            "HAGE_STARTED": os.environ.get("HAGE_STARTED"),
             "cwd": os.getcwd(),
         }
     )

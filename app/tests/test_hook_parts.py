@@ -140,6 +140,11 @@ def test_each_part_states_every_hook_fact(key, facts) -> None:
     assert {name: getattr(PARTS[key], name) for name in facts} == facts
 
 
+def test_only_opencode_s_part_declares_a_held_server_and_an_end_that_may_come_first() -> None:
+    assert {k for k, part in PARTS.items() if part.held_process_writes_many} == {"opencode"}
+    assert {k for k, part in PARTS.items() if part.end_may_precede_ask} == {"opencode"}
+
+
 def test_an_observe_only_part_has_the_defaults_of_an_agent_that_lacks_them(tmp_path) -> None:
     part, call = PARTS["omp"], HookCall(action="ask")
     with pytest.raises(UnsupportedOperation):
