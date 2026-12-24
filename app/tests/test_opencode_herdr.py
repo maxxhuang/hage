@@ -10,7 +10,6 @@ import subprocess
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
-from hage.adapters.base import ProcessHandle
 from hage.agent_api import OperationUnavailable
 from hage.cli import RemoteError
 from hage.daemon import Daemon
@@ -290,19 +289,3 @@ async def test_take_over_of_an_opencode_pane_row_is_refused_and_leaves_it_runnin
     row = next(r for r in listed if r["sessionId"] == made["sessionId"])
     assert signals == []
     assert row["liveness"] != "exited-clean"
-
-
-async def test_a_pane_row_keeps_its_mode_when_the_pane_is_default(paths, adapter):
-    """No flag on the argv is default; the adapter default `auto` must not come back."""
-    async with running_daemon(paths, adapter, adapters={"opencode": adapter}) as daemon:
-        row = daemon.store.get(
-            (
-                await call(
-                    paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
-                )
-            )["sessionId"]
-        )
-        mode, source = daemon._kept_mode(
-            row, adapter, ProcessHandle(pid=1, argv=("opencode", "-s", "ses_x"))
-        )
-    assert (mode, source) == ("default", "terminal")

@@ -377,6 +377,25 @@ async def test_a_standalone_tui_in_auto_keeps_auto_in_its_pane(paths, store, mon
             await reap(tui, child, follows)
 
 
+async def test_a_pane_row_keeps_its_mode_when_the_pane_is_default(
+    paths, live_pid, store, monkeypatch
+):
+    """No flag on the writer's argv is default; the adapter default `auto` must not come back."""
+    table = Processes()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        made = await call(
+            paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
+        )
+        pane_id = made["agentSessionId"]
+        store.session(pane_id, title="In a pane", busy=T0 + 20, idle=T0 + 10)
+        table.handles.append(server(live_pid, store))
+        plan = await call(paths, "session.handOverPlan", {"sessionId": made["sessionId"]})
+    assert (plan["mode"], plan["modeFrom"]) == ("default", "terminal")
+
+
 async def test_a_service_session_moves_to_herdr_with_nothing_ended_and_its_service_live(
     paths, live_pid, store, monkeypatch
 ):
