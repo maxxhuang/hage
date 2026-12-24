@@ -2031,11 +2031,13 @@ class Daemon:
                 self._adopt(agent_type, found, now, adopted, roots)
             if read:
                 await self._reconcile_running(live, scanned)
+            else:
+                live = dict(self.live_pids)
             self.swept_at = now
             self.extensions.notify(
-                "sweep.done", {"adopted": adopted, "live": len(self.live_pids), "sweptAt": now}
+                "sweep.done", {"adopted": adopted, "live": len(live), "sweptAt": now}
             )
-            live_now = set(self.live_pids) | set(self.live)
+            live_now = set(live) | set(self.live)
             self.turns.sweep(self._turn_targets(live_now), live_now)
             self._read_reported_models()
             self.feed.tick(self.live_sessions())
@@ -2046,7 +2048,7 @@ class Daemon:
             return {
                 "adopted": adopted,
                 "read": read,
-                "live": len(self.live_pids),
+                "live": len(live),
                 "unattributed": self.unattributed,
                 "sweptAt": now,
                 "since": cutoff,
