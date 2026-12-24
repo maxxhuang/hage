@@ -104,6 +104,9 @@ const DriveModel = (() => {
     const mode = (to === "pane" && plan.paneMode) || plan.mode;
     const modeLine = `Mode: ${mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`;
     if (plan.refused) return [`It cannot be handed over: it ${plan.refused}.`, "Fork into hage leaves it running."];
+    if (to === "pane" && plan.paneRefused) {
+      return [`It cannot move to a Herdr pane: ${plan.paneRefused}.`, "Nothing ends: it keeps running where it is."];
+    }
     if (plan.endsNothing) {
       return [
         `hage ends nothing: the shared ${x.agent} process keeps writing the conversation.`,
@@ -127,8 +130,8 @@ const DriveModel = (() => {
     ].filter(Boolean);
   }
 
-  function canHandOver(plan) {
-    return Boolean(plan) && !plan.refused;
+  function canHandOver(plan, to) {
+    return Boolean(plan) && !plan.refused && !(to === "pane" && plan.paneRefused);
   }
 
   // The button while the request runs: the pid on the row goes when the exit is seen.

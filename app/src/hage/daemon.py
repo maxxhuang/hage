@@ -6876,17 +6876,25 @@ class Daemon:
         mode, kept_from = self._kept_mode(row, adapter, writer.handle if writer else None)
         views = self._pane_only_views(row, adapter, writer)
         refused = None if views else self._never_ended(row, adapter, writer, pane=True)
-        pane_mode = mode
+        pane_mode, pane_refused = mode, None
         if row.agent_session_id is not None:
-            with contextlib.suppress(OperationUnavailable, UnsupportedOperation):
+            try:
                 pane = await self._move_pane(row, adapter, mode, kept_from)
-                pane_mode = (pane.mode if pane else None) or mode
+            except (OperationUnavailable, UnsupportedOperation) as exc:
+                pane_refused = str(exc)
+            else:
+                if pane is None:
+                    pane_refused = f"{row.agent_type} cannot run in a Herdr pane"
+                else:
+                    pane_mode = pane.mode or mode
         return {
             "sessionId": row.session_id,
             "drives": drives,
             "endsNothing": views,
             # A hand-over that will be refused ends nothing: no pid is named for a signal.
             "refused": refused,
+            # Only a Move starts a pane: Take over's dialog reads the same plan.
+            "paneRefused": pane_refused,
             "pid": None if views or refused or not writer else writer.handle.pid,
             "mode": mode,
             "paneMode": pane_mode,

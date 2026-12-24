@@ -626,7 +626,7 @@ async def test_a_hand_over_plan_names_a_pane_start_refusal_apart_from_a_refusal_
             await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
         assert _running(live_pid)
 
-        adapter.pane = False
+        adapter.pane_start, adapter.pane = pane_start, False
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
         assert plan["paneRefused"] == "fake cannot run in a Herdr pane"
 
