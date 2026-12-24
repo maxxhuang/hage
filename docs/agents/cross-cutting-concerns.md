@@ -361,7 +361,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   terminal, not its writer: its exit ends no ask and no liveness. Say what the feature does for
   a session **live with no known terminal** (`GLOSSARY.md`). A server that holds a store file
   writes every busy session in it (opencode's `serve`): match it only against the store it
-  holds. The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no
+  holds. When a held hook named another process as the writer of the session's turn, that claim
+  yields to it, also after the hook's connection drops, until that turn's end (`hook_writers` in
+  `daemon.py`, #1073). The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no
   writer of a user's session; a created session is live while its own acp lives. The process of a
   held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
   #1014) is never ended or signalled, whatever its claim says.

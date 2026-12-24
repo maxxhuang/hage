@@ -2617,9 +2617,15 @@ daemon halves changed, the page does not reload.
   (`serve --stdio`). That writer has no terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
   terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
-  none. The store names no writer: while any server holds the store, every busy row reads live,
-  also one whose own private server was killed; only the next service start continues such a
-  turn. `hage web` offers `opencode -s <id>` to reopen a session (Focus, Open in Herdr). That
+  none. A bare `opencode`, `mini` or `run` with no `-s` writes nothing (its server does), so
+  `hage discover` does not count it as a live process it could not match. The store names no
+  writer. With the plugin (below), the writer of a turn is the server that the plugin names, so
+  the row of a killed private server reads not live, also while the service holds the store. A
+  daemon restart forgets it, but a running turn's plugin connects again within 5 s; only a writer
+  killed while the daemon was down stays unknown. Without the plugin, while any server holds the
+  store, every busy row reads live, also one whose own private server was killed; only the next
+  service start continues such a turn. `hage web` offers `opencode -s <id>` to reopen a session
+  (Focus, Open in Herdr). That
   command has no `--standalone`, so it opens the session in the user's shared service. hage itself
   also creates, prompts, cancels, resumes and forks its own opencode sessions, each in its own
   `opencode acp` process (`HAGE_OPENCODE`). Such a process runs in hage's own OpenCode folders,
@@ -2654,7 +2660,10 @@ daemon halves changed, the page does not reload.
   plugin (`hage hook install --agent opencode`) writes one file, `hage.ts` (`hage-<8 hex>.ts` for
   another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else `~/.config/opencode/plugins`;
   `HAGE_OPENCODE_PLUGINS` names another folder) and keeps every other entry. OpenCode loads it in
-  each server that reads your config folder; an `opencode acp` that hage starts reads hage's. For a session that hage did not start, it holds a connection while a turn runs
+  each server that reads your config folder; an `opencode acp` that hage starts reads hage's. A
+  server that already runs loads it only at its next start, so restart the shared service after
+  the install (`opencode service stop`, then `opencode service start`). For a session that hage
+  did not start, it holds a connection while a turn runs
   (the row is live, and the connection's drop ends it, even by `kill -9`), shows each tool-permission
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
