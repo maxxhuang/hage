@@ -1448,7 +1448,9 @@ def _resume_refused(adapter: Any, row: Any) -> str | None:
     refuse = adapter.refuse_resume
     if refuse is None or row.agent_session_id is None:
         return None
-    return refuse(row.agent_session_id, row.transcript_path, row.origin)
+    # A pane's agent is the user's process, never hage's own session.
+    origin = "foreign" if row.runs_in == "pane" else row.origin
+    return refuse(row.agent_session_id, row.transcript_path, origin)
 
 
 def _has_conversation(adapter: Any, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
@@ -6740,6 +6742,11 @@ class Daemon:
         adapter.session_capabilities("created").require("resume")
         self._refuse_not_resumable(row)
         writer = await self._writer_process(row, adapter)
+        if writer is None and row.runs_in == "pane":
+            raise OperationUnavailable(
+                f"session {row.session_id} runs in a Herdr pane, and hage sees no process that"
+                " writes it yet: try again when its agent runs"
+            )
         ended, pid, mode = await self._end_terminal(row, adapter, writer, bool(params.get("force")))
         if not ended:
             return {"sessionId": row.session_id, "ended": False, "pid": pid}
