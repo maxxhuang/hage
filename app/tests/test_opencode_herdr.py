@@ -269,6 +269,16 @@ def test_a_missing_integration_under_a_custom_config_home_does_not_offer_the_pla
     assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
 
 
+def test_an_outdated_integration_under_a_custom_config_home_does_not_offer_the_plain_reinstall(
+    adapter, herdr, monkeypatch, tmp_path
+):
+    herdr("opencode: outdated (v12 < v13) (/h/.config/opencode/x.js)\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "unknown"
+    assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
+
+
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):
     herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
