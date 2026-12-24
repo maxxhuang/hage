@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -134,7 +134,7 @@ class NotInDaemon(RuntimeError):
 class Core(Protocol):
     """What the daemon gives the host. Called on the event loop."""
 
-    async def warm_read_paths(self, ref: str | None) -> None: ...
+    async def warm_read_paths(self, ref: str) -> None: ...
 
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]: ...
 
@@ -1945,7 +1945,9 @@ class ExtensionHost:
         if self.core is None:
             raise NotInDaemon("only in the daemon")
         if not self.in_loop_thread():
-            self.on_core_async(lambda core: core.warm_read_paths(ref))
+            core = self.core
+            with contextlib.suppress(TimeoutError):
+                self.on_loop_async(lambda: core.warm_read_paths(ref), RPC_TIMEOUT)
         return self.on_loop(fn)
 
     def on_loop(self, fn: Callable[[Core], Any]) -> Any:
@@ -1958,14 +1960,7 @@ class ExtensionHost:
         async def run() -> Any:
             return fn(self.core)
 
-        made = run()
-        try:
-            future = asyncio.run_coroutine_threadsafe(made, self.loop)
-        except RuntimeError:
-            # A tick or a handler still running in the pool after the daemon stopped.
-            made.close()
-            raise NotInDaemon("the daemon has stopped") from None
-        return future.result(RPC_TIMEOUT)
+        return self._wait_on_loop(run(), RPC_TIMEOUT)
 
     def on_core_async(self, make: Callable[[Core], Any]) -> Any:
         """Await `make(core)` on the event loop, from a thread, and wait for it."""
@@ -1974,10 +1969,19 @@ class ExtensionHost:
         core = self.core
         return self.on_loop_async(lambda: make(core))
 
-    def on_loop_async(self, make: Callable[[], Any]) -> Any:
+    def on_loop_async(self, make: Callable[[], Any], timeout: float | None = None) -> Any:
         if self.loop is None:
             raise NotInDaemon("only in the daemon")
-        return asyncio.run_coroutine_threadsafe(make(), self.loop).result()
+        return self._wait_on_loop(make(), timeout)
+
+    def _wait_on_loop(self, made: Coroutine[Any, Any, Any], timeout: float | None) -> Any:
+        try:
+            future = asyncio.run_coroutine_threadsafe(made, self.loop)
+        except RuntimeError:
+            # A tick or a handler still running in the pool after the daemon stopped.
+            made.close()
+            raise NotInDaemon("the daemon has stopped") from None
+        return future.result(timeout)
 
     def _queue(self, source: str | None, name: str, data: Any, public: bool) -> None:
         if self.loop is None:

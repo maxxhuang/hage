@@ -68,6 +68,21 @@ async def test_a_resume_is_refused_while_ps_does_not_answer(paths, ps_answer):
         assert adapter.resumed == []
 
 
+async def test_a_hand_over_plan_is_refused_while_ps_does_not_answer(paths, ps_answer):
+    """No process table and no held pid: no writer is known, so the plan waits (#1063)."""
+    adapter = FakeAdapter()
+    adapter.on_disk = [Discovered(SESSION, f"/t/{SESSION}.jsonl", "/work", time.time())]
+    ps_answer.set(None)
+    async with running_daemon(
+        paths, adapter, scan=lambda: discovery.sweep([adapter.process_signature])
+    ):
+        await call(paths, "session.discover")
+        row = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"][0]
+        with pytest.raises(RemoteError, match="ps did not answer") as refused:
+            await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert "no process is known to write session" in str(refused.value)
+
+
 async def test_the_writer_read_for_a_hand_over_never_runs_on_the_daemon_loop(paths, live_pid):
     adapter = VanishingClaim()
     handles = [ProcessHandle(pid=live_pid, argv=("fake", "serve"))]

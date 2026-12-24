@@ -2037,6 +2037,7 @@ class Daemon:
                 log.info("adopted %d foreign session(s)", len(adopted))
             return {
                 "adopted": adopted,
+                "read": read,
                 "live": len(self.live_pids),
                 "unattributed": self.unattributed,
                 "sweptAt": now,
@@ -5341,11 +5342,11 @@ class Daemon:
             return {"sessionId": row.session_id, "removed": False}
         if params.get("error"):
             # The process may run though no sweep has seen it yet: look before removing.
-            await self.sweep()
+            swept = await self.sweep()
             row = self.store.get(row.session_id)
             if self._pid_of(row.session_id) is None:
                 # A conversation moved here (#191) has a transcript: it stays, exited.
-                if not row.transcript_path:
+                if not row.transcript_path and swept["read"]:
                     self._drop_handoff(row.session_id)
                     log.warning("%s: its pane did not start (%s)", row.session_id, params["error"])
                     if not params.get("afterReply"):
