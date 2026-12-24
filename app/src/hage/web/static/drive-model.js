@@ -77,7 +77,8 @@ const DriveModel = (() => {
     if (x.drives) return {takeOver: false, moveToHerdr: move && !inAPane, fork: false};
     if (!inTerminal(x)) return {takeOver: false, moveToHerdr: false, fork: false};
     // hage never ends a shared writer (#385): only a fork leaves it running.
-    if (x.sharedWriter) return {takeOver: false, moveToHerdr: false, fork: true};
+    // Unless the agent's pane only views it: then a move ends nothing.
+    if (x.sharedWriter) return {takeOver: false, moveToHerdr: move && Boolean(cap?.paneViewsSharedWriter) && !inAPane, fork: true};
     return {takeOver: Boolean(cap?.takeOver), moveToHerdr: move && !inAPane, fork: true};
   }
 
@@ -100,6 +101,17 @@ const DriveModel = (() => {
 
   // The dialog's lines: what ends, where the conversation goes, the mode, and an open turn.
   function handOverSays(x, to, plan) {
+    const mode = (to === "pane" && plan.paneMode) || plan.mode;
+    const modeLine = `Mode: ${mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`;
+    if (plan.refused) return [`It cannot be handed over: it ${plan.refused}.`, "Fork into hage leaves it running."];
+    if (plan.endsNothing) {
+      return [
+        `hage ends nothing: the shared ${x.agent} process keeps writing the conversation.`,
+        "A new Herdr tab opens it as a second view; the process stays its one writer, and hage never drives it.",
+        modeLine,
+        "Its origin, task and lineage stay.",
+      ];
+    }
     const proc = plan.pid ? `process ${plan.pid}${x.terminal?.tty ? ` on ${x.terminal.tty}` : ""}` : "process";
     const ends = plan.drives ? `hage ends its own ${x.agent} process.`
       : `hage ends its ${x.agent} ${proc} (SIGTERM) and waits up to 10 s for the exit.`
@@ -109,10 +121,14 @@ const DriveModel = (() => {
       ends,
       to === "hage" ? "Then hage resumes the conversation and drives it: you write to it here."
         : "Then a new Herdr tab resumes the conversation. That tab is its one writer; hage stops driving it.",
-      `Mode: ${plan.mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`,
+      modeLine,
       plan.turnRunning && !plan.drives ? "A turn seems to be running. It will be stopped." : null,
       "Its origin, task and lineage stay.",
     ].filter(Boolean);
+  }
+
+  function canHandOver(plan) {
+    return Boolean(plan) && !plan.refused;
   }
 
   // The button while the request runs: the pid on the row goes when the exit is seen.
@@ -122,7 +138,7 @@ const DriveModel = (() => {
   }
 
   return {mode, sends, duringTurn, outcome, backToBox, stateLine, handOvers, handOverLine, handOverSays,
-    handOverPhase};
+    canHandOver, handOverPhase};
 })();
 
 if (typeof module !== "undefined") module.exports = DriveModel;

@@ -69,7 +69,7 @@ from . import schedules as opencode_schedules
 from . import session as opencode_session
 from . import subagents as opencode_subagents
 from .home import OpencodeHome, process_env
-from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
+from .processes import NAMES, SERVICE_FLAG, STORE_FILES, OpencodeSignature, invocation
 from .store import (
     SESSION_LIMIT,
     STORE_KEY,
@@ -232,6 +232,10 @@ class OpencodeAdapter(AgentAdapter):
     standing_route = "system-prompt"
     herdr_join_field = "agentSessionId"
     pane_prompt_on_argv = False
+    pane_views_shared_writer = True
+    own_terminal_beats_shared = True
+    # A standalone TUI's private server exits 0.07 to 0.17 s after it (measured, #1021).
+    resume_linger = 0.5
     default_mode = opencode_session.DEFAULT_MODE
     modes = tuple(opencode_session.MODES)
     static_capabilities = Capabilities(
@@ -328,7 +332,9 @@ class OpencodeAdapter(AgentAdapter):
         return QUESTION_TOOL if origin == "created" else None
 
     def has_conversation(self, agent_session_id: str, transcript_path: str | None) -> bool:
-        return self._known_store(agent_session_id, transcript_path) != "user"
+        """Every session is on disk in some store, which `opencode -s` loads. Whether hage may
+        resume it is `refuse_resume`'s question."""
+        return True
 
     def refuse_resume(
         self, agent_session_id: str, transcript_path: str | None, origin: Origin
@@ -369,9 +375,12 @@ class OpencodeAdapter(AgentAdapter):
     ) -> PaneStart:
         """A new session in the user's folders, in default mode (the shared service runs it).
         hage chooses the id: `-s` makes the row with it at the first prompt. The first prompt is
-        typed later (`pane_prompt_on_argv`)."""
-        if resume is not None:
-            raise OperationUnavailable("hage cannot open an OpenCode session in a Herdr pane yet")
+        typed later (`pane_prompt_on_argv`).
+
+        A resume is `-s <id>`: a second view of the service's session, or for a session of
+        hage's store `--standalone` with hage's data home (default mode would make a second
+        session with that id in the user's store). A row's model is not put on argv: which model
+        a resumed TUI uses is not measured."""
         name = mode or "default"
         if name == opencode_session.PLAN:
             raise OperationUnavailable(
@@ -381,17 +390,34 @@ class OpencodeAdapter(AgentAdapter):
             raise OperationUnavailable(
                 f"opencode has no mode {name!r} in a pane; it offers: default, auto"
             )
+        auto = name in PANE_AUTO_MODES
+        flags = ["--auto"] if auto else []
+        recorded = "auto" if auto else "default"
+        if resume is not None:
+            if not self._owns(resume):
+                return PaneStart(["opencode", *flags, "-s", resume], resume, recorded)
+            return PaneStart(
+                ["opencode", *flags, "--standalone", "-s", resume],
+                resume,
+                recorded,
+                {"XDG_DATA_HOME": str(self.home.data)},
+            )
         if any((config or {}).values()):
             raise OperationUnavailable(
                 "an OpenCode pane takes no model or effort: the shared service ignores them"
             )
-        auto = name in PANE_AUTO_MODES
         session_id = opencode_session.new_session_id()
         return PaneStart(
-            argv=["opencode", *(["--auto"] if auto else []), "-s", session_id],
+            argv=["opencode", *flags, "-s", session_id],
             agent_session_id=session_id,
-            mode="auto" if auto else "default",
+            mode=recorded,
         )
+
+    def pane_views_writer(self, handle: ProcessHandle) -> bool:
+        """Only the shared service: a private `--stdio` server or a server of another kind is
+        not the service a default-mode pane joins."""
+        found = invocation(handle.argv)
+        return found is not None and found.kind == "server" and SERVICE_FLAG in handle.argv
 
     def terminal_mode(self, argv: Sequence[str]) -> str | None:
         """`plan` and the model come from config, not argv."""
@@ -403,10 +429,13 @@ class OpencodeAdapter(AgentAdapter):
     def recognize_processes(self, handle: ProcessHandle) -> list[Discovered]:
         """The store names no writer, so a server that holds it writes every busy top-level
         session in it. Only the user's store is read: hage holds the `opencode acp` of each
-        session in hage's store."""
+        session in hage's store, and a pane runs one in a standalone TUI with hage's data home."""
         found = invocation(handle.argv)
         if found is None:
             return []
+        if found.standalone and found.kind == "tui" and found.session and self._owns(found.session):
+            own = str(self.home.store)
+            return [Discovered(found.session, member_path(own, found.session), "", 0.0, handle.pid)]
         signature = self.process_signature
         path = signature.store
         if path is None or not os.path.isfile(path):
@@ -425,7 +454,9 @@ class OpencodeAdapter(AgentAdapter):
         except StoreFormatError as exc:
             self._warn(path, exc)
             return []
-        terminal = "none" if server else "view"
+        terminal = (
+            "none" if server else "own" if found.standalone and found.kind == "tui" else "view"
+        )
         return [
             Discovered(
                 r.id,
@@ -651,7 +682,12 @@ class OpencodeAdapter(AgentAdapter):
 
     def _owns(self, agent_session_id: str) -> bool:
         own = str(self.home.store)
-        return self._where.get(agent_session_id) == own or holds_session(own, agent_session_id)
+        if self._where.get(agent_session_id) == own:
+            return True
+        if holds_session(own, agent_session_id):
+            self._where[agent_session_id] = own
+            return True
+        return False
 
     def _store_of(self, agent_session_id: str) -> str | None:
         known = self._where.get(agent_session_id)

@@ -351,6 +351,8 @@ class FakeAdapter(AgentAdapter):
     modes = ("bypassPermissions", "default", "plan")
 
     def terminal_mode(self, argv) -> str | None:
+        if self.terminal_says:
+            return self.terminal_says
         return next((argv[i + 1] for i, w in enumerate(argv[:-1]) if w == "--mode"), None)
 
     def pane_start(
@@ -364,7 +366,9 @@ class FakeAdapter(AgentAdapter):
     ) -> PaneStart | None:
         if not self.pane:
             return None
-        mode = mode or "bypassPermissions"
+        mode_given = mode
+        mode = mode or self.pane_default or "bypassPermissions"
+        self.pane_modes.append(mode_given)
         known = resume or ("pane-1" if self.pane_known_id else None)
         head = (
             ["fake", "--resume", resume]
@@ -379,6 +383,7 @@ class FakeAdapter(AgentAdapter):
             argv=[*head, "--mode", mode, *added, *flags, *([prompt] if prompt else [])],
             agent_session_id=known,
             mode=mode,
+            env=self.pane_env,
         )
 
     def __init__(self, unavailable: str | None = None, gate: Gate | None = None) -> None:
@@ -405,6 +410,12 @@ class FakeAdapter(AgentAdapter):
         # Like omp: a parent that is mid-turn cannot be cut at a complete turn.
         self.refuses_busy = False
         self.pane = True
+        # What a pane start with no mode runs in, the env it asks for, and the modes it was given.
+        self.pane_default: str | None = None
+        self.pane_env: dict[str, str] | None = None
+        self.pane_modes: list[str | None] = []
+        # A `terminal_mode` that states a mode even for an empty argv.
+        self.terminal_says: str | None = None
         # claude chooses its id at start; agy and omp make theirs and hage learns it.
         self.pane_known_id = True
         # The first turn of the next created session stays open until this gets a stop reason.
