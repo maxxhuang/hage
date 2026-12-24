@@ -2856,6 +2856,7 @@ class Daemon:
                 self._store_reported(seen.session_id, reported_update(hook.model))
         if hook.turn_end:
             self._scan_on_turn_end(agent_type, hook)
+            self._forget_hook_writer(agent_type, hook)
         if hook.action == "ask" and hook.agent_pid is not None:
             await self.asks.see_call(agent_type, part, hook.agent_pid, hook)
         if hook.action == "bind":
@@ -2914,6 +2915,14 @@ class Daemon:
             parent=parent,
             deadline=self._ask_deadlines().get(agent_type),
         )
+
+    def _forget_hook_writer(self, agent_type: str, hook: HookCall) -> None:
+        """A turn that ended names no writer for the next one."""
+        if not hook.agent_session_id:
+            return
+        row = self.store.find_binding(agent_type, hook.agent_session_id)
+        if row is not None and self.hook_writers.get(row.session_id) == hook.payload.get("pid"):
+            del self.hook_writers[row.session_id]
 
     async def _rpc_hook_channels(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """Each held omp or pi extension and the frames it reads, for `hage doctor`: an agent

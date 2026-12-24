@@ -217,3 +217,25 @@ async def test_a_client_that_names_no_session_is_no_live_agent_hage_cannot_match
         ]
         swept = await call(paths, "session.discover")
         assert swept["unattributed"] == {"opencode": 1}
+
+
+async def test_a_turn_that_ended_cleanly_leaves_no_writer_name_for_the_next_turn(
+    paths, live_pid, store
+):
+    table = Processes()
+    ended = await asyncio.create_subprocess_exec("sleep", "60")
+    async with (
+        running_daemon(paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}),
+        Plugin(paths, ended.pid, store.path) as plugin,
+    ):
+        table.handles.append(server(live_pid, store))
+        turn = await plugin.start_turn(SESSION)
+        await row_when(paths, lambda r: r["live"] and r["pid"] == ended.pid)
+        await plugin.say("session.execution.succeeded", SESSION)
+        await turn.close()
+        ended.kill()
+        await ended.wait()
+        store.settle(SESSION, T0 + 30)
+        store.db.execute("update session_v2 set time_busy = ? where id = ?", (T0 + 40, SESSION))
+        row = await row_when(paths, lambda r: r["live"])
+        assert row["pid"] == live_pid

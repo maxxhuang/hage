@@ -55,7 +55,7 @@ OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_CONFIG_HOME="$OCH/.config" XDG_DATA_HOME="$OCH/.local/share"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
   OPENCODE_DISABLE_AUTOUPDATE=1 TMPDIR="$HV_ROOT/tmp" LANG=en_US.UTF-8 TERM=dumb)
-FAKEMODEL_PID="" SERVICE_STARTED="" SERVICE_PID="" RUN_A="" RUN_B="" RUN_D=""
+FAKEMODEL_PID="" SERVICE_STARTED="" SERVICE_PID="" RUN_A="" RUN_B="" RUN_D="" RUN_E=""
 FAILS=0 LEFT_OVER=0
 
 say() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
@@ -217,7 +217,7 @@ cleanup() {
       wait_for "! alive $SERVICE_PID" 10 || kill -TERM "$SERVICE_PID"
     fi
   fi
-  for p in "$RUN_A" "$RUN_B" "$RUN_D"; do
+  for p in "$RUN_A" "$RUN_B" "$RUN_D" "$RUN_E"; do
     [[ -n "$p" ]] && own_child "$p" && record_tree "$p"
   done
   stop_recorded TERM
@@ -301,14 +301,42 @@ wait_for '[[ "$(store_state "$SID_A")" == idle ]]' "$WAIT" || setup_fail "sessio
 say "C: $(store_row "$SID_A" | tr '\n' ' ')"
 check C "after a clean turn end" "$SID_A" notlive "$WAIT"
 
-# --- D: with hage's plugin, a private writer killed while the service holds the store (#1073) ---
+# --- E: a turn in the service with hage's plugin: the plugin names the service (#1073) ---------
+# A running server loads a new plugin file only at its next start.
 "$VH" hage hook install --agent opencode > "$OUT/install.txt" 2>&1 || setup_fail "hook install; see $OUT/install.txt"
-say "D: $(tr '\n' ' ' < "$OUT/install.txt")"
+say "E: $(tr '\n' ' ' < "$OUT/install.txt")"
+oc 30 service stop > "$OUT/service-stop-e.txt" 2>&1
+wait_for "! alive $SERVICE_PID" "$WAIT" || setup_fail "the scratch service $SERVICE_PID did not stop"
+oc 60 service start > "$OUT/service-start-e.txt" 2>&1 || setup_fail "service start; see $OUT/service-start-e.txt"
+wait_for '[[ -n "$(store_writers)" ]]' "$WAIT" || setup_fail "no OpenCode process holds $DB after the restart"
+SERVICE_PID=$(store_writers | head -1)
+argv_of "$SERVICE_PID" | grep -q 'serve --service' || setup_fail "the store writer is not the service: $(argv_of "$SERVICE_PID")"
+record_tree "$SERVICE_PID"
+"${OC_ENV[@]}" timeout 120 "$OC" run --auto "RUN:sleep 40" > "$HV_ROOT/oc-e-run.out" 2>&1 < /dev/null &
+RUN_E=$!
+SID_E=""
+wait_for 'SID_E=$(newest_busy_session "$SID_A"); [[ -n "$SID_E" ]]' "$WAIT" || setup_fail "turn E never made a busy row"
+wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 2 ]]' "$WAIT" || setup_fail "turn E never called the shell tool"
+say "E: session $SID_E busy; writers: $(store_writers | tr '\n' ' ')(service $SERVICE_PID)"
+check E1 "service turn with the plugin" "$SID_E" live "$LIVE_WAIT" '[[ "$(store_state "$SID_E")" == busy ]]'
+HELD_E=""
+wait_for 'HELD_E=$(held_pid "$SID_E"); [[ -n "$HELD_E" ]]' "$LIVE_WAIT"
+if [[ "$HELD_E" == "$SERVICE_PID" ]]; then
+  echo "PASS E2 the plugin in the service holds $SID_E for its turn with the service pid $SERVICE_PID"
+else
+  echo "FAIL E2 the held plugin pid of $SID_E is \"$HELD_E\", not the service $SERVICE_PID"
+  FAILS=$((FAILS + 1))
+fi
+wait_for "! alive $RUN_E" 60 || setup_fail "turn E did not end"
+wait "$RUN_E"; say "E: run client exited $?"; RUN_E=""
+check E3 "after the service turn with the plugin ends" "$SID_E" notlive "$WAIT"
+
+# --- D: with hage's plugin, a private writer killed while the service holds the store (#1073) ---
 "${OC_ENV[@]}" timeout 120 "$OC" run --standalone --auto "RUN:sleep 40" > "$HV_ROOT/oc-d-run.out" 2>&1 < /dev/null &
 RUN_D=$!
 SID_D=""
-wait_for 'SID_D=$(newest_busy_session "$SID_A"); [[ -n "$SID_D" ]]' "$WAIT" || setup_fail "turn D never made a busy row"
-wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 2 ]]' "$WAIT" || setup_fail "turn D never called the shell tool"
+wait_for 'SID_D=$(newest_busy_session "$SID_A" "$SID_E"); [[ -n "$SID_D" ]]' "$WAIT" || setup_fail "turn D never made a busy row"
+wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 3 ]]' "$WAIT" || setup_fail "turn D never called the shell tool"
 CLIENT_D=$(children "$RUN_D" | head -1)
 WRITER_D=$(for p in $(children "$CLIENT_D"); do argv_of "$p" | grep -q 'serve --stdio' && echo "$p"; done | head -1)
 [[ -n "$WRITER_D" ]] || setup_fail "no serve --stdio under the run client $CLIENT_D"
@@ -337,6 +365,9 @@ grep -qx "$SERVICE_PID" <<< "$(store_writers)" || setup_fail "the service $SERVI
 [[ "$(store_state "$SID_D")" == busy ]] || setup_fail "$SID_D is not busy after the kill -9 of its writer"
 check D4 "private writer killed while the service holds the store" "$SID_D" notlive "$WAIT"
 
+# B proves the path without the plugin.
+"$VH" hage hook uninstall --agent opencode > "$OUT/uninstall.txt" 2>&1 || setup_fail "hook uninstall; see $OUT/uninstall.txt"
+
 # --- B: a turn in a private writer, then a kill -9 of that writer ------------------------------
 oc 30 service stop > "$OUT/service-stop-b.txt" 2>&1
 wait_for "! alive $SERVICE_PID" "$WAIT" || setup_fail "the scratch service $SERVICE_PID did not stop"
@@ -348,7 +379,7 @@ say "B: the scratch service stopped; the store has no writer"
 RUN_B=$!
 SID_B=""
 wait_for 'SID_B=$(newest_busy_session "$SID_A" "$SID_D"); [[ -n "$SID_B" ]]' "$WAIT" || setup_fail "turn B never made a busy row"
-wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 3 ]]' "$WAIT" || setup_fail "turn B never called the shell tool"
+wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 4 ]]' "$WAIT" || setup_fail "turn B never called the shell tool"
 CLIENT_B=$(children "$RUN_B" | head -1)
 WRITER_B=$(store_writers | head -1)
 argv_of "$CLIENT_B" | grep -q ' run ' || setup_fail "no run client under $RUN_B"
