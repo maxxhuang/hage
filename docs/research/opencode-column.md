@@ -461,8 +461,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   `automation:leader`, TTL 60 s [S] `core/src/automation.ts`). Status values `active|paused|done`.
   **[M, #1111]** `tools.automation.pause({id})` returns the row with `status` `paused`; the row
   keeps its `next_due_at` (not cleared). `tools.automation.delete({id})` on the paused row returns
-  `{removed: true}` and the row is gone (`task-1111/m/measure-paused.sh`, raw output in
-  `m/r-paused/`). hage reads a paused row as `paused`, not ended, with no next fire, and offers to
+  `{removed: true}` and the row is gone (a scripted pause and delete in a scratch
+  store on 2.6.6, 2026-12-25). hage reads a paused row as `paused`, not ended, with no next fire, and offers to
   cancel it. A fire is a hage turn: the turn scan starts a `scheduled` turn at the `synthetic`
   message, whose `recordId` is the message id, and the fire's `hageTurnId` links to it.
   **[M, #1111, v2.6.6, 2026-12-25]** OpenCode sends hage no ACP update for a fire: the driven

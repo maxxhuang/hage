@@ -353,11 +353,15 @@ class Store:
 
     def automations(self, session_id: str) -> list[AutomationRow]:
         """The session's own automation rows; none when the store has no `automation` table."""
-        if not self._rows("select 1 from pragma_table_info('automation') limit 1"):
+        columns = {
+            name for (name,) in self._rows("select name from pragma_table_info('automation')")
+        }
+        if not columns:
             return []
+        zone = "tz" if "tz" in columns else "null"
         rows = self._rows(
             "select id, name, trigger, action, status, next_due_at, expires_at, last_run_at,"
-            " time_created, time_updated, tz from automation where session_id = ?"
+            f" time_created, time_updated, {zone} from automation where session_id = ?"
             " order by time_created, id",
             session_id,
         )

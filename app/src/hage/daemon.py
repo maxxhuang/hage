@@ -626,13 +626,6 @@ def _only_listed(cache: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
     return {sid: v for sid, v in cache.items() if sid in listed}
 
 
-def _only_open_cancellable(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """An asleep or ended schedule has nothing for its agent to cancel (#873); a paused one does."""
-    return [
-        {**s, "cancellable": s["cancellable"] and s["state"] in ("active", "paused")} for s in rows
-    ]
-
-
 def _lap(phases: dict[str, float], name: str, since: float) -> float:
     """Add the seconds since `since` to a replay phase; returns the new mark (#810)."""
     now = time.perf_counter()
@@ -8029,16 +8022,14 @@ class Daemon:
                 **({"skills": skills.get(r.session_id, [])} if skills is not None else {}),
                 **(
                     {
-                        "schedules": _only_open_cancellable(
-                            agent_schedules.view(
-                                schedules.get(r.session_id, []),
-                                alive=self._liveness(r)[0] == "alive",
-                                now=now,
-                                turns=self._stored_turn_links(
-                                    r.session_id, schedules.get(r.session_id)
-                                ),
-                                process_started=self._process_started(r.session_id),
-                            )
+                        "schedules": agent_schedules.view(
+                            schedules.get(r.session_id, []),
+                            alive=self._liveness(r)[0] == "alive",
+                            now=now,
+                            turns=self._stored_turn_links(
+                                r.session_id, schedules.get(r.session_id)
+                            ),
+                            process_started=self._process_started(r.session_id),
                         )
                     }
                     if schedules is not None

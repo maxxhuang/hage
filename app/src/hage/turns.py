@@ -557,10 +557,14 @@ class TurnIndex:
                 # tells an agent's own end when it sees it, so a scan that applies an end does
                 # not tell it.
                 quiet = saved is None or done.reset or not notify
+                told = (
+                    [t for t in done.changed if self._news_to_tell(session_id, t)]
+                    if quiet
+                    else done.changed
+                )
+                tell = self.on_turn and (not quiet or told)
                 before = (
-                    {t["start_offset"]: t for t in self.store.turns(session_id)}
-                    if self.on_turn
-                    else None
+                    {t["start_offset"]: t for t in self.store.turns(session_id)} if tell else None
                 )
                 self.store.save_turns(
                     session_id, done.inode, done.state, done.changed, reset=done.reset
@@ -571,10 +575,9 @@ class TurnIndex:
                     self._tell(
                         session_id,
                         before,
-                        done.changed,
+                        told,
                         session_id not in self._scanned,
                         done.moved_ends,
-                        quiet,
                     )
             self._ends_covered[session_id] = noted
             self._scanned.add(session_id)
@@ -595,11 +598,8 @@ class TurnIndex:
         changed: list[dict[str, Any]],
         first: bool,
         moved_ends: frozenset[int] = frozenset(),
-        quiet: bool = False,
     ) -> None:
         for t in changed:
-            if quiet and not self._news_to_tell(session_id, t):
-                continue
             old = before.get(t["start_offset"])
             if old is None:
                 self.on_turn(session_id, "turn.started", t.get("started_at"), t)

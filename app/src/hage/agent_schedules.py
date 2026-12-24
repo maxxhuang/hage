@@ -65,12 +65,24 @@ def _row(
     next_at, approx = (None, False) if state in ("ended", "paused") else _next(item, now)
     return {
         **item,
+        **_open_cancellable(item, state, alive),
         "state": state,
         "nextFireAt": next_at,
         "nextFireApprox": approx,
         "expiresAt": expires,
         "resumeNote": RESUME_NOTE.get(source) if state == "asleep" else None,
         "fires": [_linked(fire, by_record) for fire in item.get("fires") or []],
+    }
+
+
+def _open_cancellable(item: dict[str, Any], state: str, alive: bool) -> dict[str, Any]:
+    """An asleep or ended schedule has nothing for its agent to cancel (#873); a paused one has
+    only in a live session."""
+    if "cancellable" not in item:
+        return {}
+    return {
+        "cancellable": bool(item["cancellable"])
+        and (state == "active" or (state == "paused" and alive))
     }
 
 

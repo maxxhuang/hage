@@ -784,8 +784,8 @@ that explains the member.
   started from; the normalizer stamps that record id on the turn's start as `_meta.recordId`, and a
   fire links to the stored turn with it (`hageTurnId`, #736). claude: the user record's `uuid`;
   agy has none: its fires are follow-up messages that start no turn, so they link to none.
-  A store-backed agent's self-started turn (one with `journal_position`, whose stream is no turn)
-  is told by the turn scan, not by a stream: the daemon tells a `scheduled` turn of a driven
+  A store-backed agent's self-started *scheduled* turn (one with `journal_position`, whose stream
+  is no turn) is told by the turn scan, not by a stream: the daemon tells a `scheduled` turn of a driven
   session from `_transcript_turn` (#1111). Its `next_turn_offset` must be the offset the scan
   gives the next prompt's record (opencode: after the leading `model-switched` and
   `agent-switched` messages), or the first prompt's turn id names the wrong stored turn. The daemon computes the state (active, asleep,

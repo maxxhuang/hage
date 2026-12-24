@@ -94,7 +94,7 @@ export function mount(body, ctx, base) {
         onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); }},
         h("td", {class: "sc-name", text: clip(detail.label(a), 40)}),
         h("td", {}, detail.sourceMark(a, ctx.agentIcon)),
-        h("td", {text: detail.agentTrigger(a) || (a.recurring ? "recurring" : "once")}),
+        h("td", {text: detail.agentTrigger(a, model.zone) || (a.recurring ? "recurring" : "once")}),
         h("td", {class: "sc-num", text: nextText(item, model)}),
         h("td", {text: "—"}),
         h("td", {text: a.sessionName}),

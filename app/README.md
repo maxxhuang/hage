@@ -3875,7 +3875,7 @@ also prints the schedule's problem, if it has one (its code and text; `--json` g
 Agenda and Cards looks show the same schedules grouped by when and by owner (a session owner by its
 name, its id on hover), each with a strip of its last runs as dots; a row there opens the same
 inspector. The header has the Schedules switch (hage schedules only), the run and schedule session
-caps and the filters (Done, and the agent states).
+caps and the filters (Done, and the agent states: active and paused show by default).
 A session's panel has a Schedules tab for the schedules it owns or targets. It follows the chosen
 look (sections by fire time in Agenda, by owner in Cards) and has its own Done chip. Below it, a
 Resume line names the session's asleep crons that come back when the session resumes. A session
@@ -4021,7 +4021,7 @@ hage also reads the schedules that the coding agents keep themselves: claude's s
 durable crons and wakeups, agy's timers and crons, and OpenCode's automations. `session.list {schedules: true}` gives each
 row its agent's schedules, with their fires. A reader runs only when a view asks, never on a scan.
 A schedule is `active`, `asleep` (its session is gone; a claude cron comes back on resume),
-`paused` (an OpenCode automation that was paused) or `ended`. Its next fire is the agent's value, else one computed from its cron (`nextFireApprox`).
+`paused` (an OpenCode automation that was paused) or `ended`. Its next fire is the agent's value, else one computed from its cron or its `every` period (`nextFireApprox`).
 Each fire names the turn it started (`turnId`: the record's id in claude, the step in agy), and once hage has read that turn, `hageTurnId` and `turnState` (#736, #761). A
 claude durable cron belongs to the session that holds its folder's `scheduled_tasks.lock`; with no
 lock, to the session that made it. An archived session's schedules show on its own page only.
@@ -4054,7 +4054,7 @@ shows as one fire with the time of its last run. A fork lists none, and a delete
 the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. OpenCode sends hage no
 update for a fire, so hage reads the turn from the store: the extensions get its `turn.started`
 and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. A paused automation reads
-`paused`, with no next fire, and can be cancelled (a pause keeps the row; measured on 2.6.6). The
+`paused`, with no next fire, and can be cancelled in a live session (a pause keeps the row; measured on 2.6.6). The
 reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the
 period of an `every`, and one row that cannot be read does not hide the others. hage does not read
 OpenCode's config: with `automations: false` a session still lists its rows as cancellable, and an
@@ -4078,7 +4078,7 @@ socket method. An agent caller needs Drive, and an agent may not ask its own ses
   and nothing is sent. An agent with no cancel prompt is refused too.
 - **Which schedule.** An open claude session cron, an open agy cron made with `IsDaemon` true, or an OpenCode automation that has not ended (paused included).
   `session.list {schedules: true}` marks each such row `cancellable`, from its agent's cancel
-  prompt; an `asleep` or `ended` row is never `cancellable`, a `paused` one is. A claude durable cron and a wakeup have no button: their cancel is not measured (#767).
+  prompt; an `asleep` or `ended` row is never `cancellable`, and a `paused` one is only in a live session. A claude durable cron and a wakeup have no button: their cancel is not measured (#767).
   An agy timer has none: agy holds the turn that made it on its stream until it fires, so the
   session is never idle while it waits (measured on agy 1.5.23, 2026-12-04). An agy cron without
   `IsDaemon` true has none either: it keeps the turn that made it running until its last run (see

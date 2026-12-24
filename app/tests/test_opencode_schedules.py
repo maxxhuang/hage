@@ -12,6 +12,7 @@ import pytest
 from test_opencode_adapter import T0, Db, adapter_of, db, read  # noqa: F401
 
 from hage.agent_schedules import view
+from hage.schedule_time import local_zone
 from hage.turns import TurnScan, public_turns
 
 AUTOMATION_TABLE = """
@@ -84,6 +85,19 @@ def owned(db):
 
 def prompt_action(text: str = "ping") -> dict[str, Any]:
     return {"type": "prompt", "prompt": text, "to": {"session": S}}
+
+
+def test_a_store_whose_automation_table_has_no_zone_column_still_lists_its_rows(db):
+    db.db.executescript(AUTOMATION_TABLE.replace(" `tz` text NOT NULL,", ""))
+    db.session(S, title="owner")
+    db.db.execute(
+        "insert into automation (id, project_id, session_id, directory, name, trigger, action,"
+        " status, time_created, time_updated)"
+        " values ('aut_z', 'p', ?, '/w', 'probe', ?, ?, 'active', ?, ?)",
+        (S, json.dumps({"type": "cron", "cron": "* * * * *"}), json.dumps(prompt_action()), T0, T0),
+    )
+    [row] = schedules(db)
+    assert (row["id"], row["tz"]) == ("aut_z", None)
 
 
 def test_a_cron_prompt_automation_is_a_recurring_row_with_its_cron_and_prompt(owned):
@@ -437,9 +451,16 @@ def test_an_automation_made_before_the_process_started_is_not_ended_by_it():
     assert row["state"] == "active"
 
 
-def test_a_paused_automation_is_paused_with_no_next_fire_and_can_still_be_cancelled():
+def test_a_paused_automation_is_paused_with_no_next_fire():
     [row] = view([read_row(paused=True)], alive=True, now=NOW)
     assert (row["state"], row["nextFireAt"]) == ("paused", None)
+
+
+def test_a_paused_automation_can_be_cancelled_only_in_a_live_session():
+    [live] = view([read_row(paused=True, cancellable=True)], alive=True, now=NOW)
+    [dormant] = view([read_row(paused=True, cancellable=True)], alive=False, now=NOW)
+    assert (live["state"], live["cancellable"]) == ("paused", True)
+    assert (dormant["state"], dormant["cancellable"]) == ("paused", False)
 
 
 def test_an_ended_automation_is_ended_even_when_its_row_says_paused():
@@ -457,8 +478,11 @@ def test_a_cron_with_a_zone_fires_in_that_zone_when_the_agent_gives_no_next_fire
 
 
 def test_a_cron_with_a_bad_zone_falls_back_to_the_local_zone():
-    [row] = view([read_row(cron="0 9 * * *", nextFireAt=None, tz="Not/AZone")], alive=True, now=NOW)
-    assert row["nextFireAt"] is not None
+    [bad] = view([read_row(cron="0 9 * * *", nextFireAt=None, tz="Not/AZone")], alive=True, now=NOW)
+    [local] = view(
+        [read_row(cron="0 9 * * *", nextFireAt=None, tz=local_zone())], alive=True, now=NOW
+    )
+    assert bad["nextFireAt"] == local["nextFireAt"] is not None
 
 
 def test_an_every_with_a_past_next_fire_gets_the_first_period_step_after_now():
