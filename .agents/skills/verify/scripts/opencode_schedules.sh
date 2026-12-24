@@ -8,13 +8,15 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OCS_WAIT (s, default 40) for a turn or a condition; HV_OCS_FIRE (s,
-#   default 100) for the first automation fire. Exit 0 only on "DONE CHECK: PASS"; 1 on a failed
-#   check; 2 when the walk could not be set up, or when a process of the instance is left over.
+#   default 100) for the first automation fire. HV_OCS_SHOT (a folder) saves a screenshot of the
+#   Schedules page there. Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
+#   1 on a failed check or a skipped step; 2 when the walk could not be set up, or when a process
+#   of the instance is left over.
 #
 # It signals only the pids it recorded; another process of the instance is reported as left over.
 set -uo pipefail
 
-usage() { sed -n '5,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '5,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OC="${OPENCODE_BIN:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -52,7 +54,7 @@ FMLOG="$HV_ROOT/oc-fakemodel.jsonl"
 mkdir -p "$PROJ" "$OCH/config/opencode"
 chmod 700 "$OCH" "$OCH/config"
 FAKEMODEL_PID="" PROMPT_PIDS=() SESSIONS=()
-FAILS=0 LEFT_OVER=0 DETAIL=""
+FAILS=0 PASSES=0 SKIPS=0 LEFT_OVER=0 DETAIL=""
 
 say() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 alive() { kill -0 "$1" 2>/dev/null; }
@@ -74,11 +76,23 @@ check() {
   local id="$1" label="$2" cond="$3"
   if eval "$cond"; then
     echo "PASS $id $label${DETAIL:+; $DETAIL}"
+    PASSES=$((PASSES + 1))
   else
     echo "FAIL $id $label${DETAIL:+; $DETAIL}"
     FAILS=$((FAILS + 1))
   fi
   DETAIL=""
+}
+
+skip() {
+  echo "SKIP $1 $2"
+  SKIPS=$((SKIPS + 1))
+}
+
+shoot() {
+  [[ -n "${HV_OCS_SHOT:-}" ]] || return 0
+  mkdir -p "$HV_OCS_SHOT"
+  timeout 90 node "$HERE/scheduler_shot.mjs" "$PORT" "$HV_ROOT/shot-profile" "$HV_OCS_SHOT/$1" 2>&1 | tee "$OUT/shot.json" | cut -c1-600
 }
 
 row_field() {
@@ -220,6 +234,14 @@ print(json.dumps(v))
 ' "$2" "$3"
 }
 fires_len() { sched_field "$1" "$2" fires | python3 -I -c "import json, sys; print(len(json.load(sys.stdin) or []))"; }
+# The listed fields of one schedule, as `key=value` words on one line (the keys come as arguments).
+sched_pick() {
+  sched_json "$1" | python3 -I -c '
+import json, sys
+rows = [s for s in json.load(sys.stdin) or [] if s.get("id") == sys.argv[1]]
+print(" ".join("%s=%s" % (k, json.dumps(rows[0].get(k)) if rows else "none") for k in sys.argv[2:]))
+' "$2" "${@:3}"
+}
 sched_count() { sched_json "$1" | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin) or []))'; }
 # The ids of the listed schedules, one per line.
 sched_ids() { sched_json "$1" | python3 -I -c 'import json, sys; [print(s["id"]) for s in json.load(sys.stdin) or []]'; }
@@ -294,28 +316,79 @@ if (( FIRES >= 1 )); then
   DETAIL="$FIRES fire message(s); fired in hage's own acp: ${S3_ACP:-none}; listed: $(tr '\n' ';' < "$OUT/S3-schedules.txt")"
   check S3 "a fire arrived while only hage's OpenCode runs, and the listed cron row has a fires entry" \
     '[[ "$(fires_len "$SID" "$CRON_ID")" -ge 1 ]]'
+  fire_turn() {
+    sched_field "$SID" "$CRON_ID" fires | python3 -I -c '
+import json, sys
+ids = [f.get("hageTurnId") for f in json.load(sys.stdin) or [] if f.get("hageTurnId")]
+print(ids[0] if ids else "")
+'
+  }
+  wait_for '[[ -n "$(fire_turn)" ]]' 15 > /dev/null
+  HTID=$(fire_turn)
+  DETAIL="fires: $(sched_field "$SID" "$CRON_ID" fires | cut -c1-300)"
+  check S3b "the listed fire has a hageTurnId" '[[ -n "$HTID" ]]'
+  wait_for '[[ -n "$HTID" ]] && grep -Eq "turn\.ended ($SID:)?$HTID( |:)" "$HAGE_HOME_DIR/daemon.log"' 15 > /dev/null
+  DETAIL="turn ${HTID:-none}; $(grep -E "turn\.ended" "$HAGE_HOME_DIR/daemon.log" | tail -3 | cut -c1-140 | tr '\n' '|')"
+  check S3c "the daemon log has turn.ended for the fire's turn" \
+    '[[ -n "$HTID" ]] && grep -Eq "turn\.ended ($SID:)?$HTID( |:)" "$HAGE_HOME_DIR/daemon.log"'
 else
   say "S3 fact: NO automation fire arrived in ${FIRE_WAIT}s while only hage's OpenCode runs (acp ${S3_ACP:-gone}); S3 is skipped, not failed"
   echo "no fire in ${FIRE_WAIT}s; acp ${S3_ACP:-gone}" > "$OUT/S3-no-fire.txt"
+  skip S3 "no automation fire in ${FIRE_WAIT}s"
 fi
 
+# Asks the agent to cancel one automation (name $3), answering its asks; sets ASK_RC.
+ask_cancel() {
+  local tag="$1" id="$2" name="$3"
+  "$VH" hage schedule ask-cancel "$SID" "$id" > "$OUT/$tag-ask-cancel.txt" 2>&1
+  ASK_RC=$?
+  for _ in $(seq 1 $((WAIT * 2))); do
+    [[ -z "$(auto_id "$AID" "$name")" ]] && break
+    if [[ -n "$(pending_ask "$SID")" ]]; then
+      read -r ASK _ <<< "$(pending_ask "$SID")"
+      "$VH" hage allow "$ASK" >> "$OUT/$tag-allow.txt" 2>&1
+    fi
+    sleep 0.5
+  done
+  sleep 2
+  sched_lines "$SID" > "$OUT/$tag-schedules.txt"
+}
+
 # S4: ask the agent to cancel the cron.
-"$VH" hage schedule ask-cancel "$SID" "$CRON_ID" > "$OUT/S4-ask-cancel.txt" 2>&1
-ASK_RC=$?
-for _ in $(seq 1 $((WAIT * 2))); do
-  [[ -z "$(auto_id "$AID" walk-cron)" ]] && break
-  if [[ -n "$(pending_ask "$SID")" ]]; then
-    read -r ASK _ <<< "$(pending_ask "$SID")"
-    "$VH" hage allow "$ASK" >> "$OUT/S4-allow.txt" 2>&1
-  fi
-  sleep 0.5
-done
-sleep 2
-sched_lines "$SID" > "$OUT/S4-schedules.txt"
+ask_cancel S4 "$CRON_ID" walk-cron
 DETAIL="ask-cancel exit $ASK_RC: $(tr '\n' ' ' < "$OUT/S4-ask-cancel.txt" | cut -c1-200); store row: '$(auto_id "$AID" walk-cron)'; still listed: $(grep -c "^$CRON_ID " "$OUT/S4-schedules.txt")"
 check S4 "hage schedule ask-cancel is accepted; the row leaves the store and the list" \
   '[ "$ASK_RC" = 0 ] && [[ -z "$(auto_id "$AID" walk-cron)" ]] && [ "$(grep -c "^$CRON_ID " "$OUT/S4-schedules.txt")" = 0 ]'
 
+# P: an every row, a shell row and a paused row (#1111). Nothing here waits for a fire.
+PCREATE='JS: const e = await tools.automation.create({name: "walk-every", trigger: {type: "every", every: "5 minutes"}, action: {type: "prompt", prompt: "AUTOFIRE every ping"}}); const s = await tools.automation.create({name: "walk-shell", trigger: {type: "every", every: "10 minutes"}, action: {type: "shell", command: "echo walk-shell"}}); const p = await tools.automation.create({name: "walk-paused", trigger: {type: "cron", cron: "0 3 1 1 *"}, action: {type: "prompt", prompt: "AUTOFIRE paused"}}); await tools.automation.pause({id: p.id}); return [e.id, s.id, p.id]'
+turn P1 "$SID" "$PCREATE" || setup_fail "turn P1 did not end"
+EVERY_ID=$(auto_id "$AID" walk-every)
+SHELL_ID=$(auto_id "$AID" walk-shell)
+PAUSED_ID=$(auto_id "$AID" walk-paused)
+sqlite3 -readonly -header "$HDB" "select id, name, status, trigger, action from automation where session_id = '$AID'" > "$OUT/P1-automation.txt" 2>&1
+PAUSED_STATUS=$(sqlite3 -readonly "$HDB" "select status from automation where id = '$PAUSED_ID'" 2>/dev/null)
+DETAIL="every ${EVERY_ID:-none}, shell ${SHELL_ID:-none}, paused ${PAUSED_ID:-none} (status ${PAUSED_STATUS:-none})"
+check P1 "OpenCode's store has an every row, a shell row and a paused row" \
+  '[[ "$EVERY_ID" == aut_* && "$SHELL_ID" == aut_* && "$PAUSED_ID" == aut_* && "$PAUSED_STATUS" == paused ]]'
+
+wait_for '[[ "$(sched_count "$SID")" -ge 4 ]]' 10 > /dev/null
+sched_json "$SID" > "$OUT/P2-schedules.json"
+EVERY_FACTS=$(sched_pick "$SID" "$EVERY_ID" every periodSeconds)
+SHELL_FACTS=$(sched_pick "$SID" "$SHELL_ID" every command)
+DETAIL="every row: $EVERY_FACTS; shell row: $SHELL_FACTS"
+check P2 "the listed every row has every and periodSeconds, the listed shell row has command" \
+  '[[ "$EVERY_FACTS" == *\"5\ minutes\"* && "$EVERY_FACTS" == *periodSeconds=300* && "$SHELL_FACTS" == *command=\"echo\ walk-shell\"* ]]'
+PAUSED_FACTS=$(sched_pick "$SID" "$PAUSED_ID" state cancellable nextFireAt)
+DETAIL="paused row: $PAUSED_FACTS"
+check P3 "the paused automation lists with state paused, no next fire, and can be cancelled" \
+  '[[ "$PAUSED_FACTS" == *state=\"paused\"* && "$PAUSED_FACTS" == *cancellable=true* && "$PAUSED_FACTS" == *nextFireAt=null* ]]'
+shoot schedules
+
+ask_cancel P4 "$PAUSED_ID" walk-paused
+DETAIL="ask-cancel exit $ASK_RC: $(tr '\n' ' ' < "$OUT/P4-ask-cancel.txt" | cut -c1-200); store row: '$(auto_id "$AID" walk-paused)'; still listed: $(grep -c "^$PAUSED_ID " "$OUT/P4-schedules.txt")"
+check P4 "hage schedule ask-cancel of the paused automation is accepted; the row leaves the store and the list" \
+  '[ "$ASK_RC" = 0 ] && [[ -z "$(auto_id "$AID" walk-paused)" ]] && [ "$(grep -c "^$PAUSED_ID " "$OUT/P4-schedules.txt")" = 0 ]'
 # S5: a fork does not carry the automation.
 FORKJS='JS: const f = await tools.automation.create({name: "walk-fork", trigger: {type: "cron", cron: "0 * * * *"}, action: {type: "prompt", prompt: "AUTOFIRE fork ping"}}); return f.id'
 turn S5a "$SID" "$FORKJS" || setup_fail "turn S5a did not end"
@@ -327,7 +400,7 @@ echo "$FORK_OUT" > "$OUT/S5-fork.txt"
 FID=$(echo "$FORK_OUT" | tail -1)
 if [[ "$FID" != s_* ]]; then
   say "S5: fork not possible in vh: $FORK_OUT"
-  echo "SKIP S5 fork: hage new --start fork failed: $(echo "$FORK_OUT" | tr '\n' ' ' | cut -c1-200)"
+  skip S5 "fork: hage new --start fork failed: $(echo "$FORK_OUT" | tr '\n' ' ' | cut -c1-200)"
 else
   SESSIONS+=("$FID")
   turn S5b "$FID" "after fork" || setup_fail "the turn of the fork did not end"
@@ -346,9 +419,11 @@ DETAIL="left: $(instance_processes | tr '\n' ' ')"
 check END "after the stops, no OpenCode process of the instance is left" \
   '[[ -z "$(instance_processes)" ]]'
 
-if (( FAILS == 0 )); then
+echo "TALLY: $PASSES PASS, $FAILS FAIL, $SKIPS SKIP"
+if (( FAILS == 0 && SKIPS == 0 )); then
   echo "DONE CHECK: PASS"
   exit 0
 fi
+(( FAILS == 0 )) && { echo "DONE CHECK: INCOMPLETE ($SKIPS skipped)"; exit 1; }
 echo "DONE CHECK: FAIL ($FAILS)"
 exit 1
