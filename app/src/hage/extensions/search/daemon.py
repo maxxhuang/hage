@@ -1548,7 +1548,14 @@ def register(hage: Hage) -> None:
         form = held_session(p.key)
         if form is not None:
             return {
-                **disk.check_entry(p.key, {"cwd": form["cwd"], "path": form["transcript"]}),
+                **disk.check_entry(
+                    p.key,
+                    {
+                        "cwd": form["cwd"],
+                        "path": form["transcript"],
+                        "lastActivityAt": form["lastActivityAt"],
+                    },
+                ),
                 "lastUsed": None,
             }
         for t in hage.sessions.forgotten():

@@ -1,5 +1,3 @@
-"""One activity value for each OpenCode session: the listing's and a read's are the same (#1067)."""
-
 from __future__ import annotations
 
 import time
@@ -22,7 +20,7 @@ def db(tmp_path):
 
 
 def turn_started(db: Db, at: int) -> None:
-    """OpenCode sets `time_updated` once, at the turn start; `Db.touch` moves it, so it is set back."""
+    """OpenCode sets `time_updated` once, at the turn start."""
     db.session(SID, updated=at)
     db.message(SID, "m1", "user", {"text": "Run the slow suite", "files": []}, at)
     db.message(SID, "m2", "assistant", {"content": []}, at + 1000)

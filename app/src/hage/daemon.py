@@ -86,6 +86,7 @@ from .extension_api import (
     Call,
     Origin,
     _Model,
+    change_key,
     stat_with_wal,
     store_file,
 )
@@ -318,21 +319,18 @@ async def close_server(server: asyncio.Server, loop: asyncio.AbstractEventLoop) 
     server.close_clients()
 
 
-# A file's stat, and its WAL's when it has one: `_stat_key`.
 _StatKey = tuple[Any, ...]
 
 
-def _stat_key(path: str | None) -> _StatKey | None:
-    """What changes when a file is written: None when it is not there. A SQLite store writes
-    its WAL first, so the WAL counts too."""
-    if not path:
-        return None
-    try:
-        st, wal = stat_with_wal(path)
-    except OSError:
-        return None
-    wal_key = None if wal is None else (wal.st_size, wal.st_mtime_ns)
-    return (path, st.st_ino, st.st_size, st.st_mtime_ns, wal_key)
+def _file_and_wal(st: os.stat_result, wal: os.stat_result | None) -> list[float]:
+    """A SQLite store writes its WAL first, so the WAL counts too."""
+    wal_key = [] if wal is None else [wal.st_size, wal.st_mtime_ns]
+    return [st.st_ino, st.st_size, st.st_mtime_ns, *wal_key]
+
+
+def _stat_key(path: str | None, activity_at: float | None) -> _StatKey | None:
+    key = change_key(path, activity_at, _file_and_wal) if path else None
+    return None if key is None else (path, *key)
 
 
 def _task(t: Any) -> dict[str, Any]:
@@ -7767,7 +7765,7 @@ class Daemon:
         seen: dict[str, tuple[_StatKey, str | None]] = {}
         for r in rows:
             read = self._adapter_of(r.agent_type).branch
-            key = _stat_key(self._read_path(r))
+            key = _stat_key(self._read_path(r), r.last_activity_at)
             if not read or key is None or r.archived_at:
                 continue
             kept = self._branches_seen.get(r.session_id)
@@ -7864,7 +7862,7 @@ class Daemon:
             if not read or r.archived_at:
                 plans[r.session_id] = None
                 continue
-            key = _stat_key(self._read_path(r))
+            key = _stat_key(self._read_path(r), r.last_activity_at)
             kept = self._plans_seen.get(r.session_id)
             if key is not None and kept and kept[0] == key:
                 plans[r.session_id] = kept[1]
@@ -7919,7 +7917,7 @@ class Daemon:
             if r.session_id not in state:
                 return []
             ended = state[r.session_id] not in ("alive", "unknown")
-            key = _stat_key(self._read_path(r)) if ended else None
+            key = _stat_key(self._read_path(r), r.last_activity_at) if ended else None
             with self._skills_lock:
                 kept = self._skills_seen.get(r.session_id)
             if key is not None and kept and kept[0] == key:

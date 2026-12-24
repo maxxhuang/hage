@@ -72,7 +72,7 @@ async def test_a_member_branch_is_read_again_when_its_session_moves_and_a_plain_
 
 
 def test_a_member_path_of_a_store_that_is_not_there_has_no_key(tmp_path):
-    assert _stat_key(member(tmp_path / "store.db")) is None
+    assert _stat_key(member(tmp_path / "store.db"), 1.0) is None
 
 
 def test_a_write_to_a_store_changes_the_prose_and_inferred_snapshots_of_a_session_by_its_activity(
