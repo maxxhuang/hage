@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -476,7 +477,59 @@ async def test_a_hand_over_plan_that_ends_a_process_does_not_say_it_ends_nothing
     async with running_daemon(paths, adapter, scan=table):
         row = await _terminal(paths, adapter, table, live_pid)
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
-        assert (plan["endsNothing"], plan["pid"]) == (False, live_pid)
+        assert (plan["endsNothing"], plan["pid"], plan["refused"]) == (False, live_pid, None)
+
+
+async def test_a_hand_over_plan_for_a_shared_writer_the_pane_cannot_view_names_the_refusal(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_views_shared_writer = True
+    adapter.pane_views_writer = lambda handle: False
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _shared(paths, adapter, table, live_pid)
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["endsNothing"], plan["pid"]) == (False, None)
+        assert f"process {live_pid} writes many sessions" in plan["refused"]
+        with pytest.raises(RemoteError, match=plan["refused"]):
+            await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+    assert _running(live_pid)
+
+
+async def test_a_move_beside_a_viewed_shared_writer_still_refuses_a_second_terminal(
+    paths, live_pid, monkeypatch
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_views_shared_writer = True
+    other = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with running_daemon(paths, adapter, scan=table):
+            row = await _terminal(paths, adapter, table, live_pid)
+            adapter.processes[other.pid] = _found(other.pid)
+            table.handles.append(ProcessHandle(pid=other.pid, argv=("fake",)))
+            with pytest.raises(RemoteError, match=f"process {other.pid}"):
+                await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+    finally:
+        other.kill()
+        await other.wait()
+
+
+async def test_the_pane_start_of_a_hand_over_never_runs_on_the_daemon_loop(paths, live_pid):
+    """opencode's `pane_start` may open hage's store to learn where a session lives."""
+    adapter, table = FakeAdapter(), Table()
+    threads: list[int] = []
+    pane_start = adapter.pane_start
+
+    def noted(**kwargs):
+        threads.append(threading.get_ident())
+        return pane_start(**kwargs)
+
+    adapter.pane_start = noted
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+    assert len(threads) == 2 and threading.get_ident() not in threads
 
 
 async def test_take_over_of_a_shared_writers_session_is_refused_with_no_signal(
@@ -514,6 +567,12 @@ async def test_a_move_whose_terminal_states_no_mode_lets_the_pane_apply_its_own_
     adapter.pane_default = "plan"
     async with running_daemon(paths, adapter, scan=table):
         row = await _terminal(paths, adapter, table, live_pid)
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["mode"], plan["paneMode"], plan["modeFrom"]) == (
+            "bypassPermissions",
+            "plan",
+            "default",
+        )
         moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
         assert moved["mode"] == "plan"
         assert adapter.pane_modes[-1] is None

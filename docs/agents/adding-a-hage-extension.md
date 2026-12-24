@@ -913,7 +913,7 @@ Add the point to the host first, in its own commit, then build the extension on 
   typed by the bridge, never put on argv). The built-in `opencode` sets it (#1021).
   Level 136 adds `PaneStart.env` (variables for the pane's shell), `AgentAdapter.pane_views_shared_writer`
   and `AgentAdapter.pane_views_writer(handle)`: a move of a shared writer's session to a pane ends
-  nothing when the pane only views it (#1021).
+  nothing when the pane only views it, and `AgentAdapter.own_terminal_beats_shared` (#1021).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

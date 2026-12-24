@@ -786,3 +786,77 @@ async def test_a_fork_of_a_session_hage_made_resumes_in_a_standalone_pane_in_hag
         assert pane["env"] == {"XDG_DATA_HOME": str(rig.adapter.home.data)}
         assert (fork["forked"], fork["runsIn"], fork["mode"]) == (True, "pane", "default")
         await call(paths, "session.stop", {"sessionId": parent})
+
+
+@contextlib.asynccontextmanager
+async def pane_process():
+    pane = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        yield pane
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            pane.kill()
+        await pane.wait()
+
+
+async def assert_the_pane_is_its_one_writer(paths, d, rig, table, pane, sid, opened) -> None:
+    """The pane's standalone TUI runs in hage's data home: the sweep must see it as the
+    session's own terminal, or the row reads ended and a resume makes a second writer."""
+    table.append(ProcessHandle(pid=pane.pid, argv=tuple(opened["argv"])))
+    agent_session_id = d.store.get(sid).agent_session_id
+    d.store.set_transcript(sid, rig.adapter.read_path_for(agent_session_id))
+
+    listed = await discovered_row(paths, agent_session_id)
+
+    assert (listed["pid"], listed["live"], listed["resumable"]) == (pane.pid, True, False)
+    assert d.store.get(sid).exited_at is None
+    with pytest.raises(RemoteError, match="terminal"):
+        await call(paths, "session.resume", {"sessionId": sid})
+    assert sid not in d.live
+
+
+async def test_a_session_hage_made_and_moved_to_a_pane_is_never_resumed_beside_the_pane(
+    paths, adapter, tmp_path, opencode_rigs, monkeypatch
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    table: list[ProcessHandle] = []
+    adapters = {"fake": adapter, "opencode": rig.adapter}
+    async with (
+        pane_process() as pane,
+        running_daemon(paths, adapter, scan=lambda: list(table), adapters=adapters) as d,
+    ):
+        made = await new_session(paths, tmp_path, mode="default")
+        await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
+        rig.put_in_hages_store(made["agentSessionId"])
+        monkeypatch.setattr(d, "_probe_failure", lambda agent_type, adapter: None)
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": made["sessionId"]})
+
+        await assert_the_pane_is_its_one_writer(
+            paths, d, rig, table, pane, made["sessionId"], moved["pane"]
+        )
+
+
+async def test_a_fork_into_a_pane_of_a_session_hage_made_is_never_resumed_beside_the_pane(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    table: list[ProcessHandle] = []
+    adapters = {"fake": adapter, "opencode": rig.adapter}
+    async with (
+        pane_process() as pane,
+        running_daemon(paths, adapter, scan=lambda: list(table), adapters=adapters) as d,
+    ):
+        made = await new_session(paths, tmp_path, mode="default")
+        parent = made["sessionId"]
+        await call(paths, "session.prompt", {"sessionId": parent, "text": "the parent said this"})
+        rig.put_in_hages_store(made["agentSessionId"])
+        d._read_paths.clear()
+        fork = await call(
+            paths, "session.new", {"parent": parent, "start": "fork", "runsIn": "pane"}
+        )
+        assert fork["agentSessionId"] == fork["pane"]["argv"][3]
+
+        await assert_the_pane_is_its_one_writer(
+            paths, d, rig, table, pane, fork["sessionId"], fork["pane"]
+        )
+        await call(paths, "session.stop", {"sessionId": parent})

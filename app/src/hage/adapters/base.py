@@ -680,6 +680,10 @@ class AgentAdapter:
     # A pane's agent only views a session that a shared writer runs: a move to a pane ends no
     # process and leaves that writer in place. False: such a move is refused.
     pane_views_shared_writer: bool = False
+    # A process that is the session's own terminal beats a shared writer that holds the session
+    # too: that shared process is the terminal's private server. False: the session keeps no
+    # known terminal while a shared writer holds it.
+    own_terminal_beats_shared: bool = False
     # The agent has no steering mark: a message after a tool result, before the turn's end,
     # is a steer (`turns.TurnScan`).
     steers_by_position: bool = False

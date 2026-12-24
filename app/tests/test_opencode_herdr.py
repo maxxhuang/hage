@@ -98,14 +98,14 @@ def ours(adapter) -> str:
 def test_a_session_of_the_users_store_resumes_in_default_mode_in_the_users_folders(adapter):
     pane = started(adapter, resume=USER_ID)
     assert pane.argv == ["opencode", "-s", USER_ID]
-    assert (pane.mode, pane.env, pane.agent_session_id) == ("default", None, None)
+    assert (pane.mode, pane.env, pane.agent_session_id) == ("default", None, USER_ID)
 
 
 def test_a_session_of_hages_store_resumes_standalone_with_only_hages_data_home(adapter, ours):
     pane = started(adapter, resume=ours)
     assert pane.argv == ["opencode", "--standalone", "-s", ours]
     assert pane.env == {"XDG_DATA_HOME": str(adapter.home.data)}
-    assert pane.mode == "default"
+    assert (pane.mode, pane.agent_session_id) == ("default", ours)
 
 
 @pytest.mark.parametrize("resume", [USER_ID, "ses_ours"])
