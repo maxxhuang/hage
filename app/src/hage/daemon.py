@@ -3743,12 +3743,17 @@ class Daemon:
         try:
             await asyncio.get_running_loop().create_future()
         except asyncio.CancelledError:
-            # A newer hold of the session that still holds, as the next turn of the same
-            # server, is not gone.
+            # The next turn of the same server holds on a new connection: that process lives.
             current = self._held_sends.get(session_id)
-            if current is not None and current is not send:
+            if (
+                current is not send
+                and isinstance(pid, int)
+                and pid > 0
+                and self.held_pids.get(session_id) == pid
+            ):
                 raise
-            self._held_sends.pop(session_id, None)
+            if current is send:
+                del self._held_sends[session_id]
             if session_id in self.held_pids and self.held_pids[session_id] == pid:
                 del self.held_pids[session_id]
             named = self.hook_writers.get(session_id)
