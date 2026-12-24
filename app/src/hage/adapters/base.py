@@ -737,7 +737,7 @@ class AgentAdapter:
     # daemon walks a pane or foreign session's records from the end with it (`newest_reported`)
     # at the turn end and at the sweep. `None`: hage reads no model from this agent's records.
     reported_model: Callable[[dict[str, Any]], ReportedModel | None] | None = None
-    # `records_backwards(path)`: the records `reported_model` reads, newest first, for an agent
+    # `records_backwards(path)` (level 134): the records `reported_model` reads, newest first, for an agent
     # whose read path is not a JSONL file (a member path of a store). It runs off the loop and
     # never raises on a store it cannot read. `None`: the path's JSONL lines, from the end.
     records_backwards: Callable[[str], Iterable[dict[str, Any]]] | None = None

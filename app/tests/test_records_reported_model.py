@@ -14,7 +14,7 @@ from test_turn_ended_event import HookedAdapter, chunk, ends
 from test_turn_index import said, write
 
 from hage.adapters.base import Discovered, ProcessHandle
-from hage.agent_api import ReportedModel, json_records_backwards, newest_reported
+from hage.agent_api import ReportedModel, newest_reported
 from hage.cli import _main
 from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.codex.adapter import CodexAdapter
@@ -112,20 +112,13 @@ def test_the_newest_record_names_the_model_and_an_older_one_the_effort(tmp_path)
         {"type": "model_change", "model": "a/new"},
         pi_reply("a", "new"),
     )
-    assert newest_reported(
-        json_records_backwards(path), OmpAdapter().reported_model
-    ) == ReportedModel("a/new", "high")
+    assert newest_reported(path, OmpAdapter().reported_model) == ReportedModel("a/new", "high")
 
 
 def test_a_file_with_no_model_reports_nothing(tmp_path) -> None:
     path = lines(tmp_path / "s.jsonl", {"type": "user", "message": {"content": "hi"}})
-    assert newest_reported(json_records_backwards(path), ClaudeAdapter().reported_model) is None
-    assert (
-        newest_reported(
-            json_records_backwards(str(tmp_path / "gone.jsonl")), ClaudeAdapter().reported_model
-        )
-        is None
-    )
+    assert newest_reported(path, ClaudeAdapter().reported_model) is None
+    assert newest_reported(str(tmp_path / "gone.jsonl"), ClaudeAdapter().reported_model) is None
 
 
 # The daemon: a foreign session's records give its reported model, with no mark.

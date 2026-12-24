@@ -165,10 +165,17 @@ def json_records_backwards(path: str) -> Iterator[dict[str, Any]]:
 
 
 def newest_reported(
+    path: str, reader: Callable[[dict[str, Any]], ReportedModel | None]
+) -> ReportedModel | None:
+    """A pane or foreign session's reported model, from the end of its JSONL file: the newest
+    record that names a model, and the newest that names an effort."""
+    return newest_reported_in(json_records_backwards(path), reader)
+
+
+def newest_reported_in(
     records: Iterable[dict[str, Any]], reader: Callable[[dict[str, Any]], ReportedModel | None]
 ) -> ReportedModel | None:
-    """A pane or foreign session's reported model, from its records, newest first: the newest
-    record that names a model, and the newest that names an effort."""
+    """`newest_reported` over records given newest first, for a store that is no JSONL file."""
     model = effort = None
     for record in records:
         found = reader(record)

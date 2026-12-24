@@ -70,8 +70,8 @@ from .adapters.base import (
 from .adapters.models import (
     REPORTED_MODEL,
     ModelCatalog,
-    json_records_backwards,
     newest_reported,
+    newest_reported_in,
     reported_update,
 )
 from .adapters.transcripts import DEFAULT_BUDGET, in_flight, summarized
@@ -3762,8 +3762,11 @@ class Daemon:
             return
         self._records_read_at[session_id] = mtime
         try:
-            records = adapter.records_backwards or json_records_backwards
-            found = await asyncio.to_thread(lambda: newest_reported(records(path), reader))
+            if adapter.records_backwards is None:
+                found = await asyncio.to_thread(newest_reported, path, reader)
+            else:
+                records = adapter.records_backwards
+                found = await asyncio.to_thread(lambda: newest_reported_in(records(path), reader))
         except Exception:
             log.exception("reported model of %s", session_id)
             return
