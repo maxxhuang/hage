@@ -13,8 +13,8 @@
 # The OpenCode processes get the instance HOME and XDG folders (env -i), so the store is the one
 # the vh daemon reads. Turn A is one `opencode run --standalone --auto` (a private server, no
 # service, so no port of the user's); part B runs a private `opencode serve` on a free local
-# port. The model is opencode_fakemodel.py. The script stops only the pids it recorded (with the descendants it saw) and reports any other process of the instance as
-# left over.
+# port. The model is opencode_fakemodel.py. The script stops only the pids it recorded (with the
+# descendants it saw) and reports any other process of the instance as left over.
 set -uo pipefail
 
 usage() { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
