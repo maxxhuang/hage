@@ -7963,6 +7963,7 @@ class Daemon:
                 "readable": bool(read_paths[r.session_id]),
                 "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
                 "notResumableReason": why and why[0],
+                "takeOver": self._takes_over(r, on_disk),
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
@@ -8143,6 +8144,7 @@ class Daemon:
                 self.terminal_pids.get(r.session_id),
                 self._shared_writer(r.session_id),
                 self._not_resumable(r, on_disk=on_disk),
+                self._takes_over(r, on_disk),
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
@@ -8634,6 +8636,13 @@ class Daemon:
             return live.agent.process_started_at if live.agent is not None else None
         pid = self._pid_of(session_id)
         return self.pid_starts.get(pid) if pid is not None else None
+
+    def _takes_over(self, row: Any, on_disk: dict[str, set[str]]) -> bool:
+        """Live in a terminal, and resumable but for that: Take over passes its checks."""
+        return (
+            self._in_terminal(row)
+            and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
+        )
 
     def _in_terminal(self, row: Any) -> bool:
         """Another process is, or may be, the writer now. A pane is, until hage sees its

@@ -166,6 +166,21 @@ async def test_a_changed_branch_reaches_the_page_by_a_hint(
         assert page.rows["s_a"]["branch"] == "fix-export"
 
 
+async def test_a_take_over_refused_while_its_terminal_runs_reaches_the_page_by_a_hint(
+    paths, daemon, adapter, monkeypatch
+):
+    adopt(daemon.store, "s_a")
+    daemon.store.set_runs_in("s_a", "pane")
+
+    def act():
+        monkeypatch.setattr(adapter, "refuse_resume", lambda *_: "is not ours", raising=False)
+
+    async with _page(paths, daemon) as page:
+        assert page.rows["s_a"]["takeOver"] is True
+        assert await _act_and_check(page, daemon, act) == []
+        assert page.rows["s_a"]["takeOver"] is False
+
+
 async def test_a_change_that_sends_no_hint_is_what_the_full_read_reports(page, daemon):
     store = daemon.store
     told, store.observe = store.observe, None

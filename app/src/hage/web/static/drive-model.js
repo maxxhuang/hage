@@ -68,7 +68,7 @@ const DriveModel = (() => {
     }[m];
   }
 
-  // Hand over (#156): what the adapter's facts allow for this row. Take over and Move to Herdr
+  // Hand over (#156): what the adapter's facts and the row allow. Take over and Move to Herdr
   // for a session live in a terminal (Move not where it runs in a pane already); Move to Herdr
   // also for a session hage drives, between turns. Fork into hage always, for a terminal.
   function handOvers(x, cap, herdr) {
@@ -79,7 +79,7 @@ const DriveModel = (() => {
     // hage never ends a shared writer (#385): only a fork leaves it running.
     // Unless the agent's pane only views it: then a move ends nothing.
     if (x.sharedWriter) return {takeOver: false, moveToHerdr: move && Boolean(cap?.paneViewsSharedWriter) && !inAPane, fork: true};
-    return {takeOver: Boolean(cap?.takeOver), moveToHerdr: move && !inAPane, fork: true};
+    return {takeOver: Boolean(cap?.takeOver) && x.takeOver !== false, moveToHerdr: move && !inAPane, fork: true};
   }
 
   function handOverLine(x, can) {
