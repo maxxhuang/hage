@@ -816,7 +816,6 @@ def test_a_server_holds_the_store_by_its_real_path_when_hage_reaches_it_through_
         ("opencode", "--session", "ses_busy"),
         ("opencode", "--session=ses_busy"),
         ("opencode", "-s=ses_busy"),
-        ("/opt/oc/bin/opencode", "--standalone", "-s", "ses_busy"),
         ("opencode", "/work/project", "-s", "ses_busy"),
         ("opencode", "run", "-s=ses_busy", "fix", "the", "bug"),
         ("opencode", "run", "--standalone", "--session", "ses_busy", "hello"),
@@ -831,6 +830,55 @@ def test_a_client_that_names_a_session_is_its_terminal_not_its_writer(db, argv):
         ("ses_busy", "view", 52, "/work/busy")
     ]
     assert found[0].path == f"{db.path}/ses_busy"
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("/opt/oc/bin/opencode", "--standalone", "-s", "ses_busy"),
+        ("opencode", "-s", "ses_busy", "--standalone"),
+        ("opencode", "--auto", "--standalone", "--session=ses_busy"),
+        ("/opt/oc/bin/opencode", "/work/project", "--standalone", "-s", "ses_busy"),
+    ],
+)
+def test_a_standalone_tui_that_names_a_session_is_that_sessions_own_terminal(db, argv):
+    busy_and_idle(db)
+    found = OpencodeAdapter(db.path).recognize_processes(process(52, *argv))
+    assert [(d.agent_session_id, d.terminal, d.pid) for d in found] == [("ses_busy", "own", 52)]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("opencode", "run", "--standalone", "--session", "ses_busy", "hello"),
+        ("opencode", "--standalone", "--fork", "-s", "ses_busy"),
+        ("opencode", "--prompt", "--standalone", "-s", "ses_busy"),
+        ("opencode", "-s", "ses_busy", "-p", "--standalone"),
+    ],
+)
+def test_only_a_standalone_tui_is_a_sessions_own_terminal(db, argv):
+    busy_and_idle(db)
+    found = OpencodeAdapter(db.path).recognize_processes(process(52, *argv))
+    assert all(d.terminal != "own" for d in found)
+
+
+def test_a_standalone_tui_that_names_no_session_claims_none(db):
+    busy_and_idle(db)
+    adapter = OpencodeAdapter(db.path)
+    assert adapter.recognize_processes(process(52, "opencode", "--standalone")) == []
+
+
+def test_only_a_service_is_a_writer_that_a_pane_may_view(db):
+    adapter = OpencodeAdapter(db.path)
+    viewable = {
+        ("opencode", "serve", "--service"): True,
+        ("/opt/oc/opencode-cli", "serve", "--service"): True,
+        ("opencode", "serve", "--stdio", "--port", "0"): False,
+        ("opencode", "serve", "--port", "4096"): False,
+        ("opencode", "acp"): False,
+        (): False,
+    }
+    assert {argv: adapter.pane_views_writer(process(9, *argv)) for argv in viewable} == viewable
 
 
 def test_a_client_shows_an_idle_session_too(db):
@@ -1039,7 +1087,7 @@ def test_only_a_session_of_hages_store_is_resumed_once_a_listing_has_seen_it(sto
         assert adapter.refuse_resume("ses_ours", None, origin) is None
         assert "hage cannot resume" in adapter.refuse_resume("ses_theirs", None, origin)
     assert adapter.has_conversation("ses_ours", None)
-    assert not adapter.has_conversation("ses_theirs", None)
+    assert adapter.has_conversation("ses_theirs", None)
 
 
 def test_a_rows_path_names_the_store_of_its_session(stores, monkeypatch):
@@ -1048,7 +1096,7 @@ def test_a_rows_path_names_the_store_of_its_session(stores, monkeypatch):
     ours = f"{adapter.home.store}/ses_ours"
     forbid_store_reads_as_on_the_loop(monkeypatch)
     assert "hage cannot resume" in adapter.refuse_resume("ses_theirs", theirs, "created")
-    assert not adapter.has_conversation("ses_theirs", theirs)
+    assert adapter.has_conversation("ses_theirs", theirs)
     assert adapter.refuse_resume("ses_ours", ours, "foreign") is None
     assert adapter.has_conversation("ses_ours", ours)
 

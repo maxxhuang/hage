@@ -364,6 +364,7 @@ async def test_the_agents_say_which_can_start_and_which_can_fork(
         "paneReason": None,
         "takeOver": True,
         "moveToHerdr": True,
+        "paneViewsSharedWriter": False,
         "models": True,
         "setConfig": True,
     }

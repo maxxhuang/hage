@@ -984,6 +984,39 @@ def test_a_persist_agent_has_no_known_terminal(adapter, roots):
     assert found.terminal == "none"
 
 
+@pytest.mark.parametrize("tui_first", [True, False])
+async def test_a_chat_a_persist_agent_also_writes_stays_a_shared_writers_beside_its_tui(
+    adapter, roots, paths, live_pid, tui_first
+):
+    """Only an adapter that asks for it lets a terminal of its own beat a shared writer: a take
+    over of the TUI here would leave the persist agent writing the chat."""
+    chats, _ = roots
+    store = one_turn_store(chats)
+    persist = await asyncio.create_subprocess_exec("sleep", "60")
+    handles = [
+        ProcessHandle(
+            pid=live_pid, argv=("cursor-agent", VERSIONS_INDEX), open_files=(str(store),)
+        ),
+        ProcessHandle(
+            pid=persist.pid,
+            argv=("node", VERSIONS_INDEX, "--cursor-persist-restore", "abc", "cursor-x"),
+            open_files=(str(store),),
+        ),
+    ]
+    if not tui_first:
+        handles.reverse()
+    try:
+        async with running_daemon(
+            paths, None, scan=lambda: list(handles), adapters={"cursor": adapter}
+        ):
+            await call(paths, "session.discover", {"since": 0})
+            (row,) = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
+            assert (row["sharedWriter"], row["noTerminal"]) == (True, True)
+    finally:
+        persist.kill()
+        await persist.wait()
+
+
 def test_a_store_with_no_meta_is_a_subagent_and_not_a_session(adapter, roots):
     chats, _ = roots
     store = one_turn_store(chats)
