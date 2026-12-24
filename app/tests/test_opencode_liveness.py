@@ -239,3 +239,15 @@ async def test_a_turn_that_ended_cleanly_leaves_no_writer_name_for_the_next_turn
         store.db.execute("update session_v2 set time_busy = ? where id = ?", (T0 + 40, SESSION))
         row = await row_when(paths, lambda r: r["live"])
         assert row["pid"] == live_pid
+
+
+async def test_a_turn_end_that_names_no_pid_is_answered_when_no_writer_was_named(paths, store):
+    async with (
+        running_daemon(paths, None, adapters={"opencode": OpencodeAdapter(store.path)}),
+        Plugin(paths, 0, store.path) as plugin,
+    ):
+        turn = await plugin.start_turn(SESSION)
+        await row_when(paths, lambda r: True)
+        unnamed = {k: v for k, v in plugin.who(SESSION).items() if k != "pid"}
+        reply = await turn.send("session.execution.succeeded", unnamed)
+        assert "error" not in reply

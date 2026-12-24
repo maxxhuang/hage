@@ -2918,10 +2918,11 @@ class Daemon:
 
     def _forget_hook_writer(self, agent_type: str, hook: HookCall) -> None:
         """A turn that ended names no writer for the next one."""
-        if not hook.agent_session_id:
+        pid = hook.payload.get("pid")
+        if not hook.agent_session_id or pid is None:
             return
         row = self.store.find_binding(agent_type, hook.agent_session_id)
-        if row is not None and self.hook_writers.get(row.session_id) == hook.payload.get("pid"):
+        if row is not None and self.hook_writers.get(row.session_id) == pid:
             del self.hook_writers[row.session_id]
 
     async def _rpc_hook_channels(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
