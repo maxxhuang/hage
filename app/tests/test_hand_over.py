@@ -384,3 +384,19 @@ async def test_move_to_herdr_restates_the_stored_config_on_the_panes_argv(paths)
             "--model",
             "opus",
         ]
+
+
+async def test_take_over_of_a_pane_row_with_no_process_seen_refuses_and_ends_nothing(
+    paths, monkeypatch
+):
+    adapter = FakeAdapter()
+    signals = []
+    monkeypatch.setattr("hage.daemon.os.kill", lambda *a: signals.append(a))
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        with pytest.raises(RemoteError, match="Herdr pane"):
+            await call(paths, "session.takeOver", {"sessionId": made["sessionId"]})
+        row = await _row(paths, made["sessionId"])
+    assert signals == []
+    assert row["liveness"] != "exited-clean" and row.get("exitedAt") is None
+    assert adapter.resumed == []
