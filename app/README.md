@@ -5323,8 +5323,8 @@ The page also acts:
   `hage subagents <id>` prints the same. claude, omp, agy, codex and opencode have a reader; pi
   has no subagents. opencode: a subagent is a child session in OpenCode's store, which hage lists
   only here; it is `running` while OpenCode's `job` row for it stands or the child is busy, else
-  `done` from its result in the parent; a failed or cancelled subagent was not measured and
-  reads `ended`. claude: a subagent that the session resumes with `SendMessage` after its end is
+  `done` from its result in the parent, `failed` for an `error` result, `stopped` for a
+  `cancelled` one, `ended` for any other. claude: a subagent that the session resumes with `SendMessage` after its end is
   `running` again until its next end. codex: every subagent is `bg` (`spawn_agent` returns at
   once), named by its `task_name`; its state is that of its newest turn in its own rollout, so a
   subagent that the parent gives a new task runs again. omp: an inline `task` call's subagents show while they run, named as in the call;
