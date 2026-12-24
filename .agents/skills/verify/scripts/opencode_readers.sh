@@ -12,8 +12,8 @@
 #
 # The OpenCode processes get the instance HOME and XDG folders (env -i), so the store is the one
 # the vh daemon reads. Turn A is one `opencode run --standalone --auto` (a private server, no
-# service, so no port of the user's); part B runs a private `opencode serve` on a free local port. The model is opencode_fakemodel.py. The script stops only the
-# pids it recorded (with the descendants it saw) and reports any other process of the instance as
+# service, so no port of the user's); part B runs a private `opencode serve` on a free local
+# port. The model is opencode_fakemodel.py. The script stops only the pids it recorded (with the descendants it saw) and reports any other process of the instance as
 # left over.
 set -uo pipefail
 
@@ -228,9 +228,10 @@ reported=$(cat "$OUT/A-reported.txt")
 verdict H3 "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(1 if r and r.get("model")=="hvfake/scripted" else "")' "$reported" 2>/dev/null)" "hage ls --json reported of $HID is $reported (expect model hvfake/scripted)"
 
 # --- B: the person's skill pick and a change of the model, through a private server ---------------
-# `opencode run "/probe-skill"` is plain text; a person's pick comes from the TUI or the API. A private
-# `opencode serve` (no `--service`) on a free port takes the API prompt with `skills`, then a model
-# change with no later turn. Its password is a fresh walk value, never the user's.
+# `opencode run "/probe-skill"` is plain text; a person's pick comes from the API (the TUI uses the
+# same route, by its client code). A private `opencode serve` (no `--service`) on a free port takes
+# the API prompt with `skills`, then a model change with no later turn. Its password is a fresh walk
+# value, never the user's.
 SERVE_PW="hv-walk-$RANDOM$RANDOM"
 SERVE_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 (cd "$PROJ" && exec "${OC_ENV[@]}" OPENCODE_SERVER_PASSWORD="$SERVE_PW" "$OC" serve --port "$SERVE_PORT" --hostname 127.0.0.1 > "$HV_ROOT/oc-serve.out" 2>&1 < /dev/null) &

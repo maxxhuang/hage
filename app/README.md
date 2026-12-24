@@ -5397,7 +5397,8 @@ The page also acts:
   session's use, named by that subagent; a codex child's rollout starts with a copy of its
   parent's history, which is not read again. claude, codex, agy, omp, pi and opencode have a reader
   (opencode: each `skill` tool call of the model, and each skill a person sends with an API
-  prompt, the route the TUI's pick uses by its client code; `opencode run "/<skill>"` is plain text and is no use);
+  prompt, the route the TUI's pick uses by its client code; `opencode run "/<skill>"` is plain
+  text and is no use);
   see `docs/agents/adding-a-coding-agent.md` for what each one records.
 - **Plan progress** (`session.plan`, `hage plan <id>`, and `plan` on each row of
   `session.list {plan: true}`, which hage web always asks for): the plan or todo list the agent
