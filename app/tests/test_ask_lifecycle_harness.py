@@ -9,6 +9,7 @@ from pathlib import Path
 
 import ask_lifecycle
 from ask_lifecycle import forget_test_rows
+from conftest import short_root
 
 from hage.cli import Client
 
@@ -61,8 +62,7 @@ class ConnectSpy:
 
 
 def live_daemon_here(tmp_path: Path, monkeypatch, agents_run: set[str]) -> ConnectSpy:
-    live = tmp_path / "live-home"
-    live.mkdir()
+    live = short_root()
     (live / "daemon.sock").touch()
     monkeypatch.setattr(ask_lifecycle, "default_home", lambda: live)
     monkeypatch.setattr(ask_lifecycle, "WORKDIRS", [tmp_path / "hgat-run"])
