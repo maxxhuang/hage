@@ -1391,7 +1391,8 @@ one writer: two processes on it never see each other's turns and damage its reco
   that hage starts saves it at once), so a session that was never prompted has nothing to load. A resume, a prompt, Take over and Move to Herdr refuse it
   before any process starts or ends: *"session s_… has nothing to resume: claude saved no
   conversation for it. It was never prompted, or its first turn did not finish. Start a new
-  session, or forget this one."* hage web shows such a session as not resumable yet. agy makes
+  session, or forget this one."* hage web shows such a session as not resumable, with the
+  daemon's reason. agy makes
   the conversation when it starts, so an agy session hage made can always be resumed.
 - **Hand over** a session live in a terminal (#191). `session.handOverPlan` reads its process
   now (pid, the mode its argv states, whether a turn seems open) and changes nothing.
@@ -2630,7 +2631,8 @@ daemon halves changed, the page does not reload.
   transcript. A fork of a session hage created works when its parent is idle; its first prompt
   brings OpenCode's `<system-update>` note that the instruction file changed, since a fork has
   its own file. A session hage did not create stays read only: hage's folders cannot see your
-  store. A stop cancels a running turn first, so the row is left idle, and ends the processes
+  store, so its row is not resumable (hage web says why), and hage refuses a resume, a prompt, a
+  model or effort change, a fork and a take-over of it before any process starts or ends. A stop cancels a running turn first, so the row is left idle, and ends the processes
   under the `opencode acp` (its server, the provider's process and a pty daemon) by pid and start
   time; the daemon's 30 s sweep and a later daemon end what a dead `opencode acp` left. A Claude Code session that
   opencode's `claude-agent` provider runs (its transcript and its `claude` process say
