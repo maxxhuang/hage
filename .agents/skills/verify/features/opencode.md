@@ -20,6 +20,9 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `opencode-plan` (#1087): the newest `todowrite` call of an OpenCode session is its plan: `hage plan <id>` prints `0/2  now: <the in_progress item>` for two todos, one `in_progress`, one `pending`.
 - `opencode-skills` (#1087): each `skill` tool call of the session is a skill use: `hage skills <id>` lists `probe-skill`.
 - `opencode-reported-model` (#1087): the model of the newest assistant message (`providerID/id`) is the session's `reported` in `hage ls --json` (`reported.model` `hvfake/scripted`).
+- `opencode-subagents` (#1088): a subagent of an OpenCode session (a `session_v2` row with `parent_id`) is in `hage subagents <id> --json` with its `type` (`general`), `description`, state `done` and its nested subagent under it (`parentId`).
+- `opencode-jobs` (#1088): the session's background shell job and a subagent's job are in `hage jobs <id>`, `done`, with their output in `session.backgroundJobs`; the subagent's job names its subagent.
+- `opencode-subagent-activity` (#1088): while a subagent works and the parent's own rows stand still, the parent's `lastActivityAt` in `hage ls --json` follows the subagent's writes.
 - `claude-agent-reader`: a Claude Code transcript that OpenCode's `claude-agent` provider wrote (`entrypoint: "opencode"`) is no claude row in `hage ls` (#1012).
 - `claude-agent-process`: a live `claude` that OpenCode's `claude-agent` provider started is no live claude session and no unmatched claude process (#1012).
 - `claude-agent-hook`: hage's claude hook does not answer in that `claude` (#1012).
@@ -125,6 +128,27 @@ A second run, `opencode run --standalone --auto "/probe-skill"`, is no check: `o
 Evidence is in `<evidence>/opencode-readers/`: `journey.txt`, `A-store-tools.txt`, `A-store-message-types.txt`, `A-plan.txt` and `.json`, `A-skills.txt` and `.json`, `A-ls.json`, `A-reported.txt`, `B-*`, the scripted model's log, OpenCode's `opencode.json` and log without password lines. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s). The walk takes about 20 s.
 
 On main at c03dec1 (before #1087) S1, S2 and S3 pass and it fails H1 (`no plan`), H2 (`no skill uses`) and H3 (`reported` is null): `DONE CHECK: FAIL (3)`.
+
+### The subagents and jobs (#1088)
+
+```sh
+.agents/skills/verify/scripts/opencode_subagents.sh [--opencode PATH]
+```
+
+One script with its own `vh up` and `vh down`, a real `opencode` (tested with v2.6.6) and the scripted model, set up as the #1087 walk is (`env -i`, instance `HOME` and four XDG folders, scratch project `$HV_ROOT/work/opencode-subagents`, no service, no port). One foreign turn, `opencode run --standalone --auto "SUB: delegate"`, runs about 25 s. The scripted model (`opencode_fakemodel.py`): the parent makes a `subagent` call (`general`, "child task") and a background `shell` (`sleep 20; echo parent-bg`), then ends its turn; the child makes a background `shell` (`sleep 8; echo child-bg`), three foreground `shell` calls (`sleep 4`) and a nested `subagent` call ("grandchild task"; the child is offered `subagent`, the grandchild is not). The run client stays up (`waiting for N background jobs`) until the last job ends. Measured shapes: `docs/research/opencode-column.md` section 9 and the files of the #1088 task (`shapes.md`).
+
+During the run the script samples every few seconds: the `job` rows (`jobs-polled.txt`), the parent's own newest write, the newest write below it (the recursive `parent_id` tree), and `lastActivityAt` of the adopted row after a `hage discover` sweep (`samples.tsv`). The parent turn ends first; the parent's rows then stay still for about 13 s while the child writes every 4 s. One `PASS`/`FAIL` line each, with the evidence in the line:
+
+- S1 (store): the child row has `parent_id` = the parent, `agent` `general`, title `child task`; the grandchild row has `parent_id` = the child. S2: while the run went, the `job` table had a `subagent` row of the parent, a `shell` row of the parent and a `shell` row of the child (`session_id` = the child); the table is empty at the end. S3: the parent has a `synthetic` subagent result with `state="running"` (the child went idle with work left; `metadata.state` says `completed` even then, so the text attribute decides), a final one with `state="completed"`, and a shell result `completed` with the output `parent-bg`.
+- H1: `hage subagents <id> --json` lists the child (type `general`, description `child task`, state `done`) and the grandchild under it (`parentId` = the child, state `done`).
+- H2: `hage jobs <id>` lists the parent's shell job `done` (label `parent background`, the call's description) and the child's `done`, `(in subagent child task)`; `session.backgroundJobs` (through `vh rpc`) has the output `parent-bg` and `child-bg`.
+- H3: a pair of samples where the parent's own newest write is the same, the newest write below it is later, and hage's `lastActivityAt` is later. The measurement showed the parent does stop writing while the child works (the sample table is in `shapes.md`), so this is a real check.
+
+`vh_guard.py` lets `subagents` and `jobs` (CLI) and `session.subagents` and `session.backgroundJobs` (RPC) name any row, like `plan` and `skills`: they only read. The guard test is `app/tests/test_verify_guard.py`.
+
+Evidence is in `<evidence>/opencode-subagents/`: `journey.txt`, `samples.tsv`, `jobs-polled.txt`, `store-sessions.txt`, `store-synthetic.txt`, `store-tools.txt`, `subagents.txt`/`.json`, `jobs.txt`/`jobs.json`, `live-ls.json`, `final-ls.json`, the scripted model's log and tool schemas, OpenCode's `opencode.json` and log. It ends with `TALLY`, then `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s).
+
+On main at c03dec1 (before #1088) S1, S2 and S3 pass and H1 (`no subagents`), H2 (`no background jobs`) and H3 (`lastActivityAt` stays at the parent's own write) fail: `TALLY: 3 passed, 3 failed`, `DONE CHECK: FAIL (3)`.
 
 ### The claude-agent provider (#1012)
 

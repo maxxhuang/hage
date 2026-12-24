@@ -4,9 +4,14 @@ Usage: opencode_fakemodel.py <logfile> [<marker> ...]. It binds a free port on 1
 prints it on the first line of stdout. Rules on the last user message of a request that offers
 tools: `RUN:<cmd>` answers one `shell` tool call; `ASK:` answers one `question` tool call; after a
 tool result it answers `done: <output head>`; `PLAN:` answers a `todowrite` call (two todos, one
-`in_progress`, one `pending`), then a `skill` call for `probe-skill`, then the text `plan done`; any
-other request gets the text `ok`. Each log line
-lists, in `seen`, the markers that the request's system text contains.
+`in_progress`, one `pending`), then a `skill` call for `probe-skill`, then the text `plan done`;
+`SUB:` answers a `subagent` call (agent `general`, prompt `CHILD: ...`), then a `shell` call with
+`background: true` (`sleep 20; echo parent-bg`), then the text `sub done`. A `CHILD:` request (the
+subagent's turn) answers a background `shell` (`sleep 8; echo child-bg`), three foreground `shell`
+calls (`sleep 4; echo child-fg<n>`: the child writes every 4 s while the parent is silent), a nested
+`subagent` call (`CHILD2: ...`) when the tool is offered, then the text `child done`. `CHILD2:`
+answers the text `grandchild done`. Any other request gets the text `ok`. Each log line lists, in
+`seen`, the markers that the request's system text contains.
 """
 
 import http.server
@@ -57,10 +62,51 @@ def plan_step(msgs, body):
     return steps[done] if done < len(steps) else ("text", "plan done")
 
 
+def sub_step(msgs, body):
+    """The scripted call of a `SUB:`, `CHILD:` or `CHILD2:` turn, by the tool results since its prompt."""
+    tools = {t.get("function", {}).get("name") for t in body.get("tools") or []}
+    if not tools:
+        return None
+    start = max(
+        (
+            i
+            for i, m in enumerate(msgs)
+            if m.get("role") == "user" and re.search(r"\b(SUB|CHILD2?):", text_of(m.get("content")))
+        ),
+        default=-1,
+    )
+    if start < 0:
+        return None
+    said = text_of(msgs[start].get("content"))
+    done = sum(1 for m in msgs[start + 1 :] if m.get("role") == "tool")
+    if "CHILD2:" in said:
+        return ("text", "grandchild done")
+    if "CHILD:" in said:
+        steps = [
+            ("tool", "shell", {"command": "sleep 8; echo child-bg", "description": "child background", "background": True}),
+            *[
+                ("tool", "shell", {"command": f"sleep 4; echo child-fg{n}", "description": f"child foreground {n}"})
+                for n in (1, 2, 3)
+            ],
+        ]
+        if "subagent" in tools:
+            steps.append(
+                ("tool", "subagent", {"agent": "general", "description": "grandchild task", "prompt": "CHILD2: answer in one word"})
+            )
+        return steps[done] if done < len(steps) else ("text", "child done")
+    steps = [
+        ("tool", "subagent", {"agent": "general", "description": "child task", "prompt": "CHILD: run the commands, then answer"}),
+        ("tool", "shell", {"command": "sleep 20; echo parent-bg", "description": "parent background", "background": True}),
+    ]
+    return steps[done] if done < len(steps) else ("text", "sub done")
+
+
 def decide(body):
     msgs = body.get("messages", [])
     last = msgs[-1] if msgs else {}
     if (step := plan_step(msgs, body)) is not None:
+        return step
+    if (step := sub_step(msgs, body)) is not None:
         return step
     if last.get("role") == "tool":
         return ("text", "done: " + text_of(last.get("content"))[:300].replace("\n", " | "))
@@ -85,6 +131,20 @@ def decide(body):
 
 def clip(text):
     return text if text.startswith("<system-update>") else text[:200]
+
+
+SCHEMAS_LOGGED = [False]
+
+
+def log_schemas(body):
+    """Writes the `subagent` and `shell` tool schemas the model got, once, next to the log."""
+    if SCHEMAS_LOGGED[0]:
+        return
+    picked = [t for t in body.get("tools") or [] if t.get("function", {}).get("name") in ("subagent", "shell")]
+    if picked:
+        SCHEMAS_LOGGED[0] = True
+        with open(LOG + ".schemas.json", "w") as f:
+            json.dump(picked, f, indent=1)
 
 
 def log_line(body, decision):
@@ -127,6 +187,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(size) or b"{}")
         count[0] += 1
         decision = decide(body)
+        log_schemas(body)
         with open(LOG, "a") as f:
             f.write(json.dumps(log_line(body, decision)) + "\n")
         cid = f"chatcmpl-hv{count[0]}"
