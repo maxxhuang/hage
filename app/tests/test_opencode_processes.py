@@ -201,3 +201,30 @@ async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_s
             await records.sweep()
         acp.returncode = 0
     assert _running(child), "the PID was another process's when that table was read"
+
+
+async def test_a_sweep_leaves_an_acp_that_started_while_it_read_the_process_table(
+    tmp_path, monkeypatch, foreign_process_and_child
+) -> None:
+    pid, child = foreign_process_and_child
+    loop = asyncio.get_running_loop()
+    path = tmp_path / "processes.json"
+    records = Records(lambda: path)
+    real = opencode_tree.process_table
+    reads: list[None] = []
+
+    def read_before_the_acp_starts() -> list:
+        reads.append(None)
+        if len(reads) > 1:
+            return real()
+        older = [proc for proc in real() if proc.pid not in {pid, child}]
+        asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
+        return older
+
+    async with contextlib.AsyncExitStack() as stack:
+        tree = Tree(records, stack)
+        acp = SimpleNamespace(pid=pid, returncode=None)
+        monkeypatch.setattr(opencode_tree, "process_table", read_before_the_acp_starts)
+        await records.sweep()
+        assert _running(child), "the sweep ended a child of an acp that was running"
+        assert [item["pid"] for item in json.loads(path.read_text())["trees"]] == [pid]
