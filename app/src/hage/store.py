@@ -1613,7 +1613,10 @@ class Store:
         return self.get(session_id)
 
     def reconcile_orphans(
-        self, reason: str = "the daemon exited while this session was live"
+        self,
+        *,
+        crashed_by: float,
+        reason: str = "the daemon exited while this session was live",
     ) -> list[SessionRow]:
         """Called once at daemon start. A row still claiming `alive` outlived the daemon
         that was driving it, and the agent died with it (measured: both agents exit on
@@ -1626,7 +1629,7 @@ class Store:
             ).fetchall()
         ]
         # A clean stop marked its sessions already, and knew which turns it cut.
-        found = json.dumps({"at": time.time(), "turnCut": False})
+        found = json.dumps({"at": crashed_by, "turnCut": False})
         for session_id in ids:
             self._conn.execute(
                 "UPDATE session SET liveness = 'unknown', liveness_reason = ?,"
