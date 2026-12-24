@@ -298,7 +298,9 @@ class CursorAdapter(AgentAdapter):
     pane_prompt_waits_for_session = True
     default_mode = cursor_session.DEFAULT_MODE
     modes = tuple(cursor_session.MODES)
-    resume_linger = 0.0
+    # The acp exits 2.15 to 2.23 s after its stop and may write its store until then
+    # (measured, #1048).
+    resume_linger = 2.5
     glyph, brand, icon = "▲", "#000000", "icon.svg"
     ask_surfaces = (
         AskSurface(
