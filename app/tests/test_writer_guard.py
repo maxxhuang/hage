@@ -96,5 +96,5 @@ async def test_the_writer_read_for_a_hand_over_never_runs_on_the_daemon_loop(pat
 
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
 
-        assert plan["pid"] == live_pid
+        assert f"process {live_pid} writes many sessions" in plan["refused"]
         assert adapter.read_on and threading.get_ident() not in adapter.read_on

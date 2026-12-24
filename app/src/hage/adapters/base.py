@@ -449,6 +449,8 @@ class PaneStart:
     agent_session_id: str | None
     # The mode the argv states, recorded on the row.
     mode: str | None
+    # Variables the pane's shell gets, over `terminal_env`'s: the agent's own data home, say.
+    env: Mapping[str, str] | None = None
 
 
 @runtime_checkable
@@ -675,6 +677,13 @@ class AgentAdapter:
     # The agent's CLI takes a first prompt on argv, as the pane's one writer. False: the bridge
     # types it once the pane is ready.
     pane_prompt_on_argv: bool = True
+    # A pane's agent only views a session that a shared writer runs: a move to a pane ends no
+    # process and leaves that writer in place. False: such a move is refused.
+    pane_views_shared_writer: bool = False
+    # A process that is the session's own terminal beats a shared writer that holds the session
+    # too: that shared process is the terminal's private server. False: the session keeps no
+    # known terminal while a shared writer holds it.
+    own_terminal_beats_shared: bool = False
     # The agent has no steering mark: a message after a tool result, before the turn's end,
     # is a steer (`turns.TurnScan`).
     steers_by_position: bool = False
@@ -846,6 +855,11 @@ class AgentAdapter:
     def session_id_env(self, hage_session_id: str | None) -> dict[str, str]:
         """`own_session_env` for the agent process hage starts for one session."""
         return own_session_env(hage_session_id, self.hage_home)
+
+    def pane_views_writer(self, handle: ProcessHandle) -> bool:
+        """With `pane_views_shared_writer`: whether a pane's agent only views what this process
+        writes. A process the pane's agent would not join returns False."""
+        return True
 
     def terminal_env(self, hage_session_id: str, hage_home: Path) -> dict[str, str] | None:
         """`own_session_env` for a terminal hage opens for one session; `None` for an agent

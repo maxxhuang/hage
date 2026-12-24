@@ -196,7 +196,7 @@ function drawHand() {
     ? h("button", {class: "act stop", text: d.busy ? "Ending…" : "Force end", disabled: d.busy || null,
       title: "SIGKILL: the process ends at once, with no chance to save", onclick: () => doHand(true)})
     : h("button", {class: "act stop", text: d.busy ? DriveModel.handOverPhase(x, d.to, d.plan) : verb,
-      disabled: d.busy || !d.plan || null, onclick: () => doHand(false)});
+      disabled: d.busy || !DriveModel.canHandOver(d.plan) || null, onclick: () => doHand(false)});
   el.replaceChildren(h("div", {class: "dialog", role: "alertdialog", "aria-modal": "true",
     "aria-labelledby": "hand-title", "aria-describedby": "hand-says"},
   h("h2", {id: "hand-title"}, `${verb} `, agentIcon(x.agent, "agicon"), " ", h("span", {class: "mono", text: short(x)}), "?"),
@@ -208,7 +208,7 @@ function drawHand() {
   d.error ? h("div", {class: "warn sig", role: "alert", text: d.error}) : null,
   h("div", {class: "row"}, go, cancel)));
   el.onclick = (e) => { if (e.target === el) cancelHand(); };
-  if (!d.busy) (d.plan ? go : cancel).focus();
+  if (!d.busy) (DriveModel.canHandOver(d.plan) ? go : cancel).focus();
 }
 
 async function doHand(force) {
