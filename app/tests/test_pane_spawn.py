@@ -6,7 +6,7 @@ import time
 import uuid
 
 import pytest
-from conftest import FakeAdapter, call, every_adapter
+from conftest import FakeAdapter, call, every_adapter, running_daemon
 
 from hage.adapters.base import Discovered, OperationUnavailable
 from hage.cli import RemoteError
@@ -156,6 +156,21 @@ async def test_a_pane_that_never_started_leaves_no_row(daemon: Daemon, paths: Pa
         {"sessionId": made["sessionId"], "error": "herdr is not running"},
     )
     assert await rows(paths) == []
+
+
+async def test_a_pane_that_never_started_keeps_its_row_while_ps_does_not_answer(
+    paths: Paths, adapter: FakeAdapter
+):
+    """No process table cannot show the agent gone, so its row stays (#1063)."""
+    async with running_daemon(paths, adapter, scan=lambda: None):
+        made = await in_pane(paths)
+        reply = await call(
+            paths,
+            "session.paneStarted",
+            {"sessionId": made["sessionId"], "error": "herdr is not running"},
+        )
+        assert reply["removed"] is False
+        assert [r["sessionId"] for r in await rows(paths)] == [made["sessionId"]]
 
 
 async def test_a_pane_that_failed_after_the_reply_stays_exited_and_takes_no_later_agent(

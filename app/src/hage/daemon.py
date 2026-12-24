@@ -1135,6 +1135,13 @@ class _ExtensionCore:
     def __init__(self, daemon: Daemon) -> None:
         self._d = daemon
 
+    async def warm_read_paths(self, ref: str) -> None:
+        try:
+            row = self._d.store.resolve(ref)
+        except UnknownSession, AmbiguousSessionPrefix:
+            return
+        await self._d._warm_read_paths([row])
+
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]:
         return self._d.extension_sessions(session_id)
 
@@ -1370,20 +1377,19 @@ class _FeedCore:
             return self.store.get(session_id)
         return None
 
-    def transcript(self, session_id: str) -> tuple[Any, str] | None:
+    async def transcript(self, session_id: str) -> tuple[Any, str] | None:
         row = self.session(session_id)
         if row is None or row.agent_type not in self._d.adapters:
             return None
         adapter = self._d.adapters[row.agent_type]
-        path = _transcript_of(adapter, row)
-        if path and not row.transcript_path:
-            self.store.set_transcript(session_id, path)
-        path = path or _store_of(adapter, row)
+        transcript, path = await asyncio.to_thread(_locate_files, adapter, row)
+        if transcript and not row.transcript_path:
+            self.store.set_transcript(session_id, transcript)
         return (adapter, path) if path else None
 
     async def turn_starts(self, session_id: str) -> list[int]:
         """Scanned first, so a turn that just ended is there."""
-        adapter, path = self.transcript(session_id) or (None, None)
+        adapter, path = (await self.transcript(session_id)) or (None, None)
         if adapter is not None:
             with contextlib.suppress(FileNotFoundError):
                 live = session_id in self.live() or self._d.turns.holds_live(session_id)
@@ -1408,6 +1414,13 @@ def _store_of(adapter: Any, row: Any) -> str | None:
     if adapter is None or not row.agent_session_id or adapter.read_path_for is None:
         return None
     return adapter.read_path_for(row.agent_session_id)
+
+
+def _locate_files(adapter: Any, row: Any) -> tuple[str | None, str | None]:
+    """The row's transcript and its read path: the transcript, else the agent's store. Reads the
+    agent's files: runs off the loop."""
+    transcript = _transcript_of(adapter, row)
+    return transcript, transcript or _store_of(adapter, row)
 
 
 @contextlib.contextmanager
@@ -2011,67 +2024,23 @@ class Daemon:
             cutoff = None if since == 0 else now - (since if since is not None else DEFAULT_SINCE)
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
             adopted: list[str] = []
-            live: dict[str, int] = {}
-            second: dict[str, int] = {}
-            no_terminal: set[str] = set()
-            terminal_pids: dict[str, int] = {}
             roots = self._matching_roots()
-            shared_claims: set[str] = set()
-            for agent_type, found, pid in scanned["recognized"]:
-                row = self._adopt(agent_type, found, now, adopted, roots)
-                if row is None:
-                    continue
-                shared = found.terminal == "none"
-                if shared:
-                    shared_claims.add(row.session_id)
-                if found.terminal == "view":
-                    terminal_pids[row.session_id] = pid
-                elif self._drives(row) and pid not in scanned["own"]:
-                    second[row.session_id] = pid
-                elif shared and self.hook_writers.get(row.session_id, pid) != pid:
-                    continue
-                else:
-                    live[row.session_id] = pid
-                    if shared:
-                        no_terminal.add(row.session_id)
-            self.hook_writers = {
-                s: p
-                for s, p in self.hook_writers.items()
-                if s in shared_claims or s in self.held_pids
-            }
-            self.second_writers = second
-            self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
-            self.pid_starts = scanned["starts"]
+            # Without a read of the process table no process is known to be gone, so the
+            # pid-based steps keep what the last read said.
+            read = scanned["read"]
+            live = self._recognize_running(scanned, now, adopted, roots) if read else {}
             for agent_type, found in scanned["enumerated"]:
                 self._adopt(agent_type, found, now, adopted, roots)
-
-            for r in self.store.list():
-                # A transcript is written only after the process started.
-                gone = r.session_id in self.live_pids or r.transcript_path
-                if gone and r.session_id not in live and r.session_id not in self.held_pids:
-                    if r.session_id in self.live_pids:
-                        self._process_ended(r.session_id)
-                    else:
-                        self._ended_elsewhere(r.session_id)
-            self.live_pids = {}
-            for session_id, pid in live.items():
-                self._live(session_id, pid)
-            await self._continued_elsewhere()
-            # A process below the daemon is tracked, or a helper of one that is (#418).
-            known = set(self.held_pids.values()) | scanned["own"]
-            self.unattributed = {}
-            for agent_type, pid in scanned["unattributed"]:
-                if pid not in known:
-                    self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
+            if read:
+                await self._reconcile_running(live, scanned)
+            else:
+                live = dict(self.live_pids)
             self.swept_at = now
             self.extensions.notify(
                 "sweep.done", {"adopted": adopted, "live": len(live), "sweptAt": now}
             )
             live_now = set(live) | set(self.live)
-            self.turns.sweep(
-                self._turn_targets(live_now),
-                live_now,
-            )
+            self.turns.sweep(self._turn_targets(live_now), live_now)
             self._read_reported_models()
             self.feed.tick(self.live_sessions())
             # Last: its await lets a pid exit land, and the steps above use this sweep's scan.
@@ -2080,18 +2049,75 @@ class Daemon:
                 log.info("adopted %d foreign session(s)", len(adopted))
             return {
                 "adopted": adopted,
+                "read": read,
                 "live": len(live),
                 "unattributed": self.unattributed,
                 "sweptAt": now,
                 "since": cutoff,
             }
 
+    def _recognize_running(
+        self, scanned: dict[str, Any], now: float, adopted: list[str], roots: dict[str, list[str]]
+    ) -> dict[str, int]:
+        """Adopts the sessions of the processes `ps` listed. Returns those that run and are
+        not a second writer; sets the other writers, and the terminal each one shows."""
+        live: dict[str, int] = {}
+        second: dict[str, int] = {}
+        no_terminal: set[str] = set()
+        terminal_pids: dict[str, int] = {}
+        shared_claims: set[str] = set()
+        for agent_type, found, pid in scanned["recognized"]:
+            row = self._adopt(agent_type, found, now, adopted, roots)
+            if row is None:
+                continue
+            shared = found.terminal == "none"
+            if shared:
+                shared_claims.add(row.session_id)
+            if found.terminal == "view":
+                terminal_pids[row.session_id] = pid
+            elif self._drives(row) and pid not in scanned["own"]:
+                second[row.session_id] = pid
+            elif shared and self.hook_writers.get(row.session_id, pid) != pid:
+                continue
+            else:
+                live[row.session_id] = pid
+                if shared:
+                    no_terminal.add(row.session_id)
+        self.hook_writers = {
+            s: p for s, p in self.hook_writers.items() if s in shared_claims or s in self.held_pids
+        }
+        self.second_writers = second
+        self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
+        self.pid_starts = scanned["starts"]
+        return live
+
+    async def _reconcile_running(self, live: dict[str, int], scanned: dict[str, Any]) -> None:
+        for r in self.store.list():
+            # A transcript is written only after the process started.
+            gone = r.session_id in self.live_pids or r.transcript_path
+            if gone and r.session_id not in live and r.session_id not in self.held_pids:
+                if r.session_id in self.live_pids:
+                    self._process_ended(r.session_id)
+                else:
+                    self._ended_elsewhere(r.session_id)
+        self.live_pids = {}
+        for session_id, pid in live.items():
+            self._live(session_id, pid)
+        await self._continued_elsewhere()
+        # A process below the daemon is tracked, or a helper of one that is (#418).
+        known = set(self.held_pids.values()) | scanned["own"]
+        self.unattributed = {}
+        for agent_type, pid in scanned["unattributed"]:
+            if pid not in known:
+                self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
+
     def _scan(self, cutoff: float | None) -> dict[str, Any]:
         """Everything that touches the world and nothing that touches the store."""
         recognized: list[tuple[str, Any, int]] = []
         unattributed: list[tuple[str, int]] = []
         starts: dict[int, float] = {}
-        handles = list(self.scan())
+        listed = self.scan()
+        handles = [] if listed is None else list(listed)
 
         for handle in handles:
             for agent_type, adapter in self.adapters.items():
@@ -2117,6 +2143,7 @@ class Daemon:
             except Exception:  # noqa: BLE001
                 log.exception("%s failed to enumerate sessions", agent_type)
         return {
+            "read": listed is not None,
             "recognized": recognized,
             "enumerated": enumerated,
             "unattributed": unattributed,
@@ -3143,6 +3170,8 @@ class Daemon:
         except Exception:  # noqa: BLE001 - no process table: no caller, not a failure
             log.exception("cannot read the process table for a command's caller")
             return []
+        if parents is None:
+            return []
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -3155,12 +3184,16 @@ class Daemon:
             pid = parents.get(pid)
         return []
 
-    async def _parents_of(self, pid: int) -> dict[int, int]:
-        """The process table, read again when it is old or does not have `pid` yet."""
+    async def _parents_of(self, pid: int) -> dict[int, int] | None:
+        """The process table, read again when it is old or does not have `pid` yet. None when
+        ps did not answer."""
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            kept = self._parents = (now, await asyncio.to_thread(discovery.parents))
+            parents = await asyncio.to_thread(discovery.parents)
+            if parents is None:
+                return None
+            kept = self._parents = (now, parents)
         return kept[1]
 
     async def _rpc_session_caller(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
@@ -5354,11 +5387,11 @@ class Daemon:
             return {"sessionId": row.session_id, "removed": False}
         if params.get("error"):
             # The process may run though no sweep has seen it yet: look before removing.
-            await self.sweep()
+            swept = await self.sweep()
             row = self.store.get(row.session_id)
             if self._pid_of(row.session_id) is None:
                 # A conversation moved here (#191) has a transcript: it stays, exited.
-                if not row.transcript_path:
+                if not row.transcript_path and swept["read"]:
                     self._drop_handoff(row.session_id)
                     log.warning("%s: its pane did not start (%s)", row.session_id, params["error"])
                     if not params.get("afterReply"):
@@ -6726,6 +6759,11 @@ class Daemon:
         pid = self.held_pids.get(row.session_id)
         if pid is None:
             handles = await asyncio.get_running_loop().run_in_executor(None, self.scan)
+            if handles is None:
+                raise UnsupportedOperation(
+                    f"resume: session {row.session_id} cannot be checked: ps did not answer,"
+                    " so a terminal may still run it; try again"
+                )
             pid = next(
                 (h.pid for h in handles if _writes(adapter, h, row.agent_session_id) is not None),
                 None,
@@ -6884,7 +6922,14 @@ class Daemon:
         held = self.held_pids.get(row.session_id)
 
         def find() -> Writer | None:
-            for h in self.scan():
+            handles = self.scan()
+            if handles is None:
+                if held is None:
+                    raise OperationUnavailable(
+                        f"ps did not answer: no process is known to write session {row.session_id}"
+                    )
+                return None
+            for h in handles:
                 claim = _writes(adapter, h, row.agent_session_id) if row.agent_session_id else None
                 if h.pid == held or claim is not None:
                     return Writer(h, claim)
@@ -7327,23 +7372,48 @@ class Daemon:
         again after a while. `look=False` reads only what is found already (#780 concern 30)."""
         if row.transcript_path:
             return row.transcript_path
-        key = (row.agent_type, row.agent_session_id)
-        now = time.monotonic()
-        held = self._read_paths.get(key)
-        if held is not None:
-            path, at = held
-            if path is not None and os.path.exists(store_file(path)):
-                return path
-            if path is None and now - at < READ_PATH_MISS_SECONDS:
-                return None
+        held, path = self._held_read_path(row)
+        if held:
+            return path
         if not look:
             return None
+        at = time.monotonic()
+        return self._remember_read_path(row, self._look_for(row), at)
+
+    def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
+        """Whether a read path is held for the row, and it: a found path while its file is there,
+        or a miss (None) for `READ_PATH_MISS_SECONDS`."""
+        held = self._read_paths.get((row.agent_type, row.agent_session_id))
+        if held is None:
+            return False, None
+        path, at = held
+        if path is not None and os.path.exists(store_file(path)):
+            return True, path
+        if path is None and time.monotonic() - at < READ_PATH_MISS_SECONDS:
+            return True, None
+        return False, None
+
+    def _look_for(self, row: Any) -> str | None:
+        """The file the agent names for the row. Reads the agent's files: runs off the loop."""
         adapter = self.adapters.get(row.agent_type)
-        path = _transcript_of(adapter, row) or _store_of(adapter, row)
+        return _transcript_of(adapter, row) or _store_of(adapter, row)
+
+    def _remember_read_path(self, row: Any, path: str | None, at: float) -> str | None:
         if len(self._read_paths) >= READ_PATHS_KEPT:
             self._read_paths.clear()
-        self._read_paths[key] = (path, now)
+        self._read_paths[(row.agent_type, row.agent_session_id)] = (path, at)
         return path
+
+    async def _warm_read_paths(self, rows: list[Any]) -> None:
+        """Looks for the files of the rows whose read path is not known yet, in a thread, so
+        the loop's `_read_path` finds them held (#1062, concern 30)."""
+        todo = [r for r in rows if not r.transcript_path and not self._held_read_path(r)[0]]
+        if not todo:
+            return
+        at = time.monotonic()
+        found = await asyncio.to_thread(lambda: [self._look_for(r) for r in todo])
+        for row, path in zip(todo, found, strict=True):
+            self._remember_read_path(row, path, at)
 
     def _read_path_fresh(self, row: Any) -> str | None:
         """`_read_path` that looks again instead of holding a miss: a store written since is found
