@@ -5272,10 +5272,16 @@ class Daemon:
                 raise UnsupportedOperation(f"{agent_type} cannot run in a Herdr pane")
             if fork is not None:
                 # Refused before the fork exists: a pane that cannot resume would leave it behind.
-                adapter.pane_start(mode=mode, prompt=None, resume=fork.agent_session_id)
+                await asyncio.to_thread(
+                    adapter.pane_start, mode=mode, prompt=None, resume=fork.agent_session_id
+                )
                 forked_id, forked_mode = await self._fork_and_let_go(adapter, fork, mode)
-                pane = adapter.pane_start(
-                    mode=forked_mode, prompt=on_argv, resume=forked_id, **configured
+                pane = await asyncio.to_thread(
+                    adapter.pane_start,
+                    mode=forked_mode,
+                    prompt=on_argv,
+                    resume=forked_id,
+                    **configured,
                 )
         except Exception:
             self._drop_handoff(session_id)
