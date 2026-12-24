@@ -511,7 +511,9 @@ GUARD = REPO / ".agents" / "skills" / "verify" / "scripts" / "vh_guard.py"
 @pytest.mark.parametrize(("verb", "code"), [("plan", 0), ("skills", 0), ("prompt", 3)])
 def test_a_read_only_verb_may_name_a_foreign_session_and_a_drive_verb_may_not(tmp_path, verb, code):
     sessions = tmp_path / "sessions.json"
-    sessions.write_text(json.dumps({"sessions": [{"sessionId": "s_foreign1", "origin": "foreign"}]}))
+    sessions.write_text(
+        json.dumps({"sessions": [{"sessionId": "s_foreign1", "origin": "foreign"}]})
+    )
     asks = tmp_path / "asks.json"
     asks.write_text(json.dumps({"asks": []}))
     found = subprocess.run(
