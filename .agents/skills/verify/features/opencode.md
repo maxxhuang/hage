@@ -128,11 +128,14 @@ A foreign session: one `opencode run --standalone --auto "PLAN: ..."` in the ins
 
 This session is foreign. `vh hage plan` and `vh hage skills` may name it, because `vh_guard.py` lets the read-only verbs `plan` and `skills` through for any row; a verb that drives a session is still refused.
 
-A second run, `opencode run --standalone --auto "/probe-skill"`, is no check: `opencode run` has no way to name a skill (no `--command` flag; the text is a plain prompt). The store then holds only `user`, `assistant` and `idle` messages and no tool part, so no `skill` message exists. A person's own `/skill` use comes through the TUI or the API (`POST /api/session/{id}/prompt` with `skills: [{id}]`, which makes a `skill` message `{id, metadata?, time, type, skill, name, text}` and a `skills` list on the `user` message, from the API text in the binary, not measured here). The walk records the message types in `B-store-message-types.txt`.
+The person's skill pick and a change of the model (#1093): `opencode run "/probe-skill"` is plain text (no `skills` list, no skill call), so the walk starts a private `opencode serve` (no `--service`) on a free port with a fresh `OPENCODE_SERVER_PASSWORD` (HTTP basic auth, user `opencode`). It makes a session with `POST /api/session`, sends `POST /api/session/{id}/prompt` with `skills: [{id: "probe-skill", mention}]`, waits for the `idle` message, then changes the model with `POST /api/session/{id}/model` (`hvfake/second`, variant `high`) and runs no later turn. It stops the server before `hage discover`.
 
-Evidence is in `<evidence>/opencode-readers/`: `journey.txt`, `A-store-tools.txt`, `A-store-message-types.txt`, `A-plan.txt` and `.json`, `A-skills.txt` and `.json`, `A-ls.json`, `A-reported.txt`, `B-*`, the scripted model's log, OpenCode's `opencode.json` and log without password lines. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s). The walk takes about 20 s.
+- S4, S5 (store): the `user` message has `skills[0].id` `probe-skill`; the newest `model-switched` message has model `hvfake/second` variant `high`.
+- H4: `hage skills <id> --json` gives one use, `probe-skill`, origin `human`. H5: the row's `reported` is model `hvfake/second`, effort `high`.
 
-On main at c03dec1 (before #1087) S1, S2 and S3 pass and it fails H1 (`no plan`), H2 (`no skill uses`) and H3 (`reported` is null): `DONE CHECK: FAIL (3)`.
+Evidence is in `<evidence>/opencode-readers/`: `journey.txt`, `A-store-tools.txt`, `A-store-message-types.txt`, `A-plan.txt` and `.json`, `A-skills.txt` and `.json`, `A-ls.json`, `A-reported.txt`, `B-prompt.json`, `B-model.json`, `B-store-*`, `B-skills.*`, `B-ls.json`, `B-reported.txt`, the scripted model's log, OpenCode's `opencode.json` and log without password lines. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s). The walk took about 50 s at a 1-minute load of 250.
+
+On main at c03dec1 (before #1087) S1, S2 and S3 pass and it fails H1 (`no plan`), H2 (`no skill uses`) and H3 (`reported` is null): `DONE CHECK: FAIL (3)`. Before #1093 (d015634 plus the walk) every check but H4 (no uses) and H5 (`reported` stays `hvfake/scripted`) passes: `DONE CHECK: FAIL (2)`.
 
 ### The subagents and jobs (#1088)
 

@@ -373,7 +373,12 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
   messages.
 - **Steering**: not measured.
 - **Reported model [M]**: `session_v2.model` and each `assistant` message's `model`
-  (`{"id","providerID","variant"}`).
+  (`{"id","providerID","variant"}`). A change of the model (`POST /api/session/{id}/model`,
+  body `{"model":{"providerID","id","variant"?}}`) writes a `model-switched` message
+  `{"time","model":{"id","providerID","variant"?},"previous"?}` and sets `session_v2.model`; the
+  next `assistant` message names the new model with `"variant":"default"`. A model set at create
+  (`run -m`) writes no `model-switched` message. The column stays NULL for a session on the
+  configured default (measured 2026-12-25, hage #1093).
 - **Timestamps [M]**: epoch milliseconds everywhere: `time_created` / `time_updated` per row,
   `assistant.data.time` `{created, firstToken, streamed, completed}`, tool `time`.
 - **Turns [M]**: `seq` per message (fact 5).
@@ -416,7 +421,12 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
     child up.
 - **Skill uses [M]**: tool `skill`, input `{"id":"probe-skill"}`, result
   `<skill_content name="probe-skill">…Base directory for this skill: <folder>…`. The project
-  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`.
+  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`. A person's pick (the TUI's `@`/`/`
+  skill pick, or `POST /api/session/{id}/prompt` with `skills:[{id, mention?}]`) makes no
+  separate row: the `user` message holds `skills:[{id, name, text, mention?}]`. The experimental
+  `POST /api/experimental/session/{id}/skill` (`{id, resume}`) writes a `skill` message
+  `{time, skill, name, text}`. `opencode run "/probe-skill"` is plain text (measured
+  2026-12-25, hage #1093).
 - **Plan [M, first run]**: tool `todowrite`, input `{"todos":[{"content":"load skill","status":
   "in_progress"},{"content":"reply","status":"pending"}]}`, result "Todos updated: 0/2 completed,
   1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model
