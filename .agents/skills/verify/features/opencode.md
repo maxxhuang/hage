@@ -15,6 +15,9 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `opencode-resume-fork`: a resume starts a new acp on the same OpenCode session and the model sees the earlier turns; a fork (`hage new --parent <id> --start fork`) is a new session with `fork_session_id` set.
 - `opencode-model-mode`: `hage config <id> --model <m>` changes the model of the next turn; a live change from `default` to `plan` (through `hage acp-proxy`, as Toad does) makes OpenCode's agent `plan`. A change across the gate (`auto` and a gated mode) is refused.
 - `opencode-question`: the `question` tool is a Question ask (`hage answer <ask> 1=Blue`), and the answer reaches the model.
+- `opencode-plan` (#1087): the newest `todowrite` call of an OpenCode session is its plan: `hage plan <id>` prints `0/2  now: <the in_progress item>` for two todos, one `in_progress`, one `pending`.
+- `opencode-skills` (#1087): each `skill` tool call of the session is a skill use: `hage skills <id>` lists `probe-skill`.
+- `opencode-reported-model` (#1087): the model of the newest assistant message (`providerID/id`) is the session's `reported` in `hage ls --json` (`reported.model` `hvfake/scripted`).
 - `claude-agent-reader`: a Claude Code transcript that OpenCode's `claude-agent` provider wrote (`entrypoint: "opencode"`) is no claude row in `hage ls` (#1012).
 - `claude-agent-process`: a live `claude` that OpenCode's `claude-agent` provider started is no live claude session and no unmatched claude process (#1012).
 - `claude-agent-hook`: hage's claude hook does not answer in that `claude` (#1012).
@@ -95,6 +98,29 @@ Every check runs, whether an earlier one failed or not, and a `TALLY: <n> passed
 Negative controls, measured on this build: with `stepsAside` always true in `hage_plugin.ts` the plugin never reports, and the walk ends with `TALLY: 11 passed, 11 failed` and `DONE CHECK: FAIL (11)` (exit 1; A1, A2, B1, B2, C1 to C6 and S1 fail, and O1 still passes, so the instance folder lasts to the end). With it always false, a `HAGE_STARTED` server reports too, and `TALLY: 19 passed, 3 failed` shows H1, H2 and H3 failing. Keep the `cleanup` trap out of pipeline subshells: bash 3.2 runs the EXIT trap in a subshell when a pipeline hits an unbound variable under `set -u`, and `vh down` then deletes the instance in the middle of the run. The trap runs only in the main shell, and the helpers default their arguments (`${1:-}`).
 
 A guard note: `vh_guard.py` refuses a foreign session's ask for `hage allow`, `deny`, `answer`, `handback` and `show` unless that session's process runs with the instance's `HOME` (here the `opencode acp` process, whose `HOME` is the instance's). An ask that has ended is not in `hage pending`, so `hage show` of it is not checked.
+
+### The readers (#1087)
+
+```sh
+.agents/skills/verify/scripts/opencode_readers.sh [--opencode PATH]
+```
+
+One script with its own `vh up` and `vh down`, a real `opencode` (tested with v2.6.6) and the scripted model. The OpenCode processes run under `env -i` with the instance `HOME`, the four XDG folders, `OPENCODE_DISABLE_AUTOUPDATE=1` and `OPENCODE_DISABLE_CLAUDE_CODE=1`; the scratch project is under the instance (`$HV_ROOT/work/opencode-readers`), because OpenCode walks the skill folders up to `/`. No service starts, so no port is used. The probe skill is `<project>/.agents/skills/probe-skill/SKILL.md`.
+
+`todowrite` is not offered by default: the first run of this walk got `No tool named "todowrite" is currently available` and a `todowrite` part with status `error`. The tool sits behind the flag `todo` (the binary's own text: "Off by default in every build ... opt in with `OPENCODE_FLAGS=todo` or `experimental.todo: true`"), so the instance's `opencode.json` has `"experimental": {"todo": true}`. The script logs the offered tools of the request (`edit,execute,glob,grep,question,read,shell,skill,subagent,todowrite,webfetch,websearch,write`).
+
+A foreign session: one `opencode run --standalone --auto "PLAN: ..."` in the instance's own user store. On `PLAN:` the scripted model makes a `todowrite` call (`load probe skill` `in_progress`, `reply` `pending`), then a `skill` call (`probe-skill`), then ends with the text `plan done`. After the run ends, `hage discover` adopts the row (`origin: foreign`). One `PASS`/`FAIL` line each, with the evidence in the line:
+
+- S1, S2, S3 (store, `sqlite3 -readonly`): the `todowrite` part has two todos with the in-progress one named; the `skill` part has input id `probe-skill`; the newest assistant message has `model` `hvfake/scripted` (`variant` null).
+- H1: `hage plan <id>` first line is `0/2  now: load probe skill`. H2: `hage skills <id>` names `probe-skill`. H3: the row in `hage ls --all --temp --json` has `reported.model` `hvfake/scripted` (the same `reported` object `hage config <id>` prints as `reported:`).
+
+This session is foreign. `vh hage plan` and `vh hage skills` may name it, because `vh_guard.py` lets the read-only verbs `plan` and `skills` through for any row; a verb that drives a session is still refused.
+
+A second run, `opencode run --standalone --auto "/probe-skill"`, is no check: `opencode run` has no way to name a skill (no `--command` flag; the text is a plain prompt). The store then holds only `user`, `assistant` and `idle` messages and no tool part, so no `skill` message exists. A person's own `/skill` use comes through the TUI or the API (`POST /api/session/{id}/prompt` with `skills: [{id}]`, which makes a `skill` message `{id, metadata?, time, type, skill, name, text}` and a `skills` list on the `user` message, from the API text in the binary, not measured here). The walk records the message types in `B-store-message-types.txt`.
+
+Evidence is in `<evidence>/opencode-readers/`: `journey.txt`, `A-store-tools.txt`, `A-store-message-types.txt`, `A-plan.txt` and `.json`, `A-skills.txt` and `.json`, `A-ls.json`, `A-reported.txt`, `B-*`, the scripted model's log, OpenCode's `opencode.json` and log without password lines. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process). Wait: `HV_OC_WAIT` (default 40 s). The walk takes about 20 s.
+
+On main at c03dec1 (before #1087) S1, S2 and S3 pass and it fails H1 (`no plan`), H2 (`no skill uses`) and H3 (`reported` is null): `DONE CHECK: FAIL (3)`.
 
 ### The claude-agent provider (#1012)
 
