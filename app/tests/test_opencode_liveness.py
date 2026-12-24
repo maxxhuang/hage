@@ -327,6 +327,22 @@ async def test_a_standalone_tui_that_names_the_session_is_its_own_terminal_whate
                 await reap(tui, child, follows)
 
 
+async def test_a_standalone_tui_of_the_users_store_offers_no_take_over(paths, store, monkeypatch):
+    table = Alive()
+    async with running_daemon(
+        paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+    ) as daemon:
+        not_gated(daemon, monkeypatch)
+        tui, child, follows = await standalone_tui(paths, store, table)
+        try:
+            row = await row_when(paths, lambda r: r["live"])
+            assert (row["pid"], row["takeOver"]) == (tui.pid, False)
+            with pytest.raises(RemoteError, match=REFUSAL):
+                await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        finally:
+            await reap(tui, child, follows)
+
+
 async def test_moving_a_standalone_tui_ends_exactly_its_pid_and_waits_out_its_child(
     paths, store, monkeypatch
 ):

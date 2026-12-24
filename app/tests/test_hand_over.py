@@ -573,6 +573,17 @@ async def test_take_over_of_a_shared_writers_session_is_refused_with_no_signal(
         assert (await _row(paths))["pid"] == live_pid
 
 
+async def test_a_row_offers_take_over_only_when_hage_could_resume_it_but_for_its_terminal(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        assert row["takeOver"] is True
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        assert (await _row(paths))["takeOver"] is False
+
+
 async def test_move_checks_skip_the_adapters_refusal_of_hages_own_resume(paths, live_pid):
     adapter, table = FakeAdapter(), Table()
     adapter.refuse_resume = lambda *_: "is not in hage's store"

@@ -91,6 +91,15 @@ test("a session live in a terminal offers Take over, Move to Herdr and Fork into
   assert.deepEqual(Drive.handOvers(row({}), cap, true), {takeOver: false, moveToHerdr: false, fork: false});
 });
 
+test("a row that hage could not resume but for its terminal offers no Take over", () => {
+  const cap = {agent: "opencode", create: true, takeOver: true, moveToHerdr: true};
+  const live = row({agent: "opencode", pid: 4242, resumable: false});
+  assert.equal(Drive.handOvers({...live, takeOver: false}, cap, true).takeOver, false);
+  assert.equal(Drive.handOvers({...live, takeOver: true}, cap, true).takeOver, true);
+  assert.equal(Drive.handOverLine({...live, takeOver: false}, Drive.handOvers({...live, takeOver: false}, cap, true)),
+    "Its terminal is its one writer (pid 4242). Move it, or write to a fork.");
+});
+
 test("a thread codex's shared daemon writes offers only Fork into hage: hage never ends the daemon", () => {
   const cap = {agent: "codex", create: true, takeOver: true, moveToHerdr: true};
   const daemon = row({agent: "codex", pid: 40204, resumable: false, noTerminal: true, sharedWriter: true});
