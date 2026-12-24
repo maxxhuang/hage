@@ -197,8 +197,9 @@ access. The points below say what hage protects, and what it stores, opens and r
   server, with a random password that OpenCode makes, in hage's own folders. The
   `opencode -s <id>` that hage runs in a Herdr pane, or offers to reopen a session of your store,
   is OpenCode's own TUI: it uses the shared service as it does when you run it. A pane resume of
-  a session hage created is `opencode --standalone -s <id>` with hage's data folder: a private
-  server, which still reads your OpenCode config, state and cache folders.
+  a session of hage's own store (one that an `opencode acp` of hage made) is
+  `opencode --standalone -s <id>` with hage's data folder: a private server, which still reads
+  your OpenCode config, state and cache folders.
   The `claude-agent` provider runs your `claude` with your Claude Code
   sign-in, and Claude Code writes its own transcripts under `~/.claude/projects/` (measured).
 - **OpenCode processes.** Each `opencode acp` starts its own server, the provider's process and a

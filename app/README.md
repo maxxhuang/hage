@@ -147,8 +147,9 @@ A session that hage starts gets the text through its own route, and the hook add
 sets `HAGE_STARTED` in the process of each claude, omp, pi and opencode session it starts. agy has no
 other route, so an agy session that hage starts also gets the text through the hook. An install
 from before this route reads as stale, and the daemon rewrites it at its next start. `hage
-doctor` shows the row `<agent>-terminal-standing` for each of these agents (for opencode, the
-row `opencode-plugin`); its fix is `hage hook install --agent <agent>`. `hage hook uninstall` removes the route with the other entries.
+doctor` shows the row `<agent>-terminal-standing` for each of these agents (for opencode,
+`opencode-plugin`); its fix is `hage hook install --agent <agent>`. `hage hook uninstall`
+removes the route with the other entries.
 The only switches are the extensions' own settings (for agent messages: **Tell sessions about
 agent messages**).
 
@@ -5342,8 +5343,8 @@ The page also acts:
   the session's job: it is in this list, and its row says `in <subagent>` (the subagent's
   description, or codex's task name); `session.backgroundJobs` gives `subagentId` and
   `subagentLabel` on it (both `null` for the session's own job). claude, codex, omp, agy and
-  opencode subagents can all start jobs, and hage reads each one from the subagent's own file. A job
-  shows one time only: a codex subagent's thread is no session (an older hage could store one
+  opencode subagents can all start jobs, and hage reads each one from the subagent's own file
+  (opencode: from the child session's rows in the store). A job shows one time only: a codex subagent's thread is no session (an older hage could store one
   as a session; such a row lists no jobs, as its parent lists them). claude
   stops a subagent's job when the subagent gives its final response and records no end, so
   such a job is `stopped` at the subagent's end, with a note that says why. `hage jobs
@@ -5389,7 +5390,7 @@ The page also acts:
   after a chat was resumed) is `ended`.
   opencode has a reader: a `shell` call with `background` true is `running` while its `job` row
   in OpenCode's store stands; at the end the row goes and the result message gives the exit code
-  and output (`done` at 0, else `failed`). A killed job was not measured and reads `ended`.
+  and output (`done` at exit 0 or with no exit code, else `failed`). A killed job was not measured and reads `ended`.
   pi has no background jobs.
   A running job is a signal of its own, apart from the turn: a claude session that started
   `just check` with `run_in_background` and ended its turn is `turn: idle`, and its job still
