@@ -54,10 +54,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Dev flow
 
-The owner's tasks and bug fixes follow the pstack project playbook
-`.agents/playbooks/agree-then-automate.md`: agree on the work first, then agents build, prove and
-prepare one pull request per spec. After a pstack upgrade, run pstack's
-`skills/poteto-mode/scripts/check-playbooks.mjs` from the repo root.
+Merge `origin/main` into your branch when it falls behind; never rebase a pushed branch.
 
 ### README
 
