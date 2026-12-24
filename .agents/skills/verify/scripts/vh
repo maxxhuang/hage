@@ -26,12 +26,15 @@ load() {
 }
 
 # The only environment an instance process gets. Nothing of the caller's leaks in: no HAGE_*,
-# no CLAUDE*, no HERDR_*.
+# no CLAUDE*, no HERDR_*, no OPENCODE_*. The XDG folders set what OpenCode would take from HOME
+# anyway, so no OpenCode process of the instance can read or replace the user's service.json.
 inst_env() {
   local e=(env -i
     PATH="$HV_ROOT/bin:$PATH" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL="${SHELL:-/bin/zsh}"
     TMPDIR="$HV_ROOT/tmp" LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-xterm-256color}"
     HOME="$HV_ROOT/home" HAGE_HOME="$HAGE_HOME_DIR" HAGE_INFERENCE=off HAGE_NOTIFY=off HV_BUILD="$REPO"
+    XDG_CONFIG_HOME="$HV_ROOT/home/.config" XDG_DATA_HOME="$HV_ROOT/home/.local/share"
+    XDG_STATE_HOME="$HV_ROOT/home/.local/state" XDG_CACHE_HOME="$HV_ROOT/home/.cache"
     CODEX_HOME="$HV_ROOT/home/.codex" HAGE_CODEX_QUEUE_HOME="$HV_ROOT/home/.codex"
     CURSOR_CONFIG_DIR="$HV_ROOT/home/.cursor" CURSOR_DATA_DIR="$HV_ROOT/home/.cursor"
     HAGE_CLAUDE_SKILLS="$HV_ROOT/home/.claude/skills" HAGE_CURSOR_SKILLS="$HV_ROOT/home/.cursor/skills"
@@ -87,7 +90,10 @@ cmd_up() {
     case "$1" in
       --agents) agents="$2"; shift 2 ;;
       --ext) [[ -f "$2/extension.json" ]] || die "--ext $2: no extension.json"; exts+=("$(cd "$2" && pwd -P)"); shift 2 ;;
-      --env) [[ "$2" == [A-Z_]*=* ]] || die "--env takes NAME=VALUE"; envs+=("$2"); shift 2 ;;
+      --env)
+        [[ "$2" == [A-Z_]*=* ]] || die "--env takes NAME=VALUE"
+        [[ "$2" != XDG_* && "$2" != OPENCODE_* ]] || die "--env $2: the instance sets XDG_* itself and takes no OPENCODE_*"
+        envs+=("$2"); shift 2 ;;
       *) die "up: unknown option $1" ;;
     esac
   done
@@ -177,6 +183,7 @@ cmd_doctor() {
   check "web $WEB_PID owns port $PORT" '[[ "$(lsof -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null)" == "$WEB_PID" ]]'
   check "web answers with this run's token" '[[ "$(raw_rpc session.list "{}" | head -c 10)" == "{\"result\":" ]]'
   check "instance is not the live daemon (live: ${live:-none})" '[[ "$DAEMON_PID" != "$live" ]]'
+  check "no process of this instance uses the user's OpenCode folders or service port" 'HV_ROOT="$HV_ROOT" python3 "$(dirname "$0")/vh_guard.py" processes'
   [[ $ok == 1 ]] && echo "doctor: instance $HV_ROOT is worth driving" || { echo "doctor: do not drive $HV_ROOT; run vh down and vh up again"; return 1; }
 }
 
@@ -205,7 +212,7 @@ guard() {
       raw_rpc ask.pending '{}' > "$asks"; } || status=$?
   fi
   if [[ "$status" == 0 ]]; then
-    HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="${DAEMON_PID:-}" python3 "$(dirname "$0")/vh_guard.py" "$1" "$sessions" "$asks" "${@:2}" || status=$?
+    HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="${DAEMON_PID:-}" HV_ROOT="$HV_ROOT" python3 "$(dirname "$0")/vh_guard.py" "$1" "$sessions" "$asks" "${@:2}" || status=$?
   fi
   rm -f "$sessions" "$asks"
   return "$status"

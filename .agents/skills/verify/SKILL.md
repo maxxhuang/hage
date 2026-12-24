@@ -75,6 +75,8 @@ Read-only. Every line must say `ok`:
 - The web PID is alive and owns its port.
 - The web answers with this run's token.
 - The daemon is not the live daemon.
+- No process of this instance uses the user's OpenCode folders or service port (`vh_guard.py
+  processes`).
 
 On any `FAIL`, run `$VH down`, then `$VH up` again. After `"$VH" hage daemon stop` and
 `"$VH" hage daemon start`, the doctor fails on the daemon lines for good, because the daemon PID
@@ -165,7 +167,11 @@ failed attempt too.
 - `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call. You do not call it
   yourself. A `hage` call reads the sessions and asks from the daemon through the CLI
   (`hage ls --json`, `hage pending --json`), so it works with hage web stopped. An `rpc` call
-  reads them through hage web, as it must.
+  reads them through hage web, as it must. It also refuses every call, and fails the doctor, when
+  a process of the instance has an OpenCode folder (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+  `XDG_STATE_HOME`, `XDG_CACHE_HOME`, or its default under `HOME`) outside the instance, or a
+  TCP port of the user's OpenCode service (49374, or a port of a `serve --service` process
+  outside the instance).
 
 ## Gotchas
 
@@ -185,6 +191,10 @@ failed attempt too.
   runs the real `pi --list-models` and `cursor-agent --list-models` from `PATH` with the scratch
   `HOME`. Both fail sign-in there. There is no fake cursor or pi. Do not report the
   sign-in failures as a bug.
+- **OpenCode isolation:** `vh` sets the four `XDG_*` folders to their defaults under the
+  instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses a
+  name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a
+  free port itself: never use 49374.
 - **`$HV_ROOT/extra.env`:** each `$VH` call reads it. It holds the `--env` values of `vh up`, and
   a recipe that acts as an agent appends `CODEX_THREAD_ID=<agentSessionId>` to it. To act as the
   human again, delete only your `CODEX_THREAD_ID` line. Do not empty the file: that drops the

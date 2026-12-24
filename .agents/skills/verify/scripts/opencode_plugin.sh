@@ -53,13 +53,13 @@ OCH="$HV_ROOT/home"
 WORK="$HV_ROOT/work/opencode-plugin"
 PLUGINS="$OCH/.config/opencode/plugins"
 MODEL_LOG="$HV_ROOT/oc-fakemodel.jsonl"
-ACP1_DIR="$HV_ROOT/acp1" ACP2_DIR="$HV_ROOT/acp2"
+ACP1_DIR="$HV_ROOT/acp1" ACP2_DIR="$HV_ROOT/acp2" ACP3_DIR="$HV_ROOT/acp3"
 mkdir -p "$OCH/.config/opencode" "$OCH/.local/share" "$OCH/.local/state" "$OCH/.cache" "$WORK" "$PLUGINS"
 OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_CONFIG_HOME="$OCH/.config" XDG_DATA_HOME="$OCH/.local/share"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
   OPENCODE_DISABLE_AUTOUPDATE=1 TMPDIR="$HV_ROOT/tmp" LANG=en_US.UTF-8 TERM=dumb)
-FAKEMODEL_PID="" ACP1="" ACP2=""
+FAKEMODEL_PID="" ACP1="" ACP2="" ACP3=""
 FAILS=0 PASSED=0 LEFT_OVER=0
 PLUGIN_ROW="See OpenCode sessions hage did not start live, answer their asks and give them standing text"
 
@@ -113,6 +113,7 @@ cleanup() {
   say "cleanup"
   [[ -n "$ACP1" ]] && record_tree "$ACP1"
   [[ -n "$ACP2" ]] && record_tree "$ACP2"
+  [[ -n "$ACP3" ]] && record_tree "$ACP3"
   stop_recorded TERM
   wait_for '[[ -z "$(recorded_alive)" ]]' 5 > /dev/null
   stop_recorded KILL
@@ -130,7 +131,7 @@ cleanup() {
   for p in "$PLUGINS"/*.ts; do [[ -f "$p" ]] && cp "$p" "$OUT/"; done
   grep -iv 'password' "$OCH/.local/share/opencode/log/opencode.log" > "$OUT/opencode.log" 2>/dev/null
   cp "$HV_ROOT"/oc-fakemodel.out "$MODEL_LOG" "$OUT/" 2>/dev/null
-  cp -R "$HV_ROOT/acp1" "$HV_ROOT/acp2" "$OUT/" 2>/dev/null
+  cp -R "$HV_ROOT/acp1" "$HV_ROOT/acp2" "$HV_ROOT/acp3" "$OUT/" 2>/dev/null
   if (( LEFT_OVER )); then
     say "SETUP FAIL: a process of this instance is left over. Kept: $HV_ROOT, its daemon (pid $DAEMON_PID) and its web (pid $WEB_PID)."
     say "Read each left-over process, stop it by its exact pid, then run: HV_ROOT=$HV_ROOT $VH down"
@@ -170,6 +171,11 @@ for line in open(sys.argv[1] + "/acp.jsonl"):
     d = json.loads(line)
     if d["step"] == "ready":
         print(d["session"])' "${1:-}" 2>/dev/null; }
+acp_form_line() { grep -F '"step": "form", "n": 1' "$ACP3_DIR/acp.jsonl" 2>/dev/null | head -1 | cut -c1-200; }
+ask_is_observe_only() { "$PY" -c '
+import json, sys
+a = json.load(open(sys.argv[1]))["asks"]
+sys.exit(0 if len(a) == 1 and a[0]["name"] == "question" and a[0]["kinds"] == [] and not a[0]["canHandBack"] else 1)' "${1:-}"; }
 doctor_row() {
   "$VH" hage doctor 2>&1 | tee "$1" | awk -v title="$PLUGIN_ROW" '
     index($0, title) { show = 1; print; next }
@@ -224,7 +230,7 @@ doctor_row "$OUT/doctor-ok.txt" > "$OUT/doctor-ok-row.txt"
 verdict D1 "hage doctor reads the plugin ok: $(head -1 "$OUT/doctor-ok-row.txt")" \
   'head -1 "$OUT/doctor-ok-row.txt" | grep -q "^ *ok "'
 
-mkdir -p "$ACP1_DIR" "$ACP2_DIR"
+mkdir -p "$ACP1_DIR" "$ACP2_DIR" "$ACP3_DIR"
 (cd "$WORK" && "${OC_ENV[@]}" OC="$OC" HV_PROMPT_WAIT=120 HV_ANSWER_AFTER_CANCEL=1 HV_HOLD=60 \
   "$PY" "$ACP_CLIENT" "$ACP1_DIR" "$WORK" hvfake/scripted "RUN:echo hvask1" "RUN:echo hvask2") \
   > "$HV_ROOT/acp1.out" 2>&1 < /dev/null &
@@ -284,6 +290,49 @@ verdict L2 "the ACP client ended cleanly after the late answer" \
 # OpenCode reads its input in order, so by its clean exit it has taken the late answer.
 verdict C6 "a late answer at the withdrawn ACP dialog changes nothing in hage or in OpenCode (judged after OpenCode exited)" \
   '(( LATE_SENT == 0 )) && ask_state "$ASK2" answered && [[ "$(pending_count)" == 0 ]] && ! grep -q "\"step\": \"notification\"" "$ACP1_DIR/acp.jsonl"'
+
+# The Question walk: a foreign session whose client declares form elicitation. OpenCode then sends
+# each question as `elicitation/create`; hage only observes it (no options) and the ask ends at
+# OpenCode's dialog.
+(cd "$WORK" && "${OC_ENV[@]}" OC="$OC" HV_ELICIT=1 HV_PROMPT_WAIT=120 HV_HOLD=30 \
+  "$PY" "$ACP_CLIENT" "$ACP3_DIR" "$WORK" hvfake/scripted "ASK:" "ASK:") \
+  > "$HV_ROOT/acp3.out" 2>&1 < /dev/null &
+ACP3=$!
+wait_for "acp_step_n $ACP3_DIR form 1" "$WAIT"; FORM_SEEN=$?
+FORM_RAW=$(acp_form_line)
+verdict Q0 "OpenCode sent the first Question to the ACP client as elicitation/create (${FORM_RAW:-none}; the raw line is in acp3/raw.jsonl)" \
+  '(( FORM_SEEN == 0 )) && grep -q "elicitation/create" "$ACP3_DIR/raw.jsonl"'
+record_tree "$ACP3"
+SID3=$(acp_session "$ACP3_DIR")
+say "question session: ${SID3:-(none)} (acp client pid $ACP3)"
+wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"; PENDING_SEEN=$?
+QASK1=$(first_ask)
+"$VH" hage pending > "$OUT/Q-pending.txt" 2>&1
+pending_json > "$OUT/Q-pending.json"
+"$VH" hage show "$QASK1" > "$OUT/Q-show-pending.txt" 2>&1
+verdict Q1 "hage pending shows one Question ask (${QASK1:-none}), observe only (no options, not handed back; $(head -2 "$OUT/Q-pending.txt" | tr '\n' ' ' | tr -s ' ')) and hage show has the question text" \
+  '(( PENDING_SEEN == 0 )) && [[ -n "$QASK1" ]] && ask_is_observe_only "$OUT/Q-pending.json" && grep -q "Which color do you prefer, red or blue?" "$OUT/Q-show-pending.txt" && grep -q "(pending)" "$OUT/Q-show-pending.txt"'
+echo "accept=Blue" > "$ACP3_DIR/form.1"
+verdict Q2 "the answer at OpenCode's dialog ended the ask in hage" '[[ -n "$QASK1" ]] && wait_for "ask_ended $QASK1" "$WAIT"'
+"$VH" hage show "$QASK1" > "$OUT/Q-show-answered.txt" 2>&1
+say "Q2: $(tr '\n' ' ' < "$OUT/Q-show-answered.txt" | cut -c1-400)"
+verdict Q3 "the ask ended as ended-elsewhere, ended by: dialog, result: ran, at the end of its tool call ($(grep '^ended-elsewhere:' "$OUT/Q-show-answered.txt"))" \
+  'grep -q "ended-elsewhere: OpenCode.s tool call finished" "$OUT/Q-show-answered.txt" && grep -q "ended by: dialog" "$OUT/Q-show-answered.txt" && grep -q "result: ran" "$OUT/Q-show-answered.txt"'
+wait_for "grep -q \"done: .*Blue\" \"$MODEL_LOG\"" "$WAIT"; MODEL_SAW=$?
+verdict Q4 "the scripted model saw the answer: $(grep -o 'done: User has answered[^}]*' "$MODEL_LOG" | head -1 | cut -c1-160)" '(( MODEL_SAW == 0 ))'
+
+verdict Q5 "OpenCode sent the second Question to the ACP client" 'wait_for "acp_step_n $ACP3_DIR form 2" "$WAIT"'
+wait_for '[[ "$(pending_count)" == 1 ]]' "$WAIT"; PENDING_SEEN=$?
+QASK2=$(first_ask)
+verdict Q6 "hage pending shows the second Question ask (${QASK2:-none})" \
+  '(( PENDING_SEEN == 0 )) && [[ -n "$QASK2" && "$QASK2" != "$QASK1" ]]'
+echo "decline" > "$ACP3_DIR/form.2"
+verdict Q7 "the decline at OpenCode's dialog ended the ask in hage" '[[ -n "$QASK2" ]] && wait_for "ask_ended $QASK2" "$WAIT"'
+"$VH" hage show "$QASK2" > "$OUT/Q-show-declined.txt" 2>&1
+say "Q7: $(tr '\n' ' ' < "$OUT/Q-show-declined.txt" | cut -c1-400)"
+verdict Q8 "the declined ask ended as ended-elsewhere, ended by: dialog, result: not-run, by form.cancelled ($(grep '^ended-elsewhere:' "$OUT/Q-show-declined.txt"))" \
+  'grep -q "ended-elsewhere: cancelled at OpenCode.s own dialog" "$OUT/Q-show-declined.txt" && grep -q "ended by: dialog" "$OUT/Q-show-declined.txt" && grep -q "result: not-run" "$OUT/Q-show-declined.txt"'
+wait_for "acp_step $ACP3_DIR exit" 60 > /dev/null
 
 verdict S1 "the scripted model got hage's standing text in its system text" \
   'grep -q "\"seen\": \[\"$STANDING\"\]" "$MODEL_LOG"'
