@@ -4227,7 +4227,8 @@ in** hage.
   effort are refused; the first prompt is typed after the pane is ready, never put on argv).
   **Focus in Herdr** finds a pane hage opened by its pane id, until `hage web` restarts. Herdr's
   opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
-  is needed after a restart and for a pane hage did not open. The row warns when hage's own
+  is needed after a restart and for a pane hage did not open. When that row (or cursor's) is not
+  `ok`, the notice of a new pane says so: Herdr names no session for the agent. The row warns when hage's own
   `XDG_CONFIG_HOME` is not `~/.config`: OpenCode then does not read the plugin Herdr installs.
   **Move to Herdr** for opencode, three kinds. A session the shared service runs opens a second
   view in a pane (`opencode -s <id>`): nothing ends, your own TUI may stay open, and the pane
