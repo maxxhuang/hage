@@ -288,26 +288,26 @@ class OpencodeAdapter(AgentAdapter):
         return QUESTION_TOOL if origin == "created" else None
 
     def has_conversation(self, agent_session_id: str, transcript_path: str | None) -> bool:
-        return self._in_own_store(agent_session_id, transcript_path) is not False
+        return self._known_store(agent_session_id, transcript_path) != "user"
 
     def refuse_resume(
         self, agent_session_id: str, transcript_path: str | None, origin: Origin
     ) -> str | None:
-        """hage's folders see only hage's store. A session not known to be there yet is
-        decided by who made it: hage makes its sessions in its own store."""
-        own = self._in_own_store(agent_session_id, transcript_path)
-        if own or (own is None and origin == "created"):
+        store = self._known_store(agent_session_id, transcript_path)
+        if store == "hage" or (store is None and origin == "created"):
             return None
         return "is not in hage's OpenCode store, so hage cannot resume it"
 
-    def _in_own_store(self, agent_session_id: str, transcript_path: str | None) -> bool | None:
-        """From the row's path, else from what a listing or a start saw; None when neither
-        has. The daemon asks on its loop, so no store is opened here."""
-        own = str(self.home.store)
+    def _known_store(
+        self, agent_session_id: str, transcript_path: str | None
+    ) -> Literal["hage", "user"] | None:
+        """The daemon asks on its loop, so no store is opened here."""
+        path = self._where.get(agent_session_id)
         if transcript_path:
-            return split_member(transcript_path)[0] == own
-        where = self._where.get(agent_session_id)
-        return None if where is None else where == own
+            path = split_member(transcript_path)[0]
+        if path is None:
+            return None
+        return "hage" if path == str(self.home.store) else "user"
 
     def resume_argv(self, row: dict[str, Any]) -> list[str] | None:
         """`opencode -s` finds only a session of the user's store. Without `--standalone`, `-s`

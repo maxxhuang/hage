@@ -995,8 +995,7 @@ def test_only_a_session_outside_hages_store_has_a_terminal_command(stores):
     assert adapter.resume_argv(theirs) == ["opencode", "-s", "ses_theirs"]
 
 
-def opens_no_store(monkeypatch) -> None:
-    """The daemon asks whether a session resumes on its loop."""
+def forbid_store_reads_as_on_the_loop(monkeypatch) -> None:
     monkeypatch.setattr("hage.extensions.opencode.adapter.Store", None)
     monkeypatch.setattr("hage.extensions.opencode.adapter.holds_session", None)
 
@@ -1006,7 +1005,7 @@ def test_only_a_session_of_hages_store_is_resumed_once_a_listing_has_seen_it(sto
     stores.user.session("ses_theirs")
     adapter = stores.adapter
     list(adapter.inventory_sessions())
-    opens_no_store(monkeypatch)
+    forbid_store_reads_as_on_the_loop(monkeypatch)
     for origin in ("created", "foreign"):
         assert adapter.refuse_resume("ses_ours", None, origin) is None
         assert "hage cannot resume" in adapter.refuse_resume("ses_theirs", None, origin)
@@ -1018,7 +1017,7 @@ def test_a_rows_path_names_the_store_of_its_session(stores, monkeypatch):
     adapter = stores.adapter
     theirs = f"{stores.user.path}/ses_theirs"
     ours = f"{adapter.home.store}/ses_ours"
-    opens_no_store(monkeypatch)
+    forbid_store_reads_as_on_the_loop(monkeypatch)
     assert "hage cannot resume" in adapter.refuse_resume("ses_theirs", theirs, "created")
     assert not adapter.has_conversation("ses_theirs", theirs)
     assert adapter.refuse_resume("ses_ours", ours, "foreign") is None
@@ -1027,7 +1026,7 @@ def test_a_rows_path_names_the_store_of_its_session(stores, monkeypatch):
 
 def test_a_session_no_listing_has_seen_is_resumed_only_when_hage_created_it(stores, monkeypatch):
     adapter = stores.adapter
-    opens_no_store(monkeypatch)
+    forbid_store_reads_as_on_the_loop(monkeypatch)
     assert adapter.refuse_resume("ses_new", None, "created") is None
     assert "hage cannot resume" in adapter.refuse_resume("ses_new", None, "foreign")
 

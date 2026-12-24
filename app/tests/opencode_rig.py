@@ -77,8 +77,7 @@ class Rig:
             if proc.pid in started and str(self.root) in " ".join(proc.argv)
         ]
 
-    def hold(self, *agent_session_ids: str) -> None:
-        """Puts the sessions in hage's OpenCode store, as OpenCode would have written them."""
+    def put_in_hages_store(self, *agent_session_ids: str) -> None:
         store = self.adapter.home.store
         store.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(store)) as db:

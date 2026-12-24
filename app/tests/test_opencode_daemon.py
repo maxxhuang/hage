@@ -177,7 +177,7 @@ async def test_the_daemon_forks_a_session_that_goes_on_apart_from_its_parent(
         made = await new_session(paths, tmp_path, mode="default")
         parent = made["sessionId"]
         await call(paths, "session.prompt", {"sessionId": parent, "text": "the parent said this"})
-        rig.hold(made["agentSessionId"])
+        rig.put_in_hages_store(made["agentSessionId"])
         d._read_paths.clear()
 
         fork = await call(paths, "session.new", {"parent": parent, "start": "fork"})
@@ -208,7 +208,7 @@ async def test_the_daemon_refuses_to_fork_a_parent_that_runs_a_turn(
         made = await new_session(paths, tmp_path)
         sid = made["sessionId"]
         await call(paths, "session.prompt", {"sessionId": sid, "text": "hello"})
-        rig.hold(made["agentSessionId"])
+        rig.put_in_hages_store(made["agentSessionId"])
         d._read_paths.clear()
         turn = asyncio.create_task(
             call(paths, "session.prompt", {"sessionId": sid, "text": "hold"})
@@ -243,7 +243,7 @@ async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
     async with daemon_with(paths, adapter, rig) as d:
         made = await new_session(paths, tmp_path)
         await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hello"})
-        rig.hold(made["agentSessionId"])
+        rig.put_in_hages_store(made["agentSessionId"])
         d._read_paths.clear()
         rig.adapter._where.clear()
         looked_by.clear()
@@ -254,7 +254,6 @@ async def test_the_daemon_looks_up_a_forks_parent_store_off_its_loop(
 
 
 def users_session(rig: Rig, tmp_path: Path, agent_session_id: str = "ses_users") -> Db:
-    """A session of the user's own OpenCode store, which hage's folders cannot see."""
     (rig.root / "user").mkdir(parents=True, exist_ok=True)
     db = Db(rig.root / "user" / "opencode.db")
     db.session(agent_session_id, title="Mine", cwd=work_in(tmp_path), idle=int(time.time() * 1000))

@@ -461,7 +461,7 @@ async def test_a_resume_that_wants_the_replay_loads_the_session_and_marks_the_fr
 
 
 async def test_a_resume_of_a_session_the_process_does_not_know_is_refused(rig: Rig) -> None:
-    rig.hold("ses_missing")
+    rig.put_in_hages_store("ses_missing")
     with pytest.raises(OperationUnavailable, match="session not found"):
         await rig.adapter.resume_session(
             agent_session_id="ses_missing",
