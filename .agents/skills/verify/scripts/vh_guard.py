@@ -6,8 +6,11 @@ can still appear, and it can be a real conversation. A call that drives it adds 
 Usage:
   vh_guard.py cli <sessions.json> <asks.json> <arg>...   (`hage ls --json`, `hage pending --json`)
   vh_guard.py rpc <sessions.json> <asks.json> <method> <params-json>   (web `session.list`, `ask.pending`)
+  vh_guard.py processes   (only the process check below)
 The rpc check and an ask check read the instance's HOME from HV_HOME and its daemon's pid from
 HV_DAEMON_PID.
+With HV_ROOT set, every mode first checks the processes of the instance: none may use an OpenCode
+folder or a service port of the user.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -64,7 +68,8 @@ def process_home(pid: int) -> str | None:
     """The HOME of a process, from `ps eww`: its environment is printed after its argv."""
     try:
         out = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(pid)],
-                             capture_output=True, text=True, timeout=10).stdout
+                             capture_output=True, text=True, errors="replace",
+                             timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     homes = [t[len("HOME="):] for t in out.split() if t.startswith("HOME=")]
@@ -106,7 +111,149 @@ def check_ask(ask_id: str, asks: list[dict], sessions: list[dict], created: set[
     refuse(f"ask {ask_id} belongs to {sid}, a session this instance did not create")
 
 
+# The four folders OpenCode keeps its files in, with their default under HOME.
+OPENCODE_FOLDERS = {
+    "XDG_CONFIG_HOME": ".config",
+    "XDG_DATA_HOME": ".local/share",
+    "XDG_STATE_HOME": ".local/state",
+    "XDG_CACHE_HOME": ".cache",
+}
+# The port a user's `opencode serve --service` takes first.
+USER_SERVICE_PORT = 49374
+ENV_TOKEN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+
+
+def ps_lines(with_env: bool) -> dict[int, str]:
+    cmd = ["ps", *(["eww"] if with_env else []), "-ww", "-A", "-o", "pid=,command="]
+    try:
+        run = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        refuse(f"the process table could not be read ({type(e).__name__}), so the check could not run")
+    if run.returncode != 0:
+        refuse(f"`ps -A` exited {run.returncode}, so the process check could not run")
+    lines: dict[int, str] = {}
+    for line in run.stdout.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if pid.isdigit():
+            lines[int(pid)] = command.lstrip()
+    return lines
+
+
+def read_processes() -> list[tuple[int, list[str], dict[str, str]]]:
+    """Every process as (pid, argv tokens, env). `ps eww` prints the environment after the argv, so
+    a second read without `e` gives the argv alone; the env is what follows it. A process that
+    changed between the reads is skipped: the next call sees it."""
+    with_env = ps_lines(with_env=True)
+    plain = ps_lines(with_env=False)
+    procs = []
+    for pid, argv in plain.items():
+        full = with_env.get(pid)
+        if full is None or not argv or not full.startswith(argv):
+            continue
+        rest = full[len(argv):]
+        if rest and not rest[0].isspace():
+            continue
+        env: dict[str, str] = {}
+        for token in rest.split():
+            m = ENV_TOKEN.match(token)
+            if m:
+                env[m.group(1)] = m.group(2)
+        procs.append((pid, argv.split(), env))
+    return procs
+
+
+def inside(path: str, root: str) -> bool:
+    real = os.path.realpath(path)
+    return real == root or real.startswith(root + os.sep)
+
+
+def is_instance(env: dict[str, str], root: str) -> bool:
+    names = ("HOME", "HAGE_HOME", *OPENCODE_FOLDERS)
+    return any(env.get(n) and inside(env[n], root) for n in names)
+
+
+def lsof(args: list[str]) -> str:
+    """lsof exits 1 when it finds nothing."""
+    try:
+        run = subprocess.run(["lsof", "-nP", *args], capture_output=True, text=True,
+                             errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        refuse(f"lsof failed ({type(e).__name__}), so the port check could not run")
+    if run.returncode not in (0, 1):
+        refuse(f"lsof exited {run.returncode}, so the port check could not run")
+    return run.stdout
+
+
+def port_of(end: str) -> int | None:
+    port = end.rsplit(":", 1)[-1]
+    return int(port) if port.isdigit() else None
+
+
+def listen_ports(pids: list[int]) -> set[int]:
+    if not pids:
+        return set()
+    out = lsof(["-a", "-iTCP", "-sTCP:LISTEN", "-p", ",".join(map(str, pids)), "-F", "n"])
+    return {p for line in out.splitlines() if line.startswith("n")
+            if (p := port_of(line[1:])) is not None}
+
+
+def instance_sockets(pids: list[int]) -> tuple[set[int], set[int]]:
+    """(local ports of the listening sockets, remote ports of the connected ones)."""
+    listening: set[int] = set()
+    remote: set[int] = set()
+    if not pids:
+        return listening, remote
+    out = lsof(["-a", "-iTCP", "-p", ",".join(map(str, pids)), "-F", "n"])
+    for line in out.splitlines():
+        if not line.startswith("n"):
+            continue
+        local, arrow, far = line[1:].partition("->")
+        port = port_of(far if arrow else local)
+        if port is not None:
+            (remote if arrow else listening).add(port)
+    return listening, remote
+
+
+def foreign_listener_of_default_port(instance_pids: set[int]) -> bool:
+    out = lsof(["-iTCP:%d" % USER_SERVICE_PORT, "-sTCP:LISTEN", "-F", "p"])
+    pids = {int(line[1:]) for line in out.splitlines() if line[1:].isdigit() and line[0] == "p"}
+    return bool(pids - instance_pids)
+
+
+def check_processes(root: str) -> None:
+    """Refuse when a process of the instance can use the user's OpenCode folders or service."""
+    root = os.path.realpath(root)
+    procs = read_processes()
+    ours = [(pid, env) for pid, _, env in procs if is_instance(env, root)]
+    for pid, env in ours:
+        for var, default in OPENCODE_FOLDERS.items():
+            folder = env.get(var) or (os.path.join(env["HOME"], default) if env.get("HOME") else None)
+            if folder is None:
+                refuse(f"process {pid} has neither {var} nor HOME, so its OpenCode folder is unknown")
+            if not inside(folder, root):
+                refuse(f"process {pid} uses {folder} for {var}, outside the instance {root}")
+    foreign_services = [pid for pid, argv, env in procs
+                        if "serve" in argv and "--service" in argv and not is_instance(env, root)]
+    service_ports = listen_ports(foreign_services)
+    instance_pids = [pid for pid, _ in ours]
+    listening, remote = instance_sockets(instance_pids)
+    used = listening & (service_ports | {USER_SERVICE_PORT})
+    # The default port is in the ephemeral range: as a remote port it counts only when a
+    # process outside the instance listens on it.
+    if USER_SERVICE_PORT in remote and foreign_listener_of_default_port(set(instance_pids)):
+        service_ports.add(USER_SERVICE_PORT)
+    used |= remote & service_ports
+    if used:
+        refuse(f"a process of the instance uses port {min(used)} of the user's OpenCode service")
+
+
 def main() -> None:
+    if os.environ.get("HV_ROOT"):
+        check_processes(os.environ["HV_ROOT"])
+    if sys.argv[1:2] == ["processes"]:
+        if not os.environ.get("HV_ROOT"):
+            refuse("HV_ROOT is not set, so the process check could not run")
+        return
     mode, sessions_file, asks_file, *rest = sys.argv[1:]
     sessions = load(sessions_file, "sessions")
     asks = load(asks_file, "asks")
