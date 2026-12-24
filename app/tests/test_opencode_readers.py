@@ -161,7 +161,9 @@ def test_a_pick_and_a_model_call_of_the_same_skill_in_a_turn_are_one_human_use(d
     db.session(SID)
     pick(db, "u1", "/probe-skill go", [named("probe-skill")], T0 + 10_000)
     turn(db, 1, None, call("skill", {"id": "probe-skill"}, "c1"))
-    assert [(u["name"], u["origin"], u["turn"]) for u in skills(db)] == [("probe-skill", "human", 0)]
+    assert [(u["name"], u["origin"], u["turn"]) for u in skills(db)] == [
+        ("probe-skill", "human", 0)
+    ]
 
 
 def test_a_skills_value_that_is_not_a_list_or_an_entry_with_no_id_gives_nothing(db):
@@ -271,14 +273,14 @@ def test_a_session_with_no_model_anywhere_reports_nothing(db):
     assert reported(db) is None
 
 
-def test_a_store_with_no_model_column_reports_nothing_and_still_warns_of_a_real_break(
-    db, caplog
-):
+def test_a_store_with_no_model_column_reports_nothing_and_still_warns_of_a_real_break(db, caplog):
     db.session(SID)
     turn(db, 1, "go", call("todowrite", todos(("a", "pending")), "c1"))
     db.db.execute("alter table session_v2 drop column model")
     adapter = adapter_of(db)
-    assert newest_reported_in(adapter.records_backwards(path_of(db)), adapter.reported_model) is None
+    assert (
+        newest_reported_in(adapter.records_backwards(path_of(db)), adapter.reported_model) is None
+    )
     assert "not read" not in caplog.text
     db.db.execute("update session_part set data = 'not json'")
     assert adapter.plan(path_of(db), SID) is None
