@@ -771,10 +771,11 @@ hage name <session> docs-refresh       # set the name of that session (as before
   hage session". A codex pane does not get them: codex's TUI runs its commands in the
   shared daemon, which keeps the environment of the TUI that started it; there
   `CODEX_THREAD_ID` finds the session. An opencode pane does not get them either: hage
-  starts or resumes it with no `HAGE_*` variable. A default-mode pane gives its environment
-  to the user's shared OpenCode service (to the session's tools, and to the service itself when
-  the pane starts it), so a `HAGE_*` variable could reach other sessions of that service. There
-  `OPENCODE_SESSION_ID`, which OpenCode sets in its shell tool, finds the session.
+  starts or resumes it with no `HAGE_*` variable. A pane without `--standalone` gives its
+  environment to the user's shared OpenCode service (to the session's tools, and to the service
+  itself when the pane starts it), so a `HAGE_*` variable could reach other sessions of that
+  service (inferred). There `OPENCODE_SESSION_ID`, which OpenCode sets in its shell tool
+  (measured outside a pane), finds the session.
 - **Other terminals**: a session in iTerm, in Terminal.app or in no terminal host (a session
   that hage did not start, then found or adopted) has no `HAGE_SESSION_ID`. The parent
   processes find the session.
@@ -5373,13 +5374,12 @@ The page also acts:
   opencode subagents can all start jobs, and hage reads each one from the subagent's own file
   (opencode: from the child session's rows in the store). A job shows one time only: a codex
   subagent's thread is no session (an older hage could store one as a session; such a row lists
-  no jobs, as its parent lists them). claude
-  stops a subagent's job when the subagent gives its final response and records no end, so
-  such a job is `stopped` at the subagent's end, with a note that says why. `hage jobs
-  <id>` prints the same, one line per job (`(exit N)` after a code other than 0,
-  `(in subagent <name>)` after a subagent's job). claude has a reader: a Bash call with
-  `run_in_background`, or one claude moved to the background after its timeout (120 s by
-  default) or to let a message in; the end is claude's task notification (`completed`,
+  no jobs, as its parent lists them). claude stops a subagent's job when the subagent gives its
+  final response and records no end, so such a job is `stopped` at the subagent's end, with a
+  note that says why. `hage jobs <id>` prints the same, one line per job (`(exit N)` after a
+  code other than 0, `(in subagent <name>)` after a subagent's job). claude has a reader: a Bash
+  call with `run_in_background`, or one claude moved to the background after its timeout (120 s
+  by default) or to let a message in; the end is claude's task notification (`completed`,
   `failed`, `killed` at its time limit: 30 min for a moved command) or a `TaskStop` on the job.
   A claude `Monitor` watch is a job too, labelled by its description, and it runs through its
   events: it ends when its command ends (`done`, or `failed` with its code), at its time limit
