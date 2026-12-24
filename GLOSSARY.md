@@ -618,12 +618,12 @@ An **agent schedule** is one an agent keeps itself (a loop, a cron task, a wakeu
 automation). hage shows it next to the schedules it keeps, but does not own it: it reads it from
 the session's own record and does not pause, run or delete it. It can ask the agent to cancel one,
 with a prompt to a live session hage drives (**cancel asked** until the agent's turn ends; the
-schedule ends when its record shows the cancel). An agent schedule is **active**, **paused**
-(an OpenCode automation that was paused: it keeps its row and does not fire, and it can still be
-asked to cancel in a live session), **asleep** (its
-session is not live, and the agent brings it back if the session is resumed; an OpenCode
-automation stays in OpenCode's store, where any OpenCode that uses the store fires it) or
-**ended** (cancelled, expired, finished, or gone with its session).
+schedule ends when its record shows the cancel). An agent schedule is **active**, **paused** (an
+OpenCode automation that was paused: it keeps its row and does not fire, and it can still be asked
+to cancel in a live session), **asleep** (its session is not live, and the agent brings it back if
+the session is resumed) or **ended** (cancelled, expired, finished, or gone with its session). An
+asleep OpenCode automation stays in OpenCode's store, where any OpenCode that uses the store fires
+it.
 
 A **scheduled prompt** is a prompt a clock fired, not the human: from a schedule or from an agent
 schedule.
