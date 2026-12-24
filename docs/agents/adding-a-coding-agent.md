@@ -1816,10 +1816,10 @@ and `hage_plugin.ts`, in OpenCode's `plugins/` folder; walked on v2.6.6, 2026-12
 [opencode-plugins](../research/opencode-plugins.md)) and its plan, skill uses and reported model
 (#1087, `extensions/opencode/readers.py`, v2.6.6) and its subagents and background jobs (#1088,
 `extensions/opencode/subagents.py`, v2.6.6) and its schedules (#1089, `extensions/opencode/schedules.py`,
-v2.6.6): its column is built (also its `vh` isolation and real Question walk, #1090, and its Herdr pane
-start and Move to Herdr, #1021). The one cell that does not have it, "Live delivery into a session hage
-does not drive", is out of scope (map #990: driving the user's shared service over its HTTP API). The rows "Real-agent tests"
-and "Tested with" hold its test runs and versions. The walks
+v2.6.6), its `vh` isolation and real Question walk (#1090) and its Herdr pane start and Move to
+Herdr (#1021): its column is built. One cell, "Live delivery into a session hage does not drive", is
+out of scope (map #990: hage does not drive the user's shared service over its HTTP API). The rows
+"Real-agent tests" and "Tested with" hold its test runs and versions. The walks
 [#790](https://github.com/maxxhuang/hage/issues/790) and
 [#818](https://github.com/maxxhuang/hage/issues/818) are closed; the map
 [#780](https://github.com/maxxhuang/hage/issues/780) is still open.

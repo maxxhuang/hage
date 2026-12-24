@@ -189,7 +189,13 @@ access. The points below say what hage protects, and what it stores, opens and r
   which a later OpenCode can change. The standing text is in a file of mode 0600, named for the hage
   session, in `<hage home>/opencode/standing/`. The config's `instructions` names it. hage writes it
   at each process start and removes it when the process ends. The doctor tells whether hage's store has a sign-in by a read-only SQLite query that
-  reads no credential value. OpenCode's shared service keeps its server password in `$XDG_STATE_HOME/opencode/service.json` (mode 0600), and `opencode service set` writes a `service.json` with a password under `$XDG_CONFIG_HOME/opencode`. hage never reads either file and never joins or drives the shared service. Each `opencode acp` that hage starts runs its own private server (OpenCode gives it a random password in `OPENCODE_PASSWORD`), in hage's own folders. The `claude-agent` provider runs your `claude` with your Claude Code
+  reads no credential value. OpenCode's shared service keeps its server password in
+  `$XDG_STATE_HOME/opencode/service.json` (mode 0600), and `opencode service set` writes another
+  `service.json`, with a password, in `$XDG_CONFIG_HOME/opencode`. hage never reads either file and
+  never sends a request to the shared service. Each `opencode acp` that hage starts runs its own
+  private server, with a random password that OpenCode makes, in hage's own folders. The
+  `opencode -s <id>` that hage runs in a Herdr pane, or offers to reopen a session, is OpenCode's
+  own TUI: it uses the shared service as it does when you run it. The `claude-agent` provider runs your `claude` with your Claude Code
   sign-in, and Claude Code writes its own transcripts under `~/.claude/projects/` (measured).
 - **OpenCode processes.** Each `opencode acp` starts its own server, the provider's process and a
   pty daemon. A stop first sends `session/cancel` when a turn runs and waits up to 10 s for the
