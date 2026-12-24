@@ -46,7 +46,7 @@ QUOTA = re.compile(
 # (agent, surface) → the driver that runs it. An adapter that declares a surface with no
 # entry here fails `test_ask_surfaces.py` in the default run.
 DRIVERS: dict[tuple[str, str], str] = {
-    ("claude", "H"): "claude TUI in tmux, hook entries in a --settings file",
+    ("claude", "H"): "claude TUI in tmux under a scratch HOME, hook entries in a --settings file",
     ("claude", "A"): "claude-agent-acp through the test daemon",
     ("omp", "A"): "omp acp through the test daemon",
     ("omp", "O"): "omp TUI in tmux, --no-extensions -e <this home's extension>",
@@ -78,6 +78,20 @@ DRIVERS: dict[tuple[str, str], str] = {
     " config folder; the row is the done check opencode_plugin.sh, no automated row",
     ("opencode", "N"): "opencode TUI in tmux, no hage plugin; no automated row",
 }
+
+CLAUDE_TUI = ("claude", "--setting-sources", "project", "--model", "haiku")
+
+
+def claude_tui_command(
+    run_home: Path, settings: Path, mode: str, prompt: str
+) -> tuple[list[str], dict[str, str]]:
+    """The argv and env of the test claude TUI. Its HOME is a scratch folder under the run, and
+    the Keychains link keeps the sign-in (as `cursor_home` does). Only this process gets it."""
+    home = run_home / "claude-home"
+    (home / "Library").mkdir(parents=True)
+    (home / "Library" / "Keychains").symlink_to(Path(os.path.expanduser("~/Library/Keychains")))
+    argv = [*CLAUDE_TUI, "--settings", str(settings), "--permission-mode", mode, prompt]
+    return argv, {"HOME": str(home)}
 
 
 # -- processes ------------------------------------------------------------------
@@ -380,9 +394,23 @@ def agent_versions() -> dict[str, str]:
 # -- the live daemon --------------------------------------------------------------
 
 
-# The work folders this run made. The live daemon adopts the test agents' sessions as
-# foreign rows (they write to the real ~/.claude, ~/.omp, ~/.pi); those rows are forgotten.
+# The work folders this run made. The live daemon adopts the test omp and pi sessions as
+# foreign rows (they write to the real ~/.omp and ~/.pi); those rows are forgotten.
 WORKDIRS: list[Path] = []
+# omp and pi keep their login in their agent dir, so they cannot run under a scratch HOME.
+FORGET_AGENTS = ("omp", "pi")
+
+
+async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
+    rows = (await client.call("session.list", {"tempCwd": "show"}))["sessions"]
+    prefixes = [str(root) for root in roots]
+    forgotten = []
+    for r in rows:
+        cwd = r.get("cwd") or ""
+        if r.get("agent") in FORGET_AGENTS and any(cwd.startswith(p) for p in prefixes):
+            await client.call("session.forget", {"sessionId": r["sessionId"]})
+            forgotten.append(r["sessionId"])
+    return forgotten
 
 
 async def forget_in_live_daemon() -> list[str]:
@@ -396,17 +424,10 @@ async def forget_in_live_daemon() -> list[str]:
         client = await Client.connect(live)
     except OSError:
         return []
-    forgotten = []
     try:
-        rows = (await client.call("session.list", {"tempCwd": "show"}))["sessions"]
-        roots = [str(w) for w in WORKDIRS]
-        for r in rows:
-            if any((r.get("cwd") or "").startswith(root) for root in roots):
-                await client.call("session.forget", {"sessionId": r["sessionId"]})
-                forgotten.append(r["sessionId"])
+        return await forget_test_rows(client, WORKDIRS)
     finally:
         await client.close()
-    return forgotten
 
 
 def new_workdir(name: str) -> Path:

@@ -125,8 +125,10 @@ These tests start real agents, and an agent can go out of its directory. So:
   and its hook install, uninstall and status touch only its own entry, never the live one.
 - A session a test daemon creates (surface A) is claimed in the shared ledger
   `~/.local/state/hage`, so a live daemon with this change does not adopt it (#130). A session a
-  test starts in tmux (H, O, N, P) is not created by a daemon, so the live daemon still adopts it
-  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets it after a run.
+  test starts in tmux (O, N, P) is not created by a daemon, so the live daemon still adopts it
+  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets the omp and pi
+  ones after a run. A claude TUI (H) runs under a scratch HOME, so the live daemon does not see
+  its transcript.
 - Each process that a test starts is stopped by its exact pid at the end of the test. The
   children of a killed agent are recorded before the kill.
 - `hage hook install` runs in the daemon, not in the CLI. To keep a test entry out of
@@ -194,10 +196,14 @@ HGAT_DEBUG=1 uv run pytest -q -s -m ask_lifecycle -k S6_H   # print the agent's 
 
 What it touches outside its temp folders:
 
-- claude (H): nothing. The hook entries are in a settings file passed with
-  `--setting-sources project --settings`; claude-agent-acp (A) gets the session option
-  `settingSources: ["project", "local"]`, so the live hage hook in `~/.claude/settings.json` does
-  not see the test's asks. Managed settings (org hooks, rules) still apply.
+- claude (H): its TUI runs with `HOME` set to `claude-home` under the test home (only that tmux
+  process gets it). That folder links the real `~/Library/Keychains`, so the sign-in works; no
+  other file is copied from the real HOME, and the TUI reads and writes no real `~/.claude`. The
+  hook entries are in a settings file passed with `--setting-sources project --settings`.
+  claude-agent-acp (A) runs under the real HOME (the test daemon's spawn passes no HOME); it gets
+  the session option `settingSources: ["project", "local"]`, so the live hage hook in
+  `~/.claude/settings.json` does not see the test's asks, and its session is in the ledger.
+  Managed settings (org hooks, rules) still apply.
 - omp (O, N): nothing. `--no-extensions -e <the test home's extension>`.
 - agy (P): agy reads only `~/.gemini/config/hooks.json`. The test adds the group
   `hage <test home>`, removes it at the end, and deletes the two backups its own install and
@@ -211,8 +217,12 @@ What it touches outside its temp folders:
   the real agy log under `~/.gemini/antigravity-cli/log/` and changes nothing there.
 - `~/.local/state/hage/<agent>/<agent session id>`: one file per session a test daemon creates.
   It stays, so the live daemon never adopts that session. Unit tests write a temp ledger.
-- The live daemon: at the end of a run the suite forgets (`session.forget`) the rows the live
-  daemon adopted from the test's work folders, and prints their ids. `hage unforget` undoes it.
+- The live daemon: at the end of a run the suite forgets (`session.forget`) the omp and pi rows
+  (`FORGET_AGENTS` in `tests/ask_lifecycle.py`) that the live daemon adopted from the test's work
+  folders, and prints their ids. `hage unforget` undoes it. Only omp and pi are forgotten: their
+  login lives in their agent dir (omp `agent.db`, pi `auth.json`), so they cannot run under a
+  scratch HOME without a secret copy or a new login. claude is not forgotten because its TUI
+  runs under a scratch HOME.
 - Each test has its own tmux server (`tmux -L hgat-<name>-<pid>`); every process in its tree is
   stopped by exact pid.
 
