@@ -7934,6 +7934,9 @@ class Daemon:
         read_paths = await asyncio.to_thread(
             lambda: {r.session_id: self._read_path(r) for r in rows}
         )
+        take_over = await asyncio.to_thread(
+            lambda: {r.session_id: self._takes_over(r, on_disk) for r in rows}
+        )
         sessions = [
             {
                 "sessionId": r.session_id,
@@ -7963,7 +7966,7 @@ class Daemon:
                 "readable": bool(read_paths[r.session_id]),
                 "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
                 "notResumableReason": why and why[0],
-                "takeOver": self._takes_over(r, on_disk),
+                "takeOver": take_over[r.session_id],
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
