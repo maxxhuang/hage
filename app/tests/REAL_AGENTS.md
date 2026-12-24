@@ -30,7 +30,10 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
   has a module with real-agent tests that failed to collect or skipped whole, or runs on xdist
   workers (`-n`) writes nothing: it cannot tell which real-agent tests it left out. So skip each
   real-agent test, not its whole module. A test counts for each agent it names in its
-  parameter id or as a word of its name (`omps` counts for omp).
+  parameter id or as a word of its name (`omps` counts for omp). A real-agent test that names
+  no agent fails the run when it is collected, selected or not, so the default run fails too.
+  Mark a test with the literal `pytest.mark.real_agent`: `test_tested_with.py` forbids building
+  a marker from a name.
 - Each step has a deadline (`START_LIMIT`, `TURN_LIMIT`, `ASK_LIMIT`, `EXIT_LIMIT`). A
   binary that does not answer fails the test with its name. It does not hang.
 - The tests use model usage. claude runs with `model=haiku`. omp and pi run with
