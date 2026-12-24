@@ -587,6 +587,59 @@ async def test_daemon_stop_signals_the_pid_from_ping_when_update_status_never_an
     assert code == 0, capsys.readouterr().err
 
 
+async def test_daemon_stop_is_refused_when_the_daemon_never_answers_the_caller_check(
+    paths, monkeypatch, capsys
+):
+    signalled = []
+    answers = {
+        "daemon.ping": {"pid": 4242},
+        "agent.sessionEnv": {"names": []},
+        "update.status": {"supervisor": None},
+    }
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] != "control.daemon":
+                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+                await writer.drain()
+
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: signalled.append(pid))
+    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        server.close()
+    assert code == 1
+    assert "does not answer the caller check" in capsys.readouterr().err
+    assert signalled == []
+    assert not paths.stopped_marker.exists()
+
+
+async def test_daemon_start_is_refused_when_the_daemon_never_answers_the_caller_check(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    answers = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] != "control.daemon":
+                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+                await writer.drain()
+
+    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    assert code == 1
+    assert "does not answer the caller check" in capsys.readouterr().err
+    assert fake_launch_agent.calls() == []
+
+
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):
     async with running_daemon(paths, adapter):
         await _main(["--home", str(paths.home), "daemon", "status", "--json"])
