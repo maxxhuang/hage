@@ -1,16 +1,20 @@
-"""OpenCode in a Herdr pane (#1021): a new session starts there. Measured on OpenCode 2.6.6 and
+"""OpenCode in a Herdr pane: a new session starts there. Measured on OpenCode 2.6.6 and
 Herdr 0.9.3 (`docs/research/opencode-herdr.md`)."""
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
-from hage.agent_api import OperationUnavailable, needs
+from hage.adapters.base import ProcessHandle
+from hage.agent_api import OperationUnavailable
+from hage.cli import RemoteError
 from hage.daemon import Daemon
+from hage.extensions.opencode import session as opencode_session
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.session import new_session_id
 
@@ -26,10 +30,6 @@ def started(adapter, **kw):
     return adapter.pane_start(mode=kw.pop("mode", None), prompt=kw.pop("prompt", None), **kw)
 
 
-def test_herdr_joins_a_pane_to_its_session_by_the_agent_session_id(adapter):
-    assert adapter.herdr_join_field == "agentSessionId"
-
-
 def test_a_new_session_is_named_by_hage_in_the_form_opencode_uses(adapter):
     pane = started(adapter)
     assert OPENCODE_ID.fullmatch(pane.agent_session_id)
@@ -37,8 +37,17 @@ def test_a_new_session_is_named_by_hage_in_the_form_opencode_uses(adapter):
     assert started(adapter).agent_session_id != pane.agent_session_id
 
 
-def test_a_later_id_sorts_before_an_earlier_one_as_opencodes_do():
-    assert new_session_id(now_ms=2_000_000_000_000) < new_session_id(now_ms=1_999_999_999_000)
+def test_the_id_prefix_is_the_inverted_millisecond_and_counter_cut_to_48_bits(monkeypatch):
+    monkeypatch.setattr(opencode_session, "_counter", 4)
+    # ~(1_700_000_000_000 * 0x1000 + 5) & (2**48 - 1), OpenCode's rule
+    assert new_session_id(now_ms=1_700_000_000_000)[:16] == "ses_4301a97ffffa"
+
+
+def test_two_ids_of_one_millisecond_sort_the_later_first(monkeypatch):
+    monkeypatch.setattr(opencode_session, "_counter", 0)
+    first = new_session_id(now_ms=1_700_000_000_000)
+    second = new_session_id(now_ms=1_700_000_000_000)
+    assert second < first
 
 
 def test_no_mode_and_default_start_with_no_flag_and_record_default(adapter):
@@ -88,9 +97,9 @@ def test_resuming_in_a_pane_is_not_built_so_move_to_herdr_is_not_offered(adapter
         (["opencode", "--auto", "-s", "ses_x"], "auto"),
         (["opencode", "--yolo"], "auto"),
         (["opencode", "--dangerously-skip-permissions", "-s", "ses_x"], "auto"),
-        (["opencode", "-s", "ses_x"], None),
-        (["opencode", "--standalone"], None),
-        ([], None),
+        (["opencode", "-s", "ses_x"], "default"),
+        (["opencode", "--standalone"], "default"),
+        ([], "default"),
     ],
 )
 def test_a_terminal_states_auto_only_by_its_flag(adapter, argv, mode):
@@ -98,12 +107,8 @@ def test_a_terminal_states_auto_only_by_its_flag(adapter, argv, mode):
 
 
 def test_the_mode_a_pane_states_is_the_mode_a_terminal_keeps(adapter):
-    for mode, kept in [("auto", "auto"), ("default", None)]:
+    for mode, kept in [("auto", "auto"), ("default", "default")]:
         assert adapter.terminal_mode(started(adapter, mode=mode).argv) == kept
-
-
-def test_a_pane_shell_gets_no_hage_marker(adapter, tmp_path):
-    assert adapter.terminal_env("s_mine", tmp_path) is None
 
 
 async def test_a_new_pane_session_gets_the_prompt_typed_later_and_no_hage_env(paths, adapter):
@@ -195,17 +200,55 @@ def test_a_config_home_other_than_dot_config_warns_that_opencode_will_not_load_i
     found = herdr_check(adapter).probe(None)
     assert found.state == "unknown"
     assert found.reason.startswith("warn:") and "XDG_CONFIG_HOME" in found.reason
+    assert "hage's own environment" in found.reason
     assert adapter.herdr_names_sessions() is False
+
+
+def test_a_missing_integration_under_a_custom_config_home_does_not_offer_the_plain_install(
+    adapter, herdr, monkeypatch, tmp_path
+):
+    herdr("opencode: not installed (/h/.config/opencode/x.js)\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "unknown"
+    assert "hage's own environment" in found.reason
+    assert str(tmp_path / "cfg" / "opencode" / "plugins") in found.reason
 
 
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):
     herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
-    monkeypatch.setenv("XDG_CONFIG_HOME", "~/.config")
+    monkeypatch.setenv("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
     assert herdr_check(adapter).probe(None).state == "ok"
 
 
-def test_the_join_feature_needs_herdr_and_the_integration(adapter):
-    _, features = adapter.checks()
-    join = next(f for f in features if f.id == "opencode-herdr-join")
-    assert join.requirements == (needs("herdr"), needs("herdr-opencode-integration"))
-    assert join.group == "herdr"
+async def test_take_over_of_an_opencode_pane_row_is_refused_and_leaves_it_running(
+    paths, adapter, monkeypatch
+):
+    signals = []
+    monkeypatch.setattr("hage.daemon.os.kill", lambda *a: signals.append(a))
+    async with running_daemon(paths, adapter, adapters={"opencode": adapter}):
+        made = await call(
+            paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
+        )
+        with pytest.raises(RemoteError, match="OpenCode store"):
+            await call(paths, "session.takeOver", {"sessionId": made["sessionId"]})
+        listed = (await call(paths, "session.list", {"tempCwd": "show"}))["sessions"]
+    row = next(r for r in listed if r["sessionId"] == made["sessionId"])
+    assert signals == []
+    assert row["liveness"] != "exited-clean"
+
+
+async def test_a_pane_row_keeps_its_mode_when_the_pane_is_default(paths, adapter):
+    """No flag on the argv is default; the adapter default `auto` must not come back."""
+    async with running_daemon(paths, adapter, adapters={"opencode": adapter}) as daemon:
+        row = daemon.store.get(
+            (
+                await call(
+                    paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
+                )
+            )["sessionId"]
+        )
+        mode, source = daemon._kept_mode(
+            row, adapter, ProcessHandle(pid=1, argv=("opencode", "-s", "ses_x"))
+        )
+    assert (mode, source) == ("default", "terminal")

@@ -133,10 +133,11 @@ PLUGIN = Feature(
 HERDR_INTEGRATION = "herdr-opencode-integration"
 HERDR_JOIN = Feature(
     "opencode-herdr-join",
-    "Focus in Herdr finds an OpenCode session that starts in a Herdr pane",
+    "Focus in Herdr finds an OpenCode pane after hage web restarts, or one hage did not open",
     "optional",
     "herdr",
-    "Focus in Herdr cannot find an OpenCode session that starts in a Herdr pane",
+    "after hage web restarts, Focus in Herdr cannot find an OpenCode pane, or one hage did not"
+    " open (a pane hage opened is found by its pane id until then)",
     (needs("herdr"), needs(HERDR_INTEGRATION)),
 )
 VERSION = Feature(
@@ -365,7 +366,7 @@ class OpencodeAdapter(AgentAdapter):
     ) -> PaneStart:
         """A new session in the user's folders, in default mode (the shared service runs it).
         hage chooses the id: `-s` makes the row with it at the first prompt. The first prompt is
-        typed later (`pane_prompt_on_argv`). A resume is not built (#1021)."""
+        typed later (`pane_prompt_on_argv`)."""
         if resume is not None:
             raise OperationUnavailable("hage cannot open an OpenCode session in a Herdr pane yet")
         name = mode or "default"
@@ -391,7 +392,7 @@ class OpencodeAdapter(AgentAdapter):
 
     def terminal_mode(self, argv: Sequence[str]) -> str | None:
         """`plan` and the model come from config, not argv."""
-        return "auto" if any(word in AUTO_FLAGS for word in argv) else None
+        return "auto" if any(word in AUTO_FLAGS for word in argv) else "default"
 
     def recognize_process(self, handle: ProcessHandle) -> Discovered | None:
         return next(iter(self.recognize_processes(handle)), None)
@@ -911,7 +912,20 @@ class OpencodeAdapter(AgentAdapter):
         line = next((x for x in done.stdout.splitlines() if x.startswith("opencode:")), None)
         if line is None:
             return Found("unknown", looked_for, reason="it lists no opencode row")
+        config_home = os.environ.get("XDG_CONFIG_HOME")
+        custom = bool(config_home) and not _same_folder(config_home, "~/.config")
+        own = f"warn: XDG_CONFIG_HOME is {config_home} in hage's own environment (not your terminal's)"
         if "not installed" in line:
+            if custom:
+                return Found(
+                    "unknown",
+                    looked_for,
+                    reason=(
+                        f"{own}. Herdr installs into ~/.config/opencode, which OpenCode does not"
+                        f" read with that value: place Herdr's plugin file in"
+                        f" {config_home}/opencode/plugins, or run OpenCode with XDG_CONFIG_HOME unset"
+                    ),
+                )
             return Found("missing", looked_for, reason="not installed")
         if stale := OUTDATED_PLUGIN.search(line):
             installed, current = stale.groups()
@@ -922,14 +936,13 @@ class OpencodeAdapter(AgentAdapter):
             )
         if not line.startswith("opencode: current"):
             return Found("broken", looked_for, reason=line.removeprefix("opencode: "))
-        config_home = os.environ.get("XDG_CONFIG_HOME")
-        if config_home and not same_folder(config_home, "~/.config"):
+        if custom:
             return Found(
                 "unknown",
                 looked_for,
                 reason=(
-                    f"warn: XDG_CONFIG_HOME is {config_home}, so OpenCode does not read the plugin"
-                    " Herdr installed in ~/.config/opencode"
+                    f"{own}, so an OpenCode that runs with it does not read the plugin Herdr"
+                    " installed in ~/.config/opencode"
                 ),
             )
         return Found("ok", looked_for, "installed")
@@ -991,7 +1004,7 @@ class OpencodeAdapter(AgentAdapter):
         )
 
 
-def same_folder(path: str, other: str) -> bool:
+def _same_folder(path: str, other: str) -> bool:
     return os.path.realpath(os.path.expanduser(path)) == os.path.realpath(os.path.expanduser(other))
 
 
