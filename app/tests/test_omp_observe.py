@@ -296,7 +296,6 @@ async def test_omp_going_away_ends_its_open_wait_at_once(paths, adapter) -> None
         assert "omp process ended" in shown["note"]
 
 
-
 async def test_a_replaced_hold_still_ends_the_waits_of_its_process_once_its_replacement_left(
     paths, adapter
 ) -> None:
@@ -317,6 +316,7 @@ async def test_a_replaced_hold_still_ends_the_waits_of_its_process_once_its_repl
         await until(gone)
         shown = await ended(paths, ask["askId"])
         assert "omp process ended" in shown["note"]
+
 
 # -- the real extension, under bun --------------------------------------------
 
