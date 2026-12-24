@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The #1087 done check: does hage read an OpenCode session's plan, skill uses and reported model
+# The #1087 and #1093 done check: does hage read an OpenCode session's plan, skill uses and reported model
 # from OpenCode's store, with a real OpenCode in an isolated vh instance and a scripted local
 # model? See ../features/opencode.md.
 #
@@ -11,10 +11,10 @@
 #   instance is left over at the end.
 #
 # The OpenCode processes get the instance HOME and XDG folders (env -i), so the store is the one
-# the vh daemon reads. Each turn is one `opencode run --standalone --auto` (a private server, no
-# service, so no port of the user's). The model is opencode_fakemodel.py. The script stops only the
-# pids it recorded (with the descendants it saw) and reports any other process of the instance as
-# left over.
+# the vh daemon reads. Turn A is one `opencode run --standalone --auto` (a private server, no
+# service, so no port of the user's); part B runs a private `opencode serve` on a free local
+# port. The model is opencode_fakemodel.py. The script stops only the pids it recorded (with the
+# descendants it saw) and reports any other process of the instance as left over.
 set -uo pipefail
 
 usage() { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -186,7 +186,7 @@ cat > "$OCH/.config/opencode/opencode.json" <<JSON
       "npm": "@ai-sdk/openai-compatible",
       "name": "HV Fake",
       "options": {"baseURL": "http://127.0.0.1:$MODEL_PORT/v1", "apiKey": "hv-not-a-secret"},
-      "models": {"scripted": {"name": "Scripted"}}
+      "models": {"scripted": {"name": "Scripted"}, "second": {"name": "Second"}}
     }
   }
 }
@@ -227,15 +227,50 @@ verdict H2 "$(grep -q 'probe-skill' "$OUT/A-skills.txt" && echo 1)" "hage skills
 reported=$(cat "$OUT/A-reported.txt")
 verdict H3 "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(1 if r and r.get("model")=="hvfake/scripted" else "")' "$reported" 2>/dev/null)" "hage ls --json reported of $HID is $reported (expect model hvfake/scripted)"
 
-# --- B: the person's own use of the skill, as `opencode run "/probe-skill"` -----------------------
-run_turn B "/probe-skill"
-say "B: session ${SID:-(none)}; run exit $RUN_RC"
-if [[ -n "$SID" ]]; then
-  sql "select type, count(*) from session_message where session_id = '$SID' group by type" > "$OUT/B-store-message-types.txt"
-  sql "select id, type, seq, data from session_message where session_id = '$SID' and type not in ('assistant', 'idle')" > "$OUT/B-store-messages.txt"
-  sql "select json_extract(data, '\$.name'), json_extract(data, '\$.state.status') from session_part where session_id = '$SID' and type = 'tool'" > "$OUT/B-store-tools.txt"
-fi
-say "B: message types: $(tr '\n' ' ' < "$OUT/B-store-message-types.txt" 2>/dev/null); tool parts: $(tr '\n' ' ' < "$OUT/B-store-tools.txt" 2>/dev/null)"
+# --- B: the person's skill pick and a change of the model, through a private server ---------------
+# `opencode run "/probe-skill"` is plain text; a person's pick comes from the API (the TUI uses the
+# same route, by its client code). A private `opencode serve` (no `--service`) on a free port takes
+# the API prompt with `skills`, then a model change with no later turn. Its password is a fresh walk
+# value, never the user's.
+SERVE_PW="hv-walk-$RANDOM$RANDOM"
+SERVE_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+(cd "$PROJ" && exec "${OC_ENV[@]}" OPENCODE_SERVER_PASSWORD="$SERVE_PW" "$OC" serve --port "$SERVE_PORT" --hostname 127.0.0.1 > "$HV_ROOT/oc-serve.out" 2>&1 < /dev/null) &
+SERVE_PID=$!
+record_tree "$SERVE_PID"
+wait_for "grep -q listening '$HV_ROOT/oc-serve.out'" "$WAIT" || setup_fail "opencode serve did not start; see $HV_ROOT/oc-serve.out"
+record_tree "$SERVE_PID"
+api() { curl -s -m 60 -u "opencode:$SERVE_PW" -X POST -H 'content-type: application/json' -d "$2" "http://127.0.0.1:$SERVE_PORT$1" < /dev/null; }
+SID=$(api /api/session '{"title":"person-skill"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])' 2>/dev/null)
+[[ -n "$SID" ]] || setup_fail "the private server made no session"
+api "/api/session/$SID/prompt" '{"text":"/probe-skill say hello","skills":[{"id":"probe-skill","mention":{"start":0,"end":12,"text":"/probe-skill"}}]}' > "$OUT/B-prompt.json"
+wait_for "[[ -n \"\$(sql \"select 1 from session_message where session_id = '$SID' and type = 'idle' limit 1\")\" ]]" "$WAIT" || fail B0 "session $SID has no idle message after $WAIT s"
+api "/api/session/$SID/model" '{"model":{"providerID":"hvfake","id":"second","variant":"high"}}' > "$OUT/B-model.json"
+wait_for "[[ -n \"\$(sql \"select 1 from session_message where session_id = '$SID' and type = 'model-switched' limit 1\")\" ]]" "$WAIT" || fail B1 "session $SID has no model-switched message after $WAIT s"
+stop_recorded TERM
+wait_for "! alive $SERVE_PID" 10 || stop_recorded KILL
+say "B: session $SID through the private server on port $SERVE_PORT (stopped)"
+sql "select type, count(*) from session_message where session_id = '$SID' group by type" > "$OUT/B-store-message-types.txt"
+sql "select seq, type, json_extract(data, '\$.skills[0].id'), json_extract(data, '\$.model') from session_message where session_id = '$SID' and type in ('user', 'skill', 'model-switched') order by seq" > "$OUT/B-store-messages.txt"
+picked=$(sql "select json_extract(data, '\$.skills[0].id') from session_message where session_id = '$SID' and type = 'user' limit 1")
+switched=$(sql "select json_extract(data, '\$.model.providerID') || '/' || json_extract(data, '\$.model.id') || ' variant=' || coalesce(json_extract(data, '\$.model.variant'), 'null') from session_message where session_id = '$SID' and type = 'model-switched' order by seq desc limit 1")
+verdict S4 "$([[ "$picked" == probe-skill ]] && echo 1)" "store: the user message of $SID has skills[0].id \"$picked\""
+verdict S5 "$([[ "$switched" == "hvfake/second variant=high" ]] && echo 1)" "store: the newest model-switched message of $SID has model \"$switched\""
+
+adopt "$SID" B
+"$VH" hage skills "$HID" > "$OUT/B-skills.txt" 2>&1; "$VH" hage skills "$HID" --json > "$OUT/B-skills.json" 2>&1
+human=$(python3 - "$OUT/B-skills.json" <<'PY2'
+import json, sys
+print(",".join("%s:%s" % (u.get("name"), u.get("origin")) for u in json.load(open(sys.argv[1]))["skills"]))
+PY2
+)
+verdict H4 "$([[ "$human" == "probe-skill:human" ]] && echo 1)" "hage skills $HID --json gives \"$human\" (expect probe-skill:human, one use)"
+python3 - "$OUT/B-ls.json" "$SID" > "$OUT/B-reported.txt" <<'PY2'
+import json, sys
+rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("agentSessionId") == sys.argv[2]]
+print(json.dumps((rows[0] if rows else {}).get("reported")))
+PY2
+reported=$(cat "$OUT/B-reported.txt")
+verdict H5 "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(1 if r and r.get("model")=="hvfake/second" and r.get("effort")=="high" else "")' "$reported" 2>/dev/null)" "hage ls --json reported of $HID is $reported (expect model hvfake/second, effort high)"
 
 if (( FAILS == 0 )); then
   echo "DONE CHECK: PASS"
