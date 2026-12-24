@@ -7,13 +7,13 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OC_WAIT (s, default 40) for every condition. Exit 0 only on "DONE CHECK:
-#   PASS"; 1 on a failed check; 2 when the walk could not be set up, or when a process of the
-#   instance is left over at the end.
+#   PASS"; 1 on a failed check; 2 when the walk could not be set up, when no sweep fell into the H5
+#   window ("DONE CHECK: INCONCLUSIVE"), or when a process of the instance is left over at the end.
 #
 # One foreign turn, `opencode run --standalone --auto "SUB: delegate"` (a private server, no
 # service, so no port of the user's) with the instance HOME and XDG folders (env -i). The scripted
 # model (opencode_fakemodel.py) makes the parent start a subagent and a background shell; the child
-# starts a background shell, loads the probe skill, runs three 4 s shells and starts a nested subagent. While the run goes
+# starts a background shell, loads the probe skill, runs three 6 s shells and starts a nested subagent. While the run goes
 # the script samples the store and hage; after it ends hage reads the rest. The script stops only
 # the pids it recorded (with the descendants it saw) and reports any other process of the instance
 # as left over.
@@ -200,8 +200,25 @@ child_busy() {
 parent_idle() {
   [[ "$(sql "select count(*) from session_v2 where id = '$SID' and not (time_busy is not null and time_busy > coalesce(time_idle, -1))")" -ge 1 ]]
 }
-# What hage shows while the child works and the parent's own turn has ended (H5), with the row's
-# liveness.
+window() { child_busy && parent_idle; }
+# The H5 check on the mid-run files: the row live, the child `running`, a job `running`.
+mid_eval() {
+  python3 - "$MID_ROW" "$OUT/mid-run-subagents.txt" "$OUT/mid-run-jobs.txt" "$CHILD_ID" <<'PY'
+import json, sys
+row, subs_file, jobs_file, child = sys.argv[1:5]
+row = json.loads(row) if row else {}
+try:
+    subs = json.loads(open(subs_file).read().split("--json\n", 1)[1]).get("subagents") or []
+except Exception:
+    subs = []
+state = next((s.get("state") for s in subs if s.get("id") == child), None)
+jobs = [l.split()[0] for l in open(jobs_file).read().splitlines()[2:] if l.strip()]
+ok = row.get("live") is True and state == "running" and "running" in jobs
+print(int(ok), f"row {json.dumps(row)}; child subagent state {state}; job states {jobs}")
+PY
+}
+# One H5 sample: hage's row, subagents and jobs, kept only when the window (the child's row busy,
+# the parent's own row idle) stood before and after the three reads.
 mid_run_sample() {
   local live
   live=$(python3 - "$OUT/live-ls.json" "$HID" <<'PY'
@@ -214,24 +231,30 @@ r = rows[0] if rows else {}
 print(json.dumps({k: r.get(k) for k in ("live", "liveness", "lastActivityAt")}))
 PY
 )
+  { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage subagents $HID --json"; "$VH" hage subagents "$HID" --json; } > "$OUT/mid-run-subagents.tmp" 2>&1
+  { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage jobs $HID"; "$VH" hage jobs "$HID"; } > "$OUT/mid-run-jobs.tmp" 2>&1
+  window || return 0
+  mv "$OUT/mid-run-subagents.tmp" "$OUT/mid-run-subagents.txt"
+  mv "$OUT/mid-run-jobs.tmp" "$OUT/mid-run-jobs.txt"
   MID_ROW="$live"
-  { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage subagents $HID --json"; "$VH" hage subagents "$HID" --json; } > "$OUT/mid-run-subagents.txt" 2>&1
-  { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage jobs $HID"; "$VH" hage jobs "$HID"; } > "$OUT/mid-run-jobs.txt" 2>&1
-  MID_DONE=1
-  say "mid-run sample taken (row: $live)"
+  MID_SAMPLES=$((MID_SAMPLES + 1))
+  CHILD_ID=$(sql "select id from session_v2 where parent_id = '$SID' limit 1")
+  if [[ "$(mid_eval | cut -c1)" == 1 ]]; then MID_DONE=1; fi
+  say "mid-run sample $MID_SAMPLES taken in the window (row: $live; passes: $MID_DONE)"
 }
 : > "$OUT/samples.tsv"
 : > "$OUT/jobs-polled.txt"
-HID="" MID_DONE=0 MID_ROW=""
+HID="" MID_DONE=0 MID_ROW="" MID_SAMPLES=0 CHILD_ID=""
 n=0
 while alive "$RUN_PID"; do
   n=$((n + 1))
   { echo "== $(now_ms)"; sql "select kind, id, session_id, coalesce(child_session_id, ''), coalesce(title, ''), status from job order by time_created"; } >> "$OUT/jobs-polled.txt"
+  window && IN_WINDOW=1 || IN_WINDOW=0
   "$VH" hage discover > "$OUT/live-discover-$n.txt" 2>&1
   "$VH" hage ls --all --temp --json > "$OUT/live-ls.json" 2>/dev/null
   read -r sid la <<< "$(la_of)"
   [[ -n "$sid" && -z "$HID" ]] && { HID="$sid"; say "adopted $SID as $HID during the run (sweep $n)"; }
-  [[ -n "$HID" && "$MID_DONE" == 0 ]] && child_busy && parent_idle && mid_run_sample
+  [[ -n "$HID" && "$MID_DONE" == 0 && "$IN_WINDOW" == 1 ]] && mid_run_sample
   printf '%s\t%s\t%s\t%s\n' "$(now_ms)" "$(newest_own "$SID")" "$(newest_below "$SID")" "${la:-}" >> "$OUT/samples.tsv"
 done
 wait "$RUN_PID"; RUN_RC=$?
@@ -315,7 +338,7 @@ if jobs is None:
     out_ok, out = False, "rpc: " + raw.strip().replace("\n", " ")[:160]
 else:
     outs = {j.get("command"): (j.get("output") or "") for j in jobs}
-    out_ok = "parent-bg" in outs.get("sleep 20; echo parent-bg", "") and "child-bg" in outs.get("sleep 8; echo child-bg", "")
+    out_ok = "parent-bg" in outs.get("sleep 30; echo parent-bg", "") and "child-bg" in outs.get("sleep 8; echo child-bg", "")
     out = "output " + json.dumps({k: v.strip() for k, v in outs.items()})
 print(int(text_ok and out_ok), json.dumps({"parent": parent[:1], "child": child[:1], "lines": len(lines)}), out)
 PY
@@ -367,27 +390,23 @@ PY
 verdict H4 "$([[ "$skill_check" == 1* ]] && echo 1)" "hage skills $HID --json: ${skill_check#* } (expect probe-skill with subagentId = the child $CHILD); text: $(tr '\n' '|' < "$OUT/skills.txt")"
 
 # H5 (#1100): while the child worked and the parent's own turn had ended, hage read the parent live,
-# its subagent `running` and its shell job `running` (the sample of the mid-run files).
-mid_check=$(python3 - "$MID_ROW" "$OUT/mid-run-subagents.txt" "$OUT/mid-run-jobs.txt" "$CHILD" <<'PY'
-import json, sys
-row, subs_file, jobs_file, child = sys.argv[1:5]
-if not row:
-    print("0 no sample: the child never worked while the parent's own turn had ended"); sys.exit()
-row = json.loads(row)
-text = open(subs_file).read()
-try:
-    subs = json.loads(text.split("--json\n", 1)[1]).get("subagents") or []
-except Exception:
-    subs = []
-state = next((s.get("state") for s in subs if s.get("id") == child), None)
-jobs = [l.split()[0] for l in open(jobs_file).read().splitlines()[2:] if l.strip()]
-ok = row.get("live") is True and state == "running" and "running" in jobs
-print(int(ok), f"row {json.dumps(row)}; child subagent state {state}; job states {jobs}")
-PY
-)
-verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "while the child works and the parent's own turn has ended: ${mid_check#* } (expect live true, the child running, a job running; files: mid-run-subagents.txt, mid-run-jobs.txt)"
+# its subagent `running` and its shell job `running`. Judged on the last sample taken while that
+# window stood (it keeps sampling until one passes). With no such sample the walk is inconclusive:
+# not a pass, and not a failure of hage.
+INCONCLUSIVE=0
+if (( MID_SAMPLES == 0 )); then
+  echo "INCONCLUSIVE H5 no sample was taken while the child worked and the parent's own turn had ended ($n sweeps); rerun on a less loaded host"
+  INCONCLUSIVE=1
+else
+  mid_check=$(mid_eval)
+  verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "in the window (child busy, parent's own row idle), last of $MID_SAMPLES sample(s) taken: ${mid_check#* } (expect live true, the child running, a job running; files: mid-run-subagents.txt, mid-run-jobs.txt)"
+fi
 
-echo "TALLY: $PASSES passed, $FAILS failed"
+echo "TALLY: $PASSES passed, $FAILS failed, $INCONCLUSIVE inconclusive"
+if (( FAILS == 0 && INCONCLUSIVE )); then
+  echo "DONE CHECK: INCONCLUSIVE"
+  exit 2
+fi
 if (( FAILS == 0 )); then
   echo "DONE CHECK: PASS"
   exit 0

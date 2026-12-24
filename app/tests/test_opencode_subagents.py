@@ -62,7 +62,9 @@ def subagent_result(
         f'<background-result kind="subagent" sessionID="{child}" state="{state}"'
         f' description="child task">\n{body}\n</background-result>'
     )
-    meta = {"source": "subagent", "childID": child, "agent": "General", "state": "completed"}
+    meta = {"source": "subagent", "childID": child, "agent": "General", "state": state}
+    if state == "running":
+        meta["state"] = "completed"
     db.message(sid, mid, "synthetic", {"metadata": meta, "text": text}, at)
 
 
@@ -341,7 +343,7 @@ def test_a_greater_than_sign_in_the_command_attribute_does_not_cut_the_output(db
     assert by_id(jobs(db))[SH_P]["output"] == "real output"
 
 
-def test_a_shell_result_with_no_description_cuts_its_head_at_the_first_greater_than_sign(db):
+def test_a_shell_result_with_no_description_keeps_its_output(db):
     family(db, grandchild=False)
     shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", description=None)
     assert by_id(jobs(db))[SH_P]["output"] == "real output"

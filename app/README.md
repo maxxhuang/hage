@@ -2627,16 +2627,18 @@ daemon halves changed, the page does not reload.
   is not listed as a session of its own: it is a subagent of its parent, and the parent's
   activity follows the newest write of any of its subagents. A background job is read while its
   `job` row stands, and after it from the result message (exit code, output). A subagent's
-  result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result `cancelled`
-  reads `stopped`, `error` `failed`, and `completed` reads `stopped` when a signal killed it (no
-  exit code), `failed` on a non-zero exit code, else `done`. Any other value reads `ended`. Limits: a
-  session hage did not create reads live while its own row or any subagent's row is busy, so a
-  subagent or job that still works reads `running` after the parent's own turn ends (the daemon
-  reads `running` only for a live session); after the end it reads `done`. A writer killed with
+  result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result
+  `cancelled` reads `stopped`, `error` `failed`, and `completed` reads `stopped` when a signal
+  killed it (no exit code), `failed` on a non-zero exit code, else `done`. Any other value reads
+  `ended`. Limits: a session hage did not create reads live while its own row or any subagent's
+  row is busy, so a working subagent and its jobs read `running` while a row of the session's tree
+  is busy, also after the session's own turn ended (the daemon reads `running` only for a live
+  session). A background job that runs after every row of the tree went idle reads `ended` until
+  its result arrives: a standing `job` row does not make the session live. A writer killed with
   `kill -9` leaves a row busy, so while a server holds the store that session and its child read
-  live and `running`. hage opens the store
-  read-only, in place. hage shows a session as live while the store marks a turn running in it
-  and a process that holds the store runs: the shared service (`opencode serve --service`, also
+  live and `running`. hage opens the store read-only, in place. hage shows a session as live while
+  the store marks a turn running in it or in one of its subagents and a process that holds the
+  store runs: the shared service (`opencode serve --service`, also
   the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no
   terminal of its own, so the row reads `live, no terminal`,
   and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
