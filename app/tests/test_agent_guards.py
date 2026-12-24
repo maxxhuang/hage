@@ -549,7 +549,6 @@ WITHOUT = {
         "pi": "pi has no scheduler; the user's own extension is not a hage session (1.1.0, 2026-11-20)",
         "codex": "codex has schedules only in its desktop app, not the CLI (0.169.0, 2026-11-20)",
         "cursor": "cursor's schedules (/loop, goals) are not measured (#781)",
-        "opencode": "not built: schedules are not read from the store yet (#1015)",
     },
 }
 
@@ -613,7 +612,9 @@ def test_an_agent_with_schedules_and_no_cancel_prompt_fails_the_cancel_guard():
 
 # An agent with schedules whose session sets no `process_started_at` says here why it needs none:
 # a schedule that dies with the process reads `ended` only from that start (#798).
-PROCESS_START: dict[str, str] = {}
+PROCESS_START: dict[str, str] = {
+    "opencode": "an automation lives in the store and any opencode fires it, so none dies with a process (v2.6.6, 2026-12-25)",
+}
 
 
 def session_classes(key: str) -> list[type]:

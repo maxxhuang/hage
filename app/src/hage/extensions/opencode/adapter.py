@@ -65,6 +65,7 @@ from hage.agent_api import hook as hook_check
 
 from . import hook as opencode_hook
 from . import readers as opencode_readers
+from . import schedules as opencode_schedules
 from . import session as opencode_session
 from . import subagents as opencode_subagents
 from .home import OpencodeHome, process_env
@@ -696,6 +697,21 @@ class OpencodeAdapter(AgentAdapter):
         return self._member_read(
             transcript_path, agent_session_id, opencode_subagents.background_jobs
         )
+
+    def schedules(
+        self,
+        transcript_path: str | None,
+        agent_session_id: str | None = None,
+        cwd: str | None = None,
+    ) -> list[dict[str, Any]] | None:
+        return self._member_read(transcript_path, agent_session_id, opencode_schedules.schedules)
+
+    def cancel_schedule_prompt(self, schedule: dict[str, Any]) -> str | None:
+        """The model reaches the automation tools through Code Mode's `execute` (v2.6.6, #1089)."""
+        if schedule.get("source") != opencode_schedules.SOURCE:
+            return None
+        code = f'return await tools.automation.delete({{id: "{schedule["id"]}"}})'
+        return f"Call the execute tool once with the code `{code}`, then reply OK."
 
     def _member_read(
         self,
