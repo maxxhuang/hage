@@ -29,7 +29,6 @@ from ask_lifecycle import (
     T,
     Tmux,
     ask_fields,
-    claude_tui_command,
     daemon,
     daemon_log,
     descendants,
@@ -138,6 +137,7 @@ def expect(
 
 # -- surface H: claude's PermissionRequest hook races its own dialog ----------------------
 
+CLAUDE_TUI = ("claude", "--setting-sources", "project", "--model", "haiku")
 # claude's own dialog for a tool call.
 DIALOG = r"Do you want to (proceed|create|make this edit)"
 
@@ -150,17 +150,17 @@ async def claude_h(
     mode: str = "default",
     settings: dict[str, Any] | None = None,
 ):
-    """A foreign claude in tmux whose hook entries reach only this test's daemon, under a
-    scratch HOME so the live daemon does not adopt its transcript."""
+    """A foreign claude in tmux whose hook entries reach only this test's daemon."""
     need("claude")
     path = rig.paths.home / "claude-settings.json"
     write_json(path, settings or {})
     monkeypatch.setenv(claude_hook.SETTINGS_ENV, str(path))
     claude_hook.install(rig.paths.home, rig.paths.socket)
-    argv, env = claude_tui_command(rig.paths.home, path, mode, prompt)
     async with daemon(rig, {"claude": ClaudeAdapter()}, scan=lambda: []) as d:
         tmux = rig.tmux_for("claude")
-        tmux.start(rig.workdir, argv, env=env)
+        tmux.start(
+            rig.workdir, [*CLAUDE_TUI, "--settings", str(path), "--permission-mode", mode, prompt]
+        )
         await trust_the_folder(tmux)
         yield d, tmux
 
