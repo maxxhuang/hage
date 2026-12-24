@@ -100,7 +100,7 @@ node`).
 | `toad` (optional) | `uv tool install batrachian-toad==0.6.20`, or only `uvx` on `PATH` (hage then runs `uvx --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
 | `search` extra (optional, meaning search) | `uv tool install 'hage[search]'`, or `uv tool install --editable 'hage/app[search]'` for a source install | sessions, tasks and artifacts are found by their words only (see "hage extensions", `search`) |
 | `ps` | on Linux: `sudo apt install procps` | no session shows as live |
-| `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp and pi sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
+| `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp, pi and opencode sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
 | `python3` (optional) | Python 3.9 or later on `PATH` (macOS: `xcode-select --install`; Linux: `sudo apt install python3`) | the claude, agy and codex hooks cannot run, so asks in sessions you start yourself stay in their own terminal |
 | `uv` (optional) | uv 0.9.13 or later on `PATH` (`brew install uv`, or the install script at `https://astral.sh/uv/install.sh`) | `hage update` cannot install a new version, and says that uv is too old or missing |
 | `git` (optional, source install) | `xcode-select --install` on macOS; `sudo apt install git` on Linux | `hage update` cannot pull the checkout, so a source install stays at its commit |
@@ -141,13 +141,15 @@ differs per agent:
 | agy | a `SessionStart` handler in `~/.gemini/config/hooks.json` | at the first prompt only; a resumed agy session gets none |
 | codex | none yet | |
 | cursor | a `sessionStart` entry in `~/.cursor/hooks.json` | at each new chat; the hook never decides |
+| opencode | hage's plugin (`hage.ts` in OpenCode's `plugins` folder) adds it to the system text | at each model step |
 
 A session that hage starts gets the text through its own route, and the hook adds nothing: hage
-sets `HAGE_STARTED` in the process of each claude, omp and pi session it starts. agy has no
+sets `HAGE_STARTED` in the process of each claude, omp, pi and opencode session it starts. agy has no
 other route, so an agy session that hage starts also gets the text through the hook. An install
 from before this route reads as stale, and the daemon rewrites it at its next start. `hage
-doctor` shows the row `<agent>-terminal-standing` for each of these agents; its fix is `hage
-hook install --agent <agent>`. `hage hook uninstall` removes the route with the other entries.
+doctor` shows the row `<agent>-terminal-standing` for each of these agents (for opencode,
+`opencode-plugin`); its fix is `hage hook install --agent <agent>`. `hage hook uninstall`
+removes the route with the other entries.
 The only switches are the extensions' own settings (for agent messages: **Tell sessions about
 agent messages**).
 
@@ -165,6 +167,7 @@ that. hage never writes into `~/.agents/skills`.
 | agy | `~/.gemini/config/skills/hage/SKILL.md` | at its next start |
 | codex | none yet | |
 | cursor | `~/.cursor/skills/hage/SKILL.md` | in a new chat; the file itself is read at each use |
+| opencode | none yet | |
 
 Cursor also reads `~/.claude/skills`. With both files, a new chat lists `hage` once: the
 `~/.cursor/skills` file.
@@ -767,7 +770,8 @@ hage name <session> docs-refresh       # set the name of that session (as before
   parent processes find the session; `hage doctor` shows this as "A Herdr pane names its
   hage session". A codex pane does not get them: codex's TUI runs its commands in the
   shared daemon, which keeps the environment of the TUI that started it; there
-  `CODEX_THREAD_ID` finds the session.
+  `CODEX_THREAD_ID` finds the session. An opencode pane does not get them either: hage
+  starts or resumes it with no `HAGE_*` variable.
 - **Other terminals**: a session in iTerm, in Terminal.app or in no terminal host (a session
   that hage did not start, then found or adopted) has no `HAGE_SESSION_ID`. The parent
   processes find the session.
@@ -2001,7 +2005,8 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   `cwd`, `transcript`, `live`, `archived`, `agentTitle`: the title an agent keeps outside
   its transcript, now only agy's, and `questionTool` (level 29): the name of the agent's
   question tool that reaches the human in this session (claude `AskUserQuestion`, omp and pi
-  `ask_user`), or `None` for codex, agy and a session hage does not drive; `startedBy`
+  `ask_user`, opencode `question` in a session hage created), or `None` for codex, agy and a
+  session hage does not drive; `startedBy`
   (level 91): `{extension, label}` of a session an extension created with a label, else `None`;
   `ownTerminal` (level 128): true when hage does not drive the session and its own terminal runs
   it, a session hage did not start or one in a pane),
@@ -5311,8 +5316,11 @@ The page also acts:
   `session.subagents` every 5 s while the session is alive, one time else. hage reads them from the
   agent's files, so driven, pane and foreign sessions all have the list, and a daemon restart
   changes nothing. With no transcript yet the section says the subagents are not readable.
-  `hage subagents <id>` prints the same. claude, omp, agy and codex have a reader; pi has no
-  subagents. claude: a subagent that the session resumes with `SendMessage` after its end is
+  `hage subagents <id>` prints the same. claude, omp, agy, codex and opencode have a reader; pi
+  has no subagents. opencode: a subagent is a child session in OpenCode's store, which hage lists
+  only here; it is `running` while OpenCode's `job` row for it stands or the child is busy, else
+  `done` from its result in the parent; a failed or cancelled subagent was not measured and
+  reads `ended`. claude: a subagent that the session resumes with `SendMessage` after its end is
   `running` again until its next end. codex: every subagent is `bg` (`spawn_agent` returns at
   once), named by its `task_name`; its state is that of its newest turn in its own rollout, so a
   subagent that the parent gives a new task runs again. omp: an inline `task` call's subagents show while they run, named as in the call;
@@ -5321,7 +5329,8 @@ The page also acts:
   or agy's "gone idle" notice, so a subagent cut off by an ended agy process is `ended`. agy
   keeps each subagent as a conversation of its own; hage shows it only in this list, never as a
   fleet row. A subagent can start subagents of its own: they show under it, indented one step
-  per level, in start order (claude, omp, agy and codex; `hage subagents` shows them with `└`).
+  per level, in start order (claude, omp, agy, codex and opencode; `hage subagents` shows them
+  with `└`).
 - **Background jobs**: after **subagents**, the Activity tab lists the shell commands the
   session runs in the background, when it has at least one, with the count in the heading (the
   built-in extension `background-jobs`). A background job is a command whose tool call returned
@@ -5337,9 +5346,9 @@ The page also acts:
   subagent is not a job: it is in **Subagents**. A job that a subagent starts (at any level) is
   the session's job: it is in this list, and its row says `in <subagent>` (the subagent's
   description, or codex's task name); `session.backgroundJobs` gives `subagentId` and
-  `subagentLabel` on it (both `null` for the session's own job). claude, codex, omp and agy
-  subagents can all start jobs, and hage reads each one from the subagent's own file. A job
-  shows one time only: a codex subagent's thread is no session (an older hage could store one
+  `subagentLabel` on it (both `null` for the session's own job). claude, codex, omp, agy and
+  opencode subagents can all start jobs, and hage reads each one from the subagent's own file
+  (opencode: from the child session's rows in the store). A job shows one time only: a codex subagent's thread is no session (an older hage could store one
   as a session; such a row lists no jobs, as its parent lists them). claude
   stops a subagent's job when the subagent gives its final response and records no end, so
   such a job is `stopped` at the subagent's end, with a note that says why. `hage jobs
@@ -5383,6 +5392,9 @@ The page also acts:
   code and output from cursor's terminal file (`projects/<slug>/terminals/<n>.txt`). A job that
   was killed is `stopped`, with no exit code. A job with no end whose process is gone (seen
   after a chat was resumed) is `ended`.
+  opencode has a reader: a `shell` call with `background` true is `running` while its `job` row
+  in OpenCode's store stands; at the end the row goes and the result message gives the exit code
+  and output (`done` at exit 0 or with no exit code, else `failed`). A killed job was not measured and reads `ended`.
   pi has no background jobs.
   A running job is a signal of its own, apart from the turn: a claude session that started
   `just check` with `run_in_background` and ended its turn is `turn: idle`, and its job still
@@ -5395,7 +5407,7 @@ The page also acts:
   changes while the turn is idle, and goes within about 5 s after the job ends. It is in memory
   only: after a daemon start, it comes back at the first read (a session active in the last
   day is read once, so an omp process that outlived its session shows again). claude, codex,
-  omp, agy and cursor have it; pi has no jobs. `hage ls --json` shows it in each row's `ext`.
+  omp, agy, cursor and opencode have it; pi has no jobs. `hage ls --json` shows it in each row's `ext`.
 - **Skills**: after **background jobs**, the Activity tab lists the skill uses of the session when it
   has at least one, with the count in the heading (the built-in extension `skills`). Each row: the
   short name, who started it (`human`, `model`, `scheduled`, with the mark of the node's Rail), the
