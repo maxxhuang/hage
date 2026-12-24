@@ -123,7 +123,7 @@ def _guard_rpc(
     method: str,
     params: dict,
     instance_home: Path | None,
-    daemon_pid: int | None = None,
+    daemon_pid: int | str | None = None,
     asks: list[dict] | None = None,
 ) -> subprocess.CompletedProcess:
     sessions_file = tmp_path / "sessions.json"
@@ -194,6 +194,17 @@ def test_move_to_herdr_allowed_for_own_created_session(tmp_path, instance_home) 
     finally:
         proc.kill()
         proc.wait()
+    assert result.returncode == 0, result.stderr
+
+
+def test_move_to_herdr_allowed_for_own_chat_when_the_instance_home_has_a_space(tmp_path) -> None:
+    home = tmp_path / "hv root" / "home"
+    home.mkdir(parents=True)
+    proc = _sleeper_with_home(home)
+    try:
+        result = _guard_rpc(tmp_path, [_row("s_own", proc.pid)], MOVE, {"sessionId": "s_own"}, home)
+    finally:
+        _stop(proc)
     assert result.returncode == 0, result.stderr
 
 
@@ -354,6 +365,20 @@ def test_move_to_herdr_refused_for_chat_hage_drives_without_daemon(tmp_path, ins
         tmp_path, [_driven_row("s_drv")], MOVE, {"sessionId": "s_drv"}, instance_home
     )
     assert result.returncode == 3
+
+
+def test_move_to_herdr_refuses_a_daemon_pid_that_is_not_a_number(tmp_path, instance_home) -> None:
+    result = _guard_rpc(
+        tmp_path,
+        [_driven_row("s_drv")],
+        MOVE,
+        {"sessionId": "s_drv"},
+        instance_home,
+        daemon_pid="12x",
+    )
+    assert result.returncode == 3
+    assert "HV_DAEMON_PID" in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def _guard_cli(
@@ -885,11 +910,64 @@ def test_process_check_allows_an_instance_root_with_a_space(tmp_path) -> None:
     root = tmp_path / "hv root"
     home = root / "home"
     home.mkdir(parents=True)
-    proc = _opencode_process(home, **_four_folders(home))
+    good = _opencode_process(home, **_four_folders(home))
+    try:
+        allowed = _guard_processes(root)
+        # Refused only if HOME with its space is read as inside: the process is taken.
+        bad = _opencode_process(home, XDG_DATA_HOME=tmp_path / "user-data")
+        try:
+            refused = _guard_processes(root)
+        finally:
+            _stop(bad)
+    finally:
+        _stop(good)
+    assert allowed.returncode == 0, allowed.stderr
+    assert refused.returncode == 3
+    assert f"process {bad.pid} uses {tmp_path / 'user-data'}" in refused.stderr
+
+
+def test_process_check_keeps_every_value_of_a_key_that_appears_twice(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    folders = {**_four_folders(home), "XDG_DATA_HOME": tmp_path / "user-data"}
+    # A value that holds ` NAME=` text reads as a second XDG_DATA_HOME, after the real one.
+    junk = f"JUNK=x XDG_DATA_HOME={home / '.local' / 'share'}"
+    proc = subprocess.Popen(
+        [
+            "env",
+            "-i",
+            f"PATH={os.environ['PATH']}",
+            f"HOME={home}",
+            *(f"{k}={v}" for k, v in folders.items()),
+            junk,
+            sys.executable,
+            "-c",
+            "import time; time.sleep(60)",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     try:
         result = _guard_processes(root)
     finally:
         _stop(proc)
+    assert result.returncode == 3
+    assert f"process {proc.pid} uses {tmp_path / 'user-data'}" in result.stderr
+
+
+@pytest.mark.parametrize("var", ["HV_DAEMON_PID", "HV_WEB_PID"])
+def test_process_check_refuses_a_root_pid_that_is_not_a_number(tmp_path, var) -> None:
+    (tmp_path / "hv" / "home").mkdir(parents=True)
+    result = _guard_processes(tmp_path / "hv", **{var: "12x"})
+    assert result.returncode == 3
+    assert var in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_process_check_takes_an_empty_root_pid_as_none(tmp_path) -> None:
+    (tmp_path / "hv" / "home").mkdir(parents=True)
+    result = _guard_processes(tmp_path / "hv", HV_DAEMON_PID="", HV_WEB_PID="")
     assert result.returncode == 0, result.stderr
 
 
@@ -901,22 +979,37 @@ _SPAWN_CODE = (
 )
 
 
-def _instance_parent_of(tmp_path: Path, last_token: str) -> tuple[subprocess.Popen, list[int]]:
-    """A parent with a grandchild that runs with a reduced env: no HOME of the instance, no XDG_*.
-    Returns the parent and the pids under it."""
-    grandchild = [
+def _python_keeping_argv0() -> str:
+    # A framework Python re-executes Python.app, which drops a custom argv[0].
+    app = Path(sys.base_prefix) / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    return str(app) if app.exists() else sys.executable
+
+
+def _reduced_grandchild(tmp_path: Path, argv0: str, *args: str) -> list[str]:
+    """Runs as `argv0 ... args` with a reduced env: no HOME of the instance, no XDG_*."""
+    return [
         "env",
         "-i",
         f"PATH={os.environ['PATH']}",
         f"HOME={tmp_path / 'user-home'}",
-        sys.executable,
+        "bash",
+        "-c",
+        'exec -a "$0" "$@"',
+        argv0,
+        _python_keeping_argv0(),
         "-c",
         "import time; time.sleep(60)",
-        last_token,
+        *args,
     ]
+
+
+def _instance_parent_of(
+    tmp_path: Path, argv0: str, *args: str
+) -> tuple[subprocess.Popen, list[int]]:
+    """A parent with a reduced-env grandchild. Returns the parent and the pids under it."""
     parent = subprocess.Popen(
         [sys.executable, "-c", _SPAWN_CODE, sys.executable, "-c", _SPAWN_CODE],
-        env={**_clean_env(), "GRANDCHILD": json.dumps(grandchild)},
+        env={**_clean_env(), "GRANDCHILD": json.dumps(_reduced_grandchild(tmp_path, argv0, *args))},
         stdout=subprocess.PIPE,
         text=True,
     )
@@ -924,17 +1017,34 @@ def _instance_parent_of(tmp_path: Path, last_token: str) -> tuple[subprocess.Pop
     return parent, [int(parent.stdout.readline()), int(parent.stdout.readline())]
 
 
-def _stop_tree(parent: subprocess.Popen, pids: list[int]) -> None:
+def _kill(*pids: int) -> None:
     for pid in pids:
-        os.kill(pid, 9)
+        try:
+            os.kill(pid, 9)
+        except ProcessLookupError:
+            pass
+
+
+def _stop_tree(parent: subprocess.Popen, pids: list[int]) -> None:
+    _kill(*pids)
     _stop(parent)
 
 
+OPENCODE = "/opt/opencode-ai/bin/opencode"
+OPENCODE_PROGRAMS = [
+    OPENCODE,
+    "/Users/u/Library/Application Support/ai.opencode.desktop/opencode-cli",
+]
+
+
+@pytest.mark.parametrize("argv0", OPENCODE_PROGRAMS, ids=["opencode", "desktop-cli"])
 @pytest.mark.parametrize("var", ["HV_DAEMON_PID", "HV_WEB_PID"])
-def test_process_check_takes_an_opencode_descendant_of_the_daemon_or_web(tmp_path, var) -> None:
+def test_process_check_takes_an_opencode_descendant_of_the_daemon_or_web(
+    tmp_path, var, argv0
+) -> None:
     root = tmp_path / "hv"
     (root / "home").mkdir(parents=True)
-    parent, (middle, grandchild) = _instance_parent_of(tmp_path, "/opt/opencode-ai/bin/opencode")
+    parent, (middle, grandchild) = _instance_parent_of(tmp_path, argv0)
     try:
         taken = _guard_processes(root, **{var: str(parent.pid)})
         not_named = _guard_processes(root)
@@ -946,10 +1056,17 @@ def test_process_check_takes_an_opencode_descendant_of_the_daemon_or_web(tmp_pat
     assert not_named.returncode == 0, not_named.stderr
 
 
-def test_process_check_ignores_a_descendant_that_does_not_name_opencode(tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("argv0", "args"),
+    [("/opt/helper/bin/git", ()), ("tail", ("opencode.log",))],
+    ids=["other-program", "opencode-named-argument"],
+)
+def test_process_check_ignores_a_descendant_whose_program_is_not_opencode(
+    tmp_path, argv0, args
+) -> None:
     root = tmp_path / "hv"
     (root / "home").mkdir(parents=True)
-    parent, pids = _instance_parent_of(tmp_path, "/opt/helper/bin/git")
+    parent, pids = _instance_parent_of(tmp_path, argv0, *args)
     try:
         result = _guard_processes(root, HV_DAEMON_PID=str(parent.pid))
     finally:
@@ -1071,3 +1188,67 @@ def test_free_port_never_gives_the_default_service_port(tmp_path) -> None:
         timeout=30,
     )
     assert result.stdout.strip() == "50001", result.stderr
+
+
+def test_free_port_fails_when_python_fails(tmp_path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "python3").write_text("#!/bin/sh\nexit 1\n")
+    (fake_bin / "python3").chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", 'eval "$(sed -n "/^free_port()/,/^}/p" "$0")"; free_port', str(VH)],
+        env={"PATH": f"{fake_bin}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode != 0
+    assert result.stdout.strip() == ""
+
+
+def test_down_takes_the_opencode_children_of_the_lock_holder(tmp_path) -> None:
+    root = tmp_path / "hv"
+    home = root / "home"
+    home.mkdir(parents=True)
+    (root / "h").mkdir()
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    # A daemon that `hage daemon start` made: DAEMON_PID does not name it, the lock does.
+    daemon_env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "HAGE_HOME": str(root / "h"),
+        **{k: str(v) for k, v in _four_folders(home).items()},
+    }
+    # Detached, so it is reaped once vh stops it: a zombie child of the test answers `kill -0`.
+    launcher = subprocess.Popen(
+        ["sh", "-c", '"$@" & echo $!', "sh", sys.executable, "-c", _SPAWN_CODE]
+        + [sys.executable, "-c", _SPAWN_CODE],
+        env={**daemon_env, "GRANDCHILD": json.dumps(_reduced_grandchild(tmp_path, OPENCODE))},
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert launcher.stdout is not None
+    daemon, middle, grandchild = (int(launcher.stdout.readline()) for _ in range(3))
+    launcher.wait()
+    (root / "h" / "daemon.lock").write_text(str(daemon))
+    (root / "instance.env").write_text(
+        f"REPO={quote(str(REPO))}\n"
+        f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
+        f"EVIDENCE={quote(str(tmp_path / 'evidence'))}\n"
+        "WEB_PID=\n"
+        f"DAEMON_PID={dead.pid}\n"
+    )
+    try:
+        result = subprocess.run(
+            [str(VH), "down"],
+            cwd=REPO,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "HV_ROOT": str(root)},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    finally:
+        _kill(grandchild, middle, daemon)
+    assert result.returncode != 0
+    assert f"process {grandchild} uses" in result.stderr
