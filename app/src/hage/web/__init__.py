@@ -372,7 +372,7 @@ def create_app(
 
     # Session -> the pane this bridge opened for it, until its agent names a session.
     spawned: dict[str, str] = {}
-    starts: set[asyncio.Task[None]] = set()
+    app.state.pane_starts = starts = set[asyncio.Task[None]]()
 
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     settings_file = paths.web_settings
