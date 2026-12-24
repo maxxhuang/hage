@@ -107,7 +107,7 @@ async def test_a_session_of_a_shared_store_written_after_the_scan_shows_a_writer
         await scanned(paths)
         shared.write("d-1", first, answer("now"), at=time.time())
         out = await method(paths, "check", {"key": "fake/d-1"})
-    assert writer(out) is False, out
+    assert writer(out) is False
 
 
 async def test_a_picked_session_of_a_shared_store_written_after_the_pick_shows_a_writer(
@@ -121,7 +121,7 @@ async def test_a_picked_session_of_a_shared_store_written_after_the_pick_shows_a
         shared.write("d-1", first, answer("now"), at=time.time())
         await scanned(paths)
         out = await method(paths, "check", {"key": "fake/d-1"})
-    assert writer(out) is False, out
+    assert writer(out) is False
 
 
 async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_write(paths, tmp_path):
@@ -143,44 +143,6 @@ async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_wri
         shared.store.write_bytes(b"store, written now")
         after = await method(paths, "check", {"key": "fake/d-1"})
     assert (writer(before), writer(after)) == (True, False)
-
-
-async def test_a_session_of_a_shared_store_is_written_by_its_own_activity_not_the_stores(
-    paths, tmp_path
-):
-    adapter = FeedAdapter()
-    shared = SharedStore(adapter, tmp_path)
-    shared.add("d-1")
-    second = shared.add("d-2")
-    old = time.time() - 3600
-    shared.disk.rows = [Discovered(r.agent_session_id, None, r.cwd, old) for r in shared.disk.rows]
-    shared.write("d-2", second, answer("the carry column was dropped"), at=time.time())
-    async with running_daemon(paths, adapter):
-        await scanned(paths)
-        quiet = await method(paths, "check", {"key": "fake/d-1"})
-        written = await method(paths, "check", {"key": "fake/d-2"})
-    assert (writer(quiet), writer(written)) == (True, False)
-
-
-async def test_a_held_session_of_a_shared_store_is_written_by_its_own_activity(paths, tmp_path):
-    adapter = FeedAdapter()
-    shared = SharedStore(adapter, tmp_path)
-    shared.store.write_bytes(b"store, written by another session")
-    async with running_daemon(paths, adapter) as d:
-        for sid, at in (("d-1", time.time() - 3600), ("d-2", time.time())):
-            d.store.adopt(
-                session_id=f"s_{sid}",
-                agent_type="fake",
-                agent_session_id=sid,
-                cwd=str(tmp_path),
-                transcript_path=None,
-                last_activity_at=at,
-                discovered_at=time.time(),
-            )
-        await call(paths, "session.list", {"tempCwd": "show"})
-        quiet = await method(paths, "check", {"key": "fake/d-1"})
-        written = await method(paths, "check", {"key": "fake/d-2"})
-    assert (writer(quiet), writer(written)) == (True, False)
 
 
 async def test_resume_starts_the_session_with_the_model_and_effort_chosen(paths, tmp_path):

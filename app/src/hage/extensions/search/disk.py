@@ -530,7 +530,8 @@ class OnDisk:
         self, key: str, entry: dict[str, Any] | None = None, *, transcript: bool = True
     ) -> dict[str, Any]:
         """What a Resume needs, one check each: the working folder, the transcript, and no
-        process writing it. `ok` when every check passes."""
+        process writing it. `ok` when every check passes. `entry` is the session's folder and
+        transcript when it is not On disk; a forgotten session has no transcript to check."""
         if entry is None:
             entry = self._entry(key)
         if entry is None:
@@ -557,10 +558,7 @@ class OnDisk:
                 )
             )
             if present:
-                written = (
-                    os.stat(file).st_mtime if file == path else entry.get("lastActivityAt") or 0.0
-                )
-                quiet = time.time() - written >= QUIET_SECONDS
+                quiet = time.time() - os.stat(file).st_mtime >= QUIET_SECONDS
                 checks.append(
                     _check(
                         "writer",
