@@ -65,6 +65,7 @@ from hage.agent_api import hook as hook_check
 from . import hook as opencode_hook
 from . import readers as opencode_readers
 from . import session as opencode_session
+from . import subagents as opencode_subagents
 from .home import OpencodeHome, process_env
 from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
 from .store import (
@@ -639,6 +640,18 @@ class OpencodeAdapter(AgentAdapter):
         self, transcript_path: str | None, agent_session_id: str | None = None
     ) -> list[dict[str, Any]] | None:
         return self._member_read(transcript_path, agent_session_id, opencode_readers.skill_uses)
+
+    def subagents(
+        self, transcript_path: str | None, agent_session_id: str | None = None
+    ) -> list[dict[str, Any]] | None:
+        return self._member_read(transcript_path, agent_session_id, opencode_subagents.subagents)
+
+    def background_jobs(
+        self, transcript_path: str | None, agent_session_id: str | None = None
+    ) -> list[dict[str, Any]] | None:
+        return self._member_read(
+            transcript_path, agent_session_id, opencode_subagents.background_jobs
+        )
 
     def _member_read(
         self,
