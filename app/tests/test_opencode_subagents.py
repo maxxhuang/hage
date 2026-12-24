@@ -65,11 +65,19 @@ def subagent_result(db: Db, sid: str, mid: str, at: int, child: str, state: str)
 
 
 def shell_result(
-    db: Db, sid: str, mid: str, at: int, shell_id: str, state: str, exit_code: int, out: str
+    db: Db,
+    sid: str,
+    mid: str,
+    at: int,
+    shell_id: str,
+    state: str,
+    exit_code: int,
+    out: str,
+    command: str = "sleep 8; echo x",
 ) -> None:
     text = (
         f'<background-result kind="shell" id="{shell_id}" state="{state}"'
-        f' command="sleep 8; echo x">\n{out}\n\n</background-result>'
+        f' command="{command}">\n{out}\n\n</background-result>'
     )
     meta = {
         "source": "shell",
@@ -290,6 +298,21 @@ def test_the_output_of_a_job_is_cut_to_its_tail(db):
     assert len(output) == 16 * 1024 and output.endswith("tail")
 
 
+def test_a_greater_than_sign_in_the_command_attribute_does_not_cut_the_output(db):
+    family(db, grandchild=False)
+    shell_result(
+        db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", command="echo a >\nb"
+    )
+    assert by_id(jobs(db))[SH_P]["output"] == "real output"
+
+
+def test_an_output_that_holds_the_closing_tag_keeps_all_of_it(db):
+    family(db, grandchild=False)
+    out = "head </background-result> tail"
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 0, out)
+    assert by_id(jobs(db))[SH_P]["output"] == out
+
+
 def test_the_jobs_of_a_grandchild_are_named_by_it(db):
     family(db, child_busy=True)
     db.part(
@@ -384,3 +407,65 @@ def test_the_idle_time_of_a_child_counts_as_activity_of_its_parent(db):
     family(db, grandchild=False)
     db.settle(C, T0 + 9500)
     assert adapter_of(db).member_written_at(f"{db.path}/{P}") == (T0 + 9500) / 1000
+
+
+def skill_call(call_id: str, skill: str, at: int) -> dict[str, Any]:
+    return tool(call_id, "skill", {"id": skill}, {}, at)
+
+
+def test_the_skill_uses_of_a_child_and_a_grandchild_show_with_their_subagent(db):
+    family(db)
+    db.part(P, "p-a", 5, "tool", skill_call("call_s1", "own-skill", T0 + 1300), T0 + 1300)
+    db.part(C, "c-a", 5, "tool", skill_call("call_s2", "child-skill", T0 + 1800), T0 + 1800)
+    db.part(G, "g-a", 5, "tool", skill_call("call_s3", "grand-skill", T0 + 4920), T0 + 4920)
+    rows = adapter_of(db).skills(f"{db.path}/{P}", P)
+    found = {r["name"]: r.get("subagentId") for r in rows}
+    assert found == {"own-skill": None, "child-skill": C, "grand-skill": G}
+    assert {r["subagentLabel"] for r in rows if r.get("subagentId")} == {
+        "child task",
+        "grandchild task",
+    }
+
+
+def test_the_plan_of_a_parent_stays_its_own(db):
+    family(db)
+    todo = tool("call_t", "todowrite", {"todos": [{"content": "x", "status": "pending"}]}, {}, 5)
+    db.part(C, "c-a", 6, "tool", todo, T0 + 1900)
+    assert adapter_of(db).plan(f"{db.path}/{P}", P) is None
+
+
+def quiet_write(db: Db, sid: str, mid: str, at: int, then_updated: int) -> None:
+    """A message at `at`, with `time_updated` left at the turn start, as OpenCode keeps it."""
+    db.message(sid, mid, "assistant", {"content": []}, at)
+    db.set_session_times(sid, updated=then_updated, idle=None)
+
+
+def test_a_child_message_with_no_change_to_its_time_updated_is_the_parent_activity(db):
+    family(db, child_busy=True, grandchild=False)
+    quiet_write(db, C, "c-late", T0 + 8400, T0 + 1500)
+    [found] = [d for d in adapter_of(db).inventory_sessions() if d.agent_session_id == P]
+    assert found.last_activity_at == (T0 + 8400) / 1000
+    assert adapter_of(db).member_written_at(f"{db.path}/{P}") == (T0 + 8400) / 1000
+
+
+def test_a_grandchild_message_with_no_change_to_its_time_updated_is_the_parent_activity(db):
+    family(db, child_busy=True)
+    quiet_write(db, G, "g-late", T0 + 8800, T0 + 4900)
+    [found] = [d for d in adapter_of(db).inventory_sessions() if d.agent_session_id == P]
+    assert found.last_activity_at == (T0 + 8800) / 1000
+    assert adapter_of(db).member_written_at(f"{db.path}/{P}") == (T0 + 8800) / 1000
+
+
+def test_rows_that_name_each_other_as_parent_do_not_hang_a_read(db):
+    db.job_table()
+    db.session("ses_a", title="a", parent="ses_b", updated=T0, idle=T0 + 10)
+    db.session("ses_b", title="b", parent="ses_a", updated=T0, idle=T0 + 10)
+    db.session("ses_self", title="s", parent="ses_self", updated=T0, idle=T0 + 10)
+    db.session(P, title="top", updated=T0, idle=T0 + 10)
+    db.db.execute("update session_v2 set parent_id = ? where id = ?", (P, "ses_a"))
+    adapter = adapter_of(db)
+    assert [s["id"] for s in subagents(db, "ses_a")][:1] == ["ses_b"]
+    assert len(subagents(db, "ses_a")) <= 8
+    assert len(subagents(db, "ses_self")) <= 8
+    assert jobs(db, "ses_a") == []
+    assert [d.agent_session_id for d in adapter.inventory_sessions()] == [P]

@@ -13,13 +13,16 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from hage.agent_api import job_row, levels, one_line, subagent_jobs, titled
+from hage.agent_api import job_row, levels, one_line, subagent_jobs, titled, with_subagents
 
+from . import readers
 from .store import ChildRow, Store, SyntheticMessage
 
 OUTPUT_LIMIT = 16 * 1024
 _OPEN = re.compile(r'\A<background-result kind="(\w+)" (?:sessionID|id)="([^"]*)" state="([^"]*)"')
-_BODY = re.compile(r"\A<background-result\b.*?>\n(.*?)\n?</background-result>\s*\Z", re.DOTALL)
+_BODY = re.compile(
+    r'\A<background-result(?:\s+\w+="[^"]*")*>\n(.*)\n?</background-result>\s*\Z', re.DOTALL
+)
 
 
 def subagents(store: Store, session_id: str) -> list[dict[str, Any]]:
@@ -29,6 +32,14 @@ def subagents(store: Store, session_id: str) -> list[dict[str, Any]]:
 def background_jobs(store: Store, session_id: str) -> list[dict[str, Any]]:
     return _shell_jobs(store, session_id) + subagent_jobs(
         _levels(store, session_id), lambda _, child: _shell_jobs(store, child)
+    )
+
+
+def skills_with_subagents(store: Store, session_id: str) -> list[dict[str, Any]]:
+    return with_subagents(
+        readers.skill_uses(store, session_id),
+        _levels(store, session_id),
+        lambda _, child: readers.skill_uses(store, child),
     )
 
 

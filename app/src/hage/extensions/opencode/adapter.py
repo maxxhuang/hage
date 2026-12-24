@@ -639,7 +639,9 @@ class OpencodeAdapter(AgentAdapter):
     def skills(
         self, transcript_path: str | None, agent_session_id: str | None = None
     ) -> list[dict[str, Any]] | None:
-        return self._member_read(transcript_path, agent_session_id, opencode_readers.skill_uses)
+        return self._member_read(
+            transcript_path, agent_session_id, opencode_subagents.skills_with_subagents
+        )
 
     def subagents(
         self, transcript_path: str | None, agent_session_id: str | None = None
