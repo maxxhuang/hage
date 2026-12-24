@@ -59,6 +59,7 @@ save() { echo "$1=$(printf %q "$2")" >> "$HV_ROOT/instance.env"; }
 free_port() {
   local port
   while port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])') && [[ "$port" == 49374 ]]; do :; done
+  [[ -n "$port" ]] || return 1
   echo "$port"
 }
 
@@ -150,7 +151,7 @@ cmd_up() {
 
   local port token="" web_pid=""
   for i in 1 2 3; do
-    port=$(free_port)
+    port=$(free_port) || die "no free port: python3 could not bind one"
     start_web "$port"
     token=$NEW_TOKEN; web_pid=$NEW_WEB_PID
     [[ -n "$token" ]] && break
@@ -197,7 +198,9 @@ raw_rpc() {
     -d "{\"method\":\"$1\",\"params\":$2}" "http://127.0.0.1:$PORT/api/rpc"
 }
 
-guard_env() { HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="${DAEMON_PID:-}" HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"; }
+# The lock holder, not DAEMON_PID: `hage daemon stop` and `start` make a daemon DAEMON_PID does
+# not name.
+guard_env() { HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="$(lock_holder)" HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"; }
 
 guard_processes() { guard_env python3 "$(dirname "$0")/vh_guard.py" processes; }
 
