@@ -24,7 +24,7 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `opencode-plugin-ask`: a foreign session's ask is in `hage pending`; `hage allow` runs the call and OpenCode withdraws its ACP dialog (`$/cancel_request`); an answer at the dialog first ends the ask in hage as `ended-elsewhere`, `endedBy` `dialog` (#1014).
 - `opencode-plugin-standing`: the model of a foreign session gets hage's standing text in its system text (#1014).
 - `opencode-plugin-aside`: with `HAGE_STARTED=1` in the OpenCode process the plugin does nothing: no ask in hage, no standing text, no session adopted from a plugin event (#1014).
-- `opencode-herdr-pane` (#1021): `session.new` with `runsIn: "pane"` starts `opencode -s <ses_ id hage chose>` (`--auto` for `auto`) in a Herdr pane, with no `-p`; the bridge types the first prompt; the store row, Herdr's `agent_session.value` and the hage row all carry that id. `plan` and a model are refused before a pane opens. `hage doctor` row "Focus in Herdr finds an OpenCode session that starts in a Herdr pane" needs `herdr-opencode-integration`, and warns when `XDG_CONFIG_HOME` is another folder. Move to Herdr stays off.
+- `opencode-herdr-pane` (#1021): `session.new` with `runsIn: "pane"` starts `opencode -s <ses_ id hage chose>` (`--auto` for `auto`) in a Herdr pane, with no `-p`; the bridge types the first prompt; the store row, Herdr's `agent_session.value` and the hage row all carry that id. `plan` and a model are refused before a pane opens. `hage doctor` row "Focus in Herdr finds an OpenCode pane after hage web restarts, or one hage did not open" needs `herdr-opencode-integration`, and warns when `XDG_CONFIG_HOME` is another folder. Move to Herdr stays off.
 
 ## How to get to it (user POV)
 

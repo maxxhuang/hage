@@ -302,7 +302,7 @@ grep -qF "$SOCK" "$OUT/herdr-status.txt" || setup_fail "herdr status does not na
 say "herdr server: $(ps -ww -o pid=,command= -p "$HERDR_PID")"
 
 # --- D1, D2: the doctor row ---------------------------------------------------------------------
-ROW="Focus in Herdr finds an OpenCode session that starts in a Herdr pane"
+ROW="Focus in Herdr finds an OpenCode pane after hage web restarts, or one hage did not open"
 "$VH" hage doctor > "$OUT/D1-doctor-before.txt" 2>&1
 B=$(doctor_block "$OUT/D1-doctor-before.txt" "$ROW")
 ok=0
