@@ -524,9 +524,11 @@ async def test_a_created_session_resumed_in_a_terminal_asks_through_the_hook(
             created_at=1.0,
         )
         d.store.bind_agent_session("s_owned", "claude-abc")
-        asyncio.ensure_future(call(paths, "hook.permission", payload()))
+        asking = asyncio.create_task(call(paths, "hook.permission", payload()))
         ask = await _wait_for_ask(paths)
         assert ask["sessionId"] == "s_owned"
+        await call(paths, "ask.answer", {"askId": ask["askId"], "kind": "reject_once"})
+        await asking
 
 
 async def test_an_ask_lives_as_long_as_the_agent_holds_it_open(paths, adapter, settings) -> None:
