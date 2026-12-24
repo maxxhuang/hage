@@ -347,7 +347,7 @@ def shell(monkeypatch):
     """The login shell, faked: each start is noted, and its answer is the next item of `says`
     (OSError: the start fails; TimeoutExpired: the shell does not answer in time)."""
     monkeypatch.setenv("SHELL", "/bin/fake-shell")
-    login_shell_config_home.cache_clear()
+    monkeypatch.setattr(opencode_adapter, "_shell_config_home", None)
     calls: list[tuple[list[str], dict]] = []
     says: list = []
     started: list[FakeShell] = []
@@ -362,8 +362,7 @@ def shell(monkeypatch):
         return started[-1]
 
     monkeypatch.setattr("subprocess.Popen", popen)
-    yield calls, says, started, timeouts
-    login_shell_config_home.cache_clear()
+    return calls, says, started, timeouts
 
 
 def test_the_login_shell_value_is_read_between_the_marks_away_from_the_terminal(shell):

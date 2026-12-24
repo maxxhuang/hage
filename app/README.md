@@ -4242,11 +4242,12 @@ in** hage.
   is needed after a restart and for a pane hage did not open. When that row (or cursor's) is not
   `ok`, the notice of a new pane says so: Herdr names no session for the agent. The row warns
   when `XDG_CONFIG_HOME` is not `~/.config`: OpenCode then does not read the plugin Herdr
-  installs. hage reads that value once from your login shell (`$SHELL -lic`, at most 5 s, the
-  one variable only), and from its own environment when the shell gives no answer; the row says
-  which. The same variable moves where the `herdr` CLI looks for its server's socket: when hage
-  and your Herdr server see a different `XDG_CONFIG_HOME`, the `herdr` row says `broken (its
-  server is not running)` and hage cannot open or find a pane. Set `HERDR_SOCKET_PATH` to that
+  installs. hage reads that value from your login shell (`$SHELL -lic`, at most 5 s, the one
+  variable only) and keeps it until hage restarts. When the shell gives no answer, hage uses its
+  own environment and asks the shell again at the next check; the row says which. The same
+  variable moves where the `herdr` CLI looks for its server's socket: when hage and your Herdr
+  server see a different `XDG_CONFIG_HOME`, the `herdr` row says `broken (its server is not
+  running)` and hage cannot open or find a pane. Set `HERDR_SOCKET_PATH` to that
   server's socket in hage's environment.
   **Move to Herdr** for opencode, three kinds. A session the shared service runs opens a second
   view in a pane (`opencode -s <id>`): nothing ends, your own TUI may stay open, and the pane
