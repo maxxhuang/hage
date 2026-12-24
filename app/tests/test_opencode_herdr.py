@@ -14,6 +14,7 @@ from hage.adapters.base import ProcessHandle
 from hage.agent_api import OperationUnavailable
 from hage.cli import RemoteError
 from hage.daemon import Daemon
+from hage.extensions.opencode import adapter as opencode_adapter
 from hage.extensions.opencode import session as opencode_session
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.session import new_session_id
@@ -292,6 +293,17 @@ async def test_a_pane_start_says_when_herdr_will_not_name_its_session(
             paths, "session.new", {"agent": "opencode", "cwd": "/w", "runsIn": "pane"}
         )
     assert ("hage doctor" in made.get("paneNote", "")) is noted
+
+
+def test_a_custom_config_home_of_the_login_shell_warns_when_hage_has_none(
+    adapter, herdr, monkeypatch
+):
+    herdr("opencode: current (v13) (/h/.config/opencode/x.js)\n")
+    monkeypatch.setattr(opencode_adapter, "login_shell_config_home", lambda: "/c", raising=False)
+    found = herdr_check(adapter).probe(None)
+    assert found.state == "unknown"
+    assert "XDG_CONFIG_HOME is /c in your login shell" in found.reason
+    assert adapter.herdr_names_sessions() is False
 
 
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):
