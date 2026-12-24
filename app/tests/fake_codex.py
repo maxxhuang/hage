@@ -543,6 +543,8 @@ async def handle(message: dict) -> None:
         turn_id = str(uuid.uuid4())
         active[thread_id] = turn_id
         write_rollout(thread_id, turn_id, params)
+        if exit_after := os.environ.get("FAKE_CODEX_EXIT_AFTER_TURN_START"):
+            asyncio.get_running_loop().call_later(float(exit_after), os._exit, 3)
         if not os.environ.get("FAKE_CODEX_HOLD_TURN_START"):
             send({"id": call_id, "result": {"turn": {"id": turn_id, "status": "inProgress"}}})
         text = params["input"][0]["text"]
