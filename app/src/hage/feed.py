@@ -49,7 +49,7 @@ class FeedCore(Protocol):
 
     def session(self, session_id: str) -> SessionRow | None: ...
 
-    def transcript(self, session_id: str) -> tuple[Any, str] | None: ...
+    async def transcript(self, session_id: str) -> tuple[Any, str] | None: ...
 
     async def turn_starts(self, session_id: str) -> list[int]: ...
 
@@ -188,7 +188,7 @@ class MessageFeed:
                 while True:
                     fn = self.extractors().get(extractor)
                     row = self.core.session(session_id)
-                    where = self.core.transcript(session_id) if row and fn else None
+                    where = await self.core.transcript(session_id) if row and fn else None
                     if where is None:
                         return
                     adapter, path = where

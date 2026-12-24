@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -133,6 +133,8 @@ class NotInDaemon(RuntimeError):
 
 class Core(Protocol):
     """What the daemon gives the host. Called on the event loop."""
+
+    async def warm_read_paths(self, ref: str) -> None: ...
 
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]: ...
 
@@ -900,15 +902,21 @@ class Backend:
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]:
         self._serving()
         api = self.reg.manifest.api
-        return [
-            session_form_for(api, f)
-            for f in self.host.on_loop(lambda core: core.sessions(session_id))
-        ]
+
+        def listed(core: Core) -> list[dict[str, Any]]:
+            return core.sessions(session_id)
+
+        if session_id is None:
+            found = self.host.on_loop(listed)
+        else:
+            found = self.host.on_loop_warmed(session_id, listed)
+        return [session_form_for(api, f) for f in found]
 
     def resolve(self, handle: str) -> dict[str, Any]:
         self._serving()
         return session_form_for(
-            self.reg.manifest.api, self.host.on_loop(lambda core: core.resolve(handle))
+            self.reg.manifest.api,
+            self.host.on_loop_warmed(handle, lambda core: core.resolve(handle)),
         )
 
     def forgotten(self) -> list[dict[str, Any]]:
@@ -974,7 +982,9 @@ class Backend:
         self, session_id: str, cursor: dict[str, Any] | None, budget: int, *, tail: bool
     ) -> dict[str, Any]:
         self._serving()
-        adapter, path = self.host.on_loop(lambda core: core.transcript_of(session_id))
+        adapter, path = self.host.on_loop_warmed(
+            session_id, lambda core: core.transcript_of(session_id)
+        )
         read = (
             adapter.read_tail(path, budget)
             if tail
@@ -990,7 +1000,9 @@ class Backend:
 
     def transcript_records(self, session_id: str) -> dict[str, Any]:
         self._serving()
-        adapter, path = self.host.on_loop(lambda core: core.transcript_of(session_id))
+        adapter, path = self.host.on_loop_warmed(
+            session_id, lambda core: core.transcript_of(session_id)
+        )
         return {"agent": adapter.agent_type, "records": adapter.read_records(path)}
 
     def model(self) -> _Model | None:
@@ -1928,6 +1940,16 @@ class ExtensionHost:
     def in_loop_thread(self) -> bool:
         return threading.get_ident() == self._loop_thread
 
+    def on_loop_warmed(self, ref: str, fn: Callable[[Core], Any]) -> Any:
+        """`on_loop(fn)`, after the files of the session `ref` names are looked for off the loop."""
+        if self.core is None:
+            raise NotInDaemon("only in the daemon")
+        if not self.in_loop_thread():
+            core = self.core
+            with contextlib.suppress(TimeoutError):
+                self.on_loop_async(lambda: core.warm_read_paths(ref), RPC_TIMEOUT)
+        return self.on_loop(fn)
+
     def on_loop(self, fn: Callable[[Core], Any]) -> Any:
         """Run `fn(core)` on the event loop, where the store lives, and wait for it."""
         if self.core is None or self.loop is None:
@@ -1938,14 +1960,7 @@ class ExtensionHost:
         async def run() -> Any:
             return fn(self.core)
 
-        made = run()
-        try:
-            future = asyncio.run_coroutine_threadsafe(made, self.loop)
-        except RuntimeError:
-            # A tick or a handler still running in the pool after the daemon stopped.
-            made.close()
-            raise NotInDaemon("the daemon has stopped") from None
-        return future.result(RPC_TIMEOUT)
+        return self._wait_on_loop(run(), RPC_TIMEOUT)
 
     def on_core_async(self, make: Callable[[Core], Any]) -> Any:
         """Await `make(core)` on the event loop, from a thread, and wait for it."""
@@ -1954,10 +1969,19 @@ class ExtensionHost:
         core = self.core
         return self.on_loop_async(lambda: make(core))
 
-    def on_loop_async(self, make: Callable[[], Any]) -> Any:
+    def on_loop_async(self, make: Callable[[], Any], timeout: float | None = None) -> Any:
         if self.loop is None:
             raise NotInDaemon("only in the daemon")
-        return asyncio.run_coroutine_threadsafe(make(), self.loop).result()
+        return self._wait_on_loop(make(), timeout)
+
+    def _wait_on_loop(self, made: Coroutine[Any, Any, Any], timeout: float | None) -> Any:
+        try:
+            future = asyncio.run_coroutine_threadsafe(made, self.loop)
+        except RuntimeError:
+            # A tick or a handler still running in the pool after the daemon stopped.
+            made.close()
+            raise NotInDaemon("the daemon has stopped") from None
+        return future.result(timeout)
 
     def _queue(self, source: str | None, name: str, data: Any, public: bool) -> None:
         if self.loop is None:
