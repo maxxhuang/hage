@@ -1557,6 +1557,7 @@ class Daemon:
         self._replies: set[asyncio.Task[None]] = set()
         self._stopped = False
         self._lock_file: Any = None
+        self._last_heartbeat: float | None = None
         self._socket_id: tuple[int, int] | None = None
         # Set in serve() before the sweeper starts.
         self._stop_future: asyncio.Future[None]
@@ -1674,6 +1675,9 @@ class Daemon:
         except OSError as exc:
             fd.close()
             raise DaemonAlreadyRunning(str(self.paths.lock)) from exc
+        # Read before the pid write below resets the mtime.
+        stat = os.fstat(fd.fileno())
+        self._last_heartbeat = stat.st_mtime if stat.st_size else None
         fd.seek(0)
         fd.truncate()
         fd.write(str(os.getpid()))
@@ -1723,15 +1727,21 @@ class Daemon:
     def reconcile(self) -> list[str]:
         """Re-adopt what the last daemon left behind. The agents died with it, so a row
         still claiming `alive` is a session whose exit nobody watched."""
-        orphans = self.store.reconcile_orphans(last_event_at=self._last_event_at)
+        orphans = self.store.reconcile_orphans(crashed_by=self._crashed_by())
         if orphans:
             log.info("re-adopted %d session(s) left by a previous daemon", len(orphans))
         return [r.session_id for r in orphans]
 
-    def _last_event_at(self, session_id: str) -> float | None:
-        """Read before `end_open_turns` appends its entries, which carry this start's time."""
-        times = [e["at"] for e in self.journal.entries(session_id) if "at" in e]
-        return max(times, default=None)
+    def _crashed_by(self) -> float:
+        """The crash came before the tick after the last heartbeat: a tick is a sleep and a sweep."""
+        now = time.time()
+        if self._last_heartbeat is None:
+            return now
+        return min(now, self._last_heartbeat + 2 * SWEEP_INTERVAL)
+
+    def _touch_lock(self) -> None:
+        with contextlib.suppress(OSError):
+            os.utime(self.paths.lock)
 
     async def serve(self, on_locked: Callable[[], Any] | None = None) -> None:
         self.acquire_lock()
@@ -1874,6 +1884,7 @@ class Daemon:
             # Sleeps first: a daemon that blocked its own startup on an `lsof` would
             # make every first CLI call wait for the fleet to be counted.
             await asyncio.sleep(SWEEP_INTERVAL)
+            self._touch_lock()
             if not self._socket_is_ours():
                 log.info("the socket file %s is gone; the daemon stops", self.paths.socket)
                 if not self._stop_future.done():

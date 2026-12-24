@@ -113,8 +113,8 @@ async def test_a_crashed_daemon_s_sessions_are_found_at_the_next_start(paths: Pa
 async def test_a_conversation_continued_while_the_daemon_was_down_clears_the_crash_mark(
     paths: Paths, tmp_path
 ):
-    """A crash has no stop time, so the mark is dated at the session's last hage event. A write
-    after the crash is later than that and clears the mark; an untouched conversation keeps it."""
+    """A crash is dated at the lock's last heartbeat. A write after that bound clears the mark;
+    an untouched conversation keeps it."""
     adapter = FakeAdapter()
     transcripts = {}
     async with running_daemon(paths, adapter) as d:
@@ -125,27 +125,67 @@ async def test_a_conversation_continued_while_the_daemon_was_down_clears_the_cra
             d.store.set_transcript(sid, str(transcripts[sid]))
         d.live.clear()
 
-    last_event = time.time() - 600
-    paths.journals.mkdir(parents=True, exist_ok=True)
-    for sid in (continued, untouched):
-        header = {"journal": FORMAT, "sessionId": sid, "transcriptSize": 0}
-        event = {
-            "sessionId": sid,
-            "seq": 1,
-            "at": last_event,
-            "update": {
-                "sessionUpdate": "user_message_chunk",
-                "content": {"type": "text", "text": "hi"},
-            },
-        }
-        lines = json.dumps(header) + "\n" + json.dumps(event) + "\n"
-        (paths.journals / f"{sid}.ndjson").write_text(lines)
-    os.utime(transcripts[untouched], (last_event, last_event))
+    heartbeat = time.time() - 600
+    os.utime(paths.lock, (heartbeat, heartbeat))
+    os.utime(transcripts[untouched], (heartbeat, heartbeat))
     transcripts[continued].write_text("{}\n{}\n")
 
     async with running_daemon(paths, adapter):
         assert (await _row(paths, continued))["interrupted"] is None
         assert (await _row(paths, untouched))["interrupted"] is not None
+
+
+async def test_a_write_at_the_crash_keeps_the_mark_after_a_quiet_session(paths: Paths, tmp_path):
+    """An idle agent writes its conversation when it exits with the daemon, long after its last
+    journal event. The mark is dated at the heartbeat, so that write keeps it."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid = await _new(paths)
+        transcript = tmp_path / "idle.jsonl"
+        transcript.write_text("{}\n")
+        d.store.set_transcript(sid, str(transcript))
+        d.live.clear()
+
+    heartbeat = time.time() - 600
+    paths.journals.mkdir(parents=True, exist_ok=True)
+    header = {"journal": FORMAT, "sessionId": sid, "transcriptSize": 0}
+    event = {
+        "sessionId": sid,
+        "seq": 1,
+        "at": heartbeat - 600,
+        "update": {
+            "sessionUpdate": "user_message_chunk",
+            "content": {"type": "text", "text": "hi"},
+        },
+    }
+    (paths.journals / f"{sid}.ndjson").write_text(
+        json.dumps(header) + "\n" + json.dumps(event) + "\n"
+    )
+    os.utime(paths.lock, (heartbeat, heartbeat))
+    os.utime(transcript, (heartbeat + 60, heartbeat + 60))
+
+    async with running_daemon(paths, adapter):
+        assert (await _row(paths, sid))["interrupted"] is not None
+
+
+async def test_a_sweep_tick_touches_the_lock(paths: Paths, monkeypatch):
+    monkeypatch.setattr("hage.daemon.SWEEP_INTERVAL", 0.05)
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter):
+        old = time.time() - 600
+        os.utime(paths.lock, (old, old))
+        for _ in range(500):
+            if paths.lock.stat().st_mtime > old + 1:
+                break
+            await asyncio.sleep(0.01)
+        assert paths.lock.stat().st_mtime > old + 1
+
+
+async def test_a_lock_that_cannot_be_touched_does_not_stop_the_daemon(paths: Paths):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        paths.lock.unlink()
+        d._touch_lock()
 
 
 async def test_a_resume_or_a_dismiss_clears_the_mark(paths: Paths):
