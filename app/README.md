@@ -2625,8 +2625,10 @@ daemon halves changed, the page does not reload.
   jobs (`hage jobs`, `session.backgroundJobs`) from the store's rows. A subagent's child session
   is not listed as a session of its own: it is a subagent of its parent, and the parent's
   activity follows the newest write of any of its subagents. A background job is read while its
-  `job` row stands, and after it from the result message (exit code, output). A failed or
-  cancelled subagent, and a killed job, were not measured, so each reads `ended`. Limits: a
+  `job` row stands, and after it from the result message (exit code, output). A subagent's
+  result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result `cancelled`
+  reads `stopped`, `error` `failed`, and `completed` reads `stopped` when a signal killed it (no
+  exit code), `failed` on a non-zero exit code, else `done`. Any other value reads `ended`. Limits: a
   session hage did not create reads live while its own row or any subagent's row is busy, so a
   subagent or job that still works reads `running` after the parent's own turn ends (the daemon
   reads `running` only for a live session); after the end it reads `done`. A writer killed with

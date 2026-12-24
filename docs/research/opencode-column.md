@@ -417,8 +417,17 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   - The parent's own rows (session, message, part) stop while a child writes: about 9 s in the
     run, from the parent's `idle` to the child's first result. A session's `time_updated` stays
     at its turn start, so the newest write is a message or `time_idle`.
-  - Not measured: a failed or cancelled subagent, a killed job, a second turn that follows a
-    child up.
+  - Not measured here: a second turn that follows a child up.
+  - End shapes (v2.6.6, 2026-12-25, hage #1100; the `state` attribute of the result text):
+    subagent `error` (model HTTP 400; body is the provider message), `cancelled` (body `Subagent
+    cancelled`; by `session.interrupt` on the child or `experimental.job.cancel`); a 5xx or
+    stream error is retried and sends no result. Shell `completed` with `metadata.signal`
+    `SIGTERM` or `SIGKILL` and no `exit` key when the shell was killed from outside (body ends
+    `Exit code: 143 (SIGTERM)`), `completed` with `exit` N, `cancelled` (body `Cancelled`; job
+    cancel), `error` (body `Shell.NotFoundError`; `DELETE /api/shell/{id}`). The job row is
+    deleted at every end. A server that stops leaves the child busy and its job row standing.
+    hage reads `completed` `done`, `error` `failed`, `cancelled` `stopped`; a signal `stopped`; else
+    `ended`. It does not read `idle_outcome`.
   - hage (#1100): a top-level session reads live while it or any descendant has a busy row and a
     server holds the store, so a working subagent and its jobs read `running` after the parent's
     own turn ended. A standing `job` row alone does not count (`kill -9` leaves job rows).
