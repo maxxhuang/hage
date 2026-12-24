@@ -33,6 +33,7 @@ ACTIONS = ("start", "stop", "restart", "status")
 WEB_LABEL = launch_agent.WEB_LABEL
 STOP_WAIT = 15.0
 CHECK_WAIT = 1.0
+CALLER_WAIT = 10.0
 STILL_THERE = {
     "answers": "the daemon still answers after its stop.",
     "silent": "the daemon still takes connections after its stop, but does not answer them.",
@@ -70,14 +71,37 @@ def spawn_detached(command: list[str], log: Path) -> None:
         )
 
 
-async def _granted(paths: Paths, caller_facts: CallerFacts, method: str) -> None:
+async def _granted(paths: Paths, caller_facts: CallerFacts, method: str) -> bool:
     """Asks the daemon whether this caller may run the verb. A caller is checked only when a
-    daemon runs: with none, no agent session can be running."""
-    if await ping(paths) is not None:
-        await _caller_granted(paths, caller_facts, method)
+    daemon runs: with none, no agent session can be running. False when no answer comes in time."""
+    try:
+        async with asyncio.timeout(CALLER_WAIT):
+            if await ping(paths) is not None:
+                await _caller_check(paths, caller_facts, method)
+    except TimeoutError:
+        return False
+    return True
 
 
-async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) -> None:
+async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) -> bool:
+    try:
+        async with asyncio.timeout(CALLER_WAIT):
+            await _caller_check(paths, caller_facts, method)
+    except TimeoutError:
+        return False
+    return True
+
+
+def _unanswered(command: str) -> int:
+    print(
+        f"{command}: the daemon does not answer the caller check within {CALLER_WAIT:g} s, so the"
+        " command is refused.",
+        file=sys.stderr,
+    )
+    return 1
+
+
+async def _caller_check(paths: Paths, caller_facts: CallerFacts, method: str) -> None:
     client = await Client.connect(paths)
     client.facts = await caller_facts(client)
     try:
@@ -97,7 +121,8 @@ async def daemon(
     no_resume: bool = False,
 ) -> int:
     if action in ("start", "restart"):
-        await _granted(paths, caller_facts, "control.daemon")
+        if not await _granted(paths, caller_facts, "control.daemon"):
+            return _unanswered(f"hage daemon {action}")
     if action == "start":
         return await _start(paths)
     if action == "stop":
@@ -312,8 +337,8 @@ async def _stop(paths: Paths, caller_facts: CallerFacts) -> int:
             file=sys.stderr,
         )
         return 1
-    if answer is not None:
-        await _caller_granted(paths, caller_facts, "control.daemon")
+    if answer is not None and not await _caller_granted(paths, caller_facts, "control.daemon"):
+        return _unanswered("hage daemon stop")
     job = _job_of(paths, await _supervisor_or_unknown(paths) if answer is not None else None)
     mark_stopped(paths, job)
     if job is not None and not await _job_stopped(paths, job):
@@ -412,8 +437,8 @@ async def web(
 ) -> int:
     if action == "status":
         return _web_status(paths, as_json)
-    if not detached:
-        await _granted(paths, caller_facts, "control.web")
+    if not detached and not await _granted(paths, caller_facts, "control.web"):
+        return _unanswered(f"hage web {action}")
     if action == "stop":
         return _web_stop(paths)
     if _web_job_installed() and (job_port := launch_agent.plist_port(WEB_LABEL)) is not None:
