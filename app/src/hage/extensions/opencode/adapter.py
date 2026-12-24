@@ -1019,8 +1019,8 @@ class OpencodeAdapter(AgentAdapter):
             where = "hage's own environment (not your terminal's)"
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
         own = f"warn: XDG_CONFIG_HOME is {config_home} in {where}"
-        current = line.startswith("opencode: current")
-        if custom and not current:
+        up_to_date = line.startswith("opencode: current")
+        if custom and not up_to_date:
             return Found(
                 "unknown",
                 looked_for,
@@ -1039,7 +1039,7 @@ class OpencodeAdapter(AgentAdapter):
                 looked_for,
                 reason=f"the installed plugin is v{installed}, this Herdr needs v{current}",
             )
-        if not current:
+        if not up_to_date:
             return Found("broken", looked_for, reason=line.removeprefix("opencode: "))
         if custom:
             return Found(
