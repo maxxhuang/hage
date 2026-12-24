@@ -159,6 +159,18 @@ test("the dialog of a hand-over that will be refused says why, names no signal a
   assert.equal(Drive.canHandOver(null), false);
 });
 
+test("a move whose pane start is refused says why and disables only the move", () => {
+  const x = row({pid: 4242});
+  const plan = {pid: 4242, refused: null, paneRefused: "an OpenCode pane has no plan mode",
+    mode: "plan", modeFrom: "terminal", turnRunning: false, drives: false};
+  const says = Drive.handOverSays(x, "pane", plan);
+  assert.match(says[0], /cannot move to a Herdr pane: an OpenCode pane has no plan mode/);
+  assert.doesNotMatch(says.join(" "), /SIGTERM|new Herdr tab/);
+  assert.equal(Drive.canHandOver(plan, "pane"), false);
+  assert.equal(Drive.canHandOver(plan, "hage"), true);
+  assert.match(Drive.handOverSays(x, "hage", plan)[0], /SIGTERM/);
+});
+
 test("a move's dialog states the mode its pane runs; a take over's the mode hage runs", () => {
   const plan = {pid: 4242, mode: "bypassPermissions", paneMode: "plan", modeFrom: "default", drives: false};
   assert.ok(Drive.handOverSays(row({}), "pane", plan).some((l) => l.startsWith("Mode: plan ")));

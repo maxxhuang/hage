@@ -15,6 +15,7 @@ import pytest
 from conftest import FakeAdapter, call, running_daemon
 
 from hage.adapters.base import Discovered, ProcessHandle
+from hage.agent_api import OperationUnavailable
 from hage.cli import RemoteError, _main
 from hage.extensions.agy.adapter import AgyAdapter
 from hage.extensions.claude.adapter import ClaudeAdapter
@@ -479,6 +480,7 @@ async def test_a_hand_over_plan_that_ends_a_process_does_not_say_it_ends_nothing
         row = await _terminal(paths, adapter, table, live_pid)
         plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
         assert (plan["endsNothing"], plan["pid"], plan["refused"]) == (False, live_pid, None)
+        assert plan["paneRefused"] is None
 
 
 async def test_a_hand_over_plan_for_a_shared_writer_the_pane_cannot_view_names_the_refusal(
@@ -602,6 +604,31 @@ async def test_a_move_whose_terminal_states_no_mode_lets_the_pane_apply_its_own_
         moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
         assert moved["mode"] == "plan"
         assert adapter.pane_modes[-1] is None
+
+
+async def test_a_hand_over_plan_names_a_pane_start_refusal_apart_from_a_refusal_of_both(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    pane_start = adapter.pane_start
+
+    def no_plan_pane(**kwargs):
+        if kwargs["mode"] == "plan":
+            raise OperationUnavailable("a fake pane has no plan mode")
+        return pane_start(**kwargs)
+
+    adapter.pane_start = no_plan_pane
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid, "--mode", "plan")
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["refused"], plan["paneRefused"]) == (None, "a fake pane has no plan mode")
+        with pytest.raises(RemoteError, match="no plan mode"):
+            await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        assert _running(live_pid)
+
+        adapter.pane = False
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert plan["paneRefused"] == "fake cannot run in a Herdr pane"
 
 
 async def test_a_move_keeps_a_mode_the_terminal_states(paths, live_pid):
