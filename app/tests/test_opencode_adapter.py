@@ -511,10 +511,12 @@ def test_the_checks_name_the_binary_the_store_and_the_features_that_need_them():
         "opencode-db",
         "opencode-store",
         "opencode-login",
+        "opencode-plugin",
     ]
     assert {f.id: f.level for f in features} == {
         "opencode-read": "optional",
         "opencode-store": "optional",
+        "opencode-plugin": "optional",
         "opencode-version": "optional",
         "opencode-create": "required",
         "opencode-login": "optional",

@@ -37,6 +37,7 @@ async def test_a_created_session_runs_in_hages_own_opencode_folders(rig: Rig, mo
     monkeypatch.setenv("OPENCODE_DB", "/elsewhere/opencode.db")
     monkeypatch.setenv("OPENCODE_CONFIG_CONTENT", '{"policies": []}')
     monkeypatch.setenv("OPENCODE_PERMISSION", "{}")
+    monkeypatch.delenv("HAGE_STARTED", raising=False)
     await rig.create(mode="auto")
     [env] = rig.fact("env")
     home = rig.root / "hage" / "opencode"
@@ -46,6 +47,8 @@ async def test_a_created_session_runs_in_hages_own_opencode_folders(rig: Rig, mo
     assert env["XDG_CACHE_HOME"] == str(home / "cache")
     assert env["opencode_variables"] == ["OPENCODE_CONFIG_CONTENT"]
     assert env["HAGE_SESSION_ID"] == "hage-1"
+    # hage's OpenCode plugin steps aside in a process that has it.
+    assert env["HAGE_STARTED"] == "1"
     assert env["cwd"] == str(rig.root / "work")
     assert all((home / name).is_dir() for name in ("data", "config", "state", "cache"))
 

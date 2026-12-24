@@ -327,6 +327,10 @@ class HookPart(ABC):
     gated_in_band = True
     # The agent shows its own dialog after the hook ends with no decision.
     hands_back_to_dialog = False
+    # The held connection's process runs many sessions: hage never ends it.
+    held_process_writes_many = False
+    # A call's end can reach hage before its ask opens: the ask then ends when it opens.
+    end_may_precede_ask = False
     # Seconds to look in the agent's record for a dialog decision the hook did not see;
     # `None`: the agent records none.
     drop_wait: float | None = None

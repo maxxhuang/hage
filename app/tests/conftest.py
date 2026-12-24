@@ -979,14 +979,16 @@ def no_catalog_refresh_at_start(request, monkeypatch):
     monkeypatch.setattr("hage.models.ModelCatalogs.refresh_installed", lambda self: None)
 
 
-# The daemon refreshes a stale omp or pi extension at start; a test must never touch the real one.
+# The daemon refreshes stale agent extensions at start; a test must never touch the real ones.
 @pytest.fixture(autouse=True)
 def no_real_extensions(tmp_path_factory, monkeypatch):
     from hage.extensions.omp import hook as omp_hook
+    from hage.extensions.opencode import hook as opencode_hook
     from hage.extensions.pi import hook as pi_hook
 
     monkeypatch.setenv(omp_hook.EXTENSIONS_ENV, str(tmp_path_factory.mktemp("omp-ext")))
     monkeypatch.setenv(pi_hook.EXTENSIONS_ENV, str(tmp_path_factory.mktemp("pi-ext")))
+    monkeypatch.setenv(opencode_hook.PLUGINS_ENV, str(tmp_path_factory.mktemp("opencode-plugins")))
 
 
 # `hage hook install` writes the hage skill into each agent's skill root; a test writes its own.

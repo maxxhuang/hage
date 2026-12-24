@@ -1,8 +1,8 @@
 {
   "id": "opencode",
   "name": "opencode",
-  "description": "The OpenCode coding agent: hage reads every session in OpenCode's store and shows it in the fleet with its turns, and shows a session as live while a server that holds the store runs a turn in it. hage also creates, prompts, resumes and forks OpenCode sessions, each in its own `opencode acp` process with OpenCode's folders under hage's home. A change takes effect at the next daemon start.",
-  "api": 132,
+  "description": "The OpenCode coding agent: hage reads every session in OpenCode's store and shows it in the fleet with its turns, and shows a session as live while a server that holds the store runs a turn in it. hage also creates, prompts, resumes and forks OpenCode sessions, each in its own `opencode acp` process with OpenCode's folders under hage's home. An optional plugin (`hage hook install --agent opencode`) gives a session that hage did not start its live state, its asks and hage's standing text. A change takes effect at the next daemon start.",
+  "api": 133,
   "daemon": "daemon.py",
   "agents": ["opencode"]
 }

@@ -4,7 +4,8 @@
 Measured on OpenCode 2.6.6 (`docs/research/opencode-column.md`, `docs/research/opencode-acp.md`).
 A session hage creates is in hage's own store, `<hage home>/opencode/data/opencode/opencode.db`; the
 user's sessions are in the user's store. Both are read, and only a session in hage's store is
-driven. The gate is in `session.py`, and the process tree of a session is in `tree.py`.
+driven. The gate is in `session.py`, and the process tree of a session is in `tree.py`. hage's
+plugin for the sessions hage did not start is in `hook.py` (#1014).
 """
 
 from __future__ import annotations
@@ -59,7 +60,9 @@ from hage.agent_api import (
     read_only,
     spawn,
 )
+from hage.agent_api import hook as hook_check
 
+from . import hook as opencode_hook
 from . import session as opencode_session
 from .home import OpencodeHome, process_env
 from .processes import NAMES, STORE_FILES, OpencodeSignature, invocation
@@ -116,6 +119,15 @@ STORE_FEATURE = Feature(
     "opencode",
     "a session of a store hage does not read shows no turns, or turns that are wrong",
     (needs("opencode-store"),),
+)
+PLUGIN = Feature(
+    "opencode-plugin",
+    "See OpenCode sessions hage did not start live, answer their asks and give them standing text",
+    "optional",
+    "opencode",
+    "an OpenCode session started outside hage is seen live only from the process table, its asks"
+    " stay at OpenCode's own dialog, and it gets no standing text",
+    (needs("opencode-plugin"),),
 )
 VERSION = Feature(
     "opencode-version",
@@ -227,12 +239,20 @@ class OpencodeAdapter(AgentAdapter):
             when="mode auto",
         ),
         AskSurface(
+            "H",
+            "foreign",
+            "the plugin's `permission.replied` (OpenCode's own dialog answered first) or the end of"
+            " the tool call, by request id; its held connection drops when the server exits",
+            when="the hage plugin installed",
+        ),
+        AskSurface(
             "N",
             "foreign",
-            "none: hage never asks for a session it does not drive",
-            when="always",
+            "none: without the plugin hage never asks for a session it does not drive",
+            when="the hage plugin not installed",
         ),
     )
+    hook = opencode_hook.OpencodeHook()
     glyph, brand, icon = "▣", "#131010", "icon.svg"
 
     def __init__(
@@ -801,10 +821,12 @@ class OpencodeAdapter(AgentAdapter):
                 Fix("sign in to OpenCode in hage's folders: the check shows the command"),
                 self._login_found,
             ),
+            hook_check("opencode-plugin", "opencode", self.hook.state),
         )
         features = (
             READ,
             STORE_FEATURE,
+            PLUGIN,
             VERSION,
             CREATE,
             LOGIN,
