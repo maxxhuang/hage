@@ -1013,7 +1013,7 @@ def test_only_a_session_of_hages_store_is_resumed_once_a_listing_has_seen_it(sto
         assert adapter.refuse_resume("ses_ours", None, origin) is None
         assert "hage cannot resume" in adapter.refuse_resume("ses_theirs", None, origin)
     assert adapter.has_conversation("ses_ours", None)
-    assert not adapter.has_conversation("ses_theirs", None)
+    assert adapter.has_conversation("ses_theirs", None)
 
 
 def test_a_rows_path_names_the_store_of_its_session(stores, monkeypatch):
@@ -1022,7 +1022,7 @@ def test_a_rows_path_names_the_store_of_its_session(stores, monkeypatch):
     ours = f"{adapter.home.store}/ses_ours"
     forbid_store_reads_as_on_the_loop(monkeypatch)
     assert "hage cannot resume" in adapter.refuse_resume("ses_theirs", theirs, "created")
-    assert not adapter.has_conversation("ses_theirs", theirs)
+    assert adapter.has_conversation("ses_theirs", theirs)
     assert adapter.refuse_resume("ses_ours", ours, "foreign") is None
     assert adapter.has_conversation("ses_ours", ours)
 

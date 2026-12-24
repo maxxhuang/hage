@@ -99,6 +99,15 @@ test("a thread codex's shared daemon writes offers only Fork into hage: hage nev
   assert.deepEqual(Drive.handOvers(shown, cap, true), {takeOver: false, moveToHerdr: false, fork: true});
 });
 
+test("a session a shared process writes offers Move to Herdr only when the agent's pane just views it", () => {
+  const cap = {agent: "opencode", create: true, takeOver: true, moveToHerdr: true, paneViewsSharedWriter: true};
+  const service = row({agent: "opencode", pid: 7, resumable: false, noTerminal: true, sharedWriter: true});
+  assert.deepEqual(Drive.handOvers(service, cap, true), {takeOver: false, moveToHerdr: true, fork: true});
+  assert.equal(Drive.handOvers(service, cap, false).moveToHerdr, false, "only with Herdr");
+  assert.equal(Drive.handOvers({...service, runsIn: "pane"}, cap, true).moveToHerdr, false, "not in a pane already");
+  assert.equal(Drive.handOvers(service, {...cap, paneViewsSharedWriter: false}, true).moveToHerdr, false);
+});
+
 test("the hand-over line names only what is offered, and a shared writer as shared", () => {
   const all = {takeOver: true, moveToHerdr: true, fork: true};
   assert.equal(Drive.handOverLine(row({pid: 4242, terminal: {tty: "ttys003"}}), all),
@@ -128,6 +137,14 @@ test("the hand-over dialog says what ends, the mode it keeps, and an open turn",
   const moved = Drive.handOverSays(row({drives: true}), "pane", {pid: null, mode: "auto", modeFrom: "hage", turnRunning: false, drives: true});
   assert.match(moved[0], /its own claude process/);
   assert.match(moved[1], /new Herdr tab/);
+});
+
+test("the dialog of a move that only opens a second view says nothing ends", () => {
+  const x = row({agent: "opencode", pid: 7, sharedWriter: true});
+  const says = Drive.handOverSays(x, "pane", {pid: null, endsNothing: true, mode: "default", modeFrom: "terminal", turnRunning: true, drives: false});
+  assert.match(says[0], /ends nothing/);
+  assert.doesNotMatch(says.join(" "), /SIGTERM|stops driving|will be stopped/);
+  assert.match(says[1], /second view/);
 });
 
 test("while it hands over, the button says Ending until the pid goes, then Loading", () => {

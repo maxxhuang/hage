@@ -62,6 +62,7 @@ from .adapters.base import (
     HookCall,
     HookPart,
     OperationUnavailable,
+    PaneStart,
     ProcessHandle,
     ReadResult,
     UnsupportedOperation,
@@ -4130,6 +4131,7 @@ class Daemon:
                     "setConfig": adapter.session_capabilities("created").set_config,
                     "takeOver": adapter.session_capabilities("created").resume,
                     "moveToHerdr": self._move_offer(adapter),
+                    "paneViewsSharedWriter": adapter.pane_views_shared_writer,
                     "form": agent_registry.form(
                         agent_type, adapter, self._agent_extensions.get(agent_type)
                     ),
@@ -5218,7 +5220,7 @@ class Daemon:
                     if later and adapter.pane_prompt_waits_for_session
                     else {}
                 ),
-                **self._pane_env(adapter, session_id),
+                **self._pane_env(adapter, session_id, pane),
             },
             "task": task.name if task else None,
             "parentId": parent.session_id if parent else None,
@@ -6624,15 +6626,15 @@ class Daemon:
             self.store.set_interrupted(session_id, None)
         return live
 
-    def _refuse_not_resumable(self, row: Any) -> None:
+    def _refuse_not_resumable(self, row: Any, *, pane: bool = False) -> None:
         """The causes of `_not_resumable` but a terminal: each caller handles that itself."""
-        why = self._not_resumable(row, terminal=False)
+        why = self._not_resumable(row, terminal=False, pane=pane)
         if why is not None:
             reason, advice = why
             raise OperationUnavailable(f"session {row.session_id} {reason}{advice}")
 
-    def _pane_env(self, adapter: AgentAdapter, session_id: str) -> dict[str, Any]:
-        env = adapter.terminal_env(session_id, self.paths.home)
+    def _pane_env(self, adapter: AgentAdapter, session_id: str, pane: PaneStart) -> dict[str, Any]:
+        env = {**(adapter.terminal_env(session_id, self.paths.home) or {}), **(pane.env or {})}
         return {"env": env} if env else {}
 
     @staticmethod
@@ -6757,10 +6759,12 @@ class Daemon:
         drives = self._drives(row)
         writer = None if drives else await self._writer_process(row, adapter)
         mode, kept_from = self._kept_mode(row, adapter, writer.handle if writer else None)
+        views = self._pane_only_views(row, adapter, writer)
         return {
             "sessionId": row.session_id,
             "drives": drives,
-            "pid": writer.handle.pid if writer else None,
+            "endsNothing": views,
+            "pid": None if views or not writer else writer.handle.pid,
             "mode": mode,
             "modeFrom": kept_from,
             "turnRunning": await self._mid_turn(row),
@@ -6823,17 +6827,19 @@ class Daemon:
             )
         if row.agent_session_id is None:
             raise OperationUnavailable(f"session {row.session_id} has no conversation yet to move")
-        self._refuse_not_resumable(row)
+        self._refuse_not_resumable(row, pane=True)
         live = self.live.get(row.session_id)
         if drives and live.turns:
             raise OperationUnavailable(
                 f"busy: a turn runs in {row.session_id}; move it when the turn ends"
             )
         writer = None if drives else await self._writer_process(row, adapter)
-        mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
+        mode, source = self._kept_mode(row, adapter, writer.handle if writer else None)
+        views = self._pane_only_views(row, adapter, writer)
         # Refused before anything ends: the pane must be able to take the conversation.
         pane = adapter.pane_start(
-            mode=mode,
+            # The agent's pane default applies when nothing states the mode.
+            mode=None if source == "default" else mode,
             prompt=None,
             resume=row.agent_session_id,
             read_dirs=self._read_dirs(row),
@@ -6841,7 +6847,9 @@ class Daemon:
         )
         if pane is None:
             raise UnsupportedOperation(f"{row.agent_type} cannot run in a Herdr pane")
-        if drives:
+        if views:
+            pass
+        elif drives:
             await self._stop_live(row.session_id, live, "hage ended it to move it to Herdr")
         else:
             ended, pid, _ = await self._end_terminal(
@@ -6849,7 +6857,8 @@ class Daemon:
             )
             if not ended:
                 return {"sessionId": row.session_id, "ended": False, "pid": pid}
-        await self._one_writer(self.store.get(row.session_id), adapter)
+        if not views:
+            await self._one_writer(self.store.get(row.session_id), adapter)
         self.store.set_runs_in(row.session_id, "pane")
         if pane.mode:
             self.store.set_mode(row.session_id, pane.mode)
@@ -6873,7 +6882,7 @@ class Daemon:
                 "argv": pane.argv,
                 "kind": row.agent_type,
                 "cwd": row.cwd,
-                **self._pane_env(adapter, row.session_id),
+                **self._pane_env(adapter, row.session_id, pane),
             },
             "task": task.name if task else None,
         }
@@ -6884,11 +6893,14 @@ class Daemon:
         held = self.held_pids.get(row.session_id)
 
         def find() -> Writer | None:
+            found: list[Writer] = []
             for h in self.scan():
                 claim = _writes(adapter, h, row.agent_session_id) if row.agent_session_id else None
                 if h.pid == held or claim is not None:
-                    return Writer(h, claim)
-            return None
+                    found.append(Writer(h, claim))
+            # A terminal that is the session's own beats a shared process that holds it too.
+            own = next((w for w in found if w.claim and w.claim.terminal == "own"), None)
+            return own or next(iter(found), None)
 
         found = await asyncio.get_running_loop().run_in_executor(None, find)
         if found is None and held is not None:
@@ -6902,10 +6914,27 @@ class Daemon:
         agent's default."""
         if self._drives(row) and row.mode:
             return row.mode, "hage"
-        mode = adapter.terminal_mode(handle.argv if handle else ())
+        mode = adapter.terminal_mode(handle.argv) if handle else None
         if mode:
             return mode, "terminal"
         return adapter.default_mode, "default"
+
+    def _pane_only_views(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
+        """A move to a pane ends nothing: a shared writer keeps the session, and the pane's
+        agent is a second view of it."""
+        return adapter.pane_views_shared_writer and self._writer_is_shared(row, adapter, writer)
+
+    def _writer_is_shared(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
+        """The process writes many sessions or has no terminal of its own: hage never ends it."""
+        if writer is None:
+            return False
+        part = adapter.hook
+        held_server = (
+            part is not None
+            and part.held_process_writes_many
+            and writer.handle.pid == self.held_pids.get(row.session_id)
+        )
+        return held_server or (writer.claim is not None and writer.claim.terminal == "none")
 
     async def _end_terminal(
         self, row: Any, adapter: AgentAdapter, writer: Writer | None, force: bool
@@ -6915,13 +6944,7 @@ class Daemon:
         mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
         if writer is None:
             return True, None, mode
-        part = adapter.hook
-        held_server = (
-            part is not None
-            and part.held_process_writes_many
-            and writer.handle.pid == self.held_pids.get(row.session_id)
-        )
-        if held_server or (writer.claim is not None and writer.claim.terminal == "none"):
+        if self._writer_is_shared(row, adapter, writer):
             raise OperationUnavailable(
                 f"session {row.session_id} is live with no known terminal: process"
                 f" {writer.handle.pid} writes many sessions, and hage never ends it"
@@ -8220,7 +8243,12 @@ class Daemon:
         return updates
 
     def _not_resumable(
-        self, row: Any, *, terminal: bool = True, on_disk: dict[str, set[str]] | None = None
+        self,
+        row: Any,
+        *,
+        terminal: bool = True,
+        pane: bool = False,
+        on_disk: dict[str, set[str]] | None = None,
     ) -> tuple[str, str] | None:
         """Why the session cannot be resumed, and what the refusal adds; `None` when it can.
         Derived, never stored: a stored answer would rot the moment an adapter or a binding
@@ -8228,6 +8256,8 @@ class Daemon:
 
         A session live in a terminal is not: a resume would be a second writer. `on_disk`
         is one call's index of `conversation_ids` for each agent, filled as rows need it.
+        `pane`: a Herdr pane's own agent will take the conversation, so the adapter's refusal of
+        hage's own resume (`refuse_resume`) does not apply.
         """
         cannot = ". It cannot be resumed."
         adapter = self.adapters.get(row.agent_type)
@@ -8239,7 +8269,7 @@ class Daemon:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
             return "never bound an agent session", cannot
-        if why := _resume_refused(adapter, row):
+        if not pane and (why := _resume_refused(adapter, row)):
             return why, cannot
         if not row.cwd:
             return "has no directory on record", cannot

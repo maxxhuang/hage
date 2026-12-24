@@ -17,7 +17,7 @@ SESSION = "ses_busy"
 LIMIT = 10.0
 REFUSALS = {
     "session.takeOver": "not in hage's OpenCode store, so hage cannot resume it",
-    "session.moveToHerdr": "not in hage's OpenCode store, so hage cannot resume it",
+    "session.moveToHerdr": "cannot open an OpenCode session in a Herdr pane yet",
 }
 
 

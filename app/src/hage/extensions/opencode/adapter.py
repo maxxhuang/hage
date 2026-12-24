@@ -326,7 +326,9 @@ class OpencodeAdapter(AgentAdapter):
         return QUESTION_TOOL if origin == "created" else None
 
     def has_conversation(self, agent_session_id: str, transcript_path: str | None) -> bool:
-        return self._known_store(agent_session_id, transcript_path) != "user"
+        """Every session is on disk in some store, which `opencode -s` loads. Whether hage may
+        resume it is `refuse_resume`'s question."""
+        return True
 
     def refuse_resume(
         self, agent_session_id: str, transcript_path: str | None, origin: Origin

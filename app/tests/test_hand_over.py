@@ -400,3 +400,149 @@ async def test_take_over_of_a_pane_row_with_no_process_seen_refuses_and_ends_not
     assert signals == []
     assert row["liveness"] != "exited-clean" and row.get("exitedAt") is None
     assert adapter.resumed == []
+
+
+async def test_move_to_herdr_passes_the_start_env_to_the_bridge(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_env = {"XDG_DATA_HOME": "/hage/data"}
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        assert moved["pane"]["env"] == {"XDG_DATA_HOME": "/hage/data"}
+
+
+async def test_a_new_pane_passes_the_start_env_to_the_bridge(paths):
+    adapter = FakeAdapter()
+    adapter.pane_env = {"XDG_DATA_HOME": "/hage/data"}
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        assert made["pane"]["env"] == {"XDG_DATA_HOME": "/hage/data"}
+
+
+async def test_a_pane_env_leaves_the_adapters_own_terminal_env_in_place(paths):
+    adapter = FakeAdapter()
+    adapter.terminal_session_env = True
+    adapter.pane_env = {"XDG_DATA_HOME": "/hage/data"}
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        env = made["pane"]["env"]
+        assert env["XDG_DATA_HOME"] == "/hage/data"
+        assert any(k.startswith("HAGE_") for k in env)
+
+
+async def _shared(paths, adapter, table, pid):
+    adapter.held[pid] = [_daemon_thread(pid, "t-1")]
+    table.handles.append(ProcessHandle(pid=pid, argv=("fake", "serve")))
+    await call(paths, "session.discover")
+    return await _row(paths)
+
+
+async def test_move_of_a_shared_writers_session_ends_nothing_when_a_pane_only_views_it(
+    paths, live_pid, monkeypatch
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_views_shared_writer = True
+    signals = []
+    monkeypatch.setattr("hage.daemon.os.kill", lambda *a: signals.append(a))
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _shared(paths, adapter, table, live_pid)
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["endsNothing"], plan["pid"]) == (True, None)
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+        assert signals == []
+        assert (moved["ended"], moved["runsIn"], moved["pane"]["argv"][:3]) == (
+            True,
+            "pane",
+            ["fake", "--resume", "t-1"],
+        )
+        row = await _row(paths)
+        assert (row["runsIn"], row["pid"]) == ("pane", live_pid)
+    assert _running(live_pid)
+
+
+async def test_a_hand_over_plan_that_ends_a_process_does_not_say_it_ends_nothing(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_views_shared_writer = True
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        plan = await call(paths, "session.handOverPlan", {"sessionId": row["sessionId"]})
+        assert (plan["endsNothing"], plan["pid"]) == (False, live_pid)
+
+
+async def test_take_over_of_a_shared_writers_session_is_refused_with_no_signal(
+    paths, live_pid, monkeypatch
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_views_shared_writer = True
+    signals = []
+    monkeypatch.setattr("hage.daemon.os.kill", lambda *a: signals.append(a))
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _shared(paths, adapter, table, live_pid)
+        with pytest.raises(RemoteError, match="no known terminal"):
+            await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        assert signals == []
+        assert (await _row(paths))["pid"] == live_pid
+
+
+async def test_move_checks_skip_the_adapters_refusal_of_hages_own_resume(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    adapter.refuse_resume = lambda *_: "is not in hage's store"
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        with pytest.raises(RemoteError, match="not in hage's store"):
+            await call(paths, "session.takeOver", {"sessionId": row["sessionId"]})
+        assert _running(live_pid)
+
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+
+        assert moved["runsIn"] == "pane"
+        assert not _running(live_pid)
+
+
+async def test_a_move_whose_terminal_states_no_mode_lets_the_pane_apply_its_own_default(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_default = "plan"
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        assert moved["mode"] == "plan"
+        assert adapter.pane_modes[-1] is None
+
+
+async def test_a_move_keeps_a_mode_the_terminal_states(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    adapter.pane_default = "plan"
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid, "--mode", "default")
+        moved = await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+        assert moved["mode"] == "default"
+
+
+async def test_no_process_means_no_terminal_mode_is_read(paths):
+    adapter = FakeAdapter()
+    adapter.terminal_says = "plan"
+    async with running_daemon(paths, adapter):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        plan = await call(paths, "session.handOverPlan", {"sessionId": made["sessionId"]})
+        assert (plan["mode"], plan["modeFrom"]) == ("bypassPermissions", "default")
+
+
+def test_every_adapters_pane_default_is_its_default_mode_but_opencodes():
+    from conftest import every_adapter
+
+    said = {}
+    for agent, adapter in every_adapter().items():
+        try:
+            pane = adapter.pane_start(mode=None, prompt=None, resume="x")
+        except Exception as exc:  # noqa: BLE001 - a refusal is its own answer
+            said[agent] = type(exc).__name__
+            continue
+        said[agent] = pane.mode if pane else None
+    for agent, adapter in every_adapter().items():
+        if agent in ("opencode", "pi") or said[agent] is None:
+            continue
+        assert said[agent] == adapter.default_mode, agent

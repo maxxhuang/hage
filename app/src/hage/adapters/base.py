@@ -449,6 +449,8 @@ class PaneStart:
     agent_session_id: str | None
     # The mode the argv states, recorded on the row.
     mode: str | None
+    # Variables the pane's shell gets, over `terminal_env`'s: the agent's own data home, say.
+    env: Mapping[str, str] | None = None
 
 
 @runtime_checkable
@@ -675,6 +677,9 @@ class AgentAdapter:
     # The agent's CLI takes a first prompt on argv, as the pane's one writer. False: the bridge
     # types it once the pane is ready.
     pane_prompt_on_argv: bool = True
+    # A pane's agent only views a session that a shared writer runs: a move to a pane ends no
+    # process and leaves that writer in place. False: such a move is refused.
+    pane_views_shared_writer: bool = False
     # The agent has no steering mark: a message after a tool result, before the turn's end,
     # is a steer (`turns.TurnScan`).
     steers_by_position: bool = False

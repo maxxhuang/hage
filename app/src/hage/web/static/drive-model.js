@@ -77,7 +77,8 @@ const DriveModel = (() => {
     if (x.drives) return {takeOver: false, moveToHerdr: move && !inAPane, fork: false};
     if (!inTerminal(x)) return {takeOver: false, moveToHerdr: false, fork: false};
     // hage never ends a shared writer (#385): only a fork leaves it running.
-    if (x.sharedWriter) return {takeOver: false, moveToHerdr: false, fork: true};
+    // Unless the agent's pane only views it: then a move ends nothing.
+    if (x.sharedWriter) return {takeOver: false, moveToHerdr: move && Boolean(cap?.paneViewsSharedWriter) && !inAPane, fork: true};
     return {takeOver: Boolean(cap?.takeOver), moveToHerdr: move && !inAPane, fork: true};
   }
 
@@ -100,6 +101,14 @@ const DriveModel = (() => {
 
   // The dialog's lines: what ends, where the conversation goes, the mode, and an open turn.
   function handOverSays(x, to, plan) {
+    if (plan.endsNothing) {
+      return [
+        `hage ends nothing: the shared ${x.agent} process keeps writing the conversation.`,
+        "A new Herdr tab opens it as a second view; the process stays its one writer, and hage never drives it.",
+        `Mode: ${plan.mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`,
+        "Its origin, task and lineage stay.",
+      ];
+    }
     const proc = plan.pid ? `process ${plan.pid}${x.terminal?.tty ? ` on ${x.terminal.tty}` : ""}` : "process";
     const ends = plan.drives ? `hage ends its own ${x.agent} process.`
       : `hage ends its ${x.agent} ${proc} (SIGTERM) and waits up to 10 s for the exit.`
