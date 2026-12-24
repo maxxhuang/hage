@@ -4240,9 +4240,10 @@ in** hage.
   **Focus in Herdr** finds a pane hage opened by its pane id, until `hage web` restarts. Herdr's
   opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
   is needed after a restart and for a pane hage did not open. When that row (or cursor's) is not
-  `ok`, the notice of a new pane says so: Herdr names no session for the agent. The row warns
-  when `XDG_CONFIG_HOME` is not `~/.config`: OpenCode then does not read the plugin Herdr
-  installs. hage reads that value from your login shell (`$SHELL -lic`, at most 5 s, the one
+  `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the plugin
+  is missing or outdated and `XDG_CONFIG_HOME` is not `~/.config`, the row warns in place of the
+  reinstall advice: OpenCode then does not read the plugin Herdr installs. A broken plugin keeps
+  Herdr's own reason. hage reads that value from your login shell (`$SHELL -lic`, at most 5 s, the one
   variable only) and keeps it until hage restarts. When the shell gives no answer, hage uses its
   own environment and asks the shell again at the next check; the row says which. The same
   variable moves where the `herdr` CLI looks for its server's socket: when hage and your Herdr
