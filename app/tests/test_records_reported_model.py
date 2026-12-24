@@ -14,7 +14,7 @@ from test_turn_ended_event import HookedAdapter, chunk, ends
 from test_turn_index import said, write
 
 from hage.adapters.base import Discovered, ProcessHandle
-from hage.agent_api import ReportedModel, newest_reported
+from hage.agent_api import ReportedModel, json_records_backwards, newest_reported
 from hage.cli import _main
 from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.codex.adapter import CodexAdapter
@@ -112,13 +112,13 @@ def test_the_newest_record_names_the_model_and_an_older_one_the_effort(tmp_path)
         {"type": "model_change", "model": "a/new"},
         pi_reply("a", "new"),
     )
-    assert newest_reported(path, OmpAdapter().reported_model) == ReportedModel("a/new", "high")
+    assert newest_reported(json_records_backwards(path), OmpAdapter().reported_model) == ReportedModel("a/new", "high")
 
 
 def test_a_file_with_no_model_reports_nothing(tmp_path) -> None:
     path = lines(tmp_path / "s.jsonl", {"type": "user", "message": {"content": "hi"}})
-    assert newest_reported(path, ClaudeAdapter().reported_model) is None
-    assert newest_reported(str(tmp_path / "gone.jsonl"), ClaudeAdapter().reported_model) is None
+    assert newest_reported(json_records_backwards(path), ClaudeAdapter().reported_model) is None
+    assert newest_reported(json_records_backwards(str(tmp_path / "gone.jsonl")), ClaudeAdapter().reported_model) is None
 
 
 # The daemon: a foreign session's records give its reported model, with no mark.
@@ -234,3 +234,47 @@ async def test_a_forgotten_session_leaves_no_read_mark(paths, tmp_path) -> None:
         assert sid in d._records_read_at
         await call(paths, "session.forget", {"sessionId": sid})
         assert sid not in d._records_read_at
+
+
+# A member path (`<store file>/<key>`): one store file holds many sessions.
+
+
+class MemberAdapter(ModelAdapter):
+    def __init__(self, store: Path, models: dict[str, str], written: dict[str, float]) -> None:
+        super().__init__()
+        self.store, self.models, self.written = store, models, written
+
+    def read_path_for(self, agent_session_id):
+        return f"{self.store}/{agent_session_id}"
+
+    def member_written_at(self, path):
+        return self.written.get(path.rsplit("/", 1)[1])
+
+    def records_backwards(self, path):
+        yield model_record(self.models[path.rsplit("/", 1)[1]])
+
+
+async def test_a_write_to_another_session_of_the_store_reads_no_model_again(
+    paths, tmp_path
+) -> None:
+    store = tmp_path / "store.db"
+    store.write_text("")
+    models = {"a-1": "one-model", "b-2": "other-model"}
+    written = {"a-1": 100.0, "b-2": 100.0}
+    adapter = MemberAdapter(store, models, written)
+    found = Discovered(
+        agent_session_id="a-1", path=None, cwd="/work", last_activity_at=time.time(), pid=7
+    )
+    adapter.on_disk = [found]
+    adapter.processes = {7: found}
+    async with running_daemon(paths, adapter, scan=scan) as d:
+        await swept(d)
+        assert (await listed(paths))["reported"]["model"] == "one-model"
+        models["a-1"] = "two-model"
+        written["b-2"] = 200.0
+        store.write_text("another session wrote")
+        await swept(d)
+        assert (await listed(paths))["reported"]["model"] == "one-model"
+        written["a-1"] = 300.0
+        await swept(d)
+        assert (await listed(paths))["reported"]["model"] == "two-model"

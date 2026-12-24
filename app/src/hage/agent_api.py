@@ -80,6 +80,7 @@ from .adapters.models import (
     ModelsSeen,
     ReportedModel,
     SessionModels,
+    json_records_backwards,
     list_output,
     newest_reported,
     reported_update,
@@ -242,6 +243,7 @@ __all__ = [
     "lines_backwards",
     # the reported model of a pane or foreign session, from its records (74)
     "newest_reported",
+    "json_records_backwards",
     # the update vocabulary and transcript readers
     "EFFECTS",
     "PROVENANCE",
