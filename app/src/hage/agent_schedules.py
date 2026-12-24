@@ -4,7 +4,9 @@ A reader gives the facts of each schedule: its source, cron, the agent's next fi
 its end. The state and the next fire are computed here at each read, from the session's liveness
 and the clock, so nothing is stored. A session cron and a durable cron come back on resume (or in
 the next claude in the folder); a wakeup and an agy timer or cron do not, so one made before the
-agent's current process started is ended. A recurring session cron expires after seven days.
+agent's current process started is ended. A recurring session cron expires after seven days; a
+reader that knows its own expiry (an opencode automation) gives `expiresAt`, and it is used as is.
+An opencode automation lives in the store, so it comes back like a durable cron.
 """
 
 from __future__ import annotations
@@ -13,10 +15,11 @@ from typing import Any
 
 from hage.schedule_time import WEEK, cron_fire_times, local_zone, parse_cron
 
-COMES_BACK = ("session-cron", "durable-cron")
+COMES_BACK = ("session-cron", "durable-cron", "opencode-automation")
 RESUME_NOTE = {
     "session-cron": "Comes back when the session resumes.",
     "durable-cron": "Fires in the next claude that runs in its folder.",
+    "opencode-automation": "Fires in any opencode that uses its store.",
 }
 
 
@@ -87,6 +90,8 @@ def _made_by_earlier_process(
 
 
 def _expires(item: dict[str, Any], source: Any) -> float | None:
+    if "expiresAt" in item:
+        return item["expiresAt"]
     if source not in COMES_BACK or not item.get("recurring") or item.get("createdAt") is None:
         return None
     return item["createdAt"] + WEEK
