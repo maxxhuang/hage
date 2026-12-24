@@ -1013,17 +1013,18 @@ class OpencodeAdapter(AgentAdapter):
         config_home = os.environ.get("XDG_CONFIG_HOME")
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
         own = f"warn: XDG_CONFIG_HOME is {config_home} in hage's own environment (not your terminal's)"
+        current = line.startswith("opencode: current")
+        if custom and not current:
+            return Found(
+                "unknown",
+                looked_for,
+                reason=(
+                    f"{own}. Herdr installs into ~/.config/opencode, which OpenCode does not"
+                    f" read with that value: place Herdr's plugin file in"
+                    f" {config_home}/opencode/plugins, or run OpenCode with XDG_CONFIG_HOME unset"
+                ),
+            )
         if "not installed" in line:
-            if custom:
-                return Found(
-                    "unknown",
-                    looked_for,
-                    reason=(
-                        f"{own}. Herdr installs into ~/.config/opencode, which OpenCode does not"
-                        f" read with that value: place Herdr's plugin file in"
-                        f" {config_home}/opencode/plugins, or run OpenCode with XDG_CONFIG_HOME unset"
-                    ),
-                )
             return Found("missing", looked_for, reason="not installed")
         if stale := OUTDATED_PLUGIN.search(line):
             installed, current = stale.groups()
@@ -1032,7 +1033,7 @@ class OpencodeAdapter(AgentAdapter):
                 looked_for,
                 reason=f"the installed plugin is v{installed}, this Herdr needs v{current}",
             )
-        if not line.startswith("opencode: current"):
+        if not current:
             return Found("broken", looked_for, reason=line.removeprefix("opencode: "))
         if custom:
             return Found(
