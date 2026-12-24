@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The #1011 done check: does hage tell which OpenCode sessions are live, with a real OpenCode in an
-# isolated vh instance and a scripted local model? See ../features/opencode.md.
+# The #1011 and #1073 done check: does hage tell which OpenCode sessions are live, with a real
+# OpenCode in an isolated vh instance and a scripted local model? See ../features/opencode.md.
 #
 # usage: opencode_liveness.sh [--opencode PATH]
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
@@ -55,7 +55,7 @@ OC_ENV=(env -i PATH="$(dirname "$OC"):/usr/bin:/bin:/usr/sbin:/sbin" HOME="$OCH"
   XDG_CONFIG_HOME="$OCH/.config" XDG_DATA_HOME="$OCH/.local/share"
   XDG_STATE_HOME="$OCH/.local/state" XDG_CACHE_HOME="$OCH/.cache"
   OPENCODE_DISABLE_AUTOUPDATE=1 TMPDIR="$HV_ROOT/tmp" LANG=en_US.UTF-8 TERM=dumb)
-FAKEMODEL_PID="" SERVICE_STARTED="" SERVICE_PID="" RUN_A="" RUN_B=""
+FAKEMODEL_PID="" SERVICE_STARTED="" SERVICE_PID="" RUN_A="" RUN_B="" RUN_D="" RUN_E=""
 FAILS=0 LEFT_OVER=0
 
 say() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
@@ -93,7 +93,8 @@ store_row() {
 }
 newest_busy_session() {
   sqlite3 -readonly "$DB" "select id from session_v2 where parent_id is null and time_busy is not null
-    and time_busy > coalesce(time_idle, -1) and id != '${1:-}' order by time_created desc limit 1" 2>/dev/null || true
+    and time_busy > coalesce(time_idle, -1) and id not in ('${1:-}', '${2:-}')
+    order by time_created desc limit 1" 2>/dev/null || true
 }
 
 # The STATE column of the `hage ls --all` row whose NATIVE id is $2, from the ls text in file $1.
@@ -117,6 +118,34 @@ sweep_and_read() {
   "$VH" hage ls --all > "$OUT/$step-ls-$n.txt" 2>&1
   STATE=$(ls_state "$OUT/$step-ls-$n.txt" "$sid")
   say "$step sweep $n: $(grep -e 'newly adopted' -e opencode "$OUT/$step-discover-$n.txt" | sed 's/^ *//' | paste -sd ';' -) | state: $STATE"
+}
+
+unmatched_check() {
+  local id="$1" step="$2" file="$OUT/$1-discover.txt" said
+  "$VH" hage discover > "$file" 2>&1
+  said=$(grep -i 'opencode process(es) could not be matched' "$file" | sed 's/^ *//')
+  if [[ -z "$said" ]]; then
+    echo "PASS $id $step: hage discover names no unmatched live opencode process"
+  else
+    echo "FAIL $id $step: hage discover says \"$said\""
+    FAILS=$((FAILS + 1))
+  fi
+}
+
+held_pid() {
+  "$VH" hage ls --all --json > "$OUT/held-ls.json" 2>/dev/null
+  "$PY" - "$HAGE_HOME_DIR/daemon.sock" "$OUT/held-ls.json" "$1" <<'PY'
+import json, socket, sys
+ids = {r["sessionId"] for r in json.load(open(sys.argv[2]))["sessions"] if r.get("agentSessionId") == sys.argv[3]}
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(sys.argv[1])
+conn.sendall(b'{"jsonrpc": "2.0", "id": 1, "method": "hook.channels"}\n')
+buffer = b""
+while b"\n" not in buffer:
+    buffer += conn.recv(65536)
+held = json.loads(buffer.split(b"\n", 1)[0])["result"]["sessions"]
+print(next((str(h["pid"]) for h in held if h["sessionId"] in ids), ""))
+PY
 }
 
 # Sweeps until the row's state is what `want` asks (live: exactly "live, no terminal"; notlive: a
@@ -157,6 +186,8 @@ PY
 }
 
 started() { ps -ww -o lstart= -p "$1" 2>/dev/null; }
+# The pid of an ended run can belong to another process by now; a child of this shell is still ours.
+own_child() { [[ "$(ps -o ppid= -p "$1" 2>/dev/null | tr -d ' ')" == "$$" ]]; }
 RECORDED=()
 # Start times are kept so a reused pid is never signalled.
 record_tree() {
@@ -186,8 +217,9 @@ cleanup() {
       wait_for "! alive $SERVICE_PID" 10 || kill -TERM "$SERVICE_PID"
     fi
   fi
-  [[ -n "$RUN_A" ]] && record_tree "$RUN_A"
-  [[ -n "$RUN_B" ]] && record_tree "$RUN_B"
+  for p in "$RUN_A" "$RUN_B" "$RUN_D" "$RUN_E"; do
+    [[ -n "$p" ]] && own_child "$p" && record_tree "$p"
+  done
   stop_recorded TERM
   sleep 1
   stop_recorded KILL
@@ -258,6 +290,8 @@ record_tree "$SERVICE_PID"
 say "A: session $SID_A busy; writers: $(store_writers | tr '\n' ' ')"
 { ps -ww -A -o pid=,ppid=,command= | awk -v a="$RUN_A" -v s="$SERVICE_PID" '$1==a || $2==a || $1==s || $2==s'; } > "$OUT/A-processes.txt"
 check A "shared service turn" "$SID_A" live "$LIVE_WAIT" '[[ "$(store_state "$SID_A")" == busy ]]'
+[[ "$(store_state "$SID_A")" == busy ]] || setup_fail "turn A ended before the unmatched check"
+unmatched_check A2 "a default-mode run client (no -s) during the service's turn"
 
 # --- C: the same session after its turn ends cleanly ------------------------------------------
 wait_for "! alive $RUN_A" 60 || setup_fail "turn A did not end"
@@ -266,6 +300,73 @@ RUN_A=""
 wait_for '[[ "$(store_state "$SID_A")" == idle ]]' "$WAIT" || setup_fail "session $SID_A did not go idle"
 say "C: $(store_row "$SID_A" | tr '\n' ' ')"
 check C "after a clean turn end" "$SID_A" notlive "$WAIT"
+
+# --- E: a turn in the service with hage's plugin: the plugin names the service (#1073) ---------
+# A running server loads a new plugin file only at its next start.
+"$VH" hage hook install --agent opencode > "$OUT/install.txt" 2>&1 || setup_fail "hook install; see $OUT/install.txt"
+say "E: $(tr '\n' ' ' < "$OUT/install.txt")"
+oc 30 service stop > "$OUT/service-stop-e.txt" 2>&1
+wait_for "! alive $SERVICE_PID" "$WAIT" || setup_fail "the scratch service $SERVICE_PID did not stop"
+oc 60 service start > "$OUT/service-start-e.txt" 2>&1 || setup_fail "service start; see $OUT/service-start-e.txt"
+wait_for '[[ -n "$(store_writers)" ]]' "$WAIT" || setup_fail "no OpenCode process holds $DB after the restart"
+SERVICE_PID=$(store_writers | head -1)
+argv_of "$SERVICE_PID" | grep -q 'serve --service' || setup_fail "the store writer is not the service: $(argv_of "$SERVICE_PID")"
+record_tree "$SERVICE_PID"
+"${OC_ENV[@]}" timeout 120 "$OC" run --auto "RUN:sleep 40" > "$HV_ROOT/oc-e-run.out" 2>&1 < /dev/null &
+RUN_E=$!
+SID_E=""
+wait_for 'SID_E=$(newest_busy_session "$SID_A"); [[ -n "$SID_E" ]]' "$WAIT" || setup_fail "turn E never made a busy row"
+wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 2 ]]' "$WAIT" || setup_fail "turn E never called the shell tool"
+say "E: session $SID_E busy; writers: $(store_writers | tr '\n' ' ')(service $SERVICE_PID)"
+check E1 "service turn with the plugin" "$SID_E" live "$LIVE_WAIT" '[[ "$(store_state "$SID_E")" == busy ]]'
+HELD_E=""
+wait_for 'HELD_E=$(held_pid "$SID_E"); [[ -n "$HELD_E" ]]' "$LIVE_WAIT"
+if [[ "$HELD_E" == "$SERVICE_PID" ]]; then
+  echo "PASS E2 the plugin in the service holds $SID_E for its turn with the service pid $SERVICE_PID"
+else
+  echo "FAIL E2 the held plugin pid of $SID_E is \"$HELD_E\", not the service $SERVICE_PID"
+  FAILS=$((FAILS + 1))
+fi
+wait_for "! alive $RUN_E" 60 || setup_fail "turn E did not end"
+wait "$RUN_E"; say "E: run client exited $?"; RUN_E=""
+check E3 "after the service turn with the plugin ends" "$SID_E" notlive "$WAIT"
+
+# --- D: with hage's plugin, a private writer killed while the service holds the store (#1073) ---
+"${OC_ENV[@]}" timeout 120 "$OC" run --standalone --auto "RUN:sleep 40" > "$HV_ROOT/oc-d-run.out" 2>&1 < /dev/null &
+RUN_D=$!
+SID_D=""
+wait_for 'SID_D=$(newest_busy_session "$SID_A" "$SID_E"); [[ -n "$SID_D" ]]' "$WAIT" || setup_fail "turn D never made a busy row"
+wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 3 ]]' "$WAIT" || setup_fail "turn D never called the shell tool"
+CLIENT_D=$(children "$RUN_D" | head -1)
+WRITER_D=$(for p in $(children "$CLIENT_D"); do argv_of "$p" | grep -q 'serve --stdio' && echo "$p"; done | head -1)
+[[ -n "$WRITER_D" ]] || setup_fail "no serve --stdio under the run client $CLIENT_D"
+grep -qx "$WRITER_D" <<< "$(store_writers)" || setup_fail "the private server $WRITER_D does not hold $DB"
+grep -qx "$SERVICE_PID" <<< "$(store_writers)" || setup_fail "the service $SERVICE_PID does not hold $DB"
+record_tree "$RUN_D"
+say "D: session $SID_D busy; run client $CLIENT_D; writers: $(store_writers | tr '\n' ' ')(service $SERVICE_PID, private $WRITER_D)"
+{ ps -ww -A -o pid=,ppid=,command= | awk -v a="$RUN_D" -v c="$CLIENT_D" -v w="$WRITER_D" '$1==a || $2==a || $2==c || $2==w'; } > "$OUT/D-processes.txt"
+HELD_D=""
+wait_for 'HELD_D=$(held_pid "$SID_D"); [[ -n "$HELD_D" ]]' "$WAIT"
+if [[ "$HELD_D" == "$WRITER_D" ]]; then
+  echo "PASS D1 the plugin in the private server holds $SID_D for its turn with the server pid $WRITER_D"
+else
+  echo "FAIL D1 the held plugin pid of $SID_D is \"$HELD_D\", not the private server $WRITER_D"
+  FAILS=$((FAILS + 1))
+fi
+check D2 "private writer turn beside the service" "$SID_D" live "$LIVE_WAIT" '[[ "$(store_state "$SID_D")" == busy ]]'
+unmatched_check D3 "a run --standalone client (no -s) during its private server's turn"
+argv_of "$WRITER_D" | grep -q 'serve --stdio' || setup_fail "pid $WRITER_D is no longer the private writer"
+say "D: kill -9 $WRITER_D ($(argv_of "$WRITER_D"))"
+kill -9 "$WRITER_D"
+wait_for "! alive $WRITER_D" 10 || setup_fail "the writer $WRITER_D did not end"
+if wait_for "! alive $RUN_D" 20; then wait "$RUN_D"; say "D: run client exited $?"; RUN_D=""; fi
+say "D: writers now: [$(store_writers | tr '\n' ' ')]; $(store_row "$SID_D" | tr '\n' ' ')"
+grep -qx "$SERVICE_PID" <<< "$(store_writers)" || setup_fail "the service $SERVICE_PID no longer holds $DB"
+[[ "$(store_state "$SID_D")" == busy ]] || setup_fail "$SID_D is not busy after the kill -9 of its writer"
+check D4 "private writer killed while the service holds the store" "$SID_D" notlive "$WAIT"
+
+# B proves the path without the plugin.
+"$VH" hage hook uninstall --agent opencode > "$OUT/uninstall.txt" 2>&1 || setup_fail "hook uninstall; see $OUT/uninstall.txt"
 
 # --- B: a turn in a private writer, then a kill -9 of that writer ------------------------------
 oc 30 service stop > "$OUT/service-stop-b.txt" 2>&1
@@ -277,8 +378,8 @@ say "B: the scratch service stopped; the store has no writer"
 "${OC_ENV[@]}" timeout 120 "$OC" run --standalone --auto "RUN:sleep 40" > "$HV_ROOT/oc-b-run.out" 2>&1 < /dev/null &
 RUN_B=$!
 SID_B=""
-wait_for 'SID_B=$(newest_busy_session "$SID_A"); [[ -n "$SID_B" ]]' "$WAIT" || setup_fail "turn B never made a busy row"
-wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 2 ]]' "$WAIT" || setup_fail "turn B never called the shell tool"
+wait_for 'SID_B=$(newest_busy_session "$SID_A" "$SID_D"); [[ -n "$SID_B" ]]' "$WAIT" || setup_fail "turn B never made a busy row"
+wait_for '[[ $(grep -c "\"shell\"" "$HV_ROOT/oc-fakemodel.jsonl") -ge 4 ]]' "$WAIT" || setup_fail "turn B never called the shell tool"
 CLIENT_B=$(children "$RUN_B" | head -1)
 WRITER_B=$(store_writers | head -1)
 argv_of "$CLIENT_B" | grep -q ' run ' || setup_fail "no run client under $RUN_B"
@@ -294,7 +395,7 @@ record_tree "$RUN_B"
 say "B: kill -9 $WRITER_B ($(argv_of "$WRITER_B"))"
 kill -9 "$WRITER_B"
 wait_for "! alive $WRITER_B" 10 || setup_fail "the writer $WRITER_B did not end"
-wait_for "! alive $RUN_B" 20 || say "B: the run client still runs after its writer died"
+if wait_for "! alive $RUN_B" 20; then wait "$RUN_B"; RUN_B=""; else say "B: the run client still runs after its writer died"; fi
 say "B: writers now: [$(store_writers | tr '\n' ' ')]; $(store_row "$SID_B" | tr '\n' ' ')"
 if [[ "$(store_state "$SID_B")" == busy ]]; then
   echo "PASS B2 store: $SID_B still busy after kill -9 of its writer (time_busy > coalesce(time_idle, -1))"
