@@ -9,12 +9,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from hage.extension_host import StateStore, _StateView
 from hage.extensions.scheduler.command import KILL_AFTER
 from hage.extensions.scheduler.runners import Runners
 from hage.extensions.scheduler.store import Store
 from hage.extensions.scheduler.timer import Timer
 from hage.extensions.scheduler.verbs import Verbs
+
+# A command run that ends after its test closed the store raises in its watch thread.
+THREAD_ERRORS_FAIL = pytest.mark.filterwarnings(
+    "error::pytest.PytestUnhandledThreadExceptionWarning"
+)
 
 ID = "scheduler"
 NOW = 1_800_000_000.0
@@ -278,12 +285,11 @@ def build_world(
 
 
 def stop_and_close(runners: Runners, db: StateStore) -> None:
-    """Stop the runners and close the store once each stopped command has written its end."""
-    commands = [live.command for live in runners._live.values() if live.command]
+    """Stop the runners and close the store once each command has written its end."""
     runners.stop()
-    stuck = [command for command in commands if not command.wait(2 * KILL_AFTER + 5)]
+    ended = runners.wait_commands(2 * KILL_AFTER + 5)
     db.close()
-    assert not stuck, "a stopped command did not end"
+    assert ended, "a stopped command did not end"
 
 
 def wait_until_ended(w: SimpleNamespace, run_id: str) -> None:

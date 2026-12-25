@@ -7,8 +7,8 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OC_WAIT (s, default 40) for every condition. Exit 0 only on "DONE CHECK:
-#   PASS"; 1 on a failed check; 2 when the walk could not be set up, when no sweep fell into the H5
-#   window ("DONE CHECK: INCONCLUSIVE"), or when a process of the instance is left over at the end.
+#   PASS"; 1 on a failed check; 2 when the walk could not be set up, when no H5 sample was taken
+#   ("DONE CHECK: INCONCLUSIVE"), or when a process of the instance is left over at the end.
 #
 # One foreign turn, `opencode run --standalone --auto "SUB: delegate"` (a private server, no
 # service, so no port of the user's) with the instance HOME and XDG folders (env -i). The scripted
@@ -394,11 +394,9 @@ PY
 )
 verdict H4 "$([[ "$skill_check" == 1* ]] && echo 1)" "hage skills $HID --json: ${skill_check#* } (expect probe-skill with subagentId = the child $CHILD); text: $(tr '\n' '|' < "$OUT/skills.txt")"
 
-# H5 (#1100): while the child worked and the parent's own turn had ended, hage read the parent live,
-# its subagent `running` and its shell job `running`. Judged on the last sample taken while that
-# window stood (it keeps sampling until one passes). Each failing sample is listed; one before the
-# last is not judged, as the shell job can end while the child still works. With no such sample the walk is
-# inconclusive: not a pass, and not a failure of hage.
+# H5 (#1100): judged on the last sample taken while the child worked and the parent's own turn had
+# ended. Earlier failing samples are only listed: the shell job can end while the child still works.
+# No sample is inconclusive, not a failure of hage.
 INCONCLUSIVE=0
 if (( MID_SAMPLES == 0 )); then
   if [[ -z "$ADOPTED_AT" ]]; then

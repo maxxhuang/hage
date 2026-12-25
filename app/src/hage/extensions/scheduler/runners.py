@@ -136,6 +136,8 @@ class Runners:
         self._lock = threading.RLock()
         self._live: dict[str, _Live] = {}
         self._by_session: dict[str, str] = {}
+        # Each started command until its end is written; `_live` drops it before that write.
+        self._commands: set[CommandRun] = set()
         self._settling = threading.Lock()
 
     def attach(self, timer: Timer) -> None:
@@ -298,6 +300,8 @@ class Runners:
         except Exception:
             self._drop(rid)
             raise
+        with self._lock:
+            self._commands.add(command)
 
     def _outputs(self) -> Path:
         return self._output_dir or Path(self._hage.home) / "scheduler" / "output"
@@ -485,6 +489,13 @@ class Runners:
         self._end(live.run_id, "failed", error=f"timed out after {_duration(live.limit)}")
 
     def _command_done(self, run_id: str, cmd: CommandRun) -> None:
+        try:
+            self._end_command(run_id, cmd)
+        finally:
+            with self._lock:
+                self._commands.discard(cmd)
+
+    def _end_command(self, run_id: str, cmd: CommandRun) -> None:
         if cmd.cancelled:
             state, error = "cancelled", None
         elif cmd.stopped:
@@ -566,6 +577,14 @@ class Runners:
             commands = [live.command for live in self._live.values() if live.command]
         for command in commands:
             command.stop()
+
+    def wait_commands(self, timeout: float) -> bool:
+        """Until each started command has written its end, or `timeout` seconds; True once all
+        have."""
+        deadline = time.monotonic() + timeout
+        with self._lock:
+            commands = list(self._commands)
+        return all(c.wait(max(0.0, deadline - time.monotonic())) for c in commands)
 
     # -- bookkeeping --------------------------------------------------------------
 

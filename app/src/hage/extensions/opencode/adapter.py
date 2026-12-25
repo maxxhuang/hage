@@ -432,8 +432,9 @@ class OpencodeAdapter(AgentAdapter):
 
     def recognize_processes(self, handle: ProcessHandle) -> list[Discovered]:
         """The store names no writer, so a server that holds it writes every busy top-level
-        session in it: one whose own row or any descendant's row is busy. Only the user's store is read: hage holds the `opencode acp` of each
-        session in hage's store, and a pane runs one in a standalone TUI with hage's data home."""
+        session in it: one whose own row or any descendant's row is busy. Only the user's store is
+        read: hage holds the `opencode acp` of each session in hage's store, and a pane runs one in a
+        standalone TUI with hage's data home."""
         found = invocation(handle.argv)
         if found is None:
             return []

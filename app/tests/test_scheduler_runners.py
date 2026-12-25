@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from scheduler_fakes import ID, NOW, Clock, FakeHage, stop_and_close
+from scheduler_fakes import ID, NOW, THREAD_ERRORS_FAIL, Clock, FakeHage, stop_and_close
 
 from hage.extension_api import AskClosed, AskOpened, SessionEnded, TurnEnded, TurnStarted
 from hage.extension_host import StateStore, _StateView
@@ -17,6 +17,8 @@ from hage.extensions.scheduler.store import Store
 from hage.extensions.scheduler.timer import Timer
 
 ID = "scheduler"
+pytestmark = THREAD_ERRORS_FAIL
+
 NOW = 1_800_000_000.0
 HOUR = 3600
 
