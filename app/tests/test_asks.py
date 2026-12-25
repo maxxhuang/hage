@@ -217,7 +217,7 @@ async def test_a_gone_process_leaves_no_ask_waiting(asks: Asks, store: Store) ->
         parent=None,
         deadline=None,
     )
-    asks.process_gone("s3", "fake")
+    asks.process_gone("s3", "fake", None)
     assert (await reply)["unreachable"] is True
     assert store.get_ask(held).state == "unreachable"
     ended = store.get_ask(observed["askId"])

@@ -223,6 +223,8 @@ class Asks:
         # Per parked hook ask: the agent type, the pid of the process that ran the shim, and
         # the agent's transcript.
         self._hook_parents: dict[str, tuple[str, int | None, str]] = {}
+        # Per open hook ask, the pid of the agent process that asked, when the hook names it.
+        self._asker_pids: dict[str, int] = {}
         # A hook ask and the agent's id for its call arrive in either order (#61). Each
         # side waits here for the other, keyed by (agent, agent session, match key).
         self._call_ids: dict[tuple[str, str, str], list[str]] = {}
@@ -528,9 +530,13 @@ class Asks:
                 )
             waiter.future.set_result(None)
 
-    def process_gone(self, session_id: str, agent_type: str) -> None:
-        """The agent process is gone: nothing it asked can still be waiting."""
+    def process_gone(self, session_id: str, agent_type: str, pid: int | None) -> None:
+        """The agent process `pid` is gone: nothing it asked can still be waiting. An ask of
+        another known process stays; with no `pid`, every ask of the session ends."""
         for ask in self.store.pending_asks(session_id):
+            asker = self._asker_pids.get(ask.ask_id)
+            if pid is not None and asker is not None and asker != pid:
+                continue
             waiter = self._waiters.get(ask.ask_id)
             if waiter is not None and waiter.route == "hook":
                 self._unreachable(ask.ask_id, agent_alive=False)
@@ -552,6 +558,7 @@ class Asks:
                 waiter.future.set_result(None)
 
     def _end_wait(self, ask: Any, ended_by: str, result: str, note: str) -> None:
+        self._asker_pids.pop(ask.ask_id, None)
         with contextlib.suppress(AskAlreadyResolved, UnknownAsk):
             self.store.end_elsewhere(
                 ask.ask_id, answered_at=time.time(), ended_by=ended_by, result=result, note=note
@@ -595,6 +602,9 @@ class Asks:
             created_at=created_at,
             deadline_at=created_at + seconds if seconds else None,
         )
+        asker = hook.agent_pid if hook.agent_pid is not None else hook.payload.get("pid")
+        if isinstance(asker, int) and not isinstance(asker, bool) and asker > 0:
+            self._asker_pids[ask_id] = asker
         if (early := self._early_end(agent_type, hook)) is not None:
             self._end_wait(self.store.get_ask(ask_id), early.ended_by, early.result, early.note)
             log.info("ask %s ended elsewhere before it opened: %s", ask_id, early.note)
@@ -623,8 +633,11 @@ class Asks:
             option_id = await self._park(ask_id, row.session_id, tool_call, options, seconds)
         finally:
             self._hook_parents.pop(ask_id, None)
+            parked = self.store.get_ask(ask_id)
+            if parked.state != "pending":
+                self._asker_pids.pop(ask_id, None)
             # A handed-back ask still needs its call id: claude's own events end it.
-            if self.store.get_ask(ask_id).handed_back_at is None:
+            if parked.handed_back_at is None:
                 self._forget_unbound(agent_type, hook, ask_id)
         if option_id is None:
             closed = self.store.get_ask(ask_id)

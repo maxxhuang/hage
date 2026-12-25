@@ -202,7 +202,9 @@ them (see "Agents' question tools" under "Permission modes and the approval path
 the channel of a live delivery into an omp or pi session that hage does not drive (see
 "Session actions"). The claude and agy hooks (`Stop`) and the omp and pi extension
 (`agent_end`) tell the daemon when a foreign session's turn ends, so `turn.ended` comes at
-once and not at the next sweep. An omp or
+once and not at the next sweep. When the omp, pi or OpenCode process that holds a session ends,
+the asks it made end; another process that holds the same session (omp resumed in two terminals)
+keeps its own asks open. An omp or
 pi process keeps the extension it loaded at its start: after an upgrade, restart it to get the
 new one. While the file is old, `hage doctor` says "hage extension out of date; reinstall" on
 the check `omp-channel` or `pi-channel`; while a running process has the old one loaded, that
@@ -771,7 +773,11 @@ hage name <session> docs-refresh       # set the name of that session (as before
   hage session". A codex pane does not get them: codex's TUI runs its commands in the
   shared daemon, which keeps the environment of the TUI that started it; there
   `CODEX_THREAD_ID` finds the session. An opencode pane does not get them either: hage
-  starts or resumes it with no `HAGE_*` variable.
+  starts or resumes it with no `HAGE_*` variable. A pane without `--standalone` gives its
+  environment to the user's shared OpenCode service (to the session's tools, and to the service
+  itself when the pane starts it), so a `HAGE_*` variable could reach other sessions of that
+  service (inferred). There `OPENCODE_SESSION_ID`, which OpenCode sets in its shell tool
+  (measured outside a pane), finds the session.
 - **Other terminals**: a session in iTerm, in Terminal.app or in no terminal host (a session
   that hage did not start, then found or adopted) has no `HAGE_SESSION_ID`. The parent
   processes find the session.
@@ -2011,8 +2017,8 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   `cwd`, `transcript`, `live`, `archived`, `agentTitle`: the title an agent keeps outside
   its transcript, now only agy's, and `questionTool` (level 29): the name of the agent's
   question tool that reaches the human in this session (claude `AskUserQuestion`, omp and pi
-  `ask_user`, opencode `question` in a session hage created), or `None` for codex, agy and a
-  session hage does not drive; `startedBy`
+  `ask_user`, opencode `question` in a session hage created), or `None` for codex, agy, cursor
+  and a session hage does not drive; `startedBy`
   (level 91): `{extension, label}` of a session an extension created with a label, else `None`;
   `ownTerminal` (level 128): true when hage does not drive the session and its own terminal runs
   it, a session hage did not start or one in a pane),
@@ -5368,14 +5374,14 @@ The page also acts:
   description, or codex's task name); `session.backgroundJobs` gives `subagentId` and
   `subagentLabel` on it (both `null` for the session's own job). claude, codex, omp, agy and
   opencode subagents can all start jobs, and hage reads each one from the subagent's own file
-  (opencode: from the child session's rows in the store). A job shows one time only: a codex subagent's thread is no session (an older hage could store one
-  as a session; such a row lists no jobs, as its parent lists them). claude
-  stops a subagent's job when the subagent gives its final response and records no end, so
-  such a job is `stopped` at the subagent's end, with a note that says why. `hage jobs
-  <id>` prints the same, one line per job (`(exit N)` after a code other than 0,
-  `(in subagent <name>)` after a subagent's job). claude has a reader: a Bash call with
-  `run_in_background`, or one claude moved to the background after its timeout (120 s by
-  default) or to let a message in; the end is claude's task notification (`completed`,
+  (opencode: from the child session's rows in the store). A job shows one time only: a codex
+  subagent's thread is no session (an older hage could store one as a session; such a row lists
+  no jobs, as its parent lists them). claude stops a subagent's job when the subagent gives its
+  final response and records no end, so such a job is `stopped` at the subagent's end, with a
+  note that says why. `hage jobs <id>` prints the same, one line per job (`(exit N)` after a
+  code other than 0, `(in subagent <name>)` after a subagent's job). claude has a reader: a Bash
+  call with `run_in_background`, or one claude moved to the background after its timeout (120 s
+  by default) or to let a message in; the end is claude's task notification (`completed`,
   `failed`, `killed` at its time limit: 30 min for a moved command) or a `TaskStop` on the job.
   A claude `Monitor` watch is a job too, labelled by its description, and it runs through its
   events: it ends when its command ends (`done`, or `failed` with its code), at its time limit
@@ -5415,7 +5421,8 @@ The page also acts:
   opencode has a reader: a `shell` call with `background` true is `running` while its `job` row
   in OpenCode's store stands; at the end the row goes and the result message gives the exit code
   and output (`done` at exit 0 or with no exit code, else `failed`). A job killed by a signal
-  or cancelled is `stopped`, with no exit code; an `error` result is `failed`.
+  is `stopped`, with no exit code. A `cancelled` result is `stopped` and an `error` result
+  `failed`; a result in any other state, or no result once the `job` row is gone, is `ended`.
   pi has no background jobs.
   A running job is a signal of its own, apart from the turn: a claude session that started
   `just check` with `run_in_background` and ended its turn is `turn: idle`, and its job still

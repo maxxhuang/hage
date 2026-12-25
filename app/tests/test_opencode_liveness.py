@@ -9,7 +9,14 @@ import time
 
 import pytest
 from conftest import call, running_daemon
-from opencode_wire import Plugin, intercepted_signals
+from opencode_wire import (
+    REQUEST,
+    Plugin,
+    intercepted_signals,
+    none_pending,
+    one_pending,
+    pending,
+)
 from test_opencode_adapter import T0, Db
 from test_opencode_subagents import SH_P, P, family
 
@@ -20,6 +27,9 @@ from hage.extensions.opencode.adapter import OpencodeAdapter
 REAL_KILL = os.kill
 SESSION = "ses_busy"
 LIMIT = 10.0
+FIRST = "first-turn"
+NEXT = "next-turn"
+SECOND_REQUEST = "per_2a3c26914002SecondSecondSecond"
 REFUSAL = "not in hage's OpenCode store, so hage cannot resume it"
 
 
@@ -287,6 +297,12 @@ async def test_a_turn_end_that_names_no_pid_is_answered_when_no_writer_was_named
         unnamed = {k: v for k, v in plugin.who(SESSION).items() if k != "pid"}
         reply = await turn.send("session.execution.succeeded", unnamed)
         assert "error" not in reply
+
+
+async def until_pending(paths, count: int) -> None:
+    async with asyncio.timeout(LIMIT):
+        while len(await pending(paths)) != count:
+            await asyncio.sleep(0.01)
 
 
 def private_server(pid: int, store: Db, ppid: int | None = None) -> ProcessHandle:
@@ -628,6 +644,16 @@ async def test_a_gone_writer_name_yields_once_the_store_shows_a_later_write(path
         await gone.wait()
 
 
+async def held_with(paths, frame: str) -> dict:
+    """The hold of SESSION once the hello that names `frame` registered."""
+    async with asyncio.timeout(LIMIT):
+        while True:
+            for held in (await call(paths, "hook.channels"))["sessions"]:
+                if frame in held["frames"]:
+                    return held
+            await asyncio.sleep(0.01)
+
+
 async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server_holds(
     paths, live_pid, store
 ):
@@ -641,13 +667,13 @@ async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server
             Plugin(paths, named.pid, store.path) as plugin,
         ):
             table.handles += [server(named.pid, store), server(live_pid, store)]
-            first = await plugin.start_turn(SESSION)
+            first = await plugin.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
             await row_when(paths, lambda r: r["live"] and r["pid"] == named.pid)
-            second = await plugin.start_turn(SESSION)
-            await asyncio.sleep(0.2)
+            second = await plugin.start_turn(SESSION, frames=[NEXT])
+            await held_with(paths, NEXT)
             await first.send("session.execution.succeeded", plugin.who(SESSION))
-            await first.close()
-            await asyncio.sleep(0.2)
+            await first.half_close()
             row = await row_when(paths, lambda r: True)
             assert (row["live"], row["pid"]) == (True, named.pid)
             held = (await call(paths, "hook.channels"))["sessions"]
@@ -662,3 +688,138 @@ async def test_the_end_of_a_turn_keeps_the_name_the_next_turn_of_the_same_server
         with contextlib.suppress(ProcessLookupError):
             named.kill()
         await named.wait()
+
+
+@pytest.mark.parametrize("window", ["read", "session"])
+async def test_a_turn_that_ends_before_the_next_turn_of_its_server_holds_keeps_the_open_ask(
+    paths, live_pid, store, monkeypatch, window
+):
+    table = Processes()
+    async with (
+        running_daemon(
+            paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+        ) as daemon,
+        Plugin(paths, live_pid, store.path) as plugin,
+    ):
+        table.handles.append(server(live_pid, store))
+        first = await plugin.start_turn(SESSION, frames=[FIRST])
+        await held_with(paths, FIRST)
+        await row_when(paths, lambda r: r["live"] and r["pid"] == live_pid)
+        answer = await plugin.ask(session=SESSION)
+        await one_pending(paths)
+        part = daemon._adapter_for("opencode").hook
+        read, loop = part.read, asyncio.get_running_loop()
+
+        async def first_turn_ends() -> None:
+            await first.send("session.execution.succeeded", plugin.who(SESSION))
+            await first.half_close()
+
+        def read_while_the_first_turn_ends(event, payload, parent):
+            if payload.get("frames") == [NEXT]:
+                asyncio.run_coroutine_threadsafe(first_turn_ends(), loop).result()
+            return read(event, payload, parent)
+
+        session_for_hook = daemon._session_for_hook
+
+        async def session_while_the_first_turn_ends(agent_type, hook, pane):
+            if hook.payload.get("frames") == [NEXT]:
+                await first_turn_ends()
+            return await session_for_hook(agent_type, hook, pane)
+
+        if window == "read":
+            monkeypatch.setattr(part, "read", read_while_the_first_turn_ends)
+        else:
+            monkeypatch.setattr(daemon, "_session_for_hook", session_while_the_first_turn_ends)
+        await plugin.start_turn(SESSION, frames=[NEXT])
+        held = await held_with(paths, NEXT)
+        assert held["pid"] == live_pid
+        assert [a["sessionId"] for a in await pending(paths)] == [held["sessionId"]]
+        assert not answer.done()
+        row = await row_when(paths, lambda r: True)
+        assert (row["live"], row["pid"]) == (True, live_pid)
+
+
+async def test_the_drop_of_a_pid_s_hold_ends_its_asks_after_a_hold_that_names_no_pid(
+    paths, live_pid, store
+):
+    table = Processes()
+    asker = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with (
+            running_daemon(
+                paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+            ),
+            Plugin(paths, asker.pid, store.path) as plugin,
+            Plugin(paths, 0, store.path) as old_client,
+        ):
+            table.handles += [server(asker.pid, store), server(live_pid, store)]
+            first = await plugin.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
+            await row_when(paths, lambda r: r["live"] and r["pid"] == asker.pid)
+            answer = await plugin.ask(session=SESSION)
+            await one_pending(paths)
+            await old_client.start_turn(SESSION, frames=[NEXT])
+            await held_with(paths, NEXT)
+            await first.half_close()
+            await none_pending(paths)
+            assert answer.done()
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            asker.kill()
+        await asker.wait()
+
+
+async def test_the_drop_of_one_of_two_processes_that_hold_a_session_ends_only_its_own_asks(
+    paths, live_pid, store
+):
+    other = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with (
+            running_daemon(paths, None, adapters={"opencode": OpencodeAdapter(store.path)}),
+            Plugin(paths, other.pid, store.path) as dropped,
+            Plugin(paths, live_pid, store.path) as stays,
+        ):
+            gone_turn = await dropped.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
+            await stays.start_turn(SESSION, frames=[NEXT])
+            await held_with(paths, NEXT)
+            gone = await dropped.ask("echo gone", SESSION, REQUEST)
+            kept = await stays.ask("echo kept", SESSION, SECOND_REQUEST)
+            await until_pending(paths, 2)
+            await gone_turn.half_close()
+            await asyncio.wait_for(gone, LIMIT)
+            assert [a["title"] for a in await pending(paths)] == ["shell(echo kept)"]
+            assert not kept.done()
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            other.kill()
+        await other.wait()
+
+
+async def test_the_exit_of_one_of_two_asking_processes_ends_only_its_own_asks(
+    paths, live_pid, store
+):
+    table = Alive()
+    exited = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with (
+            running_daemon(
+                paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}
+            ),
+            Plugin(paths, exited.pid, store.path) as first,
+            Plugin(paths, live_pid, store.path) as second,
+        ):
+            table.handles.append(server(exited.pid, store))
+            await row_when(paths, lambda r: r["live"] and r["pid"] == exited.pid)
+            gone = await first.ask("echo gone", SESSION, REQUEST)
+            kept = await second.ask("echo kept", SESSION, SECOND_REQUEST)
+            await until_pending(paths, 2)
+            exited.kill()
+            await exited.wait()
+            await asyncio.wait_for(gone, LIMIT)
+            assert [a["title"] for a in await pending(paths)] == ["shell(echo kept)"]
+            assert not kept.done()
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            exited.kill()
+        await exited.wait()
