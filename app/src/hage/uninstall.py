@@ -146,11 +146,13 @@ async def run(
             verb = "entry   " if item["entry"] else "remove  "
             lines.append(f"  {verb} {item['path']}")
     web_plist = launch_agent.plist_path(launch_agent.WEB_LABEL)
-    if web_plist.exists():
+    web_installed = launch_agent.web_job_installed(paths.home)
+    if web_installed:
         lines.append(f"unload  launchd job {launch_agent.WEB_LABEL} (the web LaunchAgent)")
         lines.append(f"remove  {web_plist}")
     agent_plist = launch_agent.plist_path()
-    if agent_plist.exists():
+    daemon_installed = launch_agent.serves(paths.home) and agent_plist.exists()
+    if daemon_installed:
         lines.append(f"unload  launchd job {launch_agent.LABEL} (the LaunchAgent)")
         lines.append(f"remove  {agent_plist}")
     lines.append(_tool_line(channel, owned))
@@ -165,7 +167,7 @@ async def run(
         return 0
 
     # The web job goes before its process stops: a KeepAlive job would start hage web again.
-    if web_plist.exists():
+    if web_installed:
         unloaded, text = await asyncio.to_thread(launch_agent.unload, launch_agent.WEB_LABEL)
         if not unloaded:
             print(
@@ -185,7 +187,7 @@ async def run(
     for file in web_pid_files(paths.home):
         remove_web_files(paths.home, port_of(file))
     await call("uninstall.agents", {"dryRun": False})
-    if launch_agent.plist_path().exists():
+    if daemon_installed:
         unloaded, text = await asyncio.to_thread(launch_agent.unload)
         if not unloaded:
             print(
