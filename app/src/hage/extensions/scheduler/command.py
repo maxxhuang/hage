@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -85,12 +86,19 @@ class CommandRun:
         self._proc: subprocess.Popen[bytes] | None = None
         self._out: Output | None = None
         self._watcher: threading.Thread | None = None
+        self._start_done = threading.Event()
         self.exit_code: int | None = None
         self.timed_out = False
         self.cancelled = False
         self.stopped = False
 
     def start(self) -> None:
+        try:
+            self._start()
+        finally:
+            self._start_done.set()
+
+    def _start(self) -> None:
         self._out = Output(self.output_path)
         try:
             self._proc = subprocess.Popen(
@@ -116,9 +124,13 @@ class CommandRun:
         return self._out.total if self._out is not None else 0
 
     def wait(self, timeout: float) -> bool:
-        """Until `on_end` has returned, or `timeout` seconds; True once it has returned."""
+        """Until `on_end` has returned, or `timeout` seconds; True once it has returned, or once
+        `start` has failed. It waits for `start` first."""
+        deadline = time.monotonic() + timeout
+        if not self._start_done.wait(timeout):
+            return False
         if self._watcher is not None:
-            self._watcher.join(timeout)
+            self._watcher.join(max(0.0, deadline - time.monotonic()))
         return self._watcher is None or not self._watcher.is_alive()
 
     def cancel(self) -> None:

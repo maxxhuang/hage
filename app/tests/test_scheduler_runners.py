@@ -4,6 +4,7 @@ clock, and real command processes for the command action."""
 from __future__ import annotations
 
 import signal
+import threading
 import time
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ from scheduler_fakes import ID, NOW, THREAD_ERRORS_FAIL, Clock, FakeHage, stop_a
 
 from hage.extension_api import AskClosed, AskOpened, SessionEnded, TurnEnded, TurnStarted
 from hage.extension_host import StateStore, _StateView
+from hage.extensions.scheduler import command as command_module
 from hage.extensions.scheduler.command import KILL_AFTER, CommandRun, Output
 from hage.extensions.scheduler.runners import EXCERPT_BYTES, MESSAGE_STATE_LIMIT, Runners
 from hage.extensions.scheduler.store import Store
@@ -813,6 +815,54 @@ def test_a_command_ended_before_it_starts_is_killed_when_it_starts(tmp_path, end
     cmd.start()
     assert cmd.wait(10)
     assert (ended, cmd.exit_code) == ([cmd], -signal.SIGTERM)
+
+
+@THREAD_ERRORS_FAIL
+@pytest.mark.parametrize("paused_in", ["popen", "watcher start"])
+def test_wait_during_a_start_holds_until_the_command_has_ended(tmp_path, monkeypatch, paused_in):
+    ended: list[CommandRun] = []
+    cmd = CommandRun(
+        argv=["/bin/sh", "-c", "exit 0"],
+        cwd=str(tmp_path),
+        env={},
+        output=tmp_path / "out.log",
+        timeout=60,
+        on_end=ended.append,
+    )
+    starter = threading.Thread(target=cmd.start)
+    paused, release = threading.Event(), threading.Event()
+
+    def pause() -> None:
+        paused.set()
+        assert release.wait(10)
+
+    if paused_in == "popen":
+        real_popen = command_module.subprocess.Popen
+
+        def popen(*args, **kwargs):
+            pause()
+            return real_popen(*args, **kwargs)
+
+        monkeypatch.setattr(command_module.subprocess, "Popen", popen)
+    else:
+
+        class Thread(threading.Thread):
+            def start(self) -> None:
+                if self._target == cmd._watch:
+                    pause()
+                super().start()
+
+        monkeypatch.setattr(command_module.threading, "Thread", Thread)
+    starter.start()
+    assert paused.wait(10)
+    try:
+        assert not cmd.wait(0.2)
+        assert ended == []
+    finally:
+        release.set()
+    assert cmd.wait(10)
+    assert ended == [cmd]
+    starter.join(10)
 
 
 def test_the_output_keeps_the_first_and_the_last_bytes_and_says_what_it_left_out(tmp_path):
