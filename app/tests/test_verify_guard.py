@@ -956,10 +956,12 @@ def test_process_check_keeps_every_value_of_a_key_that_appears_twice(tmp_path) -
     assert f"process {proc.pid} uses {tmp_path / 'user-data'}" in result.stderr
 
 
-@pytest.mark.parametrize("var", ["HV_DAEMON_PID", "HV_WEB_PID"])
-def test_process_check_refuses_a_root_pid_that_is_not_a_number(tmp_path, var) -> None:
+# "²" passes str.isdigit() but int() rejects it.
+@pytest.mark.parametrize("value", ["12x", "²"], ids=["letter", "superscript"])
+@pytest.mark.parametrize("var", ["HV_DAEMON_PID", "HV_DAEMON_UP_PID", "HV_WEB_PID"])
+def test_process_check_refuses_a_root_pid_that_is_not_a_number(tmp_path, var, value) -> None:
     (tmp_path / "hv" / "home").mkdir(parents=True)
-    result = _guard_processes(tmp_path / "hv", **{var: "12x"})
+    result = _guard_processes(tmp_path / "hv", **{var: value})
     assert result.returncode == 3
     assert var in result.stderr
     assert "Traceback" not in result.stderr
@@ -1206,19 +1208,24 @@ def test_free_port_fails_when_python_fails(tmp_path) -> None:
     assert result.stdout.strip() == ""
 
 
-def test_down_takes_the_opencode_children_of_the_lock_holder(tmp_path) -> None:
+def _vh_down_with_fake_daemon(
+    tmp_path: Path, *, in_lock: bool, recorded: bool, extra_env: dict[str, str] | None = None
+) -> tuple[subprocess.CompletedProcess, int]:
+    """`vh down` with a fake daemon that has an OpenCode-named reduced-env grandchild. The daemon
+    is named by daemon.lock when `in_lock`, by DAEMON_PID when `recorded`. Returns the result and
+    the grandchild pid."""
     root = tmp_path / "hv"
     home = root / "home"
     home.mkdir(parents=True)
     (root / "h").mkdir()
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
     dead.wait()
-    # A daemon that `hage daemon start` made: DAEMON_PID does not name it, the lock does.
     daemon_env = {
         "PATH": os.environ["PATH"],
         "HOME": str(home),
         "HAGE_HOME": str(root / "h"),
         **{k: str(v) for k, v in _four_folders(home).items()},
+        **(extra_env or {}),
     }
     # Detached, so it is reaped once vh stops it: a zombie child of the test answers `kill -0`.
     launcher = subprocess.Popen(
@@ -1231,13 +1238,14 @@ def test_down_takes_the_opencode_children_of_the_lock_holder(tmp_path) -> None:
     assert launcher.stdout is not None
     daemon, middle, grandchild = (int(launcher.stdout.readline()) for _ in range(3))
     launcher.wait()
-    (root / "h" / "daemon.lock").write_text(str(daemon))
+    if in_lock:
+        (root / "h" / "daemon.lock").write_text(str(daemon))
     (root / "instance.env").write_text(
         f"REPO={quote(str(REPO))}\n"
         f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
         f"EVIDENCE={quote(str(tmp_path / 'evidence'))}\n"
         "WEB_PID=\n"
-        f"DAEMON_PID={dead.pid}\n"
+        f"DAEMON_PID={daemon if recorded else dead.pid}\n"
     )
     try:
         result = subprocess.run(
@@ -1250,5 +1258,27 @@ def test_down_takes_the_opencode_children_of_the_lock_holder(tmp_path) -> None:
         )
     finally:
         _kill(grandchild, middle, daemon)
+    return result, grandchild
+
+
+def test_down_takes_the_opencode_children_of_the_lock_holder(tmp_path) -> None:
+    # A daemon that `hage daemon start` made: DAEMON_PID does not name it, the lock does.
+    result, grandchild = _vh_down_with_fake_daemon(tmp_path, in_lock=True, recorded=False)
+    assert result.returncode != 0
+    assert f"process {grandchild} uses" in result.stderr
+
+
+def test_down_finds_the_lock_holder_with_a_large_env(tmp_path) -> None:
+    big = {"BIG": "x" * 70_000}
+    result, grandchild = _vh_down_with_fake_daemon(
+        tmp_path, in_lock=True, recorded=False, extra_env=big
+    )
+    assert result.returncode != 0
+    assert f"process {grandchild} uses" in result.stderr
+
+
+def test_down_takes_the_opencode_children_of_the_recorded_daemon(tmp_path) -> None:
+    # No lock holder: the recorded DAEMON_PID is a root too.
+    result, grandchild = _vh_down_with_fake_daemon(tmp_path, in_lock=False, recorded=True)
     assert result.returncode != 0
     assert f"process {grandchild} uses" in result.stderr
