@@ -131,7 +131,7 @@ test("a model option reads as its name, else its id", async () => {
   const p = page({codex: {...CODEX, models: [...CODEX.models, {id: "openai/gpt-7", label: "openai/gpt-7", default: false, efforts: null, defaultEffort: null}]},
     claude: CLAUDE});
   await opened(p);
-  const texts = () => p.run(`JSON.stringify(modelOptions(spawning).flat().filter(Boolean).map((o) => o.textContent))`);
+  const texts = () => p.run(`JSON.stringify(modelOptions(spawning, ModelPick.defaultOption(catOf(spawning), parentModel(spawning), spawning.view.live)).flat().filter(Boolean).map((o) => o.textContent))`);
   assert.equal(texts(), JSON.stringify(["Agent default (GPT-6)", "GPT-6", "GPT-6 Astra", "openai/gpt-7"]));
 });
 
