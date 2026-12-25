@@ -774,6 +774,8 @@ async def replayed(fixture: Path, work: Path) -> None:
     except SystemExit:
         pass
     except Exception as error:  # noqa: BLE001 - the crash after an injected fault is the point
+        if not fault:
+            raise
         report.setdefault("error", f"{type(error).__name__}: {error}")
     print(json.dumps(report))
 

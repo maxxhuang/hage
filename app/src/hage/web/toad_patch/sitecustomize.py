@@ -448,8 +448,23 @@ def _signal(app, url):
 
 
 def _told(target):
+    # Told waits for a pending first-paint refresh, so firstPainted never comes after it.
+    if target.__dict__.get("_hage_first_paint"):
+        target._hage_told_waiting = True
+        return
+    _told_now(target)
+
+
+def _told_now(target):
     _TRACE.mark("told")
     target.call_after_refresh(_TRACE.mark, "lastPainted")
+
+
+def _first_painted(target):
+    _TRACE.mark("firstPainted")
+    target._hage_first_paint = False
+    if target.__dict__.pop("_hage_told_waiting", False):
+        _told_now(target)
 
 
 def _tell_page(target, url, now=False):
@@ -855,7 +870,8 @@ def _replay_batch(module):
         if replay:
             hold.hold()
             if _TRACE.wants("firstPainted"):
-                self.call_after_refresh(_TRACE.mark, "firstPainted")
+                self._hage_first_paint = True
+                self.call_after_refresh(_first_painted, self)
         try:
             result = await dispatch(self, message)
         except BaseException:
