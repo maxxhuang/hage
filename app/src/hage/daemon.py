@@ -626,11 +626,6 @@ def _only_listed(cache: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
     return {sid: v for sid, v in cache.items() if sid in listed}
 
 
-def _only_open_cancellable(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """An asleep or ended schedule has nothing for its agent to cancel (#873)."""
-    return [{**s, "cancellable": s["cancellable"] and s["state"] == "active"} for s in rows]
-
-
 def _lap(phases: dict[str, float], name: str, since: float) -> float:
     """Add the seconds since `since` to a replay phase; returns the new mark (#810)."""
     now = time.perf_counter()
@@ -1655,6 +1650,7 @@ class Daemon:
         self.history = HistoryText(inference, store, read_bytes=self._history_read_bytes)
         self.turns.after_live_scan = self._history_on_sweep
         self.turns.on_turn = self._transcript_turn
+        self.turns.tells_quietly = self._store_wrote
         self.turns.before_tell = self._fresh_size
         self.inference = inference
         self.extensions = ExtensionHost(
@@ -3341,8 +3337,12 @@ class Daemon:
     def _transcript_turn(
         self, session_id: str, event: str, at: float | None, turn: dict[str, Any] | None = None
     ) -> None:
-        """A turn read from a transcript; a session hage drives tells its own turns."""
-        if session_id not in self.live:
+        """A turn read from a transcript. A session hage drives tells its own turns, except a
+        fire its store-backed agent wrote: nothing else tells that one."""
+        foreign = session_id not in self.live
+        if not foreign and not (turn and self._store_wrote(session_id, turn)):
+            return
+        if foreign:
             self._channels.transcript_turn(
                 session_id,
                 event,
@@ -3352,19 +3352,36 @@ class Daemon:
                     self.store.get(session_id).agent_type
                 ).channel_match_prompt,
             )
-            payload: dict[str, Any] = {"sessionId": session_id, "source": "transcript", "at": at}
-            if turn is not None:
-                payload["turnId"] = turn_id(session_id, turn["start_offset"])
-                payload |= self._channel_starter(session_id, turn)
-            if event == "turn.ended" and turn is not None:
-                payload |= {
-                    "finalText": turn.get("final_text"),
-                    "priorText": turn.get("prior_text"),
-                    "ended": ENDED.get(turn.get("end_reason") or "", "unknown"),
-                    "stopReason": turn.get("stop_reason"),
-                    "late": bool(turn.get("late")),
-                }
-            self._tell_turn(event, payload)
+        payload: dict[str, Any] = {
+            "sessionId": session_id,
+            "source": "transcript" if foreign else "scheduled",
+            "at": at,
+        }
+        if turn is not None:
+            payload["turnId"] = turn_id(session_id, turn["start_offset"])
+            payload |= self._channel_starter(session_id, turn)
+        if event == "turn.ended" and turn is not None:
+            payload |= {
+                "finalText": turn.get("final_text"),
+                "priorText": turn.get("prior_text"),
+                "ended": ENDED.get(turn.get("end_reason") or "", "unknown"),
+                "stopReason": turn.get("stop_reason"),
+                "late": bool(turn.get("late")),
+            }
+        self._tell_turn(event, payload)
+
+    def _store_wrote(self, session_id: str, turn: dict[str, Any]) -> bool:
+        """A scheduled turn of a driven session whose agent keeps a store. Its stream is no
+        turn (#869) and hage sent no prompt, so only the scan sees it (#1111). A fork copies its
+        parent's fires, which started before the fork: those are history."""
+        if session_id not in self.live or turn.get("source") != "scheduled":
+            return False
+        row = self.store.get(session_id)
+        started = turn.get("started_at") or 0
+        return (
+            started >= row.created_at
+            and self._adapter_of(row.agent_type).journal_position is not None
+        )
 
     def _channel_starter(self, session_id: str, turn: dict[str, Any]) -> dict[str, Any]:
         """A turn a channel started is told as its starter's, as a driven one is."""
@@ -8048,16 +8065,14 @@ class Daemon:
                 **({"skills": skills.get(r.session_id, [])} if skills is not None else {}),
                 **(
                     {
-                        "schedules": _only_open_cancellable(
-                            agent_schedules.view(
-                                schedules.get(r.session_id, []),
-                                alive=self._liveness(r)[0] == "alive",
-                                now=now,
-                                turns=self._stored_turn_links(
-                                    r.session_id, schedules.get(r.session_id)
-                                ),
-                                process_started=self._process_started(r.session_id),
-                            )
+                        "schedules": agent_schedules.view(
+                            schedules.get(r.session_id, []),
+                            alive=self._liveness(r)[0] == "alive",
+                            now=now,
+                            turns=self._stored_turn_links(
+                                r.session_id, schedules.get(r.session_id)
+                            ),
+                            process_started=self._process_started(r.session_id),
                         )
                     }
                     if schedules is not None

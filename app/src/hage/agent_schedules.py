@@ -11,7 +11,9 @@ An opencode automation lives in the store, so it comes back like a durable cron.
 
 from __future__ import annotations
 
+import math
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from hage.schedule_time import WEEK, cron_fire_times, local_zone, parse_cron
 
@@ -52,21 +54,35 @@ def _row(
         or _made_by_earlier_process(item, source, process_started)
     ):
         state = "ended"
+    elif item.get("paused"):
+        state = "paused"
     elif alive:
         state = "active"
     elif source in COMES_BACK:
         state = "asleep"
     else:
         state = "ended"
-    next_at, approx = (None, False) if state == "ended" else _next(item, now)
+    next_at, approx = (None, False) if state in ("ended", "paused") else _next(item, now)
     return {
         **item,
+        **_open_cancellable(item, state, alive),
         "state": state,
         "nextFireAt": next_at,
         "nextFireApprox": approx,
         "expiresAt": expires,
         "resumeNote": RESUME_NOTE.get(source) if state == "asleep" else None,
         "fires": [_linked(fire, by_record) for fire in item.get("fires") or []],
+    }
+
+
+def _open_cancellable(item: dict[str, Any], state: str, alive: bool) -> dict[str, Any]:
+    """An asleep or ended schedule has nothing for its agent to cancel (#873); a paused one has
+    only in a live session."""
+    if "cancellable" not in item:
+        return {}
+    return {
+        "cancellable": bool(item["cancellable"])
+        and (state == "active" or (state == "paused" and alive))
     }
 
 
@@ -102,10 +118,27 @@ def _next(item: dict[str, Any], now: float) -> tuple[float | None, bool]:
     if agent is not None and agent > now:
         return agent, False
     if not item.get("cron"):
-        return None, False
+        return _after_period(agent, item.get("periodSeconds"), now)
     try:
         spec = parse_cron(item["cron"])
     except ValueError:
         return None, False
-    after = next(cron_fire_times(spec, local_zone(), now), None)
+    after = next(cron_fire_times(spec, _zone(item.get("tz")), now), None)
     return after, after is not None
+
+
+def _zone(name: Any) -> str:
+    if isinstance(name, str) and name:
+        try:
+            ZoneInfo(name)
+            return name
+        except ZoneInfoNotFoundError, ValueError, OSError:
+            pass
+    return local_zone()
+
+
+def _after_period(agent: Any, period: Any, now: float) -> tuple[float | None, bool]:
+    """An `every` fires on from its last due time, one period at a time."""
+    if agent is None or not isinstance(period, int | float) or period <= 0:
+        return None, False
+    return agent + math.floor((now - agent) / period + 1) * period, True

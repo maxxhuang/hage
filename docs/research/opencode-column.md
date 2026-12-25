@@ -458,9 +458,29 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   writes no message (`last_output` holds the output). `tools.automation.delete` returns
   `{removed: true}` and the row is gone (no tombstone; old fire messages stay). A private `serve`
   fired them with the creating `run` gone: any opencode on the store fires them (leader lease
-  `automation:leader`, TTL 60 s [S] `core/src/automation.ts`). Status values `active|paused|done`
-  [S]; `paused` was not measured (no pause call was made), so hage reads it as `stopped` from
-  source only. hage reads them in `extensions/opencode/schedules.py`.
+  `automation:leader`, TTL 60 s [S] `core/src/automation.ts`). Status values `active|paused|done`.
+  **[M, #1111]** `tools.automation.pause({id})` returns the row with `status` `paused`; the row
+  keeps its `next_due_at` (not cleared). `tools.automation.delete({id})` on the paused row returns
+  `{removed: true}` and the row is gone (a scripted pause and delete in a scratch
+  store on 2.6.6, 2026-12-25). hage reads a paused row as `paused`, not ended, with no next fire, and offers to
+  cancel it. A fire is a hage turn: the turn scan starts a `scheduled` turn at the `synthetic`
+  message, whose `recordId` is the message id, and the fire's `hageTurnId` links to it.
+  **[M, #1111, v2.6.6, 2026-12-25]** OpenCode sends hage no ACP update for a fire: the driven
+  session's journal has nothing from the three fires of the walk, though the store has their
+  `synthetic`, assistant and idle messages. hage tells the fire's `turn.started` and
+  `turn.ended` from the store scan, with the stored id (the `hageTurnId`), up to one sweep (60 s)
+  after the fire, because nothing else prompts a scan of an idle driven session. A fire in a
+  session hage drives is told by the scan only for a `scheduled` turn of a store-backed agent;
+  the driven prompts keep their own turns. A scan that otherwise tells nothing (a first read, or a driven turn's end scan, which read the fire in the walk) still tells a fire that started after the daemon did. The first driven prompt's turn id is the stored id
+  too: the leading `model-switched` and `agent-switched` messages of a new session are no turn,
+  so `next_turn_offset` gives the offset of the user message after them. The reader
+  also gives `every`, `at`, `tz` (the trigger's, else the row's `tz` column), `periodSeconds`
+  (`every` parsed) and `command`; an `every` or `cron` with a past `next_due_at` gets the next
+  fire computed (`nextFireApprox`). A row whose `trigger` or `action` is not JSON is skipped, and
+  a `synthetic` message that is not JSON hides no fire. Config `automations: false` is not read
+  (hage does not read OpenCode's layered config): such a session still lists its rows as
+  cancellable, and an ask then ends with the schedule still running (recorded decision).
+  hage reads them in `extensions/opencode/schedules.py`.
 
 ## 10. Title and branch
 
@@ -541,8 +561,7 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   plugins, hooks and the skill folders (#993).
 - Steering; automatic compaction; `edit` / `patch` records; `todowrite` with this run's model; an
   agent-, model- or location-switch message; a `skill` or `shell` message type; `!` shell mode;
-  `event` triggers, `code` actions, `{subagent}` targets, the `paused` status (no pause call
-  was made) and two opencode processes at once on one store (the leader choice); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
+  `event` triggers, `code` actions, `{subagent}` targets, and two opencode processes at once on one store (the leader choice); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
   sight each.
 - Two writers on one session at once (a TUI in the service and an `acp` on the same id).
 - `OPENCODE_DB` and the channel rules (source only); the non-git `project_id` rule.

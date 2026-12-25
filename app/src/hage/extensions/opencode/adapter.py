@@ -72,9 +72,11 @@ from . import subagents as opencode_subagents
 from .home import OpencodeHome, process_env
 from .processes import NAMES, SERVICE_FLAG, STORE_FILES, OpencodeSignature, invocation
 from .store import (
+    PLACES,
     SESSION_LIMIT,
     STORE_KEY,
     TESTED_MARKER,
+    TURN_SHIFT,
     TURN_SPAN,
     SignIn,
     Store,
@@ -750,7 +752,7 @@ class OpencodeAdapter(AgentAdapter):
         """The model reaches the automation tools through Code Mode's `execute` (v2.6.6, #1089)."""
         if schedule.get("source") != opencode_schedules.SOURCE:
             return None
-        code = f'return await tools.automation.delete({{id: "{schedule["id"]}"}})'
+        code = f"return await tools.automation.delete({{id: {json.dumps(schedule['id'])}}})"
         return f"Call the execute tool once with the code `{code}`, then reply OK."
 
     def _member_read(
@@ -936,10 +938,11 @@ class OpencodeAdapter(AgentAdapter):
             return None
 
     def journal_turn_end(self, start: int) -> int:
-        return start + TURN_SPAN
+        return ((start >> TURN_SHIFT) + 1) << TURN_SHIFT
 
     def journal_legacy(self, size: int) -> bool:
-        return size % TURN_SPAN != 0
+        """A position is a turn's span number and its message place, from the first span on."""
+        return size < TURN_SPAN or size % PLACES != 0
 
     def _warn(self, store: str, exc: Exception) -> None:
         if store not in self._warned:
