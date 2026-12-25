@@ -9,8 +9,8 @@ per ticket. Planning, knowledge and code share this repo: `app/` is the code.
 ## Status
 
 Durable, gated, on seven agents, and it sees the fleet it did not start. `claude`, `omp`, `pi`,
-`agy`, `codex`, `cursor` and `opencode` cross the same seam with no agent-specific branching above it; `pi`, which has
-no ACP of its own, is driven through the third-party `pi-acp`, and `codex` (the OpenAI Codex CLI)
+`agy`, `codex`, `cursor` and `opencode` cross the same seam with no agent-specific branching
+above it; `pi`, which has no ACP of its own, is driven through the third-party `pi-acp`, and `codex` (the OpenAI Codex CLI)
 through its own `codex app-server`. hage answers the asks of a codex session it did not start
 through a hook.
 `hage web` shows the fleet and answers its asks.
@@ -3861,7 +3861,7 @@ daemon halves changed, the page does not reload.
   `meaning · 55%`).
   The command `hage search` (a command with verbs, see "Agent access" for each level):
   refuses a session hage holds or one that is not on disk, and waits 20 s at most, then answers
-  `pending: true`. Only the five agents' transcript folders are read, through each agent's adapter.
+  `pending: true`. Only the agents' transcript folders are read, through each agent's adapter.
   Hits are `place: "disk"`, with `sessionId` null and their `binding`. The index keeps no listener.
 - **Messages in search** (the `search` extension, its `messages` kind): each text message of a
   session's transcript from the message feed (the person's words, agent text, and the other
