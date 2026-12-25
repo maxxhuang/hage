@@ -367,7 +367,7 @@ async def test_a_session_live_in_a_terminal_has_no_journal_to_watch(paths, live_
         watch = {"sessionId": row["sessionId"], "follow": False}
         with pytest.raises(
             RemoteError,
-            match="runs in a terminal hage does not drive: Take over or Fork into hage$",
+            match="runs in a terminal hage does not drive: Take over$",
         ):
             await call(paths, "session.watch", watch)
         adapter.refuse_resume = lambda *_: "is not in hage's store"

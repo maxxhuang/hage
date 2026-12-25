@@ -8405,7 +8405,7 @@ class Daemon:
         if live is None and row.runs_in == "pane":
             raise OperationUnavailable(f"session {row.session_id} runs in a Herdr pane: Focus it")
         if self._in_terminal(row):
-            advice = await asyncio.to_thread(self._hand_over_advice, row)
+            advice = await asyncio.to_thread(partial(self._hand_over_advice, row, watch=True))
             raise OperationUnavailable(
                 f"session {row.session_id} runs in a terminal hage does not drive" + advice
             )
@@ -8745,14 +8745,12 @@ class Daemon:
         adapter = self.adapters.get(row.agent_type)
         return adapter is not None and adapter.static_capabilities.fork and free is None
 
-    def _hand_over_advice(self, row: Any) -> str:
-        """What a write to a session live in a terminal is told to do instead."""
+    def _hand_over_advice(self, row: Any, *, watch: bool = False) -> str:
+        """What a write to a session live in a terminal is told to do instead. A watch is not
+        helped by a Fork, which makes a new session."""
         free = self._not_resumable(row, terminal=False)
-        offers = [
-            said
-            for said, passes in (("Take over", self._takes_over), ("Fork into hage", self._forks))
-            if passes(row, free)
-        ]
+        hand_overs = [("Take over", self._takes_over), ("Fork into hage", self._forks)]
+        offers = [said for said, passes in hand_overs[: 1 if watch else 2] if passes(row, free)]
         return f": {' or '.join(offers)}" if offers else ": use its terminal"
 
     def _terminal_stops(self, row: Any) -> bool:

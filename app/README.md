@@ -913,8 +913,8 @@ each turn end the turn's text chunks are merged. It is kept until `hage forget`,
 Activity history → Journal limit per session (MB)** (`journalLimitMb`, default 20, 0 = no limit);
 above it hage drops the oldest whole turns at the next turn end. A session that runs in a Herdr
 pane, or a foreign live session, has no journal: `hage watch` refuses it ("runs in a Herdr pane:
-Focus it", "runs in a terminal hage does not drive" with the hand-overs that pass, or "use its
-terminal" when none does). `hage watch` is
+Focus it", "runs in a terminal hage does not drive: Take over" when Take over passes, else "use its
+terminal"; a Fork makes a new session, so it does not offer one). `hage watch` is
 read-only; it says so at the start, with the command that sends: `hage prompt <id> "…"`. The web panel follows the
 journal for its **now** row (below); its Activity history still reads the transcript.
 
