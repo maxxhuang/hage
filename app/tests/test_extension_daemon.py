@@ -597,9 +597,11 @@ async def test_a_failing_or_slow_handler_is_counted_and_the_next_still_runs(
         ),
     )
     async with running_daemon(paths, adapter) as daemon:
-        await daemon.sweep()
-        await daemon.extensions.drain()
-        release.touch()
+        try:
+            await daemon.sweep()
+            await daemon.extensions.drain()
+        finally:
+            release.touch()
         row = (await call(paths, "extensions.list"))["extensions"][0]
         assert daemon.extensions.state_store().get("flaky", "ran", False) is True
     counts = row["handlerFailures"]

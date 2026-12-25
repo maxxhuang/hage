@@ -210,13 +210,14 @@ class Tmux:
             if found:
                 return found
             await asyncio.sleep(0.2)
-        self.skip_on_quota()
+        skip_on_refusal(self.screen())
         pytest.fail(
             f"{what or pattern!r} not on screen within {limit:g} s:\n{self.screen()}", pytrace=False
         )
 
-    def skip_on_quota(self) -> None:
-        skip_on_refusal(self.screen())
+    async def reply(self) -> str:
+        """The pane's text, for `Rig.the_ask`."""
+        return self.screen()
 
     def stop(self) -> None:
         self.track()
@@ -253,7 +254,6 @@ class Rig:
         self,
         limit: float | None = None,
         after: set[str] = frozenset(),
-        tmux: Tmux | None = None,
         reply: Callable[[], Awaitable[str]] | None = None,
     ) -> dict[str, Any]:
         limit = ASK_LIMIT if limit is None else limit
@@ -263,15 +263,12 @@ class Rig:
             if fresh:
                 return await self.rpc("ask.show", {"askId": fresh[0]["askId"]})
             await asyncio.sleep(0.2)
-        screen = ""
-        if tmux:
-            tmux.skip_on_quota()
-            screen = f"\nscreen:\n{tmux.screen()}"
-        elif reply:
+        shown = ""
+        if reply:
             text = await reply()
             skip_on_refusal(text)
-            screen = f"\nreply:\n{text}"
-        pytest.fail(f"no ask reached the test daemon within {limit:g} s{screen}", pytrace=False)
+            shown = f"\nreply:\n{text}"
+        pytest.fail(f"no ask reached the test daemon within {limit:g} s{shown}", pytrace=False)
 
     async def show(self, ask_id: str) -> dict[str, Any]:
         return await self.rpc("ask.show", {"askId": ask_id})

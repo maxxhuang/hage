@@ -76,25 +76,27 @@ def _opencode(tmp_path: Path) -> Any:
     return rig.adapter
 
 
-OPENS: dict[str, tuple[Callable[[Path], Any], list[Callable[[Any, str], Awaitable[Any]]]]] = {
-    "claude": (_claude, [_create, _resume, _fork]),
-    "omp": (_omp, [_create, _resume, _fork]),
-    "pi": (_pi, [_create, _resume]),
-    "opencode": (_opencode, [_create, _resume, _fork]),
-}
-
 CASES = [
-    pytest.param(name, opener, id=f"{name}-{opener.__name__.removeprefix('_')}")
-    for name, (_, openers) in OPENS.items()
+    pytest.param(name, make, opener, id=f"{name}-{opener.__name__.removeprefix('_')}")
+    for name, make, openers in [
+        ("claude", _claude, [_create, _resume, _fork]),
+        ("omp", _omp, [_create, _resume, _fork]),
+        ("pi", _pi, [_create, _resume]),
+        ("opencode", _opencode, [_create, _resume, _fork]),
+    ]
     for opener in openers
 ]
 
 
-@pytest.mark.parametrize(("name", "opener"), CASES)
+@pytest.mark.parametrize(("name", "make", "opener"), CASES)
 async def test_a_cancelled_open_ends_the_agent_process_it_started(
-    name: str, opener: Callable[[Any, str], Awaitable[Any]], tmp_path: Path, monkeypatch
+    name: str,
+    make: Callable[[Path], Any],
+    opener: Callable[[Any, str], Awaitable[Any]],
+    tmp_path: Path,
+    monkeypatch,
 ) -> None:
-    adapter = OPENS[name][0](tmp_path)
+    adapter = make(tmp_path)
     module = importlib.import_module(f"hage.extensions.{name}.adapter")
     real_spawn = module.spawn
     started: list[Any] = []
