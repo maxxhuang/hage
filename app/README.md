@@ -4072,9 +4072,10 @@ the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. O
 update for a fire, so hage reads the turn from the store: the extensions get its `turn.started`
 and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. In a
 session hage drives, hage then writes the fire's turn to the session's journal, so the
-conversation shows it: the fire's prompt, the reply and the turn end. This applies to `hage watch`
-and to the page's conversation, which reads the same stream. When a turn runs at that time, the
-fire shows after that turn ends (#1141). The Schedules row lists the fire and links its turn. A
+conversation shows it: the fire's prompt, the reply and the turn end. `hage watch` prints the
+prompt as a `▶ (scheduled)` line. The page's conversation reads the same stream: it shows a
+"Turn running (from scheduled)" card, with the prompt inside it, and then the reply. When a turn
+runs at that time, the fire shows after that turn ends (#1141). The Schedules row lists the fire and links its turn. A
 paused automation reads `paused`, with no next fire. It can be cancelled in a live session. A pause
 keeps the row (measured on 2.6.6). The
 reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the

@@ -9,7 +9,7 @@
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OCS_WAIT (s, default 40) for a turn or a condition; HV_OCS_FIRE (s,
 #   default 100) for the first automation fire. HV_OCS_SHOT (a folder) saves a screenshot of the
-#   Schedules page there. Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
+#   Schedules page there, and the Conversation tab's rows and screenshot after the fire (S3d). Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
 #   1 on a failed check or a skipped step; 2 when the walk could not be set up, or when a process
 #   of the instance is left over.
 #
@@ -361,6 +361,11 @@ sys.exit(1)
   say "S3d fact: the conversation replay (hage watch --no-follow) has the fire's prompt in $WATCH_FIRE line(s); turn ends in it: $WATCH_TURNS (the human turn is 1)"
   DETAIL="fire prompt lines: $(grep -F "(scheduled)" "$OUT/S3-watch.txt" | cut -c1-80 | tr '\n' '|'); turn ends: $WATCH_TURNS"
   check S3d "the conversation replay shows the fire's prompt and two turn ends" 'fire_watched'
+  if [[ -n "${HV_OCS_SHOT:-}" ]]; then
+    mkdir -p "$HV_OCS_SHOT"
+    timeout 90 node "$HERE/conversation_shot.mjs" "$PORT" "$SID" "$HV_ROOT/conv-profile" "$HV_OCS_SHOT/S3d" > "$OUT/S3d-shot.txt" 2>&1
+    say "S3d page fact: the Conversation tab's fire cards (from scheduled): $(grep -c "(from scheduled)" "$HV_OCS_SHOT/S3d.rows.txt" 2>/dev/null || echo 0) (rows in $HV_OCS_SHOT/S3d.rows.txt)"
+  fi
 else
   say "S3 fact: NO automation fire arrived in ${FIRE_WAIT}s while only hage's OpenCode runs (acp ${S3_ACP:-gone}); S3 is skipped, not failed"
   echo "no fire in ${FIRE_WAIT}s; acp ${S3_ACP:-gone}" > "$OUT/S3-no-fire.txt"

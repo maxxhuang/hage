@@ -503,7 +503,10 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   update for a fire, so when the store scan tells the fire's turn end, the daemon reads that turn
   from the store and writes it to the session's journal: a `turn_started` from `scheduled` with
   the fire's prompt and the stored turn's offset, the reply, and a `turn_ended`. The turn waits
-  while a driven turn runs, and a turn end told twice is written once.
+  while a driven turn runs, and a turn end told twice is written once. Measured in the walk
+  (v2.6.6, scripted model, 2026-12-25): `hage watch --no-follow` has the `▶ (scheduled) AUTOFIRE
+  ping` line and two turn ends (S3d), and the page's Conversation tab shows a "Turn running (from
+  scheduled)" card and the reply `ok` (screenshot `S3d.conversation.png`).
   Not measured (inferred from the code in the review of #1111): a fire stored between a driven
   prompt's `journal_position` read and OpenCode's user message could give both turns one id, and
   be told twice; turns stored before #1111 keep their old provenance until a rescan; a journal
