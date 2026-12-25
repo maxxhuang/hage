@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import socket
@@ -14,6 +15,8 @@ from pathlib import Path
 from shlex import quote
 
 import pytest
+
+from hage.extensions.opencode.processes import _program
 
 REPO = Path(__file__).resolve().parents[2]
 VH = REPO / ".agents" / "skills" / "verify" / "scripts" / "vh"
@@ -1036,10 +1039,13 @@ OPENCODE = "/opt/opencode-ai/bin/opencode"
 OPENCODE_PROGRAMS = [
     OPENCODE,
     "/opt/u/Library/Application Support/ai.opencode.desktop/opencode-cli",
+    "/opt/u/My Tools/.opencode/bin/opencode",
 ]
 
 
-@pytest.mark.parametrize("argv0", OPENCODE_PROGRAMS, ids=["opencode", "desktop-cli"])
+@pytest.mark.parametrize(
+    "argv0", OPENCODE_PROGRAMS, ids=["opencode", "desktop-cli", "opencode-path-with-a-space"]
+)
 @pytest.mark.parametrize("var", ["HV_DAEMON_PID", "HV_WEB_PID"])
 def test_process_check_takes_an_opencode_descendant_of_the_daemon_or_web(
     tmp_path, var, argv0
@@ -1074,6 +1080,53 @@ def test_process_check_ignores_a_descendant_whose_program_is_not_opencode(
     finally:
         _stop_tree(parent, pids)
     assert result.returncode == 0, result.stderr
+
+
+def _names_opencode():
+    spec = importlib.util.spec_from_file_location("vh_guard", GUARD)
+    assert spec and spec.loader
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    return guard.names_opencode
+
+
+@pytest.mark.parametrize(
+    ("argv", "guard", "hage"),
+    [
+        (("opencode", "-s", "ses_1"), True, True),
+        ((OPENCODE, "serve", "--service"), True, True),
+        (("/opt/oc/opencode-cli", "acp"), True, True),
+        (
+            ("/opt/u/Library/Application", "Support/ai.opencode.desktop/opencode-cli", "acp"),
+            True,
+            True,
+        ),
+        (("tail", "opencode.log"), False, False),
+        (("/opt/helper/bin/git", "log"), False, False),
+        (("/usr/bin/node", "/opt/oc/bin/opencode"), False, False),
+        (("/opt/u/My", "Tools/bin/opencode.log"), False, False),
+        ((), False, False),
+        # A relative `…/opencode` argument: the guard takes it (fail-closed), hage does not.
+        (("/usr/bin/rg", "docs/opencode", "-s", "ses_1"), True, False),
+        (("/usr/bin/vim", "app/x/opencode", "acp"), True, False),
+    ],
+)
+def test_the_guard_and_hage_read_the_same_argv_as_opencode(argv, guard, hage) -> None:
+    assert _names_opencode()(list(argv)) is guard
+    assert (_program(argv) is not None) is hage
+
+
+@pytest.mark.parametrize("spaces", [1, 2])
+def test_the_guard_and_hage_read_an_opencode_binary_under_a_path_with_a_space(
+    tmp_path, spaces
+) -> None:
+    binary = tmp_path / " ".join(["My"] * (spaces + 1)) / ".opencode" / "bin" / "opencode"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/sh\n")
+    binary.chmod(0o755)
+    argv = [*str(binary).split(" "), "-s", "ses_1"]
+    assert _names_opencode()(argv)
+    assert _program(argv) == spaces
 
 
 def _fake_lsof(tmp_path: Path, sockets: str, default_port_listeners: str = "") -> Path:
@@ -1209,11 +1262,16 @@ def test_free_port_fails_when_python_fails(tmp_path) -> None:
 
 
 def _vh_down_with_fake_daemon(
-    tmp_path: Path, *, in_lock: bool, recorded: bool, extra_env: dict[str, str] | None = None
+    tmp_path: Path,
+    *,
+    in_lock: bool,
+    recorded: bool,
+    extra_env: dict[str, str] | None = None,
+    hage_home: str | None = None,
 ) -> tuple[subprocess.CompletedProcess, int]:
     """`vh down` with a fake daemon that has an OpenCode-named reduced-env grandchild. The daemon
-    is named by daemon.lock when `in_lock`, by DAEMON_PID when `recorded`. Returns the result and
-    the grandchild pid."""
+    is named by daemon.lock when `in_lock`, by DAEMON_PID when `recorded`; its HAGE_HOME is the
+    instance's unless `hage_home` is given. Returns the result and the grandchild pid."""
     root = tmp_path / "hv"
     home = root / "home"
     home.mkdir(parents=True)
@@ -1223,7 +1281,7 @@ def _vh_down_with_fake_daemon(
     daemon_env = {
         "PATH": os.environ["PATH"],
         "HOME": str(home),
-        "HAGE_HOME": str(root / "h"),
+        "HAGE_HOME": hage_home or str(root / "h"),
         **{k: str(v) for k, v in _four_folders(home).items()},
         **(extra_env or {}),
     }
@@ -1282,3 +1340,58 @@ def test_down_takes_the_opencode_children_of_the_recorded_daemon(tmp_path) -> No
     result, grandchild = _vh_down_with_fake_daemon(tmp_path, in_lock=False, recorded=True)
     assert result.returncode != 0
     assert f"process {grandchild} uses" in result.stderr
+
+
+def test_down_takes_no_opencode_children_of_a_recorded_pid_that_another_home_reuses(
+    tmp_path,
+) -> None:
+    result, _ = _vh_down_with_fake_daemon(
+        tmp_path, in_lock=False, recorded=True, hage_home=str(tmp_path / "other-hage")
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_doctor_finds_the_build_when_ps_writes_on_after_the_match(tmp_path) -> None:
+    # `grep -q` stops at the first match: a writer with more to write gets a SIGPIPE, and pipefail
+    # fails the row on a good daemon.
+    root = tmp_path / "hv"
+    (root / "h").mkdir(parents=True)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    rest = tmp_path / "rest"
+    rest.write_text(("x" * 99 + "\n") * 10_000)
+    (fake_bin / "ps").write_text(
+        f"#!/bin/sh\necho {quote(f'python HV_BUILD={REPO} BIG=x')}\nexec cat {quote(str(rest))}\n"
+    )
+    (fake_bin / "ps").chmod(0o755)
+    fake_py = tmp_path / "python"
+    fake_py.write_text(
+        f"#!/bin/sh\necho {quote(str(REPO / 'app' / 'src' / 'hage' / '__init__.py'))}\n"
+    )
+    fake_py.chmod(0o755)
+    (root / "instance.env").write_text(
+        f"REPO={quote(str(REPO))}\n"
+        f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
+        f"PY={quote(str(fake_py))}\n"
+        f"DAEMON_PID={os.getpid()}\n"
+        "WEB_PID=\nPORT=1\nTOKEN=\n"
+    )
+    result = subprocess.run(
+        [str(VH), "doctor"],
+        cwd=REPO,
+        env={
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "HOME": str(tmp_path),
+            "HV_ROOT": str(root),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert "ok    daemon runs this worktree's build" in result.stdout, result.stdout
+
+
+def test_hage_does_not_read_a_folder_named_opencode_as_the_program(tmp_path) -> None:
+    folder = tmp_path / "My Tools" / "opencode"
+    folder.mkdir(parents=True)
+    assert _program([*str(folder).split(" "), "-s", "ses_1"]) is None
