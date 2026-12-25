@@ -4069,8 +4069,8 @@ reader also gives the trigger's `every` or `at` text, its zone, a shell action's
 period of an `every`, and one row that cannot be read does not hide the others. hage does not read
 OpenCode's config: with `automations: false` a session still lists its rows as cancellable, and an
 ask then ends with the schedule still running. The Agenda look of the Schedules page does not show
-an agent schedule with no next fire (a paused or asleep automation); the Table look lists it, and
-a session's Schedules tab shows it under "Not scheduled".
+an agent schedule with no next fire (a paused or asleep automation). The Table and Cards looks
+list it. In the Agenda look of a session's Schedules tab, it shows under "Not scheduled".
 
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.
 It can ask the agent to cancel one: see **Ask to cancel** below. The Schedules view lists them
@@ -4081,12 +4081,13 @@ with a source column.
 schedule`: for a claude session cron, "Call the CronDelete tool once with id …, then reply OK.";
 for an agy cron, "Call the manage_task tool once with Action "kill" and TaskId "…", then reply
 OK."; for an OpenCode automation, "Call the execute tool once with the code `return await
-tools.automation.delete({id: "…"})`, then reply OK." (this needs OpenCode's Code Mode `execute` tool, on by default).
-With OpenCode's `claude-agent` provider the model is told after each tool call that it was denied
-("don't ask" mode), although OpenCode ran it, so the model often does not make the cancel call;
-the ask then ends with the schedule still running (measured #1130). The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
+tools.automation.delete({id: "…"})`, then reply OK." (this needs OpenCode's Code Mode `execute` tool, on by default). The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
 same action is `hage schedule ask-cancel <session> <schedule>` and the `ext.scheduler.ask-cancel`
 socket method. An agent caller needs Drive, and an agent may not ask its own session.
+OpenCode's `claude-agent` provider tells the model after each tool call that the call was denied
+("don't ask" mode), although OpenCode ran it. In mode `auto` the model then did not make the
+cancel call (3 of 3 runs, #1130), and the ask ended with the schedule still running. In mode
+`default` it made the call (2 of 2 runs).
 
 - **Which session.** Only a session hage drives, live and idle. A session that a terminal or a pane
   holds is never prompted (ADR 0002). A busy, asleep or foreign session is refused with its reason,
