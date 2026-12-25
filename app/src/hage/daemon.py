@@ -240,6 +240,7 @@ SESSION_NAME_TAKEN = -32011
 AGENT_NOT_GRANTED = -32012
 # How long the process table read for a command's caller is kept: one command makes several calls.
 CALLER_CACHE = 10.0
+CALLER_UNREAD = "ps did not answer, so hage cannot tell who is calling: try again"
 
 
 def rename_warning(old: str | None, new: str | None) -> str | None:
@@ -1091,8 +1092,10 @@ class LiveSession:
         self.starters: dict[asyncio.Future[str], dict[str, Any]] = {}
         # Where each turn in flight started in the transcript (its position, or bytes).
         self.starts: dict[asyncio.Future[str], int | None] = {}
-        # Prompts held until the agent's own turn ends (#231).
+        # Prompts held until the agent's own turn ends (#231), and the last one's send: each
+        # waits for the one before it.
         self.held_prompts = 0
+        self.held_send: asyncio.Future[None] | None = None
         self._subscribers: set[asyncio.Queue[dict[str, Any] | None]] = set()
         # The agent's latest slash commands. claude-agent-acp sends them at session setup,
         # before the journal starts, and again only when they change.
@@ -1102,6 +1105,10 @@ class LiveSession:
         self.own_turn_over = asyncio.Event()
         self.own_turn_over.set()
         self.follower: asyncio.Task[None] | None = None
+        # Where the fire the own turn stands for starts in the store (#1163).
+        self.fire: int | None = None
+        # When the agent process started: an older open fire was cut off with its process.
+        self.agent_at = 0.0
         # A turn hage did not prompt (#300), as (requestId, from): nothing waits on its end.
         self.unprompted_turn: tuple[str, str] | None = None
         # claude-agent-acp holds a prompt open after its run's end while a background
@@ -1158,7 +1165,7 @@ class LiveSession:
         if self.follower is not None:
             self.follower.cancel()
             self.follower = None
-        self.own_turn = None
+        self.own_turn = self.fire = None
         self.own_turn_over.set()
         self.unprompted_turn = None
         if self.journaling and self.journal is not None:
@@ -2112,6 +2119,7 @@ class Daemon:
         """
         async with self._sweeping:
             now = time.time()
+            await self._forget_gone_read_paths(list(self._read_paths))
             await self._settle_panes(now)
             cutoff = None if since == 0 else now - (since if since is not None else DEFAULT_SINCE)
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
@@ -3015,6 +3023,8 @@ class Daemon:
         if hook.action == "end" and hook.endings:
             self.asks.end_calls(agent_type, hook)
             return {"stdout": None}
+        if hook.driven and hook.action == "ask":
+            return await self._driven_hook_ask(agent_type, part, hook, parent)
         if hook.action == "pass" or (
             hook.action == "ask" and not self._asks_about(agent_type, hook.tool_name)
         ):
@@ -3077,6 +3087,21 @@ class Daemon:
             parent=parent,
             deadline=self._ask_deadlines().get(agent_type),
         )
+
+    async def _driven_hook_ask(
+        self, agent_type: str, part: HookPart, hook: HookCall, parent: int | None
+    ) -> dict[str, Any]:
+        row = self.store.find_binding(agent_type, hook.agent_session_id or "")
+        if row is None or not self._drives(row):
+            return {"stdout": None, "declined": "hage drives no session of this id"}
+        if self.live[row.session_id].turns:
+            log.info("hook ask on %s declined: a hage prompt carries it", row.session_id)
+            return {
+                "stdout": None,
+                "sessionId": row.session_id,
+                "declined": "a hage prompt is open: the agent asks on its control channel",
+            }
+        return await self.asks.from_hook(agent_type, part, row, hook, parent=parent, deadline=None)
 
     def _forget_hook_writer(self, agent_type: str, hook: HookCall, send: Any) -> None:
         """A turn that ended names no writer for the next one; the next turn's hold, on
@@ -3241,7 +3266,8 @@ class Daemon:
         """The session row and what picked it, from the first agent process above `pid` (#583).
         A shared process's sessions are told apart by `SESSION_ID_ENV` or the agent's own
         variable. With no agent process above (a foreign agent whose process hage does not
-        know, #275), the agent's own variable alone. More than one match is an error."""
+        know, #275), the agent's own variable alone. More than one match is an error. When ps
+        did not answer, only the agent's own variable names a session: never the human."""
         rows = await self._nearest_sessions(pid)
         own_var = {
             row.session_id: (row, var)
@@ -3257,7 +3283,11 @@ class Daemon:
                     + ", ".join(sorted(own_var))
                     + "): name the session"
                 )
-            return next(iter(own_var.values()), None)
+            if own_var:
+                return next(iter(own_var.values()))
+            if rows is None:
+                raise OperationUnavailable(CALLER_UNREAD)
+            return None
         if len(rows) == 1:
             return rows[0], "process"
         by_id = {r.session_id: r for r in rows}
@@ -3291,18 +3321,19 @@ class Daemon:
             by_pid.setdefault(pid, set()).add(session_id)
         return by_pid
 
-    async def _nearest_sessions(self, pid: int | None) -> list[Any]:
-        """The session rows of the first agent process at or above `pid`; empty for none."""
+    async def _nearest_sessions(self, pid: int | None) -> list[Any] | None:
+        """The session rows of the first agent process at or above `pid`; empty for none, None
+        when the process table could not be read."""
         if pid is None:
             return []
         agents = self._session_pids()
         try:
             parents = await self._parents_of(pid)
-        except Exception:  # noqa: BLE001 - no process table: no caller, not a failure
+        except Exception:  # noqa: BLE001 - an unread table is an unknown caller
             log.exception("cannot read the process table for a command's caller")
-            return []
+            return None
         if parents is None:
-            return []
+            return None
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -3317,12 +3348,14 @@ class Daemon:
 
     async def _parents_of(self, pid: int) -> dict[int, int] | None:
         """The process table, read again when it is old or does not have `pid` yet. None when
-        ps did not answer."""
+        ps did not answer twice: a cut-short read is most often a one-off."""
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            parents = await asyncio.to_thread(discovery.parents)
-            if parents is None:
+            for _ in range(2):
+                if (parents := await asyncio.to_thread(discovery.parents)) is not None:
+                    break
+            else:
                 return None
             kept = self._parents = (now, parents)
         return kept[1]
@@ -5321,7 +5354,7 @@ class Daemon:
             self.store.set_standing(session_id, standing)
         live = LiveSession(session_id, self.journal)
         self.live[session_id] = live
-
+        spawned = time.time()
         try:
             standing = await self._standing(
                 adapter, session_id, task_id=self._spawn_task_id(parent, task)
@@ -5359,7 +5392,7 @@ class Daemon:
                 self.store.set_liveness(session_id, "exited-crashed")
             raise
 
-        live.agent = agent
+        live.agent, live.agent_at = agent, spawned
         row = self._bind(self.store.get(session_id), agent.agent_session_id)
         await self._begin_journal(live, row)
         task = self._place_spawn(session_id, parent, task, params.get("description"), placer)
@@ -5897,13 +5930,13 @@ class Daemon:
         only with `wait`."""
         await self._require_capability(row, "prompt")
         self._refuse_prompt(row.agent_type, text)
-        await self._journal_ended_fires(row)
+        await self._settle_fires(row)
         if self.drain.active:
             self.store.hold_prompt(row.session_id, text, origin)
             return {"sessionId": row.session_id, "sent": "held", "resumed": False}
         await self._fresh_size(row.session_id)
         live = self.live.get(row.session_id)
-        if live is not None and live.agent is not None and live.in_turn:
+        if live is not None and live.agent is not None and (live.in_turn or live.held_prompts):
             sent = await self._send_during_turn(live, row, text, origin)
             return {"sessionId": live.session_id, "sent": sent, "resumed": False}
         resumed = False
@@ -5911,7 +5944,10 @@ class Daemon:
             # Convenient, never silent: the caller is told a process was spawned.
             live = await self._resume(row.session_id)
             resumed = True
-            await self._journal_ended_fires(row)
+            await self._settle_fires(row)
+            if live.in_turn:
+                sent = await self._send_during_turn(live, row, text, origin)
+                return {"sessionId": live.session_id, "sent": sent, "resumed": resumed}
         turn = self._start_turn(live, text, origin)
         reply = {"sessionId": live.session_id, "sent": "started", "resumed": resumed}
         if wait:
@@ -5923,13 +5959,14 @@ class Daemon:
                 raise jsonrpc.RpcError(TURN_FAILED, str(exc)) from exc
         return reply
 
-    async def _journal_ended_fires(self, row: Any) -> None:
+    async def _settle_fires(self, row: Any) -> None:
         """A fire the store ended before this prompt goes to the journal before the prompt's
         turn: the sweep tells it up to a minute late, and a fire journaled after a later turn
         breaks the journal's transcript order, which a trim and a replay from a compaction
         read (#1157). A scan in progress tells the fires it read after its read, so the prompt
         waits a short while for it. The wait ends when a turn starts: the fire then goes after
-        that turn."""
+        that turn. A fire still running is the agent's own turn, so the prompt waits for its
+        end (#1163)."""
         live = self.live.get(row.session_id)
         adapter = self.adapters.get(row.agent_type)
         if live is None or live.in_turn or adapter is None or adapter.journal_position is None:
@@ -5937,10 +5974,10 @@ class Daemon:
         deadline = time.monotonic() + SCAN_WAIT
         while self.turns.scanning(row.session_id) and time.monotonic() < deadline:
             await asyncio.sleep(OWN_TURN_POLL / 5)
+        path = await asyncio.to_thread(self._read_path, row)
+        if path is None:
+            return
         if not self.turns.scanning(row.session_id):
-            path = await asyncio.to_thread(self._read_path, row)
-            if path is None:
-                return
             try:
                 await self.turns.scan(row.session_id, adapter, path, live=True)
             except FileNotFoundError:
@@ -5951,6 +5988,42 @@ class Daemon:
         fires = self._fire_tasks.get(row.session_id)
         while fires is not None and not fires.done() and not live.in_turn:
             await asyncio.wait([fires], timeout=OWN_TURN_POLL)
+        running = self._running_fire(live)
+        if running is not None and not live.in_turn and live.follower is None:
+            live.own_turn, live.fire = turn_id(row.session_id, running), running
+            live.own_turn_over.clear()
+            live.follower = asyncio.ensure_future(self._follow_fire(live, adapter, path, running))
+
+    def _running_fire(self, live: LiveSession) -> int | None:
+        """Where the open fire of a driven session starts in its store, if its agent runs one."""
+        return next(
+            (
+                t["start_offset"]
+                for t in self.store.turns(live.session_id)
+                if t.get("end_offset") is None
+                and (t.get("started_at") or 0) >= live.agent_at
+                and self._store_wrote(live.session_id, t)
+            ),
+            None,
+        )
+
+    async def _follow_fire(self, live: LiveSession, adapter: Any, path: str, start: int) -> None:
+        """OpenCode folds a prompt into a running fire, so a prompt waits until a scan reads
+        the fire's end: then the fire is told, and journaled before that prompt's turn."""
+        try:
+            while self.live.get(live.session_id) is live and live.own_turn is not None:
+                await asyncio.sleep(OWN_TURN_POLL)
+                await self.turns.scan(live.session_id, adapter, path, live=True)
+                if self._running_fire(live) != start:
+                    break
+        except FileNotFoundError:
+            pass
+        except Exception:
+            log.exception("following the fire of %s", live.session_id)
+        finally:
+            live.follower = live.own_turn = live.fire = None
+            live.own_turn_over.set()
+            self._apply_held_soon(live)
 
     def _refuse_prompt(self, agent_type: str, text: str) -> None:
         refuse = self._adapter_of(agent_type).refuse_prompt
@@ -5963,6 +6036,8 @@ class Daemon:
         """Never a plain prompt into a running turn where the agent could fold it in: a
         true steer, else the agent's own fact, `queue` or `interrupt`."""
         adapter = self.adapters[row.agent_type]
+        if live.held_prompts and not live.in_turn:
+            return self._hold_prompt(live, row, text, origin)
         # Set before the await: the steered cycle's updates can come before the steer's reply.
         before = live.cycle
         if live.turns:
@@ -5970,15 +6045,17 @@ class Daemon:
         if before == "held":
             live.steered_by = _starter_of(origin)
         steered: bool | None = None
-        if getattr(live.agent, "can_steer", False):
-            steered = await live.agent.steer(text)
-        elif adapter.steers_through_extension:
-            steered = await self._steer_through_extension(row.session_id, text)
-        if not steered:
-            if live.cycle == "steered":
-                live.cycle = before
-            if before == "held":
-                live.steered_by = None
+        try:
+            if live.fire is None and getattr(live.agent, "can_steer", False):
+                steered = await live.agent.steer(text)
+            elif adapter.steers_through_extension:
+                steered = await self._steer_through_extension(row.session_id, text)
+        finally:
+            if not steered:
+                if live.cycle == "steered":
+                    live.cycle = before
+                if before == "held":
+                    live.steered_by = None
         if steered:
             # Neither agent streams the steer back, so hage shows what it sent.
             live.publish(
@@ -5994,10 +6071,9 @@ class Daemon:
             )
             return "steered"
         if live.own_turn is not None and not live.turns:
-            # A prompt into omp's own turn fails, and a cancel does not stop it (#231).
-            live.held_prompts += 1
-            asyncio.ensure_future(self._send_after_own_turn(live, row, text, origin))
-            return "queued"
+            # A prompt into omp's own turn fails, and a cancel does not stop it (#231). OpenCode
+            # folds a prompt or a steer into a running fire (#1163).
+            return self._hold_prompt(live, row, text, origin)
         await self._fresh_size(live.session_id)
         behind_turn = steered is False and live.in_turn
         if steered is False:
@@ -6021,24 +6097,44 @@ class Daemon:
         self._start_turn(live, text, origin)
         return "queued"
 
+    def _hold_prompt(self, live: LiveSession, row: Any, text: str, origin: dict[str, str]) -> str:
+        live.held_prompts += 1
+        live.held_send = asyncio.ensure_future(
+            self._send_after_own_turn(live, row, text, origin, live.held_send)
+        )
+        return "queued"
+
     async def _send_after_own_turn(
-        self, live: LiveSession, row: Any, text: str, origin: dict[str, str]
+        self,
+        live: LiveSession,
+        row: Any,
+        text: str,
+        origin: dict[str, str],
+        previous: asyncio.Future[None] | None,
     ) -> None:
+        """Counted as held until its turn starts or it is held again: a prompt sent before
+        then waits behind it."""
         try:
             await live.own_turn_over.wait()
+            if previous is not None:
+                await asyncio.wait([previous])
+            if self.live.get(live.session_id) is not live or live.agent is None:
+                log.warning(
+                    "%s: a prompt queued behind the agent's own turn was not sent: the session"
+                    " stopped",
+                    live.session_id,
+                )
+                return
+            await self._settle_fires(row)
+            await self._fresh_size(live.session_id)
+            if live.in_turn:
+                await self._send_during_turn(live, row, text, origin)
+            else:
+                self._start_turn(live, text, origin)
+        except Exception:
+            log.exception("%s: a prompt held behind the agent's own turn", live.session_id)
         finally:
             live.held_prompts -= 1
-        if self.live.get(live.session_id) is not live or live.agent is None:
-            log.warning(
-                "%s: a prompt queued behind the agent's own turn was not sent: the session stopped",
-                live.session_id,
-            )
-            return
-        await self._fresh_size(live.session_id)
-        if live.in_turn:
-            await self._send_during_turn(live, row, text, origin)
-        else:
-            self._start_turn(live, text, origin)
 
     async def _steer_through_extension(self, session_id: str, text: str) -> bool | None:
         """True: the extension steered the running turn. False: the agent is idle, so a
@@ -6059,7 +6155,7 @@ class Daemon:
         steers = getattr(live.agent, "can_steer", False) or (
             adapter.steers_through_extension and row.session_id in self._held_sends
         )
-        if steers:
+        if steers and live.fire is None:
             during = "steer"
         elif live.own_turn and not live.turns:
             during = "queue"
@@ -6304,12 +6400,12 @@ class Daemon:
             woke = True
             start["woken"] = wake_note or f"woken by the extension {extension}"
             row = self.store.get(session_id)
-        await self._journal_ended_fires(row)
+        await self._settle_fires(row)
         await self._fresh_size(session_id)
         if if_idle and (reason := self._not_idle(live, row, held_prompt_is_idle=True)):
             return _refused(reason, woke)
         request_id = None
-        if live.in_turn:
+        if live.in_turn or live.held_prompts:
             sent = await self._send_during_turn(live, row, text, start)
         else:
             request_id = live.request_ids[self._start_turn(live, text, start)]
@@ -6954,6 +7050,7 @@ class Daemon:
         live = self.live.get(session_id) or LiveSession(session_id, self.journal)
         self.live[session_id] = live
         self._claim(row.agent_type, row.agent_session_id)
+        spawned = time.time()
         try:
             standing = await self._standing(adapter, session_id)
             agent = await adapter.resume_session(
@@ -6975,7 +7072,7 @@ class Daemon:
             if persist is not None and not adapter.config_at_next_prompt:
                 await self._journal_refused_resume(live, exc)
             raise
-        live.agent = agent
+        live.agent, live.agent_at = agent, spawned
         if persist is not None:
             self.store.set_config(session_id, persist, changed_at=time.time())
         await self._begin_journal(live, row)
@@ -7842,15 +7939,16 @@ class Daemon:
         return self._remember_read_path(row, self._look_for(row), at)
 
     def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
-        """Whether a read path is held for the row, and it: a found path while its file is there,
-        or a miss (None) for `READ_PATH_MISS_SECONDS`."""
+        """Whether a read path is held for the row, and it: a found path, which can be stale until
+        the next sweep or warm; a read of a gone file is refused by `_transcript_must_exist`. Or a
+        miss (None) for `READ_PATH_MISS_SECONDS`."""
         held = self._read_paths.get((row.agent_type, row.agent_session_id))
         if held is None:
             return False, None
         path, at = held
-        if path is not None and os.path.exists(store_file(path)):
+        if path is not None:
             return True, path
-        if path is None and time.monotonic() - at < READ_PATH_MISS_SECONDS:
+        if time.monotonic() - at < READ_PATH_MISS_SECONDS:
             return True, None
         return False, None
 
@@ -7865,9 +7963,28 @@ class Daemon:
         self._read_paths[(row.agent_type, row.agent_session_id)] = (path, at)
         return path
 
+    async def _forget_gone_read_paths(self, keys: list[tuple[str, str | None]]) -> None:
+        """Drops the held found paths of `keys` whose file is gone, so the next read looks again.
+        The stats run in a thread (#1099, concern 30)."""
+        found = [
+            (key, path)
+            for key in keys
+            if (held := self._read_paths.get(key)) and (path := held[0]) is not None
+        ]
+        if not found:
+            return
+        gone = await asyncio.to_thread(
+            lambda: [(key, path) for key, path in found if not os.path.exists(store_file(path))]
+        )
+        for key, path in gone:
+            held = self._read_paths.get(key)
+            if held is not None and held[0] == path:
+                self._read_paths.pop(key)
+
     async def _warm_read_paths(self, rows: list[Any]) -> None:
         """Looks for the files of the rows whose read path is not known yet, in a thread, so
         the loop's `_read_path` finds them held (#1062, concern 30)."""
+        await self._forget_gone_read_paths([(r.agent_type, r.agent_session_id) for r in rows])
         todo = [r for r in rows if not r.transcript_path and not self._held_read_path(r)[0]]
         if not todo:
             return

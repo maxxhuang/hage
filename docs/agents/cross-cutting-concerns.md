@@ -194,11 +194,17 @@ do). Some concerns have their own checklist or map; the action then points to it
   a process unused) treats that read as failed (#1001, #1008): it returns None, and its caller
   skips the absence step. So do `discovery.table()` and `web/retention.py` `process_table`
   (#1018), `discovery.sweep()`, `processes()` and `parents()` (#1063), and
-  `hage.agent_api.process_table()`. Core reads the whole table through `discovery.table()` and an
-  extension through `process_table()`; no other module starts a full-table `ps`.
+  `hage.agent_api.process_table()`. `_nearest_sessions` in `daemon.py` (a command's caller)
+  returns None on a failed read, and `_resolve_caller` then refuses the command unless the
+  agent's own session variable names the session: a failed read is never the human. Core
+  reads the whole table through `discovery.table()` and an extension through
+  `process_table()`; no other module starts a full-table `ps`.
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
+  `launchctl bootout` of a job that is not loaded exits 113, or 3 "No such process" on a newer
+  macOS; so `launch_agent.unload` asks `launchctl print` (113 = not loaded) after a failed bootout,
+  and every unload goes through it (#696).
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`, `app/tests/test_own_session.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
@@ -904,7 +910,11 @@ do). Some concerns have their own checklist or map; the action then points to it
   Acting rules on their narrower paths (20, 24), and keep asks above notices (16). Follow the
   [ask lifecycle scenarios](../testing/ask-lifecycle-scenarios.md) and
   [real-agent test guide](../../app/tests/REAL_AGENTS.md) when agent behavior is at issue.
-- **Enforced by**: `app/tests/test_agent_approval_ban.py`, `app/tests/test_asks.py`; partly manual
+  Check that a driven agent's control channel carries the asks of turns that hage did not prompt.
+  `opencode acp` carries none for an automation fire, so hage's plugin in the driven server sends
+  them (`HookCall.driven`), and the daemon takes one only while `live.turns` is empty (#1183). A cancel of such an ask must
+  still answer the agent: the plugin rejects it, or the fire waits forever (#1189).
+- **Enforced by**: `app/tests/test_agent_approval_ban.py`, `app/tests/test_asks.py`, `app/tests/test_opencode_daemon.py`; partly manual
 - **Paths**: `app/src/hage/asks.py`, `app/src/hage/adapters/elicitation.py`, `app/src/hage/hook_shim.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/*/policy.py`, `app/src/hage/extensions/*/dialog.py`, `app/src/hage/web/static/ask-steps.js`
 
 ### 43. Descendant processes an agent starts

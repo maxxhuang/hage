@@ -45,6 +45,26 @@ Only Max pushes a tag. An agent may run the steps up to the local tag. The polic
    `just check`), build (the stamped `install.sh`),
    publish to PyPI (the `release` environment waits for Max's approval), then the GitHub release.
 
+## When an agent prepares a final release
+
+The `main` ruleset requires the CI checks, and only the admin role can push to `main` past them.
+`just release` refuses a branch that is not `main`. So an agent prepares the release on a branch,
+and Max pushes only the tag:
+
+1. On a branch off `origin/main`, set the version: `uv version --directory app --no-sync X.Y.Z`.
+2. Write the `## vX.Y.Z` section at the top of `CHANGELOG.md` (steps 3 and 4 above).
+3. Check the gate: `python3 scripts/release.py check vX.Y.Z` must print `final`.
+4. Open a pull request and merge it after CI passes.
+5. Run the **Release dry run** on `main` (step 7). Its head commit is the commit to tag:
+   `gh run view <run-id> -R maxxhuang/hage --json headSha -q .headSha`.
+6. Max tags that commit and pushes the tag:
+
+   ```sh
+   git fetch origin
+   git tag -a vX.Y.Z -m "Release vX.Y.Z" <head-sha>
+   git push origin vX.Y.Z
+   ```
+
 ## Pre-releases
 
 A pre-release publishes to PyPI as a pre-release. Its GitHub release is marked pre-release and is

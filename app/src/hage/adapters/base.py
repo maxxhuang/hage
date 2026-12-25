@@ -302,6 +302,10 @@ class HookCall:
     # The ask reaches hage only through the hook, also in a session hage drives: the
     # control channel does not carry it (hage's question tool in omp and pi, #425).
     hook_only: bool = False
+    # The ask comes from the hook inside a process hage drives. Its control channel carries
+    # asks only while a hage prompt is open, so the daemon takes this one only when none is
+    # (an OpenCode fire, #1183).
+    driven: bool = False
     # The agent ended a turn: the daemon reads the session's transcript now, not at the
     # next sweep.
     turn_end: bool = False

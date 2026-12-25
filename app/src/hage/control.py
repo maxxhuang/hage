@@ -44,7 +44,7 @@ STILL_THERE = {
 def mark_stopped(paths: Paths, supervisor: update.Supervisor | None) -> None:
     """Left by `hage daemon stop`: no command starts the daemon until `hage daemon start`."""
     found = supervisor.to_json() if supervisor else None
-    paths.stopped_marker.write_text(json.dumps({"supervisor": found}))
+    paths.ensure().stopped_marker.write_text(json.dumps({"supervisor": found}))
 
 
 def clear_stopped(paths: Paths) -> None:
@@ -96,10 +96,22 @@ async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) 
     return await _answers_in_time(lambda: _caller_check(paths, caller_facts, method))
 
 
-def _unanswered(command: str) -> int:
+def _recovery(paths: Paths) -> str:
+    text = f"To recover, find its pid with `lsof -t {paths.lock}`, then run `kill <pid>`."
+    if (
+        launch_agent.supported()
+        and launch_agent.serves(paths.home)
+        and launch_agent.plist_path(launch_agent.LABEL).exists()
+    ):
+        kickstart = " ".join(launchctl_kickstart(launch_agent.LABEL, os.getuid(), replace=True))
+        text += f" Under launchd, `{kickstart}` restarts it."
+    return text
+
+
+def _unanswered(command: str, paths: Paths) -> int:
     print(
         f"{command}: the daemon does not answer the caller check within {CALLER_WAIT:g} s, so the"
-        " command is refused.",
+        f" command is refused. {_recovery(paths)}",
         file=sys.stderr,
     )
     return 1
@@ -126,7 +138,7 @@ async def daemon(
 ) -> int:
     if action in ("start", "restart"):
         if not await _granted(paths, caller_facts, "control.daemon"):
-            return _unanswered(f"hage daemon {action}")
+            return _unanswered(f"hage daemon {action}", paths)
     if action == "start":
         return await _start(paths)
     if action == "stop":
@@ -336,13 +348,12 @@ async def _stop(paths: Paths, caller_facts: CallerFacts) -> int:
     except TimeoutError:
         print(
             "hage daemon stop: the daemon takes connections but does not answer them, so the"
-            f" command sends it no signal. To end it, find its pid with `lsof -t {paths.lock}`,"
-            " then run `kill <pid>`.",
+            f" command sends it no signal. {_recovery(paths)}",
             file=sys.stderr,
         )
         return 1
     if answer is not None and not await _caller_granted(paths, caller_facts, "control.daemon"):
-        return _unanswered("hage daemon stop")
+        return _unanswered("hage daemon stop", paths)
     job = _job_of(paths, await _supervisor_or_unknown(paths) if answer is not None else None)
     mark_stopped(paths, job)
     if job is not None and not await _job_stopped(paths, job):
@@ -442,10 +453,13 @@ async def web(
     if action == "status":
         return _web_status(paths, as_json)
     if not detached and not await _granted(paths, caller_facts, "control.web"):
-        return _unanswered(f"hage web {action}")
+        return _unanswered(f"hage web {action}", paths)
     if action == "stop":
         return _web_stop(paths)
-    if _web_job_installed() and (job_port := launch_agent.plist_port(WEB_LABEL)) is not None:
+    if (
+        launch_agent.web_job_installed(paths.home)
+        and (job_port := launch_agent.plist_port(WEB_LABEL)) is not None
+    ):
         if port is not None and port != job_port:
             print(
                 f"hage web {action}: the web LaunchAgent runs on port {job_port}, not {port}."
@@ -460,10 +474,6 @@ async def web(
     return await _web_restart(paths, port, detached)
 
 
-def _web_job_installed() -> bool:
-    return launch_agent.supported() and launch_agent.plist_path(WEB_LABEL).exists()
-
-
 def _launchd_pid() -> int | None:
     code, text = launch_agent.print_job(WEB_LABEL)
     found = PID_IN_PRINT.search(text) if code == 0 else None
@@ -471,7 +481,7 @@ def _launchd_pid() -> int | None:
 
 
 def _web_running(paths: Paths) -> list[dict[str, Any]]:
-    job_pid = _launchd_pid() if _web_job_installed() else None
+    job_pid = _launchd_pid() if launch_agent.web_job_installed(paths.home) else None
     rows = []
     for file, pid in uninstall.web_processes(paths.home):
         port = uninstall.port_of(file)
@@ -497,7 +507,7 @@ def _web_status(paths: Paths, as_json: bool) -> int:
             json.dumps(
                 {
                     "running": running,
-                    "launchdJob": _web_job_installed(),
+                    "launchdJob": launch_agent.web_job_installed(paths.home),
                     "installedCodePath": version_check.CODE_PATH,
                 }
             )
@@ -514,7 +524,7 @@ def _web_status(paths: Paths, as_json: bool) -> int:
 
 
 def _web_stop(paths: Paths) -> int:
-    if _web_job_installed():
+    if launch_agent.web_job_installed(paths.home):
         stopped, text = launch_agent.stop(WEB_LABEL)
         if not stopped:
             print(f"hage web stop: launchctl did not unload the job ({text})", file=sys.stderr)
@@ -523,7 +533,7 @@ def _web_stop(paths: Paths) -> int:
     if failed := uninstall.stop_web_processes(paths.home):
         print(f"hage web stop: hage web (pid {failed[0]}) did not stop.", file=sys.stderr)
         return 1
-    paths.web_stopped_marker.write_text("{}")
+    paths.ensure().web_stopped_marker.write_text("{}")
     print(
         "hage web stop: hage web stopped." if found else "hage web stop: hage web was not running."
     )
@@ -542,7 +552,7 @@ async def _web_start(paths: Paths, port: int) -> int:
     except DaemonUnreachable as exc:
         print(f"hage web start: {exc}; the page shows it.", file=sys.stderr)
     paths.web_stopped_marker.unlink(missing_ok=True)
-    if _web_job_installed():
+    if launch_agent.web_job_installed(paths.home):
         loaded, _ = await asyncio.to_thread(launch_agent.load, WEB_LABEL)
         if not loaded:
             await asyncio.to_thread(
@@ -596,9 +606,9 @@ async def _web_restart(paths: Paths, port: int, detached: bool) -> int:
         spawn_detached(command, paths.control_log)
         print(f"hage web restart: restarting in a detached process. Log: {paths.control_log}")
         return 0
-    if _web_job_installed():
+    if launch_agent.web_job_installed(paths.home):
         try:
-            restarted = await asyncio.to_thread(update.restart_web)
+            restarted = await asyncio.to_thread(update.restart_web, paths.home)
         except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
             print(f"hage web restart: {exc}", file=sys.stderr)
             return 1

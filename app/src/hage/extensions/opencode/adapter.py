@@ -11,6 +11,7 @@ plugin for the sessions hage did not start is in `hook.py` (#1014).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -52,6 +53,7 @@ from hage.agent_api import (
     OperationUnavailable,
     Origin,
     PaneStart,
+    Paths,
     PermissionGate,
     ProcessHandle,
     ReadResult,
@@ -639,6 +641,7 @@ class OpencodeAdapter(AgentAdapter):
 
     def _prepare(self, standing: str | None, hage_session_id: str | None) -> Path | None:
         self.home.make()
+        _write_plugin(self.home.plugin, self.hage_home)
         return _write_standing(self.home, standing, hage_session_id)
 
     async def _connect(
@@ -1206,6 +1209,31 @@ async def _refusal(client: opencode_session.OpencodeClient, reason: str) -> Oper
 def _no_intercept(_: dict[str, Any]) -> None:
     """An intercept makes `spawn` read with a large line limit: a replayed tool output can exceed
     the SDK's default."""
+
+
+def _write_plugin(target: Path, hage_home: Path | None) -> None:
+    """The driven server loads hage's plugin from hage's own config home: it forwards the asks of
+    an automation fire, which ACP does not carry (#1183)."""
+    try:
+        socket = Paths.resolve(hage_home).socket
+    except ValueError as exc:
+        log.warning("opencode plugin not written: %s", exc)
+        return
+    text = opencode_hook.HOOK.render(socket)
+    with contextlib.suppress(FileNotFoundError):
+        if target.read_text() == text:
+            return
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # A process that starts now must never read half a file, nor load the temp file as a plugin.
+    fd, temp = tempfile.mkstemp(dir=target.parent.parent, prefix=".hage-plugin.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(temp, target)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temp)
+        raise
 
 
 def _write_standing(

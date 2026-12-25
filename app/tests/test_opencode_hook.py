@@ -218,6 +218,14 @@ def test_a_subagent_ask_is_marked_so_it_can_be_handed_back() -> None:
     assert OpencodeHook().ask_deadline is None
 
 
+@pytest.mark.parametrize(
+    "server, driven", [("driven", True), ("private", False), ("service", False)]
+)
+def test_only_an_ask_from_a_server_hage_drives_is_marked_driven(server, driven) -> None:
+    asked = read("permission.asked", payload(callKey=REQUEST, action="shell", server=server))
+    assert asked.driven is driven
+
+
 @pytest.mark.parametrize("event", ["permission.asked", "form.created", "permission.replied"])
 def test_a_message_without_its_key_is_no_decision(event) -> None:
     assert read(event, payload(action="shell", questions=[{"question": "q"}])).action == "pass"

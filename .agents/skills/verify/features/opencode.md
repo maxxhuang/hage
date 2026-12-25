@@ -135,7 +135,7 @@ A foreign session: one `opencode run --standalone --auto "PLAN: ..."` in the ins
 
 This session is foreign. `vh hage plan` and `vh hage skills` may name it, because `vh_guard.py` lets the read-only verbs `plan` and `skills` through for any row; a verb that drives a session is still refused.
 
-The person's skill pick and a change of the model (#1093): `opencode run "/probe-skill"` is plain text (no `skills` list, no skill call), so the walk starts a private `opencode serve` (no `--service`) on a free port with a fresh `OPENCODE_SERVER_PASSWORD` (HTTP basic auth, user `opencode`). It makes a session with `POST /api/session`, sends `POST /api/session/{id}/prompt` with `skills: [{id: "probe-skill", mention}]`, waits for the `idle` message, then changes the model with `POST /api/session/{id}/model` (`hvfake/second`, variant `high`) and runs no later turn. It stops the server before `hage discover`.
+The person's skill pick and a change of the model (#1093): `opencode run "/probe-skill"` is plain text (no `skills` list, no skill call), so the walk starts a private `opencode serve` (no `--service`) on a free port with a fresh `OPENCODE_SERVER_PASSWORD` (HTTP basic auth, user `opencode`; curl reads it from a `-K` config on stdin, not from its argv). It makes a session with `POST /api/session`, sends `POST /api/session/{id}/prompt` with `skills: [{id: "probe-skill", mention}]`, waits for the `idle` message, then changes the model with `POST /api/session/{id}/model` (`hvfake/second`, variant `high`) and runs no later turn. It stops the server before `hage discover`.
 
 - S4, S5 (store): the `user` message has `skills[0].id` `probe-skill`; the newest `model-switched` message has model `hvfake/second` variant `high`.
 - H4: `hage skills <id> --json` gives one use, `probe-skill`, origin `human`. H5: the row's `reported` is model `hvfake/second`, effort `high`.
@@ -200,6 +200,22 @@ Measured on v2.6.6: a cron `* * * * *` fired within about 20 s to 60 s of creati
 Evidence is in `<evidence>/opencode-schedules/`: `journey.txt`, `S1-automation.json`, `S2-schedules.json`/`.txt`, `S3-*` (messages, automation rows, processes), `S4-*`, `S5-*`, the scripted model's log, OpenCode's `opencode.json` and log. It ends with `DONE CHECK: PASS` or `DONE CHECK: FAIL (<n>)` (exit 0, 1; 2 for a failed setup or a leftover process).
 
 On base bfbb0ad (before #1089, no reader) S1 passes and S2 fails (`listed: 0`, no schedule is listed), then S3 (no `fires` entry), S4 (`no open agent schedule ... open: none`) and S5 (the parent lists nothing) fail: `DONE CHECK: FAIL (4)`.
+
+### A prompt during a running fire (#1163)
+
+```
+.agents/skills/verify/scripts/opencode_running_fire.sh [--opencode PATH]
+```
+
+One session in mode `auto` (a shell call then opens no ask; in `default` the fire's shell call waits on an ask that no prompt carries, and the fire never ends). The model makes an `at` automation ("in 1 minute") whose prompt is `RUN:sleep 30; echo FIREDONE`. When the fire's message is in the store and its row is busy, the walk sends `session.prompt` (`PROBE during fire`, `wait: false`) over `vh rpc`. Steps, one `PASS`/`FAIL` line each:
+
+- R1: the reply says `sent: queued`, and the store row was busy at the prompt.
+- R2: the store has an `idle` message between the fire's message and the prompt's user message, and the fire's reply `done: FIREDONE`.
+- R3: the journal has three turn starts: the human turn, the fire (`scheduled`) and the prompt, with `transcriptSize` that rises.
+- R4: `hage watch <s> --no-follow` shows the `▶ (scheduled)` line above the prompt's line.
+- END: no OpenCode process of the instance is left.
+
+Measured on v2.6.6 (2026-12-25): `TALLY: 5 PASS, 0 FAIL`, `DONE CHECK: PASS`. With the base `daemon.py` (before #1163) R1 to R4 fail: the reply is `started`, OpenCode writes the prompt when the fire's shell step ends and runs it in the same loop (one `idle` for both, no `done: FIREDONE`), and the journal has the prompt's turn (size 3<<32) before the fire's (2<<32): `TALLY: 1 PASS, 4 FAIL`. Evidence is in `<evidence>/running-fire/`.
 
 ### The claude-agent provider (#1012)
 

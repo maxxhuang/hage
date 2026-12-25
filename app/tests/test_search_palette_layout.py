@@ -5,9 +5,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from waits import until_sync
 
 SRC = Path(__file__).resolve().parents[1] / "src/hage"
 CHROME_APP = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+MEASURED = re.compile(r'<pre id="out">(.*?)</pre>', re.S)
+# A bound for a hung Chrome only; the wait ends as soon as the measurements are dumped.
+CHROME_WAIT = 300
 
 
 def find_chrome() -> str | None:
@@ -87,9 +91,9 @@ def measure(tmp_path: Path, width: int, box_width: int | None = None) -> dict:
         f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head>'
         f'<body style="{BODY_STYLE}">{markup}<pre id="out"></pre><script>{MEASURE}</script></body></html>'
     )
-    dump = tmp_path / "dump.html"
-    with dump.open("w") as out:
-        run = subprocess.run(
+    dump, log = tmp_path / "dump.html", tmp_path / "chrome.log"
+    with dump.open("w") as out, log.open("w") as err:
+        chrome = subprocess.Popen(
             [
                 CHROME,
                 "--headless=new",
@@ -104,15 +108,23 @@ def measure(tmp_path: Path, width: int, box_width: int | None = None) -> dict:
                 page.as_uri(),
             ],
             stdout=out,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=120,
-            check=False,
+            stderr=err,
         )
-    found = re.search(r'<pre id="out">(.*?)</pre>', dump.read_text(), re.S)
+        try:
+            until_sync(
+                lambda: (
+                    MEASURED.search(dump.read_text(errors="replace")) or chrome.poll() is not None
+                ),
+                seconds=CHROME_WAIT,
+                what="Chrome's measurements",
+            )
+        finally:
+            chrome.kill()
+            chrome.wait()
+    found = MEASURED.search(dump.read_text(errors="replace"))
     if found is None:
         pytest.fail(
-            f"Chrome printed no measurements (exit {run.returncode}); stderr tail:\n{run.stderr[-2000:]}"
+            f"Chrome printed no measurements (exit {chrome.returncode}); stderr tail:\n{log.read_text()[-2000:]}"
         )
     return json.loads(found.group(1))
 

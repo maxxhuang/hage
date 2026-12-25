@@ -52,6 +52,10 @@ def serves(home: Path) -> bool:
     return is_default_home(home)
 
 
+def web_job_installed(home: Path) -> bool:
+    return supported() and serves(home) and plist_path(WEB_LABEL).exists()
+
+
 def plist_path(label: str = LABEL) -> Path:
     folder = os.environ.get(AGENTS_DIR_ENV)
     base = Path(folder) if folder else Path.home() / "Library" / "LaunchAgents"
@@ -192,10 +196,9 @@ def unload(label: str = LABEL) -> tuple[bool, str]:
     """Stop the job, forget it, and wait until launchd no longer lists it. A job that is not loaded
     is unloaded already."""
     code, text = launchctl("bootout", f"gui/{os.getuid()}/{label}")
-    if code == NOT_LOADED:
-        return True, text
     if code != 0:
-        return False, text
+        # Its exit code for a job that is not loaded differs per macOS (113, or 3 "No such process").
+        return print_job(label)[0] == NOT_LOADED, text
     deadline = time.monotonic() + UNLOAD_WAIT
     while print_job(label)[0] != NOT_LOADED:
         if time.monotonic() >= deadline:

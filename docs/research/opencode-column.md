@@ -439,7 +439,9 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   holds `skills:[{id, name, text, mention?}]`. The experimental
   `POST /api/experimental/session/{id}/skill` (`{id, resume}`) writes a `skill` message
   `{time, skill, name, text}`. `opencode run "/probe-skill"` is plain text (measured
-  2026-12-25, hage #1093).
+  2026-12-25, hage #1093). A `subagent` tool call whose prompt names `/probe-skill` writes the
+  child's `user` message with the mention in `text` and no `skills` key, and no `skill` message
+  (measured 2026-12-25, hage #1175).
 - **Plan [M, first run]**: tool `todowrite`, input `{"todos":[{"content":"load skill","status":
   "in_progress"},{"content":"reply","status":"pending"}]}`, result "Todos updated: 0/2 completed,
   1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model
@@ -506,7 +508,11 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   waits while a driven turn runs. Before a prompt or an agent message starts a turn, the daemon
   scans the store and writes the fires that ended before it. It waits up to 1 s for a scan that
   already runs. Thus the journal keeps the store's order (#1157). A fire that still runs at the
-  prompt is written after the prompt's turn. A turn end told twice is written once, and two fires are
+  prompt is the agent's own turn (#1163): measured on 2.6.6, OpenCode writes a prompt sent during a
+  fire only when the fire's step ends, then runs it in the same loop (one `idle` for both), so the
+  fire gets no reply. The daemon holds the prompt (`queued`, no steer), scans the store every
+  0.25 s until the fire ends, journals the fire, and then starts the prompt's turn. Only a fire that
+  started after the current agent process did holds a prompt. A turn end told twice is written once, and two fires are
   written in store order. A fire not yet written at a daemon stop or a session restart can be
   missing; a later queued fire can still be written after a restart (inferred from the code). Measured in the walk (v2.6.6, scripted model,
   2026-12-25): `hage watch --no-follow` has the `▶ (scheduled) AUTOFIRE ping` line and two turn

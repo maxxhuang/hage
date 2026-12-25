@@ -495,6 +495,12 @@ async def test_the_extension_sends_only_when_idle_with_an_empty_editor(paths, ad
         async def prompt(text: str) -> dict:
             return await call(paths, "ext.probe.prompt", {"id": sid, "text": text})
 
+        async def settled() -> None:
+            # The host runs its stdin events in order, so its reply to "tools" comes after them.
+            await emit("tools")
+            while "tools" not in json.loads(await asyncio.wait_for(host.stdout.readline(), 5)):
+                pass
+
         try:
             await emit("session_start", reason="startup")
             for _ in range(500):
@@ -510,9 +516,11 @@ async def test_the_extension_sends_only_when_idle_with_an_empty_editor(paths, ad
                     break
                 await asyncio.sleep(0.01)
             await emit("busy", busy=True)
+            await settled()
             busy = await prompt("busy")
             await emit("busy", busy=False)
             await emit("editor", text="half a thought")
+            await settled()
             typing = await prompt("typing")
         finally:
             host.kill()
