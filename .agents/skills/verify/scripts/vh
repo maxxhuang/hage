@@ -77,6 +77,16 @@ of_instance() {
 # The pid that hage wrote into this home's daemon.lock, when that process runs this home.
 lock_holder() { of_instance "$(cat "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)"; }
 
+# Stops $1 only while it runs this home: a recorded pid can belong to another process later.
+stop_own() {
+  local pid; pid=$(of_instance "$1")
+  [[ -n "$pid" ]] || return 0
+  kill -TERM "$pid" 2>/dev/null || return 0
+  for _ in $(seq 50); do alive "$pid" || break; sleep 0.2; done
+  alive "$pid" && { echo "vh: $pid ignored TERM; sending KILL" >&2; kill -KILL "$pid" 2>/dev/null || true; }
+  return 0
+}
+
 # Starts hage web on port $1 in this instance. Sets NEW_WEB_PID and NEW_TOKEN (empty when it did
 # not serve a token).
 start_web() {
@@ -100,7 +110,8 @@ cmd_up() {
       --ext) [[ -f "$2/extension.json" ]] || die "--ext $2: no extension.json"; exts+=("$(cd "$2" && pwd -P)"); shift 2 ;;
       --env)
         [[ "$2" == [A-Z_]*=* ]] || die "--env takes NAME=VALUE"
-        [[ "$2" != XDG_* && "$2" != OPENCODE_* ]] || die "--env $2: the instance sets XDG_* itself and takes no OPENCODE_*"
+        [[ "$2" != XDG_* && "$2" != OPENCODE_* && "$2" != HOME=* && "$2" != HAGE_HOME=* ]] ||
+          die "--env $2: the instance sets HOME, HAGE_HOME and XDG_* itself and takes no OPENCODE_*"
         envs+=("$2"); shift 2 ;;
       *) die "up: unknown option $1" ;;
     esac
@@ -169,11 +180,7 @@ cmd_up() {
 # daemon and its sessions stay. Its token changes, so a page must load again.
 cmd_restart_web() {
   load
-  if alive "$WEB_PID"; then
-    kill -TERM "$WEB_PID"
-    for _ in $(seq 50); do alive "$WEB_PID" || break; sleep 0.2; done
-    alive "$WEB_PID" && { echo "vh: $WEB_PID ignored TERM; sending KILL" >&2; kill -KILL "$WEB_PID"; }
-  fi
+  stop_own "$WEB_PID"
   start_web "$PORT"
   [[ -n "$NEW_TOKEN" ]] || die "hage web did not serve a token after restart; see $HV_ROOT/web.out"
   save WEB_PID "$NEW_WEB_PID"; save TOKEN "$NEW_TOKEN"
@@ -201,11 +208,11 @@ raw_rpc() {
 }
 
 # HV_DAEMON_PID is the lock holder: `hage daemon stop` and `start` make a daemon DAEMON_PID does
-# not name. The recorded DAEMON_PID stays a root of the process check while it runs this home: after
-# a stop, another process can take its pid.
+# not name. The recorded DAEMON_PID and WEB_PID stay roots of the process check while they run this
+# home: after a stop, another process can take their pids.
 guard_env() {
   HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="$(lock_holder)" HV_DAEMON_UP_PID="$(of_instance "${DAEMON_PID:-}")" \
-    HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"
+    HV_WEB_PID="$(of_instance "${WEB_PID:-}")" HV_ROOT="$HV_ROOT" "$@"
 }
 
 guard_processes() { guard_env python3 "$(dirname "$0")/vh_guard.py" processes; }
@@ -277,12 +284,7 @@ cmd_down() {
   lock=$(lock_holder)
   # The web first: it would start a new daemon if it found none. The lock holder last: `hage
   # daemon start` makes a daemon that DAEMON_PID does not name.
-  for pid in "$WEB_PID" "$DAEMON_PID" "$lock"; do
-    alive "$pid" || continue
-    kill -TERM "$pid"
-    for _ in $(seq 50); do alive "$pid" || break; sleep 0.2; done
-    alive "$pid" && { echo "vh: $pid ignored TERM; sending KILL" >&2; kill -KILL "$pid"; }
-  done
+  for pid in "$WEB_PID" "$DAEMON_PID" "$lock"; do stop_own "$pid"; done
   local holders; holders=$(lsof -t "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)
   [[ -z "$holders" ]] || die "pid(s) $holders still hold $HAGE_HOME_DIR/daemon.lock; inspect them, do not kill by name"
   local left; left=$(ps eww -A -o pid=,command= | grep -F "HAGE_HOME=$HAGE_HOME_DIR " | grep -v grep || true)

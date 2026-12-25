@@ -846,8 +846,10 @@ def test_process_check_allows_an_instance_process_not_connected_to_a_user_servic
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("name", ["XDG_DATA_HOME", "OPENCODE_CONFIG"])
-def test_up_refuses_an_env_that_names_an_opencode_folder_or_setting(name, tmp_path) -> None:
+@pytest.mark.parametrize("name", ["XDG_DATA_HOME", "OPENCODE_CONFIG", "HAGE_HOME", "HOME"])
+def test_up_refuses_an_env_that_names_an_instance_folder_or_opencode_setting(
+    name, tmp_path
+) -> None:
     # --agents bogus makes `up` die on its next check if the --env refusal is missing, so a
     # broken check starts no instance.
     result = subprocess.run(
@@ -1096,10 +1098,11 @@ def _names_opencode():
         (("opencode", "-s", "ses_1"), True, True),
         ((OPENCODE, "serve", "--service"), True, True),
         (("/opt/oc/opencode-cli", "acp"), True, True),
+        # No such file: hage needs the joined path to be the program.
         (
             ("/opt/u/Library/Application", "Support/ai.opencode.desktop/opencode-cli", "acp"),
             True,
-            True,
+            False,
         ),
         (("tail", "opencode.log"), False, False),
         (("/opt/helper/bin/git", "log"), False, False),
@@ -1109,6 +1112,7 @@ def _names_opencode():
         # A relative `…/opencode` argument: the guard takes it (fail-closed), hage does not.
         (("/usr/bin/rg", "docs/opencode", "-s", "ses_1"), True, False),
         (("/usr/bin/vim", "app/x/opencode", "acp"), True, False),
+        (("/usr/bin/vim", "notes/opencode-cli", "-s", "x"), True, False),
     ],
 )
 def test_the_guard_and_hage_read_the_same_argv_as_opencode(argv, guard, hage) -> None:
@@ -1116,11 +1120,12 @@ def test_the_guard_and_hage_read_the_same_argv_as_opencode(argv, guard, hage) ->
     assert (_program(argv) is not None) is hage
 
 
-@pytest.mark.parametrize("spaces", [1, 2])
+@pytest.mark.parametrize("name", ["opencode", "opencode-cli"])
+@pytest.mark.parametrize("spaces", [1, 2, 4])
 def test_the_guard_and_hage_read_an_opencode_binary_under_a_path_with_a_space(
-    tmp_path, spaces
+    tmp_path, spaces, name
 ) -> None:
-    binary = tmp_path / " ".join(["My"] * (spaces + 1)) / ".opencode" / "bin" / "opencode"
+    binary = tmp_path / " ".join(["My"] * (spaces + 1)) / ".opencode" / "bin" / name
     binary.parent.mkdir(parents=True)
     binary.write_text("#!/bin/sh\n")
     binary.chmod(0o755)
@@ -1191,6 +1196,12 @@ def test_down_runs_the_process_check_and_still_stops_and_cleans(tmp_path) -> Non
                 "-c",
                 f'{quote(sys.executable)} -c "import time; time.sleep(60)" >/dev/null 2>&1 & echo $!',
             ],
+            env={
+                "PATH": os.environ["PATH"],
+                "HOME": str(home),
+                "HAGE_HOME": str(root / "h"),
+                **{k: str(v) for k, v in _four_folders(home).items()},
+            },
             capture_output=True,
             text=True,
             timeout=10,
@@ -1265,13 +1276,14 @@ def _vh_down_with_fake_daemon(
     tmp_path: Path,
     *,
     in_lock: bool,
-    recorded: bool,
+    recorded: str | None,
     extra_env: dict[str, str] | None = None,
     hage_home: str | None = None,
-) -> tuple[subprocess.CompletedProcess, int]:
+) -> tuple[subprocess.CompletedProcess, int, bool]:
     """`vh down` with a fake daemon that has an OpenCode-named reduced-env grandchild. The daemon
-    is named by daemon.lock when `in_lock`, by DAEMON_PID when `recorded`; its HAGE_HOME is the
-    instance's unless `hage_home` is given. Returns the result and the grandchild pid."""
+    is named by daemon.lock when `in_lock`, by the `recorded` var (DAEMON_PID or WEB_PID); its
+    HAGE_HOME is the instance's unless `hage_home` is given. Returns the result, the grandchild pid
+    and whether the fake daemon still runs after down."""
     root = tmp_path / "hv"
     home = root / "home"
     home.mkdir(parents=True)
@@ -1298,12 +1310,14 @@ def _vh_down_with_fake_daemon(
     launcher.wait()
     if in_lock:
         (root / "h" / "daemon.lock").write_text(str(daemon))
+    pids = {"WEB_PID": "", "DAEMON_PID": str(dead.pid)}
+    if recorded:
+        pids[recorded] = str(daemon)
     (root / "instance.env").write_text(
         f"REPO={quote(str(REPO))}\n"
         f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
         f"EVIDENCE={quote(str(tmp_path / 'evidence'))}\n"
-        "WEB_PID=\n"
-        f"DAEMON_PID={daemon if recorded else dead.pid}\n"
+        + "".join(f"{var}={pid}\n" for var, pid in pids.items())
     )
     try:
         result = subprocess.run(
@@ -1314,41 +1328,50 @@ def _vh_down_with_fake_daemon(
             text=True,
             timeout=60,
         )
+        survived = subprocess.run(["kill", "-0", str(daemon)], capture_output=True).returncode == 0
     finally:
         _kill(grandchild, middle, daemon)
-    return result, grandchild
+    return result, grandchild, survived
 
 
 def test_down_takes_the_opencode_children_of_the_lock_holder(tmp_path) -> None:
     # A daemon that `hage daemon start` made: DAEMON_PID does not name it, the lock does.
-    result, grandchild = _vh_down_with_fake_daemon(tmp_path, in_lock=True, recorded=False)
+    result, grandchild, _ = _vh_down_with_fake_daemon(tmp_path, in_lock=True, recorded=None)
     assert result.returncode != 0
     assert f"process {grandchild} uses" in result.stderr
 
 
 def test_down_finds_the_lock_holder_with_a_large_env(tmp_path) -> None:
     big = {"BIG": "x" * 70_000}
-    result, grandchild = _vh_down_with_fake_daemon(
-        tmp_path, in_lock=True, recorded=False, extra_env=big
+    result, grandchild, _ = _vh_down_with_fake_daemon(
+        tmp_path, in_lock=True, recorded=None, extra_env=big
     )
     assert result.returncode != 0
     assert f"process {grandchild} uses" in result.stderr
 
 
-def test_down_takes_the_opencode_children_of_the_recorded_daemon(tmp_path) -> None:
-    # No lock holder: the recorded DAEMON_PID is a root too.
-    result, grandchild = _vh_down_with_fake_daemon(tmp_path, in_lock=False, recorded=True)
+@pytest.mark.parametrize("recorded", ["DAEMON_PID", "WEB_PID"])
+def test_down_takes_the_opencode_children_of_the_recorded_daemon_and_web(
+    tmp_path, recorded
+) -> None:
+    # No lock holder: the recorded pid is a root too.
+    result, grandchild, survived = _vh_down_with_fake_daemon(
+        tmp_path, in_lock=False, recorded=recorded
+    )
     assert result.returncode != 0
     assert f"process {grandchild} uses" in result.stderr
+    assert not survived
 
 
-def test_down_takes_no_opencode_children_of_a_recorded_pid_that_another_home_reuses(
-    tmp_path,
+@pytest.mark.parametrize("recorded", ["DAEMON_PID", "WEB_PID"])
+def test_down_neither_judges_nor_stops_a_recorded_pid_that_another_home_reuses(
+    tmp_path, recorded
 ) -> None:
-    result, _ = _vh_down_with_fake_daemon(
-        tmp_path, in_lock=False, recorded=True, hage_home=str(tmp_path / "other-hage")
+    result, _, survived = _vh_down_with_fake_daemon(
+        tmp_path, in_lock=False, recorded=recorded, hage_home=str(tmp_path / "other-hage")
     )
     assert result.returncode == 0, result.stderr
+    assert survived
 
 
 def test_doctor_finds_the_build_when_ps_writes_on_after_the_match(tmp_path) -> None:
