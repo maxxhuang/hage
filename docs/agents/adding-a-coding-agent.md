@@ -1351,10 +1351,11 @@ the oldest turn still in flight (#63). Check whether a new prompt while an ask i
 (claude-agent-acp) or cancels the turn (omp 17.4.0); both are covered. For a hook on foreign sessions, give the
 adapter a **hook part**: `hook`, an instance of a `HookPart` subclass (`hage.agent_api`; `None`
 when the agent has no hook). Put the class in the agent's `hook.py` (`ClaudeHook` in
-`extensions/claude/hook.py`, `AgyHook` in `extensions/agy/hook.py`; omp and pi subclass `ExtensionHookPart`). It must
+`extensions/claude/hook.py`, `AgyHook` in `extensions/agy/hook.py`; omp, pi and opencode subclass `ExtensionHookPart`). It must
 implement `read`, `install`, `uninstall` and `state`; every other member has the default of an
-agent that lacks it, so override only what the agent has. The part is pure (no store, no daemon)
-and never decides: `HookCall.action` is the plan. Test it alone with recorded payloads
+agent that lacks it, so override only what the agent has. `state()` names the hook's file with
+`kind` (`shim`, `extension` or `plugin`); the doctor, `hage hook status` and `hage hook uninstall`
+print it. The part is pure (no store, no daemon) and never decides: `HookCall.action` is the plan. Test it alone with recorded payloads
 (`tests/test_hook_parts.py`). The daemon only routes a hook event; every open ask, its waiter and
 each way it ends live in the Ask module (`app/src/hage/asks.py`), which also reads the part's
 `closed`, `dropped`, `gone` and `watch_dialog`. Test a new ending there, with no daemon
@@ -1433,7 +1434,9 @@ answered). Rules for what the hook offers and sends back (#64):
   `HookCall.agent_pid = parent_pid`, so the 2 s pid check sees its exit and ends the
   session's open asks of that pid (the asking pid is `agent_pid`, else an int `pid` in the
   payload; an ask of no known pid ends at any exit of the session, #1113; the daemon also
-  watches the asking pid itself, so its exit ends its asks when no session names it, #1127).
+  watches the asking pid itself, so its exit ends its asks when no session names it, #1127;
+  a pid's hold drop whose settle wait times out keeps every ask of the session for that exit, so a
+  holding agent must send its pid with each ask, #1142).
   If the agent records a dialog decision only in a file the hook never
   sees, give it `dropped(transcript_path, call_id)` → `Ending | None` and `drop_wait` (s; default `None`, it records none): the daemon
   looks for that long before `gone` (claude: the transcript rejection on No / Esc, 1 s, #131).
@@ -1797,7 +1800,8 @@ step; a row for an open bug is a strict xfail naming the ticket. Keep the run's
 Manual. First smoke the extension in an isolated hage (the `verify` skill,
 `.agents/skills/verify/`): `agent.list` gives its form, `/ext/<agent>/icon.svg` answers 200,
 `hage doctor` shows its group, and `hage hook install --agent <agent>` works. Fakes stand in for
-some agent binaries (`tests/fake_*.py`: claude over ACP, codex, agy, cursor, and omp's host); with
+some agent binaries (`tests/fake_*.py`: claude over ACP, codex, agy, cursor, and opencode ACP;
+`tests/fake_*_host.ts`: omp's and opencode's hosts); with
 no fake of the new agent, a create and a prompt need the real binary.
 
 Then run the daemon and `hage web` against the real agent: its sessions appear in `hage ls` and

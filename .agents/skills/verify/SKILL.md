@@ -197,8 +197,9 @@ failed attempt too.
   `"$VH" restart-web` to serve the same port again; its token changes.
 - **Real `pi` and `cursor-agent` at daemon start:** every instance, also with the fake agents,
   runs the real `pi --list-models` and `cursor-agent --list-models` from `PATH` with the scratch
-  `HOME`. Both fail sign-in there. There is no fake cursor or pi. Do not report the
-  sign-in failures as a bug.
+  `HOME`. Both fail sign-in there. `app/tests/fake_cursor_agent.py` exists, but `vh` wraps only
+  `fake_codex.py` and `fake_agy.py`, so the real `cursor-agent` runs. There is no fake pi. Do not
+  report the sign-in failures as a bug.
 - **OpenCode isolation:** `vh` sets the four `XDG_*` folders to their defaults under the
   instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses
   `HOME`, `HAGE_HOME` and any name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a

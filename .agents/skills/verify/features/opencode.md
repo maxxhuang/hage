@@ -29,8 +29,8 @@ hage reads every OpenCode session from OpenCode's one SQLite store (`~/.local/sh
 - `claude-agent-reader`: a Claude Code transcript that OpenCode's `claude-agent` provider wrote (`entrypoint: "opencode"`) is no claude row in `hage ls` (#1012).
 - `claude-agent-process`: a live `claude` that OpenCode's `claude-agent` provider started is no live claude session and no unmatched claude process (#1012).
 - `claude-agent-hook`: hage's claude hook does not answer in that `claude` (#1012).
-- `opencode-plugin-install`: `hage hook install --agent opencode` writes one file, `hage.ts` (`hage-<8 hex>.ts` in another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` and keeps every other entry (#1014).
-- `opencode-plugin-doctor`: `hage doctor` reads the plugin `ok`, and `too old` (a `warn` row, `hage's shim is out of date; reinstall`) once its text differs from a fresh render (#1014).
+- `opencode-plugin-install`: `hage hook install --agent opencode` writes one file, `hage.ts` (`hage-<8 hex>.ts` in another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` and keeps every other entry (#1014). It prints the path once with `(created)`, `(already current)` or `(rewritten)`, and `hage hook status` names the file `plugin` (#1080).
+- `opencode-plugin-doctor`: `hage doctor` reads the plugin `ok`, and `too old` (a `warn` row, `hage's plugin is out of date; reinstall`) once its text differs from a fresh render (#1014).
 - `opencode-plugin-live`: a foreign `opencode acp` session is live in `hage ls` while its turn runs, and not live after it, with its process still running (#1014).
 - `opencode-plugin-ask`: a foreign session's ask is in `hage pending`; `hage allow` runs the call and OpenCode withdraws its ACP dialog (`$/cancel_request`); an answer at the dialog first ends the ask in hage as `ended-elsewhere`, `endedBy` `dialog` (#1014).
 - `opencode-plugin-standing`: the model of a foreign session gets hage's standing text in its system text (#1014).
