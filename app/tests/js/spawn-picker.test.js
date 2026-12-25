@@ -173,7 +173,7 @@ test("a fork's Agent default names the parent's shown model, and sends nothing",
 
 test("a parent whose fork the daemon would refuse does not start the form on Fork", async () => {
   const p = page();
-  // As an OpenCode session of the user's own store: the agent forks, but not this session.
+  // A row whose session hage cannot fork (an OpenCode session of the user's own store), though its agent forks.
   const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
     fork: false};
   p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
