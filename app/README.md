@@ -399,9 +399,9 @@ files.
   unloaded and its plist removed before the daemon stops, so launchd does not start it again.
 - The LaunchAgent of `hage web` (`hage web install`, see "Run the daemon under launchd") is unloaded
   and its plist removed before `hage web` stops, so launchd does not start it again.
-  Both LaunchAgents serve the default home only: `hage uninstall` of another home does not list,
-  unload or remove them.
   The stopped-on-purpose marks `daemon.stopped` and `web.stopped` are removed too.
+- Both LaunchAgents serve the default home only: `hage uninstall` of another home does not list,
+  unload or remove them.
 - A LaunchAgent that you wrote by hand under another label, or in another folder, restarts
   `hage web` when it stops. Unload it yourself with `launchctl bootout` before `hage web stop`.
   `hage uninstall` does not touch it.
