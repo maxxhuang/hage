@@ -820,13 +820,13 @@ if (typeof document !== "undefined") {
     return {panel, conversation};
   }
 
-  function placeFrame() {
+  function placeFrame(sized) {
     if (ui.keepFocusOn !== ui.picked) ui.keepFocusOn = null;
     const x = ui.picked && rowOf(ui.picked);
     for (const sid of [...CONV.frames.keys()]) if (!rowOf(sid)?.drives) endView(sid);
     if (CONV.pin && CONV.pin.sid !== ui.picked) CONV.pin = null;
     if (x && convOn(x) && ConversationModel.ready(x) && !CONV.frames.has(x.sessionId)) start(x);
-    const {panel, conversation} = sizePanel(x);
+    const {panel, conversation} = sized || sizePanel(x);
     const hole = conversation && panel.querySelector(".conv-slot:not(.conv-said)");
     const shown = hole ? x.sessionId : null;
     const wasShown = CONV.shown;
@@ -883,13 +883,13 @@ if (typeof document !== "undefined") {
     el.style.top = `${clamp(p.top, 8, Math.max(8, innerHeight - el.offsetHeight - 8))}px`;
   }
 
-  // A wider panel moves; placeCtx runs on scroll, resize and drag, and at the end of drawCtx.
+  // Size first: the placement reads the new size.
   const placeCtxWithoutConversation = placeCtx;
   placeCtx = function () {
-    sizePanel(ui.picked && rowOf(ui.picked));
+    const sized = sizePanel(ui.picked && rowOf(ui.picked));
     placeCtxWithoutConversation();
     placePinned();
-    placeFrame();
+    placeFrame(sized);
   };
   const drawCtxWithoutConversation = drawCtx;
   drawCtx = function (byId) {

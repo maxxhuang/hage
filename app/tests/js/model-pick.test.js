@@ -102,19 +102,20 @@ test("the agent button reads the pick, a model by the name its agent gives it", 
 });
 
 test("the Agent default option names the default model when the catalog knows it", () => {
-  assert.equal(ModelPick.defaultOption(codex), "Agent default (GPT-6)");
-  assert.equal(ModelPick.defaultOption(empty), "Agent default");
-  assert.equal(ModelPick.defaultOption(null), "Agent default");
+  assert.equal(ModelPick.defaultOption(codex).text, "Agent default (GPT-6)");
+  assert.equal(ModelPick.defaultOption(empty).text, "Agent default");
+  assert.equal(ModelPick.defaultOption(null).text, "Agent default");
 });
 
 test("a fork's Default option names the parent's model in a short label", () => {
-  assert.equal(ModelPick.defaultOption(codex, "gpt-6-astra"), "Default (parent: GPT-6 Astra)");
-  assert.equal(ModelPick.defaultOption(codex, "openai/gpt-7"), "Default (parent: gpt-7)");
+  assert.equal(ModelPick.defaultOption(codex, "gpt-6-astra").text, "Default (parent: GPT-6 Astra)");
+  assert.equal(ModelPick.defaultOption(codex, "openai/gpt-7").text, "Default (parent: gpt-7)");
 });
 
 test("a fork's Default option keeps the full text as its hover title", () => {
-  assert.equal(ModelPick.forkDefaultTitle(codex, "gpt-6-astra"), "Agent default (parent's model: GPT-6 Astra)");
-  assert.equal(ModelPick.forkDefaultTitle(codex, null), null);
+  assert.equal(ModelPick.defaultOption(codex, "gpt-6-astra").title, "Agent default (parent's model: GPT-6 Astra)");
+  assert.equal(ModelPick.defaultOption(codex, "openai/gpt-7").title, "Agent default (parent's model: gpt-7)");
+  assert.equal(ModelPick.defaultOption(codex, null).title, null);
 });
 
 // #615: the name the agent gives the model, or the short id when it gives none. Never the id after the name.
@@ -164,9 +165,9 @@ test("a live change sends only what differs from the stated config; null is the 
 });
 
 test("a live session's Agent default says it waits for a resume when the catalog knows no default", () => {
-  assert.equal(ModelPick.defaultOption(empty, null, true), "Agent default (applies at next resume)");
-  assert.equal(ModelPick.defaultOption(null, null, true), "Agent default (applies at next resume)");
-  assert.equal(ModelPick.defaultOption(codex, null, true), "Agent default (GPT-6)");
+  assert.equal(ModelPick.defaultOption(empty, null, true).text, "Agent default (applies at next resume)");
+  assert.equal(ModelPick.defaultOption(null, null, true).text, "Agent default (applies at next resume)");
+  assert.equal(ModelPick.defaultOption(codex, null, true).text, "Agent default (GPT-6)");
 });
 
 const shown = (model, effort, mark = null, target = {}) => ({model, effort, mark, target});

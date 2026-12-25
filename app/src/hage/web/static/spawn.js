@@ -247,9 +247,9 @@ function typeToggle(sp) {
     "aria-pressed": String(p.typing), onclick: () => typeModel(sp, !p.typing)});
 }
 
-function modelOptions(sp) {
+function modelOptions(sp, dflt) {
   const cat = catOf(sp), ch = ModelPick.chosen(cat, pickOf(sp));
-  return [h("option", {value: "", text: ModelPick.defaultOption(cat, parentModel(sp), sp.view.live), selected: !ch.id}),
+  return [h("option", {value: "", text: dflt.text, selected: !ch.id}),
     ch.typed ? h("option", {value: "", text: `${ch.id} (typed)`, selected: true}) : null,
     ch.id && !ch.typed && !ch.entry ? h("option", {value: ch.id, text: `${ch.id} (not in the list)`, selected: true}) : null,
     (cat?.models || []).map((m) => h("option", {value: m.id, selected: !ch.typed && ch.id === m.id,
@@ -258,9 +258,10 @@ function modelOptions(sp) {
 
 function modelSelect(sp, cls) {
   const cat = catOf(sp), ch = ModelPick.chosen(cat, pickOf(sp));
+  const dflt = ModelPick.defaultOption(cat, parentModel(sp), sp.view.live);
   return h("select", {class: cls, "aria-label": "model", disabled: pickOf(sp).typing || null,
-    title: ch.id ? null : ModelPick.forkDefaultTitle(cat, parentModel(sp)),
-    onchange: (e) => pickModel(sp, e.target.value || null)}, modelOptions(sp));
+    title: ch.id ? null : dflt.title,
+    onchange: (e) => pickModel(sp, e.target.value || null)}, modelOptions(sp, dflt));
 }
 
 function modelRow(sp) {

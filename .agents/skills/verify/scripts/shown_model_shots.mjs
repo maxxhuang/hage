@@ -55,7 +55,8 @@ try {
   await ev(`closeLivePick(); ui.picked=null; openSpawn({kind:"session", parentId:${JSON.stringify(applying)}}, {clientX:500, clientY:120})`);
   await sleep(1500);
   console.log("fork", await ev(`JSON.stringify({start: spawning?.start,
-    agentDefault:[...document.querySelectorAll('select[aria-label=model] option')].map(o=>o.textContent)[0]})`));
+    agentDefault:[...document.querySelectorAll('select[aria-label=model] option')].map(o=>o.textContent)[0],
+    selectTitle: document.querySelector('select[aria-label=model]')?.title || null})`));
   if (theme === "light") await shot(`sm-${theme}-fork`);
   if (await ev(`spawning?.start`) !== "fork") throw new Error("the spawn form did not offer the fork");
 } finally { ws.close(); chrome.kill("SIGTERM"); }

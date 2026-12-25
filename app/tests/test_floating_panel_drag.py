@@ -116,13 +116,27 @@ async def chrome(tmp_path: Path):
 
 TOP = "Math.round(document.getElementById('ctx').getBoundingClientRect().top)"
 BOTTOM = "Math.round(document.getElementById('ctx').getBoundingClientRect().bottom)"
+# Three unchanged frames, not one: a spring can hold a single frame before it moves on.
+SETTLED_RECT = (
+    "(async () => { const rect = () => { const r = document.getElementById('ctx').getBoundingClientRect();"
+    " return [r.left, r.top, r.width, r.height]; };"
+    " let prev = rect(); let still = 0;"
+    " for (let i = 0; i < 120; i++) {"
+    " await new Promise((done) => requestAnimationFrame(done));"
+    " const cur = rect();"
+    " still = JSON.stringify(cur) === JSON.stringify(prev) ? still + 1 : 0;"
+    " if (still >= 3) return cur;"
+    " prev = cur; }"
+    " return prev; })()"
+)
+NORTH_GRIP = (
+    "(() => { const r = document.querySelector('#ctx > .conv-grip-n').getBoundingClientRect();"
+    " return [r.left + r.width / 2, r.top + r.height / 2]; })()"
+)
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
-async def test_a_north_drag_on_a_floating_panel_moves_its_top_edge_through_a_redraw(
-    paths, daemon, tmp_path
-):
+@contextlib.asynccontextmanager
+async def panel_page(paths, tmp_path: Path, placement: str, extra: dict | None = None):
     sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
     server, url = web.build_server(paths, port=free_port())
     serving = asyncio.create_task(server.serve())
@@ -133,7 +147,7 @@ async def test_a_north_drag_on_a_floating_panel_moves_its_top_edge_through_a_red
             token = re.search(r'name="hage-token" content="([^"]*)"', (await b.get("/")).text)[1]
             put = await b.put(
                 "/api/settings",
-                json={"layout": "glass", "placement": "floating"},
+                json={"layout": "glass", "placement": placement, **(extra or {})},
                 headers={"X-Hage-Token": token},
             )
             assert put.is_success
@@ -147,31 +161,112 @@ async def test_a_north_drag_on_a_floating_panel_moves_its_top_edge_through_a_red
             )
             await page.send("Page.navigate", url=url + "/")
             await page.until(f"typeof rowOf === 'function' && Boolean(rowOf({sid!r}))")
-            # A 640 px panel left at its lowest spot in a 900 px window.
-            await page.js(
-                f"pick({sid!r}); openPanel({sid!r}, null, 'conversation'); ui.ctxPos = {{x: 8, y: 244}}; placeCtx(); 1"
-            )
-            await page.until(
-                "document.querySelector('#ctx > .conv-grip-n') !== null"
-                " && document.getElementById('ctx').getBoundingClientRect().height === 640"
-            )
-            assert (await page.js(TOP), await page.js(BOTTOM)) == (244, 884)
-
-            grip = await page.js(
-                "(() => { const r = document.querySelector('#ctx > .conv-grip-n').getBoundingClientRect();"
-                " return [r.left + r.width / 2, r.top + r.height / 2]; })()"
-            )
-            await page.mouse("mouseMoved", *grip, held=False)
-            await page.mouse("mousePressed", *grip, held=True)
-            for k in range(1, 11):
-                await page.mouse("mouseMoved", grip[0], grip[1] + 6 * k, held=True)
-            await page.mouse("mouseReleased", grip[0], grip[1] + 60, held=False)
-            dragged = (await page.js(TOP), await page.js(BOTTOM))
-            # The next poll redraws the panel, once the press has ended.
-            await page.js("render(); 1")
-            await page.until("!ui.renderWaiting")
-            redrawn = (await page.js(TOP), await page.js(BOTTOM))
-        assert (dragged, redrawn) == ((304, 884), (304, 884))
+            yield page, sid
     finally:
         server.should_exit = True
         await serving
+
+
+async def open_conversation(page: Page, sid: str) -> None:
+    await page.js(
+        f"pick({sid!r}); openPanel({sid!r}, null, 'conversation'); ui.ctxPos = {{x: 8, y: 244}}; placeCtx(); 1"
+    )
+    await page.until(
+        "document.getElementById('ctx').classList.contains('conv-wide')"
+        " && document.querySelector('#ctx > .conv-grip') !== null"
+    )
+
+
+async def drag_north_grip(page: Page, dy: float) -> None:
+    grip = await page.js(NORTH_GRIP)
+    await page.mouse("mouseMoved", *grip, held=False)
+    await page.mouse("mousePressed", *grip, held=True)
+    for k in range(1, 11):
+        await page.mouse("mouseMoved", grip[0], grip[1] + dy * k / 10, held=True)
+    await page.mouse("mouseReleased", grip[0], grip[1] + dy, held=False)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+async def test_a_north_drag_on_a_floating_panel_moves_its_top_edge_through_a_redraw(
+    paths, daemon, tmp_path
+):
+    async with panel_page(paths, tmp_path, "floating") as (page, sid):
+        # A 640 px panel left at its lowest spot in a 900 px window.
+        await open_conversation(page, sid)
+        await page.until("document.getElementById('ctx').getBoundingClientRect().height === 640")
+        assert (await page.js(TOP), await page.js(BOTTOM)) == (244, 884)
+
+        await drag_north_grip(page, 60)
+        dragged = (await page.js(TOP), await page.js(BOTTOM))
+        # The next poll redraws the panel, once the press has ended.
+        await page.js("render(); 1")
+        await page.until("!ui.renderWaiting")
+        redrawn = (await page.js(TOP), await page.js(BOTTOM))
+    assert (dragged, redrawn) == ((304, 884), (304, 884))
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+@pytest.mark.parametrize(
+    ("placement", "extra"),
+    [("floating", None), ("anchored", {"convHeight": "400"}), ("docked", None)],
+)
+async def test_a_conversation_panel_reads_the_root_style_once_per_placement(
+    paths, daemon, tmp_path, placement, extra
+):
+    async with panel_page(paths, tmp_path, placement, extra) as (page, sid):
+        await open_conversation(page, sid)
+        before = await page.js(SETTLED_RECT)
+        await page.js(
+            "(() => { const get = window.getComputedStyle; window.rootStyleReads = 0;"
+            " window.getComputedStyle = (el, ...rest) => {"
+            " if (el === document.documentElement) window.rootStyleReads++;"
+            " return get.call(window, el, ...rest); }; return 1; })()"
+        )
+        await page.js("placeCtx(); 1")
+        reads = await page.js("window.rootStyleReads")
+        after = await page.js(SETTLED_RECT)
+    assert reads == 1, f"placeCtx read the root's computed style {reads} times, expected 1"
+    assert all(abs(a - b) <= 1 for a, b in zip(after, before, strict=True)), (
+        f"placeCtx moved the panel from {before} to {after}"
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+async def test_an_anchored_panel_keeps_its_dragged_spot_through_a_redraw(paths, daemon, tmp_path):
+    async with panel_page(paths, tmp_path, "anchored", {"convHeight": "400"}) as (page, sid):
+        await open_conversation(page, sid)
+        before = await page.js(SETTLED_RECT)
+        await drag_north_grip(page, -60)
+        dragged = await page.js(SETTLED_RECT)
+        await page.js("render(); 1")
+        await page.until("!ui.renderWaiting")
+        redrawn = await page.js(SETTLED_RECT)
+    assert abs(dragged[1] - (before[1] - 60)) <= 1, (
+        f"the north drag moved the panel to {dragged}, from {before}"
+    )
+    assert redrawn == dragged
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+async def test_a_floating_conversation_panel_keeps_its_spot_and_size_after_a_tab_switch(
+    paths, daemon, tmp_path
+):
+    async with panel_page(paths, tmp_path, "floating") as (page, sid):
+        await open_conversation(page, sid)
+        placed = await page.js(SETTLED_RECT)
+        await page.js(
+            "[...document.querySelectorAll('#ctx [role=tab]')].find((b) => b.textContent === 'Activity').click(); 1"
+        )
+        await page.until("!document.getElementById('ctx').classList.contains('conv-wide')")
+        await page.js(
+            "[...document.querySelectorAll('#ctx [role=tab]')].find((b) => b.textContent === 'Conversation').click(); 1"
+        )
+        await page.until("document.getElementById('ctx').classList.contains('conv-wide')")
+        back = await page.js(SETTLED_RECT)
+        grips = await page.js("document.querySelectorAll('#ctx > .conv-grip').length")
+    assert back == placed
+    assert grips > 0

@@ -51,6 +51,83 @@ test("the session tab lists what a session owns, what targets it, and its agent 
   assert.equal(titleOf({hage: [], agents: []}), "Schedules");
 });
 
+async function withTabDom(run) {
+  class FakeNode {
+    constructor(tag) {
+      Object.assign(this, {tag, children: [], attrs: {}, listeners: {}, style: {}, dataset: {}, textContent: ""});
+    }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener(k, fn) { this.listeners[k] = fn; }
+    append(...kids) { this.children.push(...kids); }
+    replaceChildren(...kids) { this.children = kids; }
+    get text() { return [this.textContent, ...this.children.map((c) => c.text)].join(" "); }
+  }
+  const {mount} = await import(page("tab.js"));
+  const base = (model) => ({model: () => model, filter: {tabDone: false}, look: () => "table", paintKey: () => "k",
+    refresh() {}, openForm() {}, openConfirm() {}, openSession() {}, verb: async () => {}});
+  const painted = (model) => {
+    const el = new FakeNode("div");
+    mount(el, {session: {id: "s1"}}, base(model));
+    return el.text;
+  };
+  const saved = {document: globalThis.document, Node: globalThis.Node};
+  globalThis.Node = FakeNode;
+  globalThis.document = {
+    createElement: (tag) => new FakeNode(tag),
+    createElementNS: (_ns, tag) => new FakeNode(tag),
+    createTextNode: (textContent) => Object.assign(new FakeNode("#text"), {textContent}),
+  };
+  try {
+    return await run(painted);
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.Node = saved.Node;
+  }
+}
+
+test("the session tab says it is loading before the first read, and shows the read's error, not the no-schedule note", async () => {
+  await withTabDom((painted) => {
+    const idle = {schedules: [], agents: [], now: UTC_8AM, zone: "UTC", loaded: false, error: null};
+    const loading = painted(idle);
+    assert.match(loading, /Reading schedules/);
+    assert.doesNotMatch(loading, /No schedule owns|0 owned/);
+
+    const failed = painted({...idle, error: "the daemon is not running"});
+    assert.match(failed, /the daemon is not running/);
+    assert.doesNotMatch(failed, /No schedule owns|0 owned/);
+
+    const empty = painted({...idle, loaded: true});
+    assert.match(empty, /No schedule owns or targets this session\./);
+    assert.match(empty, /0 owned · 0 target it · 0 agent/);
+  });
+});
+
+test("a failed refresh keeps the rows and their summary, and shows the error with them", async () => {
+  const sched = {id: "1", name: "nightly", state: "active", next: UTC_8AM, when: {kind: "once", zone: "UTC", at: UTC_8AM},
+    owner: {kind: "global", id: null}, action: {kind: "prompt", sessionId: "s1"}};
+  const good = {schedules: [sched], agents: [], now: UTC_8AM, zone: "UTC", loaded: true, error: null};
+  await withTabDom((painted) => {
+    const shown = painted(good);
+    assert.match(shown, /nightly/);
+    assert.match(shown, /0 owned · 1 target it · 0 agent/);
+
+    const refreshFailed = painted({...good, error: "the daemon is not running"});
+    assert.match(refreshFailed, /nightly/);
+    assert.match(refreshFailed, /0 owned · 1 target it · 0 agent/);
+    assert.match(refreshFailed, /Could not read schedules: the daemon is not running/);
+  });
+});
+
+test("a failed overview read still shows the session's agent rows, with the error and no summary", async () => {
+  const agent = {sessionId: "s1", key: "s1:c1", source: "session-cron", state: "active", prompt: "check the build", nextFireAt: null};
+  await withTabDom((painted) => {
+    const shown = painted({schedules: [], agents: [agent], now: UTC_8AM, zone: "UTC", loaded: false, error: "the daemon is not running"});
+    assert.match(shown, /check the build/);
+    assert.match(shown, /Could not read schedules: the daemon is not running/);
+    assert.doesNotMatch(shown, /owned ·/);
+  });
+});
+
 test("the form checks a draft and builds the add payload the daemon takes", async () => {
   const core = await import(page("form/core.js"));
   const d = core.newDraft("s1", Date.UTC(2026, 11, 1, 8));

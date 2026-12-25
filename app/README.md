@@ -1898,6 +1898,14 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 134 adds to `hage.agent_api`: `newest_reported_in(records, reader)` (`newest_reported` over
   records given newest first) and the optional `AgentAdapter.records_backwards(path)`: the records
   `reported_model` reads, for an agent whose read path is a member of a store, not a JSONL file.
+  Level 135 adds `AgentAdapter.pane_prompt_on_argv` (`False`: the first prompt of a Herdr pane is
+  typed by the bridge, never put on argv). The built-in `opencode` sets it (#1021).
+  Level 136 adds `PaneStart.env` (variables for the pane's shell), `AgentAdapter.pane_views_shared_writer`
+  and `AgentAdapter.pane_views_writer(handle)`: a move of a shared writer's session to a pane ends
+  nothing when the pane only views it, and `AgentAdapter.own_terminal_beats_shared` (#1021).
+  Level 137 adds `hage.transcripts.written(agent, path)`: the session's last write (`writtenAt`,
+  its own time for a member path) and whether a turn runs in it (`busy`, from
+  `AgentAdapter.member_busy(path)`). The On disk writer check uses it (concern 34).
   Level 138 adds `ctx.reserved()` to the `hage.side` column's ctx: the room the page keeps for its
   own parts beside the column (see the `hage.side` row).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
