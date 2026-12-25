@@ -3830,9 +3830,10 @@ class Daemon:
         try:
             await asyncio.get_running_loop().create_future()
         except asyncio.CancelledError:
+            settled = True
             if not self._stopped and self._held_sends.get(session_id) is send:
                 with contextlib.suppress(asyncio.CancelledError):
-                    await self._until_settled(agent_type, session_id)
+                    settled = await self._until_settled(agent_type, session_id)
             # The next turn of the same server holds on a new connection: that process lives.
             current = self._held_sends.get(session_id)
             if current is not send and pid is not None and self.held_pids.get(session_id) == pid:
@@ -3848,7 +3849,9 @@ class Daemon:
             if not self._stopped:
                 # At a daemon stop the agent's turn still runs: its next hello names it.
                 self._channels.drop(session_id, send)
-                self.asks.process_gone(session_id, agent_type, pid)
+                # Unsettled, the pid's asks may be its next turn's: the asker's exit ends them.
+                if settled or pid is None:
+                    self.asks.process_gone(session_id, agent_type, pid)
                 self._ended_elsewhere(session_id)
             raise
 
@@ -3861,13 +3864,16 @@ class Daemon:
             if not waiting.done():
                 waiting.set_result(None)
 
-    async def _until_settled(self, agent_type: str, session_id: str) -> None:
-        with contextlib.suppress(TimeoutError):
+    async def _until_settled(self, agent_type: str, session_id: str) -> bool:
+        try:
             async with asyncio.timeout(SETTLE_WAIT):
                 while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
                     waiting = asyncio.get_running_loop().create_future()
                     self._settle_waits.append(waiting)
                     await waiting
+        except TimeoutError:
+            return False
+        return True
 
     async def _until_bound(self, agent_type: str, agent_session_id: str | None) -> None:
         """Wait while hage starts a session whose agent id it does not know yet, so the hello
