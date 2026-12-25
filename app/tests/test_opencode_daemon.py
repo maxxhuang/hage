@@ -135,6 +135,25 @@ async def test_a_prompt_a_process_cannot_steer_is_queued_and_a_cancel_gives_it_b
         await call(paths, "session.stop", {"sessionId": sid})
 
 
+async def test_a_steer_the_agent_refuses_is_reported_as_queued(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs("--steer-error", root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig):
+        sid = (await new_session(paths, tmp_path))["sessionId"]
+        held = asyncio.create_task(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "hold"})
+        )
+        await until(lambda: rig.prompts() == ["hold"], "the held turn")
+        queued = await call(paths, "session.prompt", {"sessionId": sid, "text": "later"})
+        assert queued["sent"] == "queued"
+        assert rig.prompts() == ["hold"]
+        cancelled = await call(paths, "session.cancel", {"sessionId": sid})
+        assert cancelled["notSent"] == ["later"]
+        assert (await held)["stopReason"] == "cancelled"
+        await call(paths, "session.stop", {"sessionId": sid})
+
+
 async def test_a_gated_session_asks_in_hage_with_allow_and_deny_only(
     paths, adapter, tmp_path, opencode_rigs
 ) -> None:

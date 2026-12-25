@@ -418,7 +418,7 @@ ISOLATED_AGENTS = frozenset({"codex", "opencode"})
 ISOLATED_RUN: set[str] = set()
 # Why an agent ran on the real home, for an agent that has no sign-in in the home.
 NOT_ISOLATED: dict[str, str] = {}
-AGENT_IN_NAME = re.compile(r"(?:^|_)(claude|omp|pi|agy)(?=_|$)")
+AGENT_IN_NAME = re.compile(r"(?:^|_)(" + "|".join(lifecycle_home.AGENTS) + r")(?=_|$)")
 
 
 def isolated_agents() -> frozenset[str]:

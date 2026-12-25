@@ -9,7 +9,7 @@ from test_drive import Refusing, refusal_decided, refused_first_turn
 from test_reclaim_rpc import inventory
 
 from hage.adapters.base import Discovered
-from hage.daemon import _stat_key
+from hage.daemon import _stat_key, _written_of
 from hage.extension_api import store_file
 from hage.extensions.cursor.adapter import CursorAdapter
 from hage.paths import Paths
@@ -169,6 +169,21 @@ async def test_a_session_whose_store_was_written_after_it_stopped_is_continued_e
         assert d._written_after_stop([row]) == ["s_m"]
         d.store.set_interrupted("s_m", {"at": time.time() + 600, "turnCut": False})
         assert d._written_after_stop([d.store.get("s_m")]) == []
+
+
+def test_written_of_gives_no_time_for_a_file_that_is_gone(tmp_path):
+    assert _written_of(FakeAdapter(), str(tmp_path / "gone.jsonl")) == {
+        "writtenAt": None,
+        "busy": False,
+    }
+
+
+def test_written_of_gives_no_time_for_a_member_the_store_does_not_hold(tmp_path):
+    store = tmp_path / "store.db"
+    store.write_bytes(b"store")
+    adapter = FakeAdapter()
+    adapter.member_written_at = lambda path: None
+    assert _written_of(adapter, member(store, "ses_gone")) == {"writtenAt": None, "busy": False}
 
 
 async def test_a_cursor_write_inside_the_acp_linger_is_still_the_stops(paths: Paths, tmp_path):

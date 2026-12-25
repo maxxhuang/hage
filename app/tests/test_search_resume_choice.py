@@ -157,6 +157,17 @@ async def test_a_busy_session_of_a_shared_store_is_a_writer_though_it_is_quiet(p
     assert writer(out) is False
 
 
+async def test_a_session_the_store_has_no_row_for_is_quiet(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared, first = shared_at_rest(adapter, tmp_path)
+    adapter.member_written_at = lambda path: None
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        shared.write("d-1", first, answer("now"), at=time.time())
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is True
+
+
 async def test_a_wal_written_now_is_a_writer_of_a_plain_transcript(paths, tmp_path):
     adapter = FeedAdapter()
     disk = Disk(adapter, tmp_path)

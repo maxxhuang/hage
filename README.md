@@ -104,6 +104,7 @@ just fmt          # ruff format and ruff check --fix
 just concerns     # the cross-cutting concerns that the diff against main touches
 just concern-lint # the advisory hazard lint on the lines a diff adds (prints hits, never fails)
 just ask-accuracy # the Session ask accuracy checks on a store copy (real model calls)
+just ask-lifecycle-home # the ask-lifecycle scratch home: makes it, prints the one-time sign-in steps
 just release X.Y.Z # cut a release: draft the changelog, then commit and tag (docs/agents/releasing.md)
 ```
 
