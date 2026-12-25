@@ -482,21 +482,28 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   cancellable, and an ask then ends with the schedule still running (recorded decision).
   hage reads them in `extensions/opencode/schedules.py`.
   **[M, #1130, v2.6.6, 2026-12-25]** Ask-cancel with the `claude-agent` provider
-  (`claude-agent/haiku`): OpenCode ran each `execute` call (the store's tool parts show the
-  create and `{removed: true}`), but in both hage modes `auto` and `default` the provider's
-  `claude` transcript has the tool result "Permission to use mcp__opencode__execute has been
-  denied because Claude Code is running in don't ask mode". The provider hard-codes
-  `permissionMode: "dontAsk"` in its query options (strings of the 2.6.6 binary; the argv is in
-  [opencode-acp](opencode-acp.md) §1 and §4). In `auto` the model then refused the second
-  `execute` (the cancel) as a workaround of a denial: 3 of 3 runs kept the row. In `default` it
-  made the call and removed the row 2 of 2. In `default` hage turns on OpenCode's gate, so the two
-  modes take different paths; why the model acts differently is not measured. In `auto`, a cancel
+  (`claude-agent/haiku`): OpenCode ran each `execute` call. The store's tool parts show the create
+  in both hage modes, and `{removed: true}` (the delete) only in `default`, because in `auto` the
+  model made no delete call. In both modes, the provider's `claude` transcript has the tool result
+  "Permission to use mcp__opencode__execute has been denied because Claude Code is running in
+  don't ask mode". The provider hard-codes `permissionMode: "dontAsk"` with `allowedTools:
+  ["mcp__opencode__*"]` in its query options (strings of the 2.6.6 binary; the argv is in
+  [opencode-acp](opencode-acp.md) §1 and §4). In `auto`, the model then refused the second
+  `execute` (the cancel) as a workaround of a denial: 3 of 3 runs kept the row. In `default`, it
+  made the call and removed the row 2 of 2. In `default`, hage turns on OpenCode's gate, so the two
+  modes take different paths. Why the model acts differently is not measured. In `auto`, a cancel
   prompt that said such a call runs did not help (3 of 3 refused), and hage does not use it. hage
-  reads the record, so such an ask ends "the turn ended and the schedule still runs".
-  A fire does not show in the conversation of a session hage drives: after a fire,
-  `hage watch <s> --no-follow` replays only the human turn (walk fact S3d). The page's
-  conversation reads the same `session.watch` stream (`web/__init__.py`), so it shows no fire
-  either (inferred, not looked at).
+  reads the record, so such an ask ends "the turn ended and the schedule still runs". The `auto`
+  runs came from a temporary `parametrize(["default", "auto"])` of
+  `test_opencode_automation_is_made_listed_and_cancelled_by_a_real_model`, which is not in the
+  tree.
+  Upstream note (OpenCode, not hage; no report filed, #1141): a report to OpenCode could ask for a
+  `claude-agent` permission mode that does not report a denial for a call OpenCode ran.
+  **[M, #1141]** A fire shows in the conversation of a session hage drives. OpenCode sends no ACP
+  update for a fire, so when the store scan tells the fire's turn end, the daemon reads that turn
+  from the store and writes it to the session's journal: a `turn_started` from `scheduled` with
+  the fire's prompt and the stored turn's offset, the reply, and a `turn_ended`. The turn waits
+  while a driven turn runs, and a turn end told twice is written once.
   Not measured (inferred from the code in the review of #1111): a fire stored between a driven
   prompt's `journal_position` read and OpenCode's user message could give both turns one id, and
   be told twice; turns stored before #1111 keep their old provenance until a rescan; a journal

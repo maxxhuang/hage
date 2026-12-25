@@ -187,7 +187,7 @@ Since #1111 the walk also counts skips and checks the listed rows. `TALLY: <n> P
 
 - S3b: the listed fire has a `hageTurnId`. S3c: the daemon log has `turn.ended <session>:<hageTurnId>` for it (the daemon logs no `turn.started` line).
 - P1-P4, no fire awaited: one turn makes an `every` ("5 minutes"), a shell (`every` "10 minutes", `echo walk-shell`) and a cron that `tools.automation.pause` pauses. P1 the store rows (the paused one has status `paused`); P2 the listed every row has `every` and `periodSeconds` 300, the shell row has `command`; P3 the paused row lists with state `paused`, `cancellable` and no next fire; P4 `hage schedule ask-cancel` of the paused row is accepted and the row leaves the store and the list.
-- S3d (a fact line, not a check, #1130): after S3c, `hage watch <s> --no-follow`; the line gives the number of lines with the fire's prompt and of turn ends in the replay. Measured on v2.6.6, 2026-12-25: 0 and 1 (the human turn only), so the replay of a session hage drives has no fire (the page's conversation reads the same stream, not looked at).
+- S3d (a check since #1141; a fact line in #1130): after S3c, `hage watch <s> --no-follow` must show the fire's prompt (a `▶ (scheduled) AUTOFIRE ping` line) and two turn ends (the human turn and the fire). The `S3d fact` line gives both counts. Before #1141 (v2.6.6, 2026-12-25) they were 0 and 1: the replay had no fire.
 - `HV_OCS_SHOT=<folder>` saves a screenshot (`schedules-table.png`, `schedules-row.png`) of `/?view=scheduler.schedules` after P3.
 
 On base b1eb6c4 (before #1111) S3b, S3c, P2, P3 and P4 fail: `TALLY: 7 PASS, 5 FAIL, 0 SKIP`.
