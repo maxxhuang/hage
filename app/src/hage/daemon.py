@@ -5335,11 +5335,16 @@ class Daemon:
                     resume=forked_id,
                     **configured,
                 )
-            # Asked only now: Herdr can take 10 s, and a refused start must not wait for it.
-            named = await asyncio.to_thread(adapter.herdr_names_sessions)
         except Exception:
             self._drop_handoff(session_id)
             raise
+        # Asked only now: Herdr can take 10 s, and a refused start must not wait for it.
+        try:
+            named = await asyncio.to_thread(adapter.herdr_names_sessions)
+        except Exception:
+            # A fork may exist by now: a failed check must not lose its row.
+            log.warning("%s: the Herdr naming check failed", agent_type, exc_info=True)
+            named = False
         unsent = None
         if later and adapter.pane_prompt_waits_for_session and not named:
             unsent, later = later, None
