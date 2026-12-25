@@ -95,6 +95,9 @@ async def test_the_panes_list_and_panel_keep_clear_of_the_rail_and_the_sidebar(
                 beside_panel = await view(
                     page, url, sid, 1440, {"layout": "panes"}, 490, put, panel=True
                 )
+                rail_690_panel = await view(
+                    page, url, sid, 1440, {"layout": "panes"}, 690, put, panel=True
+                )
 
         assert "drag here to move" not in narrow_floating["where"], (
             "a bottom sheet cannot be moved, so it shows no move hint"
@@ -113,6 +116,9 @@ async def test_the_panes_list_and_panel_keep_clear_of_the_rail_and_the_sidebar(
         )
         assert beside_panel["wrap"]["r"] <= beside_panel["panel"]["l"], (
             "the list stops at the inspector, so its rows never run under it"
+        )
+        assert rail_690_panel["panel"]["l"] - rail_690_panel["side"]["r"] >= 320, (
+            "with the inspector open the rail gives way, so the list keeps 320 px beside the sidebar"
         )
     finally:
         server.should_exit = True

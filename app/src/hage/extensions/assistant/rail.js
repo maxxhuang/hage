@@ -10,7 +10,7 @@
 // `(api) → element`), and `folds` (sections under the queue, each `(api) → element | null`).
 
 import {
-  WIDTH, KIND_NAMES, kindCount, tiers, iconKind, isUnseen, whatOf, stripGroups, clampWidth, dragged, age, rowSig, runningRows, jobRows, notQueued, jobWhat, jobTitle, ran, fullSessionTitle,
+  WIDTH, KIND_NAMES, kindCount, tiers, iconKind, isUnseen, whatOf, stripGroups, clampWidth, reservedWidth, dragged, age, rowSig, runningRows, jobRows, notQueued, jobWhat, jobTitle, ran, fullSessionTitle,
 } from "./rail-model.js";
 import {icons} from "./icons.js";
 import {cardParts, chatWho, escapeBlurs} from "./card.js";
@@ -26,10 +26,9 @@ export function mountRail(el, ctx, hage, store, parts) {
   const mark = (kind, size = 18, title = null) => h("span", {class: "ai-mark", "aria-hidden": title ? null : "true"}, icon(kind, size, title));
   const reduced = () => Boolean(globalMatch("(prefers-reduced-motion: reduce)"));
   const viewport = () => el.ownerDocument?.defaultView?.innerWidth || 1440;
-  // Three panes: the sidebar and the list's 320 px stay in view beside the rail.
   const reserved = () => {
     const root = el.ownerDocument.documentElement;
-    return root.dataset.layout === "panes" ? (parseFloat(getComputedStyle(root).getPropertyValue("--side")) || 0) + WIDTH.list : 0;
+    return reservedWidth(root.dataset.layout, parseFloat(getComputedStyle(root).getPropertyValue("--side")) || 0);
   };
   let give = ctx.width;
 
