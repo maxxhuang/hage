@@ -19,6 +19,7 @@ from hage import control as control_module
 from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
 from hage.cli import _main
 from hage.client import ping
+from hage.paths import is_default_home
 
 CALLER_CHECK_ANSWERS = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
 
@@ -478,6 +479,18 @@ async def test_web_restart_detached_kicks_the_web_job_and_waits_for_it(
     code = await _main(["--home", str(paths.home), "web", "restart", "--detached"])
     assert code == 0
     assert fake_launch_agent.calls() == [f"kickstart -k gui/{os.getuid()}/{WEB_LABEL}"]
+
+
+@pytest.mark.parametrize("action", [["stop"], ["restart", "--detached"]])
+async def test_web_commands_of_another_home_leave_the_web_job_of_the_default_home_alone(
+    paths, fake_launch_agent, monkeypatch, action
+):
+    monkeypatch.setattr(launch_agent, "serves", is_default_home)
+    web_job(fake_launch_agent)
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: True)
+    code = await _main(["--home", str(paths.home), "web", *action])
+    assert code == 0
+    assert fake_launch_agent.calls() == []
 
 
 async def test_hage_web_says_the_daemon_was_stopped_on_purpose(paths):
