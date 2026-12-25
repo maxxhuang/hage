@@ -19,7 +19,9 @@ from hage import control as control_module
 from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
 from hage.cli import _main
 from hage.client import ping
+from hage.paths import is_default_home
 
+REAL_SERVES = launch_agent.serves
 CALLER_CHECK_ANSWERS = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
 
 
@@ -634,6 +636,55 @@ async def test_daemon_start_is_refused_when_the_daemon_never_answers_the_caller_
     assert code == 1
     assert "does not answer the caller check" in capsys.readouterr().err
     assert fake_launch_agent.calls() == []
+
+
+async def test_the_caller_check_refusal_names_the_pid_to_stop(paths, monkeypatch, capsys):
+    answers = {**CALLER_CHECK_ANSWERS, "update.status": {"supervisor": None}}
+
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: True)
+    server = await never_answers_the_caller_check(paths, answers)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        server.close()
+    assert code == 1
+    assert f"lsof -t {paths.lock}" in capsys.readouterr().err
+
+
+async def test_the_caller_check_refusal_under_launchd_names_the_kickstart(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    job_plist(fake_launch_agent)
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    server = await never_answers_the_caller_check(paths, CALLER_CHECK_ANSWERS)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    assert code == 1
+    assert f"launchctl kickstart -k gui/{os.getuid()}/com.hage.daemon" in capsys.readouterr().err
+
+
+async def test_the_caller_check_refusal_of_another_home_names_no_launchd_kickstart(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    job_plist(fake_launch_agent)
+    monkeypatch.setattr(launch_agent, "serves", REAL_SERVES)
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    assert not is_default_home(paths.home)
+    server = await never_answers_the_caller_check(paths, CALLER_CHECK_ANSWERS)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    err = capsys.readouterr().err
+    assert code == 1
+    assert f"lsof -t {paths.lock}" in err
+    assert "kickstart" not in err
 
 
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):

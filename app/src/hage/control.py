@@ -96,10 +96,22 @@ async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) 
     return await _answers_in_time(lambda: _caller_check(paths, caller_facts, method))
 
 
-def _unanswered(command: str) -> int:
+def _recovery(paths: Paths) -> str:
+    text = f"To recover, find its pid with `lsof -t {paths.lock}`, then run `kill <pid>`."
+    if (
+        launch_agent.supported()
+        and launch_agent.serves(paths.home)
+        and launch_agent.plist_path(launch_agent.LABEL).exists()
+    ):
+        kickstart = " ".join(launchctl_kickstart(launch_agent.LABEL, os.getuid(), replace=True))
+        text += f" Under launchd, `{kickstart}` restarts it."
+    return text
+
+
+def _unanswered(command: str, paths: Paths) -> int:
     print(
         f"{command}: the daemon does not answer the caller check within {CALLER_WAIT:g} s, so the"
-        " command is refused.",
+        f" command is refused. {_recovery(paths)}",
         file=sys.stderr,
     )
     return 1
@@ -126,7 +138,7 @@ async def daemon(
 ) -> int:
     if action in ("start", "restart"):
         if not await _granted(paths, caller_facts, "control.daemon"):
-            return _unanswered(f"hage daemon {action}")
+            return _unanswered(f"hage daemon {action}", paths)
     if action == "start":
         return await _start(paths)
     if action == "stop":
@@ -336,13 +348,12 @@ async def _stop(paths: Paths, caller_facts: CallerFacts) -> int:
     except TimeoutError:
         print(
             "hage daemon stop: the daemon takes connections but does not answer them, so the"
-            f" command sends it no signal. To end it, find its pid with `lsof -t {paths.lock}`,"
-            " then run `kill <pid>`.",
+            f" command sends it no signal. {_recovery(paths)}",
             file=sys.stderr,
         )
         return 1
     if answer is not None and not await _caller_granted(paths, caller_facts, "control.daemon"):
-        return _unanswered("hage daemon stop")
+        return _unanswered("hage daemon stop", paths)
     job = _job_of(paths, await _supervisor_or_unknown(paths) if answer is not None else None)
     mark_stopped(paths, job)
     if job is not None and not await _job_stopped(paths, job):
@@ -442,7 +453,7 @@ async def web(
     if action == "status":
         return _web_status(paths, as_json)
     if not detached and not await _granted(paths, caller_facts, "control.web"):
-        return _unanswered(f"hage web {action}")
+        return _unanswered(f"hage web {action}", paths)
     if action == "stop":
         return _web_stop(paths)
     if _web_job_installed() and (job_port := launch_agent.plist_port(WEB_LABEL)) is not None:

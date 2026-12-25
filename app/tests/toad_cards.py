@@ -690,6 +690,34 @@ async def replayed(fixture: Path, work: Path) -> None:
 
     Screen._compositor_refresh = compositor_refresh
 
+    import sitecustomize
+
+    first_painting = sitecustomize._first_painted
+    first_paints: list[int] = []
+
+    def first_painted(target):
+        first_paints.append(1)
+        return first_painting(target)
+
+    signalling = sitecustomize._signal
+
+    def signal(app, url):
+        if url == "#hage:ready":
+            report.setdefault("readyFirstPaints", len(first_paints))
+        return signalling(app, url)
+
+    sitecustomize._first_painted = first_painted
+    sitecustomize._signal = signal
+
+    invoking = Screen._invoke_later
+    invoke_delay = float(os.environ.get("TOAD_INVOKE_DELAY", "0"))
+
+    def invoke_later(self, callback, sender):
+        self.set_timer(invoke_delay, lambda: invoking(self, callback, sender))
+
+    if invoke_delay:
+        Screen._invoke_later = invoke_later
+
     handling = App._handle_exception
 
     def handle_exception(self, error):
@@ -774,6 +802,8 @@ async def replayed(fixture: Path, work: Path) -> None:
     except SystemExit:
         pass
     except Exception as error:  # noqa: BLE001 - the crash after an injected fault is the point
+        if not fault:
+            raise
         report.setdefault("error", f"{type(error).__name__}: {error}")
     print(json.dumps(report))
 
