@@ -116,14 +116,16 @@ async def chrome(tmp_path: Path):
 
 TOP = "Math.round(document.getElementById('ctx').getBoundingClientRect().top)"
 BOTTOM = "Math.round(document.getElementById('ctx').getBoundingClientRect().bottom)"
+# Three unchanged frames, not one: a spring can hold a single frame before it moves on.
 SETTLED_RECT = (
     "(async () => { const rect = () => { const r = document.getElementById('ctx').getBoundingClientRect();"
     " return [r.left, r.top, r.width, r.height]; };"
-    " let prev = rect();"
+    " let prev = rect(); let still = 0;"
     " for (let i = 0; i < 120; i++) {"
     " await new Promise((done) => requestAnimationFrame(done));"
     " const cur = rect();"
-    " if (JSON.stringify(cur) === JSON.stringify(prev)) return cur;"
+    " still = JSON.stringify(cur) === JSON.stringify(prev) ? still + 1 : 0;"
+    " if (still >= 3) return cur;"
     " prev = cur; }"
     " return prev; })()"
 )

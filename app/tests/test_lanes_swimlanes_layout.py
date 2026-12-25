@@ -166,14 +166,14 @@ def test_the_swimlanes_node_width_in_css_is_the_one_fleet_js_sets():
     assert f"min-width:calc({NODE_W}px * var(--node-sc) + 2 * var(--pad-x))" in LANES_CSS
 
 
-# Only `class:` lines count, so a name used as a data key or in classList does not pass.
+# Only the value of a `class:` key counts, so a name in a text, a data key or a classList does not pass.
 def class_names_written(js: str) -> set[str]:
     names = set()
     for line in js.splitlines():
-        if not re.search(r"\bclass:", line):
-            continue
-        for quoted, template in re.findall(r'"([^"]*)"|`([^`]*)`', line):
-            names.update(re.sub(r"\$\{[^}]*\}", " ", quoted or template).split())
+        for key in re.finditer(r"\bclass:", line):
+            value = re.split(r",\s*[\w$]+:", line[key.end() :], maxsplit=1)[0]
+            for quoted, template in re.findall(r'"([^"]*)"|`([^`]*)`', value):
+                names.update(re.sub(r"\$\{[^}]*\}", " ", quoted or template).split())
     return names
 
 
