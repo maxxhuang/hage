@@ -991,6 +991,8 @@ def _ask_detail(a: Any) -> dict[str, Any]:
 
 
 PANE_STARTING = "starting in its Herdr pane: answer any dialog there"
+# Each caller words the hand-overs itself (`_hand_over_advice`).
+IN_TERMINAL = ("runs in a terminal", "")
 
 
 def _own_terminal(row: Any) -> bool:
@@ -8017,9 +8019,7 @@ class Daemon:
             lambda: {r.session_id: self._read_path(r) for r in rows}
         )
         hand_overs = await asyncio.to_thread(
-            lambda: {
-                r.session_id: (self._takes_over(r, on_disk), self._forks(r, on_disk)) for r in rows
-            }
+            lambda: {r.session_id: self._hand_overs(r, on_disk) for r in rows}
         )
         sessions = [
             {
@@ -8048,10 +8048,10 @@ class Daemon:
                 "lastActivityAt": r.last_activity_at,
                 "transcript": read_paths[r.session_id],
                 "readable": bool(read_paths[r.session_id]),
-                "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
+                "resumable": (why := hand_overs[r.session_id][0]) is None,
                 "notResumableReason": why and why[0],
-                "takeOver": hand_overs[r.session_id][0],
-                "fork": hand_overs[r.session_id][1],
+                "takeOver": hand_overs[r.session_id][1],
+                "fork": hand_overs[r.session_id][2],
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
@@ -8229,9 +8229,7 @@ class Daemon:
                 self._pid_of(r.session_id),
                 self.terminal_pids.get(r.session_id),
                 self._shared_writer(r.session_id),
-                self._not_resumable(r, on_disk=on_disk),
-                self._takes_over(r, on_disk),
-                self._forks(r, on_disk),
+                *self._hand_overs(r, on_disk),
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
@@ -8594,8 +8592,7 @@ class Daemon:
         if adapter is None:
             return f"is {row.agent_type}, which no adapter here runs", cannot
         if terminal and self._in_terminal(row):
-            # Each caller words the hand-overs itself (`_hand_over_advice`).
-            return "runs in a terminal", ""
+            return IN_TERMINAL
         if not adapter.static_capabilities.resume:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
@@ -8725,32 +8722,37 @@ class Daemon:
         pid = self._pid_of(session_id)
         return self.pid_starts.get(pid) if pid is not None else None
 
-    def _takes_over(self, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
-        """Live in a terminal whose process hage sees, and resumable but for that: Take over
-        passes its checks. A pane whose agent hage has not seen run yet is refused."""
-        return (
-            not self._drives(row)
-            and self._pid_of(row.session_id) is not None
-            and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
+    def _hand_overs(
+        self, row: Any, on_disk: dict[str, set[str]]
+    ) -> tuple[tuple[str, str] | None, bool, bool]:
+        """`_not_resumable`, `_takes_over` and `_forks`, from one full check: a row in a
+        terminal stops the first at once, and any other row answers all three alike."""
+        why = self._not_resumable(row, on_disk=on_disk)
+        free = (
+            self._not_resumable(row, terminal=False, on_disk=on_disk) if why == IN_TERMINAL else why
         )
+        return why, self._takes_over(row, free), self._forks(row, free)
 
-    def _forks(self, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
+    def _takes_over(self, row: Any, free: tuple[str, str] | None) -> bool:
+        """Live in a terminal whose process hage sees, and resumable but for that (`free`, the
+        `_not_resumable` answer with no terminal check): Take over passes its checks. A pane
+        whose agent hage has not seen run yet is refused."""
+        return not self._drives(row) and self._pid_of(row.session_id) is not None and free is None
+
+    def _forks(self, row: Any, free: tuple[str, str] | None) -> bool:
         """Fork into hage passes the checks a row can make: the agent forks, and hage could
-        resume the session but for a terminal. OpenCode refuses a fork of a session outside
-        hage's store, as it refuses a resume."""
+        resume the session but for a terminal (`free`). OpenCode refuses a fork of a session
+        outside hage's store, as it refuses a resume."""
         adapter = self.adapters.get(row.agent_type)
-        return (
-            adapter is not None
-            and adapter.static_capabilities.fork
-            and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
-        )
+        return adapter is not None and adapter.static_capabilities.fork and free is None
 
     def _hand_over_advice(self, row: Any) -> str:
         """What a write to a session live in a terminal is told to do instead."""
+        free = self._not_resumable(row, terminal=False)
         offers = [
             said
             for said, passes in (("Take over", self._takes_over), ("Fork into hage", self._forks))
-            if passes(row, None)
+            if passes(row, free)
         ]
         return f": {' or '.join(offers)}" if offers else ": use its terminal"
 

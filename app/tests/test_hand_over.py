@@ -641,6 +641,7 @@ async def test_a_rows_resume_and_hand_over_facts_check_its_directory_once(
         here, checked = threading.get_ident(), []
         daemon.is_directory = lambda path: threading.get_ident() != here or not checked.append(path)
         daemon._world_of([daemon.store.resolve(row["sessionId"])])
+        daemon.is_directory = lambda _: True
     assert (listed["resumable"], listed["takeOver"], listed["fork"]) == (
         not in_terminal,
         in_terminal,
