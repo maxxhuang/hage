@@ -1357,7 +1357,7 @@ can and says which (`session.prompt` returns `sent`):
 | omp | **steers** the running turn through hage's extension (`hage hook install --agent omp`); else **interrupts** the turn, then sends |
 | agy | **queued** as the next turn |
 | pi | **queued** as the next turn (pi-acp) |
-| codex | **steers** the running turn (`turn/steer`, in hage's own app-server session) once the turn's id is known; when no turn runs, or its id is not known yet, hage starts a turn, and codex's own queue can hold it behind the running turn |
+| codex | **steers** the running turn (`turn/steer`, in hage's own app-server session) once the turn's id is known; when no turn runs, or its id is not known yet, hage starts a turn, and hage's codex queue can hold it behind the running turn |
 | cursor | **queued** as the next turn (hage holds it; cursor cancels a running turn on a second prompt, so hage never sends one) |
 | opencode | **steers** the running turn (`_session/steering`); a prompt it does not steer is **queued** as the next turn (hage holds it, since OpenCode refuses a second prompt in a turn) |
 
