@@ -3880,7 +3880,7 @@ on the right (facts, run history, the live run and its output, and the verbs: ru
 run, pause, resume, edit, duplicate, delete). Run now also runs a paused or done schedule. A
 command's environment values show in the inspector, in each run and in `hage schedule show`, which
 also prints the schedule's problem, if it has one (its code and text; `--json` gives `problem`). The
-Agenda and Cards looks show the same schedules grouped by when and by owner (a session owner by its
+Agenda and Cards looks show the same schedules grouped by when and by owner (the Agenda look leaves out a schedule with no next fire) (a session owner by its
 name, its id on hover), each with a strip of its last runs as dots; a row there opens the same
 inspector. The header has the Schedules switch (hage schedules only), the run and schedule session
 caps and the filters (Done, and the agent states: active and paused show by default).
@@ -4062,15 +4062,14 @@ shows as one fire with the time of its last run. A fork lists none, and a delete
 the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. OpenCode sends hage no
 update for a fire, so hage reads the turn from the store: the extensions get its `turn.started`
 and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. The
-conversation of a session hage drives does not show a fire's prompt or reply (measured #1130); the
-Schedules row lists the fire and links its turn. A paused automation reads
+replay of a session hage drives (`hage watch`) has no fire's prompt or reply (measured #1130), and
+the page's conversation reads the same stream; the Schedules row lists the fire and links its turn. A paused automation reads
 `paused`, with no next fire, and can be cancelled in a live session (a pause keeps the row; measured on 2.6.6). The
 reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the
 period of an `every`, and one row that cannot be read does not hide the others. hage does not read
 OpenCode's config: with `automations: false` a session still lists its rows as cancellable, and an
 ask then ends with the schedule still running. The Agenda look of the Schedules page does not show
-an agent schedule with no next fire (a paused or asleep automation). The Table and Cards looks
-list it. In the Agenda look of a session's Schedules tab, it shows under "Not scheduled".
+a paused automation, because it has no next fire. The Table and Cards looks list it. In the Agenda look of a session's Schedules tab, it shows under "Not scheduled".
 
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.
 It can ask the agent to cancel one: see **Ask to cancel** below. The Schedules view lists them
@@ -4085,7 +4084,7 @@ tools.automation.delete({id: "…"})`, then reply OK." (this needs OpenCode's Co
 same action is `hage schedule ask-cancel <session> <schedule>` and the `ext.scheduler.ask-cancel`
 socket method. An agent caller needs Drive, and an agent may not ask its own session.
 OpenCode's `claude-agent` provider tells the model after each tool call that the call was denied
-("don't ask" mode), although OpenCode ran it. In mode `auto` the model then did not make the
+("don't ask" mode), although OpenCode ran it. In mode `auto` (the default) the model then did not make the
 cancel call (3 of 3 runs, #1130), and the ask ended with the schedule still running. In mode
 `default` it made the call (2 of 2 runs).
 

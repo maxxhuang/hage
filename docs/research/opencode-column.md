@@ -504,7 +504,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   is not told on the non-quiet scan path; a fire between the daemon start and the adoption of a
   foreign session is history, not news; an `every` row's next fire is computed from
   `next_due_at` and its period (`nextFireApprox`), not compared with OpenCode's own next run. An id with a backtick would end the cancel prompt's code
-  span: OpenCode makes the ids (`aut_` and base62), and the id is `json.dumps`-escaped in the code.
+  span: OpenCode makes the ids (`aut_` and base62), so an id has no backtick (`json.dumps` does
+  not escape one).
 
 ## 10. Title and branch
 
