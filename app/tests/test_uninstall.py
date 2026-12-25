@@ -18,6 +18,7 @@ from hage.extensions.claude.hook import settings_path, shim_path
 from hage.extensions.omp.adapter import OmpAdapter
 from hage.extensions.pi.adapter import PiAdapter
 from hage.install import InstallChannel, install_channel
+from hage.paths import is_default_home
 
 AGENTS = ("claude", "omp", "pi", "agy")
 REAL_OWNS_TOOL = uninstall.owns_tool
@@ -362,3 +363,28 @@ async def test_a_failed_web_unload_keeps_the_web_plist_and_the_daemon(
     assert "launchctl did not unload com.hage.web" in capsys.readouterr().err
     assert (fake_launch_agent.folder / "com.hage.web.plist").exists()
     assert stopped == []
+
+
+async def test_a_run_for_another_home_leaves_the_launch_agents_of_the_default_home(
+    paths, adapter, monkeypatch, fake_launch_agent, capsys
+):
+    monkeypatch.setattr(launch_agent, "serves", is_default_home)
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
+    )
+    launch_agent.write(
+        launch_agent.daemon_job(
+            python="/venv/bin/python", path_env="/usr/bin", stderr=paths.daemon_stderr
+        )
+    )
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "com.hage.web" not in out
+    assert "com.hage.daemon" not in out
+    assert fake_launch_agent.calls() == []
+    assert (fake_launch_agent.folder / "com.hage.web.plist").exists()
+    assert (fake_launch_agent.folder / "com.hage.daemon.plist").exists()

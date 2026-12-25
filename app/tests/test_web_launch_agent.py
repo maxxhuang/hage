@@ -15,6 +15,7 @@ from hage import discovery, launch_agent, uninstall, update, web_agent
 from hage.cli import _main
 from hage.client import AUTOSTART_ENV, RemoteError, ping
 from hage.extensions.claude.adapter import ClaudeAdapter
+from hage.paths import is_default_home
 
 WEB = "com.hage.web"
 
@@ -282,6 +283,24 @@ async def test_a_failed_web_unload_keeps_the_web_plist(paths, adapter, fake_laun
     code = await _main(["--home", str(paths.home), "web", "uninstall"])
     assert code == 1
     assert "launchctl did not unload" in capsys.readouterr().err
+    assert (fake_launch_agent.folder / f"{WEB}.plist").exists()
+
+
+async def test_web_uninstall_of_another_home_refuses_and_leaves_the_default_homes_job(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    monkeypatch.setattr(launch_agent, "serves", is_default_home)
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=paths.web_stderr
+        )
+    )
+    code = await _main(["--home", str(paths.home), "web", "uninstall"])
+    assert code == 1
+    assert capsys.readouterr().err.strip() == (
+        "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only"
+    )
+    assert fake_launch_agent.calls() == []
     assert (fake_launch_agent.folder / f"{WEB}.plist").exists()
 
 
