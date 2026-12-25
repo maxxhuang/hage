@@ -864,7 +864,13 @@ async def test_an_observed_ask_its_own_end_closes_leaves_no_asking_pid_behind(
         assert daemon.asks._asker_pids == {}
 
 
-async def test_a_hold_drop_ends_its_asks_while_another_hook_read_never_finishes(
+async def until_unheld(paths, frame: str) -> None:
+    async with asyncio.timeout(LIMIT):
+        while any(frame in h["frames"] for h in (await call(paths, "hook.channels"))["sessions"]):
+            await asyncio.sleep(0.01)
+
+
+async def test_a_hold_drop_that_cannot_settle_keeps_a_live_askers_asks_until_it_exits(
     paths, store, monkeypatch
 ):
     asker = await asyncio.create_subprocess_exec("sleep", "60")
@@ -886,13 +892,18 @@ async def test_a_hold_drop_ends_its_asks_while_another_hook_read_never_finishes(
             def read_that_hangs(event, payload, parent):
                 if payload.get("frames") == [NEXT]:
                     reading.set()
-                    stuck.wait()
+                    stuck.wait(LIMIT)
                 return read(event, payload, parent)
 
             monkeypatch.setattr(part, "read", read_that_hangs)
             (await plugin.wire()).send("session.tool.success", {"frames": [NEXT]})
             assert await asyncio.to_thread(reading.wait, LIMIT)
             await turn.half_close()
+            await until_unheld(paths, FIRST)
+            await one_pending(paths)
+            assert not answer.done()
+            asker.kill()
+            await asker.wait()
             await asyncio.wait_for(answer, LIMIT)
             await none_pending(paths)
     finally:
