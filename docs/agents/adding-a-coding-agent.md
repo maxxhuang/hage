@@ -1673,12 +1673,13 @@ Set the other members of the agent form that the agent has (`None` gives the pag
     argv (opencode's `-p` ran on a different model than the configured one). The daemon then
     never puts the prompt on argv; the bridge types it with `herdr agent prompt` once the pane
     is ready, as for a prompt with a line break. Default `True`.
-    Limit (opencode, #1105, not measured for a fork): a fork into a pane resumes the fork in the
-    pane, so its first prompt goes to a resume pane with `herdr agent prompt`. In the #1021 walk,
-    that call on a pane the bridge opened for a resume answered `agent_not_ready: ... is not an
-    active named agent` (a Move sends no prompt, so it never hit this). If a fork hits it, the
-    bridge keeps the prompt as not sent (`unsentPrompt`), and the user types it in the pane. No
-    `vh` walk forks into a pane yet; `opencode_herdr.sh` is where such a step goes.
+    Measured (opencode v2.6.6, herdr 0.9.3, #1124, one `vh` walk with a scripted model): a fork
+    into a pane resumes the fork in the pane, and the bridge typed its first prompt with `herdr
+    agent prompt`; the model got it (`opencode_herdr.sh` step PFb, `delivered`). In the #1021
+    walk, that call on a resume pane answered `agent_not_ready: ... is not an active named agent`;
+    a slow start can still hit it, and then the bridge keeps the prompt as not sent
+    (`unsentPrompt`), and the user types it in the pane. PFb passes on either outcome and says
+    which.
   - When you measure by hand, wait for the new pane's shell prompt: Herdr refuses `agent start`
     until then (`agent_pane_busy`, #195). The bridge retries for up to 10 s; nothing per agent.
   Fill the "Start in a Herdr pane" row of the support matrix.
