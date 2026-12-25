@@ -16,6 +16,7 @@ import os
 import sqlite3
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from typing import Any
 
@@ -195,7 +196,6 @@ class OnDisk:
         self.snapshot: dict[str, Any] | None = None
         self.first_pass = True
         self.busy: set[str] = set()
-        self.removals: dict[str, int] = {}
         self.scanning = False
         self.dirty = False
         self.reader: threading.Thread | None = None
@@ -319,24 +319,23 @@ class OnDisk:
                 with self.lock:
                     self.busy.discard(binding)
 
-    def _unindexed_since(self, binding: str, removals: int) -> bool:
-        """Caller holds the lock. A pick unindexed since its read began has lost the pages read."""
-        return self.removals.get(binding, 0) != removals
+    def _same_pick(self, binding: str, pick_id: str | None) -> dict[str, Any] | None:
+        """Caller holds the lock. The pick's entry while it is the pick the read began with."""
+        entry = self.hage.state.get(PICK + binding)
+        return entry if entry is not None and entry.get("pickId") == pick_id else None
 
     def _read_all(self, binding: str, item: dict[str, Any], stat: list[float]) -> None:
         cursor: dict[str, Any] | None = None
         first = True
         with self.lock:
-            removals = self.removals.get(binding, 0)
+            pick_id = (self.hage.state.get(PICK + binding) or {}).get("pickId")
         while True:
             read = self.hage.transcripts.disk(
                 item["agent"], item["agentSessionId"], cursor, READ_BUDGET
             )
             docs = message_docs(read["messages"], binding)
             with self.lock:
-                if self.hage.state.get(PICK + binding) is None or self._unindexed_since(
-                    binding, removals
-                ):
+                if self._same_pick(binding, pick_id) is None:
                     return
                 if first:
                     self.open_index().replace_messages(binding, docs)
@@ -347,8 +346,8 @@ class OnDisk:
             if not read["truncated"]:
                 break
         with self.lock:
-            entry = self.hage.state.get(PICK + binding)
-            if entry is not None and not self._unindexed_since(binding, removals):
+            entry = self._same_pick(binding, pick_id)
+            if entry is not None:
                 self.hage.state.put(
                     PICK + binding, {**entry, "stat": stat, "indexedAt": time.time()}
                 )
@@ -498,7 +497,8 @@ class OnDisk:
                     skipped.append({"target": target, "reason": "hage holds it: searched already"})
                 elif self.hage.state.get(PICK + binding) is None:
                     entry = {field: item.get(field) for field in ENTRY}
-                    self.hage.state.put(PICK + binding, {**entry, "stat": None, "indexedAt": None})
+                    pick = {**entry, "stat": None, "indexedAt": None, "pickId": uuid.uuid4().hex}
+                    self.hage.state.put(PICK + binding, pick)
                     picked.append(binding)
         self.refresh()
         self.upkeep()
@@ -519,7 +519,6 @@ class OnDisk:
                     with self.lock:
                         self.hage.state.delete(PICK + binding)
                         self.open_index().drop_messages(binding)
-                        self.removals[binding] = self.removals.get(binding, 0) + 1
                     removed.append(binding)
         self.refresh()
         return {"removed": removed, "unknown": unknown}
