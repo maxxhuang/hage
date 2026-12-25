@@ -1797,7 +1797,8 @@ step; a row for an open bug is a strict xfail naming the ticket. Keep the run's
 Manual. First smoke the extension in an isolated hage (the `verify` skill,
 `.agents/skills/verify/`): `agent.list` gives its form, `/ext/<agent>/icon.svg` answers 200,
 `hage doctor` shows its group, and `hage hook install --agent <agent>` works. Fakes stand in for
-some agent binaries (`tests/fake_*.py`: claude over ACP, codex, agy, cursor, and omp's host); with
+some agent binaries (`tests/fake_*.py`: claude over ACP, codex, agy, cursor, and opencode ACP;
+`tests/fake_*_host.ts`: omp's and opencode's hosts); with
 no fake of the new agent, a create and a prompt need the real binary.
 
 Then run the daemon and `hage web` against the real agent: its sessions appear in `hage ls` and
