@@ -24,7 +24,8 @@ _OPEN = re.compile(r'\A<background-result kind="(\w+)" (?:sessionID|id)="([^"]*)
 _HEAD = re.compile(r"\A<background-result\b.*?>", re.DOTALL)
 _CLOSE = "</background-result>"
 _SUBAGENT_STATES = {"completed": "done", "error": "failed", "cancelled": "stopped"}
-_SHELL_STATES = {"cancelled": "stopped", "error": "failed"}
+# A shell `error` was measured only from `DELETE /api/shell/{id}`: a removal.
+_SHELL_STATES = {"cancelled": "stopped", "error": "stopped"}
 
 
 def subagents(store: Store, session_id: str) -> list[dict[str, Any]]:

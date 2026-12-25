@@ -509,7 +509,7 @@ async def test_a_fork_reply_is_not_the_agents_default_model(opencode_rigs) -> No
 async def test_a_busy_parent_is_not_forked(rig: Rig) -> None:
     parent = await rig.create(mode="auto")
     source = ForkSource(parent.agent_session_id, str(rig.root / "work"), "unused", busy=True)
-    with pytest.raises(OperationUnavailable, match="turn"):
+    with pytest.raises(OperationUnavailable, match="the session or one of its subagents works now"):
         await rig.adapter.fork_session(parent=source, mode="auto", on_update=rig.frames.append)
     assert rig.sent("session/fork") == []
 
