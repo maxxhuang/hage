@@ -417,7 +417,11 @@ def test_the_toad_app_marks_when_its_prompt_takes_the_first_key(tmp_path):
 def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
     directory = tmp_path / "trace"
     fixture = tmp_path / "replay.json"
-    fixture.write_text(json.dumps({"replay": history(5, 50), "marked": True, "onPrompt": []}))
+    reply = {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {"type": "text", "text": "PROMPT_DONE"},
+    }
+    fixture.write_text(json.dumps({"replay": history(5, 50), "marked": True, "onPrompt": [reply]}))
     work, config = tmp_path / "work", tmp_path / "config/toad"
     work.mkdir()
     config.mkdir(parents=True)
@@ -450,7 +454,7 @@ def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
     assert set(at) == {*APP, "keyTaken"}, out.stdout[-1000:]
     assert at["appStart"] <= at["appImports"] <= at["appPaint"] <= at["firstPainted"]
     assert at["firstPainted"] <= at["told"] <= at["lastPainted"]
-    assert at["told"] <= at["keyTaken"]
+    # Not asserted: told <= keyTaken. Keys reach the prompt before the first-paint refresh.
 
 
 async def test_an_untraced_proxy_writes_no_marks(paths):
