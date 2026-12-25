@@ -124,6 +124,51 @@ async def test_a_picked_session_of_a_shared_store_written_after_the_pick_shows_a
     assert writer(out) is False
 
 
+def own_clock(shared: SharedStore, adapter: FeedAdapter) -> None:
+    """The adapter's own written time of each session of the shared store: its row's time."""
+    adapter.member_written_at = lambda path: next(
+        r.last_activity_at for r in shared.disk.rows if r.agent_session_id == path.rsplit("/", 1)[1]
+    )
+
+
+async def test_a_write_to_another_session_of_the_store_is_no_writer(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared = SharedStore(adapter, tmp_path)
+    shared.add("d-1")
+    second = shared.add("d-2")
+    shared.disk.rows = [Discovered(r.agent_session_id, None, r.cwd, 1.0) for r in shared.disk.rows]
+    at_rest(shared.store)
+    own_clock(shared, adapter)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        shared.write("d-2", second, answer("now"), at=time.time())
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is True
+
+
+async def test_a_busy_session_of_a_shared_store_is_a_writer_though_it_is_quiet(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared, _ = shared_at_rest(adapter, tmp_path)
+    own_clock(shared, adapter)
+    adapter.member_busy = lambda path: True
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is False
+
+
+async def test_a_wal_written_now_is_a_writer_of_a_plain_transcript(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    path = disk.add("d-1", cwd=str(tmp_path))
+    at_rest(path)
+    Path(f"{path}-wal").write_bytes(b"written now")
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is False
+
+
 async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_write(paths, tmp_path):
     adapter = FeedAdapter()
     shared = SharedStore(adapter, tmp_path)

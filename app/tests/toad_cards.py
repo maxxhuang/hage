@@ -25,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 
-WAIT = 30.0
+WAIT = float(os.environ.get("TOAD_CARDS_WAIT", "30"))
 EVERY_TICK = 0
 LOADING_SEEN = []
 

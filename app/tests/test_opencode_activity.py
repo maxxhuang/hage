@@ -4,6 +4,7 @@ import time
 
 import pytest
 from conftest import call, running_daemon
+from opencode_wire import Plugin
 from test_opencode_adapter import Db, running_tool
 from test_reclaim_rpc import inventory
 
@@ -98,3 +99,32 @@ async def test_adopting_an_opencode_session_by_a_sweep_or_the_inventory_keeps_no
         adopted = d.store.get(picked["sessionId"])
     assert (swept.agent_session_id, swept.transcript_path) == (SID, None)
     assert (adopted.agent_session_id, adopted.transcript_path) == ("ses_old", None)
+
+
+@pytest.mark.parametrize("action", ["hold", "ask", "question"])
+async def test_a_hook_action_keeps_its_activity_through_a_sweep(paths, db, live_pid, action):
+    turn_started(db, recent_ms())
+    async with (
+        running_daemon(paths, None, adapters={"opencode": OpencodeAdapter(db.path)}) as d,
+        Plugin(paths, live_pid, db.path) as plugin,
+    ):
+        if action == "hold":
+            await plugin.start_turn(SID)
+        elif action == "ask":
+            await plugin.ask(session=SID)
+        else:
+            await plugin.question(session=SID)
+        await call(paths, "session.discover")
+        row = d.store.find_binding("opencode", SID)
+    assert row.last_activity_at > time.time() - 30
+
+
+def test_a_member_is_busy_while_its_turn_runs_and_not_once_it_ends(db):
+    at = recent_ms()
+    turn_started(db, at)
+    db.db.execute("update session_v2 set time_busy = ? where id = ?", (at, SID))
+    adapter = OpencodeAdapter(db.path)
+    path = adapter.read_path_for(SID)
+    assert adapter.member_busy(path) is True
+    db.db.execute("update session_v2 set time_idle = ? where id = ?", (at + 5000, SID))
+    assert adapter.member_busy(path) is False

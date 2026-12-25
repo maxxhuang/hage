@@ -555,6 +555,45 @@ def test_a_read_only_verb_may_name_a_foreign_session_and_a_drive_verb_may_not(tm
     assert found.returncode == code, found.stderr
 
 
+def test_cli_read_allowed_for_foreign_session_whose_store_is_in_the_instance_home(
+    tmp_path, instance_home
+) -> None:
+    row = _row("s_store", None, transcript=f"{instance_home}/opencode.db/ses_store")
+    result = _guard_cli(
+        tmp_path, {"sessions": [row]}, {"asks": []}, "read", "s_store", home=instance_home
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_cli_read_refused_for_foreign_session_whose_store_is_another_home(
+    tmp_path, instance_home
+) -> None:
+    row = _row("s_real", None, transcript=f"{tmp_path / 'real-home'}/opencode.db/ses_real")
+    result = _guard_cli(
+        tmp_path, {"sessions": [row]}, {"asks": []}, "read", "s_real", home=instance_home
+    )
+    assert result.returncode == 3
+    assert "a session this instance did not create" in result.stderr
+
+
+def test_cli_drive_verb_refused_for_foreign_session_whose_store_is_in_the_instance_home(
+    tmp_path, instance_home
+) -> None:
+    row = _row("s_store", None, transcript=f"{instance_home}/opencode.db/ses_store")
+    result = _guard_cli(
+        tmp_path, {"sessions": [row]}, {"asks": []}, "prompt", "s_store", home=instance_home
+    )
+    assert result.returncode == 3
+
+
+def test_rpc_read_allowed_for_foreign_session_whose_store_is_in_the_instance_home(
+    tmp_path, instance_home
+) -> None:
+    sessions = [_row("s_store", None, transcript=f"{instance_home}/opencode.db/ses_store")]
+    found = _guard_rpc(tmp_path, sessions, "session.read", {"sessionId": "s_store"}, instance_home)
+    assert found.returncode == 0, found.stderr
+
+
 def _guard_processes(root: Path, **env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-I", str(GUARD), "processes"],

@@ -563,7 +563,11 @@ class OnDisk:
                 )
             )
             if present:
-                quiet = time.time() - os.stat(file).st_mtime >= QUIET_SECONDS
+                written = self.hage.transcripts.written(entry["agent"], path)
+                quiet = not written["busy"] and (
+                    written["writtenAt"] is None
+                    or time.time() - written["writtenAt"] >= QUIET_SECONDS
+                )
                 checks.append(
                     _check(
                         "writer",

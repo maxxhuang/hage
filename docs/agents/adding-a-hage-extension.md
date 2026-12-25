@@ -914,6 +914,9 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 136 adds `PaneStart.env` (variables for the pane's shell), `AgentAdapter.pane_views_shared_writer`
   and `AgentAdapter.pane_views_writer(handle)`: a move of a shared writer's session to a pane ends
   nothing when the pane only views it, and `AgentAdapter.own_terminal_beats_shared` (#1021).
+  Level 137 adds `hage.transcripts.written(agent, path)`: the session's last write (`writtenAt`,
+  its own time for a member path) and whether a turn runs in it (`busy`, from
+  `AgentAdapter.member_busy(path)`). The On disk writer check uses it (concern 34).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.
