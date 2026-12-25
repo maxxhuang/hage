@@ -608,6 +608,20 @@ async def test_a_row_offers_fork_only_when_the_agent_forks_and_could_resume_it(p
         assert (await _row(paths))["fork"] is False
 
 
+async def test_a_row_says_why_hage_cannot_fork_it_when_it_is_resume_that_refuses(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        assert row["notForkableReason"] is None
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        refused = await _row(paths)
+        adapter.refuse_resume = lambda *_: None
+        adapter.can_fork = False
+        cannot = await _row(paths)
+    assert (refused["fork"], refused["notForkableReason"]) == (False, "is not in hage's store")
+    assert (cannot["fork"], cannot["notForkableReason"]) == (False, None)
+
+
 class NoResume(FakeAdapter):
     @property
     def static_capabilities(self) -> Capabilities:

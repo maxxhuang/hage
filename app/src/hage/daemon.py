@@ -8052,6 +8052,11 @@ class Daemon:
                 "notResumableReason": why and why[0],
                 "takeOver": hand_overs[r.session_id][1],
                 "fork": hand_overs[r.session_id][2],
+                "notForkableReason": (
+                    None
+                    if hand_overs[r.session_id][2]
+                    else (free := hand_overs[r.session_id][3]) and free[0]
+                ),
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),

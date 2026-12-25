@@ -399,7 +399,7 @@ function startBar(p, start) {
   if (start === "blank") return null;
   if (!p.readable) return `${short(p)} has no conversation on disk yet`;
   if (start === "fork" && !agentCap(p.agent)?.fork) return `hage cannot fork a ${p.agent} session`;
-  if (start === "fork" && p.fork === false) return `hage cannot fork ${short(p)}: it could not resume it`;
+  if (start === "fork" && p.fork === false) return `hage cannot fork ${short(p)}: it ${p.notForkableReason || "could not resume it"}`;
   if (start === "seed" && !agentCap(p.agent)?.seed) {
     return agentCap(p.agent)?.seedReason || `hage cannot read a ${p.agent} session for a handoff`;
   }

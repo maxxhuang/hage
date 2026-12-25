@@ -1442,7 +1442,9 @@ one writer: two processes on it never see each other's turns and damage its reco
   (hage cannot resume it), and for a pane row until hage sees its agent's process. Each row also
   says `fork`: the agent can fork, and hage could resume the session but for a terminal. It is
   false for an OpenCode session of your own store, and hage web then offers no **Fork into
-  hage**, and greys out **Fork** in the spawn form's Start. A prompt to a session in a terminal
+  hage**, and greys out **Fork** in the spawn form's Start. When `fork` is false and hage could
+  not resume the session, `notForkableReason` says why (else it is `null`), and the spawn form
+  names it. A prompt to a session in a terminal
   is refused with the hand-overs that pass, or
   *"use its terminal"* when none does.
 - A session hage drives that a process **outside hage's own process tree** also runs is
