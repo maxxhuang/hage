@@ -92,6 +92,15 @@ test("a drag on an edge or a corner changes only its sides, kept inside the limi
   assert.deepEqual(r(2000, 2000, "nw"), {w: 400, h: 200, x: 580, y: 440});
 });
 
+test("a height-only drag keeps the saved width when the room is narrower; an e or w drag clamps it", () => {
+  const from = {w: 980, h: 640}, room = {w: 934, h: 900};
+  const r = (dx, dy, edge) => Conversation.resized(from, dx, dy, edge, room);
+  assert.deepEqual(r(0, -50, "n"), {w: 980, h: 690, x: 0, y: -50});
+  assert.deepEqual(r(0, 50, "s"), {w: 980, h: 690, x: 0, y: 0});
+  assert.deepEqual(r(20, 0, "e"), {w: 934, h: 640, x: 0, y: 0});
+  assert.deepEqual(r(-20, 0, "w"), {w: 934, h: 640, x: 0, y: 0});
+});
+
 test("a size kept by this browser wins over the setting; a bad one falls back to it", () => {
   const setting = {convWidth: "980", convHeight: "640"};
   assert.deepEqual(Conversation.size(null, setting), {w: 980, h: 640});

@@ -44,8 +44,9 @@ const ConversationModel = (() => {
   // A drag of (dx, dy) on an edge or a corner ("n", "se", …); `room` is what the window can
   // show. x and y move the panel, so that a west or north edge follows the pointer.
   function resized(from, dx, dy, edge, room) {
-    from = {w: clamp(from.w, LIMITS.w, room.w), h: clamp(from.h, LIMITS.h, room.h)};
-    const w = clamp(edge.includes("e") ? from.w + dx : edge.includes("w") ? from.w - dx : from.w, LIMITS.w, room.w);
+    const sideways = edge.includes("e") || edge.includes("w");
+    from = {w: sideways ? clamp(from.w, LIMITS.w, room.w) : from.w, h: clamp(from.h, LIMITS.h, room.h)};
+    const w = sideways ? clamp(edge.includes("e") ? from.w + dx : from.w - dx, LIMITS.w, room.w) : from.w;
     const h = clamp(edge.includes("s") ? from.h + dy : edge.includes("n") ? from.h - dy : from.h, LIMITS.h, room.h);
     return {w, h, x: edge.includes("w") ? from.w - w : 0, y: edge.includes("n") ? from.h - h : 0};
   }
