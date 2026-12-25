@@ -4120,8 +4120,8 @@ prompt in the daemon only: a session stop or a daemon stop drops it. A fire left
 earlier OpenCode process holds no prompt. Two fires show in their store order. In a gated session
 hage drives (`default` or `plan`), a fire's tool call asks while no hage prompt is open, and
 OpenCode sends that ask on no ACP frame. hage's plugin in the session's server sends it to hage: it
-shows in `hage pending`, and `hage allow` or `hage deny` answers it once: the tool call runs or
-is refused, and the fire goes on. It cannot be handed back, since the session has no OpenCode dialog. hage writes a
+shows in `hage pending`, and `hage allow` or `hage deny` answers it once: an allow runs the call
+and the fire goes on, a deny ends the fire (measured on 2.6.6). It cannot be handed back, since the session has no OpenCode dialog. hage writes a
 fire to the journal only while the daemon runs and the session stays live. A fire not yet
 written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity
