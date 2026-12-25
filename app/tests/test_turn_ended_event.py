@@ -1020,7 +1020,25 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
     assert ended[-1]["finalText"] == "echo:next"
 
 
-async def test_a_fire_that_ended_before_a_prompt_shows_before_its_turn(paths, tmp_path):
+async def _prompt_from(how, paths, d, sid, text):
+    if how == "cli":
+        await call(paths, "session.prompt", {"sessionId": sid, "text": text, "wait": False})
+        return
+    await d.extension_prompt(
+        sid,
+        text,
+        extension="agent-messages",
+        sender="s_a",
+        hop=1,
+        if_idle=True,
+        wake=False,
+        channel=False,
+        queue=False,
+    )
+
+
+@pytest.mark.parametrize("how", ["cli", "extension"])
+async def test_a_fire_that_ended_before_a_prompt_shows_before_its_turn(paths, tmp_path, how):
     """No sweep has told the fire yet: the prompt's turn must not go into the journal first,
     or a journal trim or a replay from a compaction loses or repeats a turn (#1157)."""
     entries = []
@@ -1028,7 +1046,7 @@ async def test_a_fire_that_ended_before_a_prompt_shows_before_its_turn(paths, tm
     async def prompt_before_the_sweep(d, sid, store):
         await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
         write(store, fire("again", "msg_aut_2"), chunk("again"), ends())
-        await call(paths, "session.prompt", {"sessionId": sid, "text": "next", "wait": False})
+        await _prompt_from(how, paths, d, sid, "next")
         write(store, stamped(said("next")), chunk("second"), ends())
         await until(lambda: len(_fire_starts(d, sid)) == 2, "the second fire in the journal")
         entries.extend(d.journal.entries(sid))
@@ -1040,6 +1058,61 @@ async def test_a_fire_that_ended_before_a_prompt_shows_before_its_turn(paths, tm
     assert [s["update"]["prompt"] for s in starts] == ["go", "tick", "again", "next"]
     sizes = [s["transcriptSize"] for s in starts]
     assert sizes == sorted(sizes)
+
+
+async def test_a_fire_that_ended_before_a_prompt_that_resumes_shows_before_its_turn(
+    paths, tmp_path
+):
+    entries = []
+
+    async def stop_fire_resume(d, sid, store):
+        await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
+        await call(paths, "session.stop", {"sessionId": sid})
+        write(store, fire("again", "msg_aut_2"), chunk("again"), ends())
+        sent = await call(
+            paths, "session.prompt", {"sessionId": sid, "text": "next", "wait": False}
+        )
+        assert sent["resumed"] is True
+        write(store, stamped(said("next")), chunk("second"), ends())
+        await until(lambda: len(_fire_starts(d, sid)) == 2, "the second fire in the journal")
+        entries.extend(d.journal.entries(sid))
+
+    await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None), then=stop_fire_resume)
+    starts = [e for e in entries if e["update"].get("sessionUpdate") == "turn_started"]
+    assert [s["update"]["prompt"] for s in starts] == ["go", "tick", "again", "next"]
+
+
+async def test_a_prompt_that_waits_for_a_fire_goes_on_when_a_turn_starts(paths, tmp_path):
+    """The fire then waits for that turn; the prompt does not."""
+    replies = []
+
+    async def wait_then_turn(d, sid, store):
+        stuck = asyncio.ensure_future(asyncio.Event().wait())
+        d._fire_tasks[sid] = stuck
+        scanned = asyncio.Event()
+        scan = d.turns.scan
+
+        async def scan_and_mark(*args, **kwargs):
+            try:
+                return await scan(*args, **kwargs)
+            finally:
+                scanned.set()
+
+        d.turns.scan = scan_and_mark
+        agent = d.live[sid].agent
+        held = agent.hold_turn()
+        sent = asyncio.ensure_future(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "next", "wait": False})
+        )
+        await asyncio.wait_for(scanned.wait(), 5)
+        assert not sent.done()
+        d._start_turn(d.live[sid], "other", {})
+        replies.append(await asyncio.wait_for(sent, 5))
+        held.set_result("end_turn")
+        stuck.cancel()
+
+    await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None), then=wait_then_turn)
+    assert replies[0]["sent"] != "started"
 
 
 async def test_a_fire_in_a_driven_session_whose_stream_tells_it_is_told_only_by_the_stream(
