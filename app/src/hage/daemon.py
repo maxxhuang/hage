@@ -5318,10 +5318,6 @@ class Daemon:
         ):
             # The bridge sends it with `herdr agent prompt` once the agent is ready.
             on_argv, later = None, first
-        named = await asyncio.to_thread(adapter.herdr_names_sessions)
-        unsent = None
-        if later and adapter.pane_prompt_waits_for_session and not named:
-            unsent, later = later, None
         try:
             pane = adapter.pane_start(mode=mode, prompt=on_argv, read_dirs=read_dirs, **configured)
             if pane is None:
@@ -5339,9 +5335,14 @@ class Daemon:
                     resume=forked_id,
                     **configured,
                 )
+            # Asked only now: Herdr can take 10 s, and a refused start must not wait for it.
+            named = await asyncio.to_thread(adapter.herdr_names_sessions)
         except Exception:
             self._drop_handoff(session_id)
             raise
+        unsent = None
+        if later and adapter.pane_prompt_waits_for_session and not named:
+            unsent, later = later, None
         self.store.create_session(
             session_id=session_id,
             agent_type=agent_type,
