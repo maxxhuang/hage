@@ -11,8 +11,8 @@ The rpc check and an ask check read the instance's HOME from HV_HOME and its dae
 HV_DAEMON_PID (vh passes the lock holder of the instance home).
 With HV_ROOT set, every mode first checks the processes of the instance: none may use an OpenCode
 folder or a service port of the user. A process of the instance has an instance path in its env, or
-its program is OpenCode and it runs under HV_DAEMON_PID, HV_DAEMON_UP_PID (the daemon `vh up`
-started, while it runs the instance home) or HV_WEB_PID.
+its program is OpenCode and it runs under HV_DAEMON_PID, HV_DAEMON_UP_PID or HV_WEB_PID (the
+daemon and the web that vh started, each while it runs the instance home).
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 
@@ -208,10 +208,9 @@ def descendants(procs: list[tuple[int, int, list[str], Env]],
 
 
 OPENCODE_NAMES = ("opencode", "opencode-cli")
+
+
 # `ps` joins argv with spaces: a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
-SPLIT_PATH_PIECES = 4
-
-
 def names_opencode(argv: list[str]) -> bool:
     """The program is OpenCode. Wider than hage's `extensions/opencode/processes.py` `_program`: any
     split piece that ends in `/opencode` counts, so the check stays fail-closed."""
@@ -221,7 +220,7 @@ def names_opencode(argv: list[str]) -> bool:
         return True
     if not argv[0].startswith("/"):
         return False
-    for token in argv[1:SPLIT_PATH_PIECES]:
+    for token in argv[1:]:
         if token.startswith(("-", "/")):
             return False
         if token.endswith(tuple("/" + name for name in OPENCODE_NAMES)):

@@ -133,8 +133,9 @@ same.
 
 `down` stops the web PID first. Then it
 stops the daemon PID, with TERM and then KILL after 10 s. It also stops the process whose pid
-`daemon.lock` in the instance's home names, when that process runs this instance's `HAGE_HOME`
-(a daemon that `hage daemon start` made). A daemon stop also ends the agents that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
+`daemon.lock` in the instance's home names (a daemon that `hage daemon start` made). It stops
+each of these pids only while that process runs this instance's `HAGE_HOME`: after a process ends,
+another process can take its pid. `restart-web` does the same check on the web PID. A daemon stop also ends the agents that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
 has this instance's `HAGE_HOME`. It names those processes. Read each one, then stop it by its
 exact PID. `down` then removes `$HV_ROOT` and keeps the evidence folder. Run `down` after every
 failed attempt too.

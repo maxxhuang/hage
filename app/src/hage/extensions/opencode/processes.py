@@ -11,7 +11,6 @@ Kind = Literal["server", "tui", "run", "acp", "other"]
 
 NAMES = ("opencode", "opencode-cli")
 STORE_FILES = "*/opencode*.db"
-DESKTOP = "opencode-cli"
 SESSION_CLIENTS = ("tui", "run")
 # `opencode --help` (2.6.6). Any other first word is the TUI's `[<directory>]`.
 SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp", "mini": "tui"}
@@ -26,8 +25,6 @@ SESSION_FLAGS = ("-s", "--session")
 FORK_FLAG = "--fork"
 STANDALONE_FLAG = "--standalone"
 SERVICE_FLAG = "--service"
-# `ps` joins argv with spaces, so a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
-SPLIT_PATH_PIECES = 4
 
 
 @dataclass(frozen=True)
@@ -60,15 +57,18 @@ def _program(argv: Sequence[str]) -> int | None:
         return 0
     if not argv[0].startswith("/"):
         return None
-    for i, token in enumerate(argv[1:SPLIT_PATH_PIECES], 1):
+    # `ps` joins argv with spaces, so a path with a space (the desktop's `…/Application Support/…`)
+    # comes in pieces. A relative `…/opencode` argument is common: a piece counts only when the
+    # joined path is the program.
+    for i, token in enumerate(argv[1:], 1):
         if token.startswith(("-", "/")):
             return None
-        if token.endswith("/" + DESKTOP):
-            return i
-        # A relative `…/opencode` argument is common: the piece counts only when the joined path is
-        # the program.
         path = " ".join(argv[: i + 1])
-        if token.endswith("/opencode") and os.path.isfile(path) and os.access(path, os.X_OK):
+        if (
+            token.endswith(tuple("/" + name for name in NAMES))
+            and os.path.isfile(path)
+            and os.access(path, os.X_OK)
+        ):
             return i
     return None
 
