@@ -1830,13 +1830,14 @@ async def test_a_first_prompt_still_not_sent_after_the_wait_is_kept_on_the_row(
 
 
 async def test_a_first_prompt_herdr_refuses_after_the_start_is_kept_on_the_row(
-    paths, adapter, daemon
+    paths, adapter, daemon, caplog
 ):
     herdr = FakeHerdr({})
     herdr.prompt_error = HerdrError("pane w9:p2 is gone", "pane_not_found")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
         await settled(b)
+        assert "could not tell the daemon" not in caplog.text
     (row,) = await session_rows(paths)
     assert row["unsentPrompt"]["text"] == "fix it\nthen test"
     assert row["unsentPrompt"]["reason"] == "pane w9:p2 is gone"

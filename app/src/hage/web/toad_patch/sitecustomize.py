@@ -447,9 +447,13 @@ def _signal(app, url):
         app.open_url(url, new_tab=False)
 
 
+_ARMED = "armed"
+_DONE = "done"
+
+
 def _send_page(target, url):
     # The page is told ready only after the first replayed paint.
-    if url == "#hage:ready" and target.__dict__.get("_hage_first_paint"):
+    if url == "#hage:ready" and target.__dict__.get("_hage_first_paint") == _ARMED:
         target._hage_ready_waiting = True
         return
     _signal(target.app, url)
@@ -464,7 +468,7 @@ def _told_now(target):
 
 def _first_painted(target):
     _TRACE.mark("firstPainted")
-    target._hage_first_paint = False
+    target._hage_first_paint = _DONE
     if target.__dict__.pop("_hage_ready_waiting", False):
         _send_page(target, "#hage:ready")
 
@@ -867,8 +871,10 @@ def _replay_batch(module):
             return await dispatch(self, message)
         if replay:
             hold.hold()
-            if not self.__dict__.get("_hage_first_paint"):
-                self._hage_first_paint = self.call_after_refresh(_first_painted, self)
+            # Armed only from unset: a later replayed message must not hold the ready signal again.
+            if "_hage_first_paint" not in self.__dict__:
+                self._hage_first_paint = _ARMED
+                self.call_after_refresh(_first_painted, self)
         try:
             result = await dispatch(self, message)
         except BaseException:
