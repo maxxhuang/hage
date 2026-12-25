@@ -801,12 +801,9 @@ if (typeof document !== "undefined") {
   const retryNow = (x) => start(rowNow(x), CONV.frames.get(x.sessionId)?.fullHistory);
   const historyNow = (x) => start(rowNow(x), ConversationModel.history(CONV.frames.get(x.sessionId))?.fullHistory);
 
-  function placeFrame() {
-    if (ui.keepFocusOn !== ui.picked) ui.keepFocusOn = null;
-    const x = ui.picked && rowOf(ui.picked);
-    for (const sid of [...CONV.frames.keys()]) if (!rowOf(sid)?.drives) endView(sid);
-    if (CONV.pin && CONV.pin.sid !== ui.picked) CONV.pin = null;
-    if (x && convOn(x) && ConversationModel.ready(x) && !CONV.frames.has(x.sessionId)) start(x);
+  // The picked session's panel takes its dragged size. drawCtx resets the panel's classes, so this
+  // runs before the panel is placed: a floating spot is kept in the window by the panel's height.
+  function sizePanel(x) {
     const panel = document.querySelector("#root .ctx-inline") || document.getElementById("ctx");
     const wide = Boolean(x && !panel.hidden && panel.dataset.key === x.sessionId);
     const conversation = wide && convOn(x);
@@ -817,11 +814,19 @@ if (typeof document !== "undefined") {
     } else {
       panel.querySelectorAll(":scope > .conv-grip").forEach((g) => g.remove());
     }
-    const changed = panel.classList.contains("panel-wide") !== wide;
     panel.classList.toggle("panel-wide", wide);
     panel.classList.toggle("conv-wide", conversation);
-    if (changed && panel.id === "ctx") placeCtxWithoutConversation();
     document.body.classList.toggle("conv-open", wide && panelPlace() === "docked");
+    return {panel, conversation};
+  }
+
+  function placeFrame() {
+    if (ui.keepFocusOn !== ui.picked) ui.keepFocusOn = null;
+    const x = ui.picked && rowOf(ui.picked);
+    for (const sid of [...CONV.frames.keys()]) if (!rowOf(sid)?.drives) endView(sid);
+    if (CONV.pin && CONV.pin.sid !== ui.picked) CONV.pin = null;
+    if (x && convOn(x) && ConversationModel.ready(x) && !CONV.frames.has(x.sessionId)) start(x);
+    const {panel, conversation} = sizePanel(x);
     const hole = conversation && panel.querySelector(".conv-slot:not(.conv-said)");
     const shown = hole ? x.sessionId : null;
     const wasShown = CONV.shown;
@@ -881,6 +886,7 @@ if (typeof document !== "undefined") {
   // A wider panel moves; placeCtx runs on scroll, resize and drag, and at the end of drawCtx.
   const placeCtxWithoutConversation = placeCtx;
   placeCtx = function () {
+    sizePanel(ui.picked && rowOf(ui.picked));
     placeCtxWithoutConversation();
     placePinned();
     placeFrame();
