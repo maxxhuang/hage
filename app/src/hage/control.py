@@ -96,14 +96,22 @@ async def _caller_granted(paths: Paths, caller_facts: CallerFacts, method: str) 
     return await _answers_in_time(lambda: _caller_check(paths, caller_facts, method))
 
 
-def _unanswered(command: str, paths: Paths) -> int:
-    recovery = f"To recover, find its pid with `lsof -t {paths.lock}`, then run `kill <pid>`."
-    if launch_agent.supported() and launch_agent.plist_path(launch_agent.LABEL).exists():
+def _recovery(paths: Paths) -> str:
+    text = f"To recover, find its pid with `lsof -t {paths.lock}`, then run `kill <pid>`."
+    if (
+        launch_agent.supported()
+        and launch_agent.serves(paths.home)
+        and launch_agent.plist_path(launch_agent.LABEL).exists()
+    ):
         kickstart = " ".join(launchctl_kickstart(launch_agent.LABEL, os.getuid(), replace=True))
-        recovery += f" Under launchd, `{kickstart}` restarts it."
+        text += f" Under launchd, `{kickstart}` restarts it."
+    return text
+
+
+def _unanswered(command: str, paths: Paths) -> int:
     print(
         f"{command}: the daemon does not answer the caller check within {CALLER_WAIT:g} s, so the"
-        f" command is refused. {recovery}",
+        f" command is refused. {_recovery(paths)}",
         file=sys.stderr,
     )
     return 1
@@ -340,8 +348,7 @@ async def _stop(paths: Paths, caller_facts: CallerFacts) -> int:
     except TimeoutError:
         print(
             "hage daemon stop: the daemon takes connections but does not answer them, so the"
-            f" command sends it no signal. To end it, find its pid with `lsof -t {paths.lock}`,"
-            " then run `kill <pid>`.",
+            f" command sends it no signal. {_recovery(paths)}",
             file=sys.stderr,
         )
         return 1

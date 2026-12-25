@@ -240,9 +240,7 @@ SESSION_NAME_TAKEN = -32011
 AGENT_NOT_GRANTED = -32012
 # How long the process table read for a command's caller is kept: one command makes several calls.
 CALLER_CACHE = 10.0
-_PS_DID_NOT_ANSWER = (
-    "ps did not answer, so the session that runs this command is not known: name the session"
-)
+_PS_DID_NOT_ANSWER = "ps did not answer, so hage cannot tell which session runs this command"
 
 
 def rename_warning(old: str | None, new: str | None) -> str | None:
@@ -3245,7 +3243,8 @@ class Daemon:
         """The session row and what picked it, from the first agent process above `pid` (#583).
         A shared process's sessions are told apart by `SESSION_ID_ENV` or the agent's own
         variable. With no agent process above (a foreign agent whose process hage does not
-        know, #275), the agent's own variable alone. More than one match is an error."""
+        know, #275), the agent's own variable alone. More than one match is an error. With ps
+        silent, an agent's own variable is an error and none is a human shell (`None`)."""
         rows = await self._nearest_sessions(pid)
         own_var = {
             row.session_id: (row, var)
@@ -3253,6 +3252,10 @@ class Daemon:
             if (var := adapter.session_env) and isinstance(value := env.get(var), str)
             if (row := self.store.find_binding(agent_type, value)) is not None
         }
+        if rows is None:
+            if own_var:
+                raise OperationUnavailable(_PS_DID_NOT_ANSWER)
+            return None
         if not rows:
             # Never `SESSION_ID_ENV` here: a pane's shell passes it to any agent started in it.
             if len(own_var) > 1:
@@ -3295,19 +3298,19 @@ class Daemon:
             by_pid.setdefault(pid, set()).add(session_id)
         return by_pid
 
-    async def _nearest_sessions(self, pid: int | None) -> list[Any]:
-        """The session rows of the first agent process at or above `pid`; empty for none. Raises
-        when ps did not answer: that is not an absence of a caller."""
+    async def _nearest_sessions(self, pid: int | None) -> list[Any] | None:
+        """The session rows of the first agent process at or above `pid`; empty for none, and
+        None when ps did not answer (unknown, not none: concern 10)."""
         if pid is None:
             return []
         agents = self._session_pids()
         try:
             parents = await self._parents_of(pid)
-        except Exception as exc:  # noqa: BLE001 - a failed read is not an absence (concern 10)
+        except Exception:  # noqa: BLE001 - unknown, not none (concern 10)
             log.exception("cannot read the process table for a command's caller")
-            raise OperationUnavailable(_PS_DID_NOT_ANSWER) from exc
+            return None
         if parents is None:
-            raise OperationUnavailable(_PS_DID_NOT_ANSWER)
+            return None
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -7847,8 +7850,9 @@ class Daemon:
         return self._remember_read_path(row, self._look_for(row), at)
 
     def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
-        """Whether a read path is held for the row, and it: a found path (dropped by the sweep or
-        the warm once its file is gone), or a miss (None) for `READ_PATH_MISS_SECONDS`."""
+        """Whether a read path is held for the row, and it: a found path, which can be stale until
+        the next sweep or warm; a read of a gone file is refused by `_transcript_must_exist`. Or a
+        miss (None) for `READ_PATH_MISS_SECONDS`."""
         held = self._read_paths.get((row.agent_type, row.agent_session_id))
         if held is None:
             return False, None
@@ -7881,10 +7885,12 @@ class Daemon:
         if not found:
             return
         gone = await asyncio.to_thread(
-            lambda: [key for key, path in found if not os.path.exists(store_file(path))]
+            lambda: [(key, path) for key, path in found if not os.path.exists(store_file(path))]
         )
-        for key in gone:
-            self._read_paths.pop(key, None)
+        for key, path in gone:
+            held = self._read_paths.get(key)
+            if held is not None and held[0] == path:
+                self._read_paths.pop(key)
 
     async def _warm_read_paths(self, rows: list[Any]) -> None:
         """Looks for the files of the rows whose read path is not known yet, in a thread, so
