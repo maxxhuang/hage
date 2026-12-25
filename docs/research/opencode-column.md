@@ -503,7 +503,10 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   update for a fire. So when the store scan tells the fire's turn end, the daemon reads that turn
   from the store. It writes the turn to the session's journal: a `turn_started` from `scheduled`
   with the fire's prompt and the stored turn's offset, the reply, and a `turn_ended`. The turn
-  waits while a driven turn runs. A turn end told twice is written once, and two fires are
+  waits while a driven turn runs. Before a prompt or an agent message starts a turn, the daemon
+  scans the store and writes the fires that ended before it. It waits up to 1 s for a scan that
+  already runs. Thus the journal keeps the store's order (#1157). A fire that still runs at the
+  prompt is written after the prompt's turn. A turn end told twice is written once, and two fires are
   written in store order. A fire not yet written at a daemon stop or a session restart can be
   missing; a later queued fire can still be written after a restart (inferred from the code). Measured in the walk (v2.6.6, scripted model,
   2026-12-25): `hage watch --no-follow` has the `▶ (scheduled) AUTOFIRE ping` line and two turn
