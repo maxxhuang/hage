@@ -135,6 +135,7 @@ class AutomationRow:
     created_ms: int
     updated_ms: int
     session_id: str
+    tz: str | None = None
 
 
 @dataclass(frozen=True)
@@ -350,31 +351,41 @@ class Store:
 
     def automations(self, session_id: str) -> list[AutomationRow]:
         """The session's own automation rows; none when the store has no `automation` table."""
-        if not self._rows("select 1 from pragma_table_info('automation') limit 1"):
+        columns = {
+            name for (name,) in self._rows("select name from pragma_table_info('automation')")
+        }
+        if not columns:
             return []
+        zone = "tz" if "tz" in columns else "null"
         rows = self._rows(
             "select id, name, trigger, action, status, next_due_at, expires_at, last_run_at,"
-            " time_created, time_updated from automation where session_id = ?"
+            f" time_created, time_updated, {zone} from automation where session_id = ?"
             " order by time_created, id",
             session_id,
         )
-        return [
-            AutomationRow(
-                r[0], r[1], _json(r[2]), _json(r[3]), r[4], r[5], r[6], r[7], r[8], r[9], session_id
-            )
-            for r in rows
-        ]
+        found = []
+        for r in rows:
+            try:
+                trigger, action = _json(r[2]), _json(r[3])
+            except StoreFormatError:
+                continue  # one unreadable row must not hide the others
+            found.append(AutomationRow(*r[:2], trigger, action, *r[4:10], session_id, r[10]))
+        return found
 
     def automation_fires(self, session_id: str) -> list[AutomationFire]:
         """The newest `FIRES_KEPT` automation messages of each automation, oldest first."""
-        path = "$.metadata.automation.id"
+
+        def field(path: str) -> str:
+            # SQLite may evaluate a where term before another: guard each extract itself.
+            return f"case when json_valid(data) then json_extract(data, '{path}') end"
+
         rows = self._rows(
             "select automation_id, id, time_created from ("
-            f" select json_extract(data, '{path}') as automation_id, id, time_created, seq,"
-            f" row_number() over (partition by json_extract(data, '{path}') order by seq desc)"
-            " as newest from session_message where session_id = ? and type = 'synthetic'"
-            " and json_extract(data, '$.metadata.source') = 'automation'"
-            f" and json_type(data, '{path}') = 'text'"
+            f" select {field('$.metadata.automation.id')} as automation_id, id, time_created, seq,"
+            f" row_number() over (partition by {field('$.metadata.automation.id')}"
+            " order by seq desc) as newest from session_message"
+            " where session_id = ? and type = 'synthetic'"
+            f" and {field('$.metadata.source')} = 'automation'"
             ") where newest <= ? order by seq",
             session_id,
             FIRES_KEPT,
@@ -431,6 +442,21 @@ class Store:
             -1 if last is None else last,
         )
         return idles + (1 if after else 0)
+
+    def turn_tail(self, session_id: str) -> tuple[int, int, int]:
+        """Finished turns, the messages after the last one, and how many of those are a model
+        or agent switch: a switch writes no record of a turn."""
+        [(idles, last)] = self._rows(
+            "select count(*), max(seq) from session_message where session_id = ? and type = 'idle'",
+            session_id,
+        )
+        [(after, switches)] = self._rows(
+            "select count(*), coalesce(sum(type in ('model-switched', 'agent-switched')), 0)"
+            " from session_message where session_id = ? and seq > ?",
+            session_id,
+            -1 if last is None else last,
+        )
+        return idles, after, switches
 
     def version(self, session_id: str) -> str:
         [message] = self._rows(
@@ -619,4 +645,9 @@ def snapshot(store: Store, session_id: str, path: str) -> tuple[Cursor, float]:
 
 
 def next_turn_offset(store: Store, session_id: str) -> int:
-    return (store.turn_count(session_id) + 1) << TURN_SHIFT
+    """Where the scan puts the next prompt: after switches alone, the prompt is that turn's
+    next message."""
+    idles, after, switches = store.turn_tail(session_id)
+    if after == switches:
+        return offset_of(idles, after, 0)
+    return (idles + 2) << TURN_SHIFT

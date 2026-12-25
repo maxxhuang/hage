@@ -610,7 +610,46 @@ def test_the_journal_position_is_the_offset_the_next_turn_starts_at(db):
     assert adapter.journal_position(path) == 4 * TURN_SPAN
 
 
-def test_a_turn_ends_one_span_after_it_starts_and_a_size_that_is_not_a_span_is_a_byte_count():
+def test_the_journal_position_of_a_new_session_is_where_its_first_prompt_is_scanned(db):
+    db.session("ses_a")
+    db.message("ses_a", "ses_a-m", "model-switched", {"id": "scripted"}, T0 + 1)
+    db.message("ses_a", "ses_a-g", "agent-switched", {"agent": "build"}, T0 + 2)
+    adapter = adapter_of(db)
+    path = adapter.read_path_for("ses_a")
+    told = adapter.journal_position(path)
+    db.turn("ses_a", 1, "first prompt", "first reply")
+    first = next(
+        u for u in read(adapter, "ses_a").updates if u["sessionUpdate"] == "user_message_chunk"
+    )
+    assert told == first["_meta"]["offset"]
+
+
+def test_the_journal_position_after_a_model_switch_between_turns_is_where_the_prompt_is_scanned(db):
+    two_turns(db)
+    db.message("ses_a", "ses_a-m", "model-switched", {"id": "other"}, T0 + 40_000)
+    adapter = adapter_of(db)
+    told = adapter.journal_position(adapter.read_path_for("ses_a"))
+    db.turn("ses_a", 5, "third prompt", "third reply")
+    prompts = [
+        u for u in read(adapter, "ses_a").updates if u["sessionUpdate"] == "user_message_chunk"
+    ]
+    assert told == prompts[-1]["_meta"]["offset"]
+
+
+def test_a_position_after_leading_switches_is_no_byte_count_and_its_turn_ends_where_the_next_starts(
+    db,
+):
+    db.session("ses_a")
+    db.message("ses_a", "ses_a-m", "model-switched", {"id": "scripted"}, T0 + 1)
+    db.message("ses_a", "ses_a-g", "agent-switched", {"agent": "build"}, T0 + 2)
+    adapter = adapter_of(db)
+    position = adapter.journal_position(adapter.read_path_for("ses_a"))
+    assert position % TURN_SPAN != 0
+    assert adapter.journal_legacy(position) is False
+    assert adapter.journal_turn_end(position) == 2 * TURN_SPAN
+
+
+def test_a_turn_ends_at_the_next_span_and_a_size_that_is_no_position_is_a_byte_count():
     adapter = OpencodeAdapter()
     assert adapter.journal_turn_end(2 * TURN_SPAN) == 3 * TURN_SPAN
     assert adapter.journal_legacy(3 * TURN_SPAN) is False

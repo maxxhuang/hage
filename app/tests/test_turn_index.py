@@ -270,3 +270,32 @@ def test_an_agy_session_scans_again_so_its_fires_get_their_turns(tmp_path):
     store = Store.open(db)
     assert store.turn_scan("a") is None
     assert store.turn_scan("c") == {}
+
+
+async def _first_scan(tmp_path: Path, tells_quietly):
+    from hage.turns import TurnIndex
+
+    path = tmp_path / "q.jsonl"
+    write(path, said("tick", "scheduled"), calls(), ends())
+    index = TurnIndex(Store.open(tmp_path / "hage.db"))
+    told, reads = [], []
+    index.on_turn = lambda sid, event, at, turn: told.append(event)
+    index.tells_quietly = tells_quietly
+    index.started_at = 0.0
+
+    async def before_tell(sid):
+        reads.append(sid)
+
+    index.before_tell = before_tell
+    await index.scan("s", FileAdapter(), str(path), live=True)
+    return told, reads
+
+
+async def test_a_quiet_scan_that_has_nothing_to_tell_reads_no_store_state_first(tmp_path):
+    told, reads = await _first_scan(tmp_path, lambda sid, turn: False)
+    assert (told, reads) == ([], [])
+
+
+async def test_a_quiet_scan_tells_a_turn_that_is_news_after_reading_the_store(tmp_path):
+    told, reads = await _first_scan(tmp_path, lambda sid, turn: turn["source"] == "scheduled")
+    assert (told, reads) == (["turn.started", "turn.ended"], ["s"])
