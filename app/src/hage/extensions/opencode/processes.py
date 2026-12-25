@@ -67,7 +67,8 @@ def _program(argv: Sequence[str]) -> int | None:
             return i
         # A relative `…/opencode` argument is common: the piece counts only when the joined path is
         # the program.
-        if token.endswith("/opencode") and os.access(" ".join(argv[: i + 1]), os.X_OK):
+        path = " ".join(argv[: i + 1])
+        if token.endswith("/opencode") and os.path.isfile(path) and os.access(path, os.X_OK):
             return i
     return None
 

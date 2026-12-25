@@ -213,7 +213,8 @@ SPLIT_PATH_PIECES = 4
 
 
 def names_opencode(argv: list[str]) -> bool:
-    """The program is OpenCode, read as hage's `extensions/opencode/processes.py` `_program` does."""
+    """The program is OpenCode. Wider than hage's `extensions/opencode/processes.py` `_program`: any
+    split piece that ends in `/opencode` counts, so the check stays fail-closed."""
     if not argv:
         return False
     if os.path.basename(argv[0]) in OPENCODE_NAMES:

@@ -1389,3 +1389,9 @@ def test_doctor_finds_the_build_when_ps_writes_on_after_the_match(tmp_path) -> N
         timeout=60,
     )
     assert "ok    daemon runs this worktree's build" in result.stdout, result.stdout
+
+
+def test_hage_does_not_read_a_folder_named_opencode_as_the_program(tmp_path) -> None:
+    folder = tmp_path / "My Tools" / "opencode"
+    folder.mkdir(parents=True)
+    assert _program([*str(folder).split(" "), "-s", "ses_1"]) is None
