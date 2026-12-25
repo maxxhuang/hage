@@ -77,6 +77,12 @@ STARTED_FIELDS = ("agent", "model", "effort", "mode", "fork")
 SESSION_ONLY = (
     "only a prompt to a schedule session has --agent, --model, --effort, --mode, --fork and --end"
 )
+# An empty value of these is not set: add and edit both store None for it.
+NOT_SET_IF_EMPTY = ("agent", "model", "effort", "mode", "sessionName", "forkOf", "fork")
+
+
+def _unset_if_empty(fields: dict[str, Any]) -> dict[str, Any]:
+    return {k: None if k in NOT_SET_IF_EMPTY and v == "" else v for k, v in fields.items()}
 
 
 class Refused(Exception):
@@ -326,7 +332,7 @@ class Verbs:
             sid, label = self._target(caller, "prompt", a["session"], "add")
             return {"kind": kind, "target": "existing", "sessionId": sid, "text": a["text"]}, label
         if kind == "prompt":
-            mode = a.get("mode") or None
+            mode = a.get("mode")
             self._bypass(caller, mode)
             if not a.get("agent") or not a.get("cwd"):
                 raise Refused("a prompt to a new or kept session needs an agent and a folder")
@@ -359,7 +365,7 @@ class Verbs:
     def add(self, caller: str | None, spec: dict[str, Any]) -> dict[str, Any]:
         """`spec`: `when`, `action` (handles, not ids), and optional `name`, `missed`,
         `timeout`. An agent caller's schedule is owned by its session."""
-        spec = {**spec, "action": as_prompt(spec["action"])}
+        spec = {**spec, "action": _unset_if_empty(as_prompt(spec["action"]))}
         kind = spec["action"]["kind"]
         if caller is not None:
             if started_by_schedule(self._hage.sessions.get(caller), self._hage.id):
@@ -403,6 +409,7 @@ class Verbs:
         `model`, `effort`, `mode`, `fork` (a session; empty for a blank one) and `end`."""
         s = self._schedule(handle)
         self._kind_rule(caller, s, "edit")
+        changes = _unset_if_empty(changes)
         fields: dict[str, Any] = {
             k: changes[k] for k in ("name", "missed", "timeout") if k in changes
         }
@@ -469,9 +476,11 @@ class Verbs:
             if "cwd" in changes:
                 _folder(changes["cwd"])
                 out["cwd"] = changes["cwd"]
-        if any(k in changes for k in SESSION_FIELDS):
-            if target_of(action) not in ("new", "kept"):
+        session = {k: changes[k] for k in SESSION_FIELDS if k in changes}
+        if session and target_of(action) not in ("new", "kept"):
+            if any(v is not None for v in session.values()):
                 raise Refused(SESSION_ONLY)
+        elif session:
             started = target_of(action) == "kept" and action.get("sessionId")
             if started and any(k in changes for k in STARTED_FIELDS):
                 raise Refused(
