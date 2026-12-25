@@ -714,16 +714,20 @@ def _timed(
 def _unstored_errors(
     journal_turns: list[dict[str, Any]], stored: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The journal's turns that ended in error and have no stored turn in their time."""
+    """The journal's turns that ended in error and have no stored turn in their time. A fire's
+    journal copy is at its stored turn's start, and is journaled after that turn (#1141)."""
     spans = [
         (t["started_at"], t["ended_at"] or t["started_at"])
         for t in stored
         if t["started_at"] is not None
     ]
+    starts = {t["start_offset"] for t in stored}
     return [
         t
         for t in journal_turns
-        if t["error"] and not any(s <= t["ended_at"] and e >= t["started_at"] for s, e in spans)
+        if t["error"]
+        and not (t["source"] == "scheduled" and t["transcript_size"] in starts)
+        and not any(s <= t["ended_at"] and e >= t["started_at"] for s, e in spans)
     ]
 
 
@@ -1555,7 +1559,7 @@ class Daemon:
         # its store offset (the turn index has a driven session's turns only once scanned).
         self._last_turn: dict[str, tuple[float, int | None]] = {}
         self._turn_end_scans: set[asyncio.Task[None]] = set()
-        self._journaling_fires: set[str] = set()
+        self._fire_tasks: dict[str, asyncio.Task[None]] = {}
         self._turn_end_polls: dict[str, asyncio.Task[None]] = {}
         # Each session's errored turns still awaited for their store, oldest first: request id to
         # (deadline, the turn's pending end).
@@ -3386,20 +3390,28 @@ class Daemon:
 
     def _journal_fire(self, session_id: str, turn: dict[str, Any]) -> None:
         """The fire shows in its session's conversation: its agent sent no ACP update for it
-        (#1141). An end told again while the first is being journaled adds nothing."""
-        key = turn_id(session_id, turn["start_offset"])
-        if key in self._journaling_fires:
-            return
-        self._journaling_fires.add(key)
-        task = asyncio.create_task(self._publish_fire(session_id, turn))
+        (#1141). The fires of a session are journaled in the order they were told."""
+        task = asyncio.create_task(
+            self._publish_fire(session_id, turn, self._fire_tasks.get(session_id))
+        )
+        self._fire_tasks[session_id] = task
         self._turn_end_scans.add(task)
         task.add_done_callback(self._turn_end_scans.discard)
-        task.add_done_callback(lambda _: self._journaling_fires.discard(key))
 
-    async def _publish_fire(self, session_id: str, turn: dict[str, Any]) -> None:
+        def forget(done: asyncio.Task[None]) -> None:
+            if self._fire_tasks.get(session_id) is done:
+                del self._fire_tasks[session_id]
+
+        task.add_done_callback(forget)
+
+    async def _publish_fire(
+        self, session_id: str, turn: dict[str, Any], previous: asyncio.Task[None] | None
+    ) -> None:
         """The fire's updates, journaled as one ACP turn once no driven turn runs: the sweep
         tells a fire up to a minute late, and inside a running turn it would mix with that
         turn. A fire the journal has already is not journaled again."""
+        if previous is not None:
+            await asyncio.wait([previous])
         live = self.live.get(session_id)
         start = turn["start_offset"]
         try:
