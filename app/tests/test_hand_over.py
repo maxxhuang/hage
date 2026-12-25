@@ -651,6 +651,34 @@ async def test_move_checks_skip_the_adapters_refusal_of_hages_own_resume(paths, 
         assert not _running(live_pid)
 
 
+async def test_a_writer_found_again_at_a_move_is_refused_with_only_the_hand_overs_that_pass(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.refuse_resume = lambda *_: "is not in hage's store"
+    later = await asyncio.create_subprocess_exec("sleep", "60")
+    adapter.processes[later.pid] = _found(later.pid)
+
+    def scan() -> list[ProcessHandle]:
+        # A second terminal opens the session once the first one ends.
+        if not _running(live_pid) and all(h.pid != later.pid for h in table.handles):
+            table.handles.append(ProcessHandle(pid=later.pid, argv=("fake",)))
+        return table()
+
+    try:
+        async with running_daemon(paths, adapter, scan=scan):
+            row = await _terminal(paths, adapter, table, live_pid)
+            with pytest.raises(RemoteError) as refused:
+                await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+    finally:
+        later.kill()
+        await later.wait()
+    said = str(refused.value)
+    assert f"running in a terminal (process {later.pid})" in said
+    assert "Take over" not in said and "Fork" not in said
+    assert said.endswith("use its terminal")
+
+
 async def test_a_move_whose_terminal_states_no_mode_lets_the_pane_apply_its_own_default(
     paths, live_pid
 ):
