@@ -263,7 +263,7 @@ async def test_a_floating_conversation_panel_keeps_its_spot_and_size_after_a_tab
 ):
     async with panel_page(paths, tmp_path, "floating") as (page, sid):
         await open_conversation(page, sid)
-        placed = await page.js(RECT)
+        placed = await page.js(SETTLED_RECT)
         await page.js(
             "[...document.querySelectorAll('#ctx [role=tab]')].find((b) => b.textContent === 'Activity').click(); 1"
         )
@@ -272,7 +272,7 @@ async def test_a_floating_conversation_panel_keeps_its_spot_and_size_after_a_tab
             "[...document.querySelectorAll('#ctx [role=tab]')].find((b) => b.textContent === 'Conversation').click(); 1"
         )
         await page.until("document.getElementById('ctx').classList.contains('conv-wide')")
-        back = await page.js(RECT)
+        back = await page.js(SETTLED_RECT)
         grips = await page.js("document.querySelectorAll('#ctx > .conv-grip').length")
     assert back == placed
     assert grips > 0
