@@ -689,16 +689,19 @@ async def test_a_rows_take_over_check_never_reads_the_disk_on_the_daemon_loop(pa
     assert threads and threading.get_ident() not in threads
 
 
-async def test_a_refused_write_to_a_terminal_row_never_reads_the_disk_on_the_daemon_loop(
-    paths, live_pid
+@pytest.mark.parametrize(
+    "method, params", [("session.prompt", {"text": "hi"}), ("session.watch", {"follow": False})]
+)
+async def test_a_refusal_of_a_terminal_row_never_reads_the_disk_on_the_daemon_loop(
+    paths, live_pid, method, params
 ):
     adapter, table = FakeAdapter(), Table()
     async with running_daemon(paths, adapter, scan=table) as daemon:
         row = await _terminal(paths, adapter, table, live_pid)
         threads: list[int] = []
         daemon.is_directory = lambda path: threads.append(threading.get_ident()) or True
-        with pytest.raises(RemoteError, match="terminal: Take over"):
-            await call(paths, "session.prompt", {"sessionId": row["sessionId"], "text": "hi"})
+        with pytest.raises(RemoteError, match="terminal.*: Take over"):
+            await call(paths, method, {"sessionId": row["sessionId"], **params})
     assert threads and threading.get_ident() not in threads
 
 
