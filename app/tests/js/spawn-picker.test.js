@@ -170,3 +170,14 @@ test("a fork's Agent default names the parent's shown model, and sends nothing",
   await p.run("submitSpawn()");
   assert.equal("config" in sent(p)[0], false);
 });
+
+test("a parent whose fork the daemon would refuse does not start the form on Fork", async () => {
+  const p = page();
+  // As an OpenCode session of the user's own store: the agent forks, but not this session.
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    fork: false};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  assert.notEqual(p.run("spawning.start"), "fork");
+});

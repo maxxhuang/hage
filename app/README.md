@@ -1398,7 +1398,8 @@ one writer: two processes on it never see each other's turns and damage its reco
 
 - **Before every resume or load** (also `hage prompt` on a session that is not live), hage reads
   the process table again, after the agent's `resume_linger`, and refuses while any process runs
-  the conversation: *"running in a terminal: Take over or Fork into hage"*. The sweep is up to a
+  the conversation: *"running in a terminal"*, with the hand-overs that pass (*"Take over or Fork
+  into hage"*), or *"use its terminal"* when none does. The sweep is up to a
   minute old, so it is not enough alone. The same refusal comes at once for a session whose
   process the sweep already saw, and `resumable` is false for it.
 - When the process list cannot be read (`ps` does not answer), a resume, a prompt on a session
