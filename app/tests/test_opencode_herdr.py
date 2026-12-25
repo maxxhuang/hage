@@ -367,16 +367,28 @@ def gone(pid: int) -> bool:
 
 
 def test_the_login_shell_value_is_read_away_from_the_terminal(login_shell, tmp_path):
-    sid = tmp_path / "sid"
+    sid, stdin = tmp_path / "sid", tmp_path / "stdin"
     runs = login_shell(
         "echo motd\nexport XDG_CONFIG_HOME=/c\n"
-        f"{q(sys.executable)} -c 'import os; print(os.getsid(0))' > {q(sid)}\necho $$ >> {q(sid)}"
+        f"{q(sys.executable)} -c 'import os; print(os.getsid(0))' > {q(sid)}\necho $$ >> {q(sid)}\n"
+        f"{q(sys.executable)} -c 'import os; print(os.path.samestat(os.fstat(0),"
+        f" os.stat(os.devnull)))' > {q(stdin)}"
     )
-    assert login_shell_config_home() == "/c"
+    # A pipe stands in for the terminal on hage's own stdin.
+    read, write = os.pipe()
+    own = os.dup(0)
+    os.dup2(read, 0)
+    try:
+        assert login_shell_config_home() == "/c"
+    finally:
+        os.dup2(own, 0)
+        for fd in (own, read, write):
+            os.close(fd)
     assert runs_of(runs) == ["-lic"]
     # Its own session: an interactive shell never takes the terminal `hage doctor` runs in.
     session, shell_pid = sid.read_text().split()
     assert session == shell_pid
+    assert stdin.read_text().strip() == "True"
 
 
 def test_the_rc_files_can_tell_that_hage_runs_them(login_shell, tmp_path):
