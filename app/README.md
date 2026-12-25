@@ -1434,8 +1434,13 @@ one writer: two processes on it never see each other's turns and damage its reco
   pane fails after the end, there is no retry: the session is exited with the reason, and
   Resume and send stays. `agent.list` says per agent `takeOver`, `moveToHerdr` and
   `paneViewsSharedWriter` (a move of a shared writer's session opens a second view). Each
-  `session.list` row says `takeOver`: it is live in a terminal, and hage could resume it but for
-  that terminal. It is false for an OpenCode session of your own store: hage cannot resume it.
+  `session.list` row says `takeOver`: it is live in a terminal whose process hage sees, and hage
+  could resume it but for that terminal. It is false for an OpenCode session of your own store
+  (hage cannot resume it), and for a pane row until hage sees its agent's process. Each row also
+  says `fork`: the agent can fork, and hage could resume the session but for a terminal. It is
+  false for an OpenCode session of your own store, and hage web then offers no **Fork into
+  hage**. A prompt to a session in a terminal is refused with the hand-overs that pass, or
+  *"use its terminal"* when none does.
 - A session hage drives that a process **outside hage's own process tree** also runs is
   **flagged, not stopped**: `secondWriter` on its row names that process, and the panel says
   *"hage drives this session; do not resume it in a terminal"*. hage tells its own agent
@@ -4251,7 +4256,9 @@ in** hage.
   **Focus in Herdr** finds a pane hage opened by its pane id, until `hage web` restarts. Herdr's
   opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
   is needed after a restart and for a pane hage did not open. When that row (or cursor's) is not
-  `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the plugin
+  `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the first
+  prompt stays unsent for this reason (cursor), the panel's unsent-prompt note says so in place of
+  the notice. When the plugin
   is missing or outdated and `XDG_CONFIG_HOME` is not `~/.config`, the row warns in place of the
   reinstall advice: OpenCode then does not read the plugin Herdr installs. A broken plugin keeps
   Herdr's own reason. hage reads that value as a login shell sees it (`$SHELL -lic`, at most 5 s,
@@ -4306,8 +4313,9 @@ in** hage.
   waits the agent's `resume_linger`, and the pane resumes the fork (`--resume <fork id>`), so only
   one process writes at any time.
 - **The panel** says **Runs in a Herdr pane**, with the agent's limits there. While the pane runs
-  the agent, the prompt box shows **Take over…** and **Fork into hage…**, and so does the
-  Conversation tab, beside the line that says hage does not drive it; once its process ends,
+  the agent, the prompt box shows **Take over…** once hage sees the agent's process, and **Fork
+  into hage…**; neither shows for an OpenCode session of your own store. The Conversation tab
+  shows the same buttons, beside the line that says hage does not drive it; once its process ends,
   **Resume and send**.
 - **The pane hage runs in is not lent.** `hage daemon` and `hage web` drop `HERDR_ENV`,
   `HERDR_PANE_ID`, `HERDR_TAB_ID` and `HERDR_WORKSPACE_ID` when they start, so no agent they start
