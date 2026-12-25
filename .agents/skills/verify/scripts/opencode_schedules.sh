@@ -367,6 +367,31 @@ sys.exit(1)
     timeout 90 node "$HERE/conversation_shot.mjs" "$PORT" "$SID" "$HV_ROOT/conv-profile" "$HV_OCS_SHOT/S3d" > "$OUT/S3d-shot.txt" 2>&1
     say "S3d page fact: the Conversation tab's fire cards (from scheduled): $(grep -c "(from scheduled)" "$HV_OCS_SHOT/S3d.rows.txt" 2>/dev/null || echo 0) (rows in $HV_OCS_SHOT/S3d.rows.txt)"
   fi
+  # S3e (#1157): a prompt sent as soon as the next fire's turn ends, before a sweep tells
+  # the fire. The replay shows that fire before the prompt, as the store has them.
+  BEFORE=$(fire_count "$AID")
+  fire_idle() {
+    [[ "$(sqlite3 -readonly "$HDB" "select count(*) from session_message where session_id = '$AID' and type = 'idle' and seq > (select max(seq) from session_message where session_id = '$AID' and id like 'msg_aut_%')")" -ge 1 ]]
+  }
+  if wait_for '[[ "$(fire_count "$AID")" -gt "$BEFORE" ]]' 75 > /dev/null \
+    && wait_for 'fire_idle' 30 > /dev/null; then
+    FIRES_BEFORE=$(fire_count "$AID")
+    turn S3e "$SID" "S3e after the fire"
+    fire_first() {
+      "$VH" hage watch "$SID" --no-follow > "$OUT/S3e-watch.txt" 2>&1
+      python3 -I -c '
+import sys
+lines = open(sys.argv[1], errors="replace").read().splitlines()
+at = next((i for i, l in enumerate(lines) if "S3e after the fire" in l), None)
+sys.exit(0 if at is not None and sum("(scheduled)" in l for l in lines[:at]) >= int(sys.argv[2]) else 1)
+' "$OUT/S3e-watch.txt" "$FIRES_BEFORE"
+    }
+    wait_for 'fire_first' 15 > /dev/null
+    DETAIL="fires in the store before the prompt: $FIRES_BEFORE; replay lines: $(grep -E "\(scheduled\)|S3e after the fire" "$OUT/S3e-watch.txt" | cut -c1-60 | tr '\n' '|')"
+    check S3e "a fire that ended just before a prompt shows before the prompt's turn" 'fire_first'
+  else
+    skip S3e "no new fire with its idle message in 105s"
+  fi
 else
   say "S3 fact: NO automation fire arrived in ${FIRE_WAIT}s while only hage's OpenCode runs (acp ${S3_ACP:-gone}); S3 is skipped, not failed"
   echo "no fire in ${FIRE_WAIT}s; acp ${S3_ACP:-gone}" > "$OUT/S3-no-fire.txt"
