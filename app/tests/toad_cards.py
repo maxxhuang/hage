@@ -76,6 +76,8 @@ def agent(fixture: Path, log: Path) -> None:
             update(
                 {"sessionUpdate": "agent_message_chunk", "content": note}, {"hage": {"live": True}}
             )
+        for body in data.get("live", []):
+            update(body)
 
     for line in sys.stdin:
         message = json.loads(line)
