@@ -8407,9 +8407,9 @@ class Daemon:
         if live is None and row.runs_in == "pane":
             raise OperationUnavailable(f"session {row.session_id} runs in a Herdr pane: Focus it")
         if self._in_terminal(row):
+            advice = await asyncio.to_thread(self._hand_over_advice, row)
             raise OperationUnavailable(
-                f"session {row.session_id} runs in a terminal hage does not drive: Take over"
-                " to watch it"
+                f"session {row.session_id} runs in a terminal hage does not drive" + advice
             )
         if live is None and not self.journal.exists(row.session_id):
             raise OperationUnavailable(f"session {row.session_id} is not live")
