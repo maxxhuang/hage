@@ -236,6 +236,13 @@ class Plugin:
         }
         return (await self.wire()).send("permission.asked", payload)
 
+    async def question(self, session: str = SESSION) -> asyncio.Future:
+        payload = {**self.who(session), "callKey": FORM, "questions": [{"question": "Pick one"}]}
+        return (await self.wire()).send("form.created", payload)
+
+    async def cancel_question(self, session: str = SESSION) -> asyncio.Future:
+        return (await self.wire()).send("form.cancelled", {**self.who(session), "callKey": FORM})
+
     async def __aenter__(self) -> Plugin:
         return self
 

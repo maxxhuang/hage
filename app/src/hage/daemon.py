@@ -202,6 +202,9 @@ ENDED_TURNS_KEPT = 4096
 TRAIL_STEPS = 3
 # omp's extension says hello during `session/new`, before hage has the agent's session id.
 BIND_WAIT = 15.0
+# How long a hold's drop waits for hook reads and hold registrations in flight; a busy
+# service may always have one in flight.
+SETTLE_WAIT = 1.0
 # A hand-over waits this long for the terminal's process to exit after a SIGTERM, then asks
 # the person before a SIGKILL (#156). Measured exits: claude 2.1 s, omp, pi and agy < 0.25 s.
 END_WAIT = 10.0
@@ -1668,6 +1671,7 @@ class Daemon:
             driving=lambda session_id: session_id in self.live,
             session_for_hook=self._session_for_hook,
             agent_pid_seen=self._agent_pid_seen,
+            watch_asker=self._watch_asker,
             stream=self._ask_stream,
         )
         store.observe = self.extensions.notify
@@ -2009,6 +2013,11 @@ class Daemon:
                 with contextlib.suppress(UnknownSession):
                     agent_type = self.store.get(session_id).agent_type
                     self.asks.process_gone(session_id, agent_type, pid)
+        self.asks.asker_gone(pid)
+
+    def _watch_asker(self, pid: int) -> None:
+        if self.exits is not None:
+            self.exits.watch(pid)
 
     def _agent_pid_seen(self, session_id: str, pid: int) -> None:
         if session_id not in self.live_pids:
@@ -3851,10 +3860,12 @@ class Daemon:
                 waiting.set_result(None)
 
     async def _until_settled(self, agent_type: str, session_id: str) -> None:
-        while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
-            waiting = asyncio.get_running_loop().create_future()
-            self._settle_waits.append(waiting)
-            await waiting
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(SETTLE_WAIT):
+                while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
+                    waiting = asyncio.get_running_loop().create_future()
+                    self._settle_waits.append(waiting)
+                    await waiting
 
     async def _until_bound(self, agent_type: str, agent_session_id: str | None) -> None:
         """Wait while hage starts a session whose agent id it does not know yet, so the hello

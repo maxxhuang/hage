@@ -204,7 +204,8 @@ the channel of a live delivery into an omp or pi session that hage does not driv
 (`agent_end`) tell the daemon when a foreign session's turn ends, so `turn.ended` comes at
 once and not at the next sweep. When the omp, pi or OpenCode process that holds a session ends,
 the asks it made end; another process that holds the same session (omp resumed in two terminals)
-keeps its own asks open. An omp or
+keeps its own asks open. An ask also ends when the process that asked ends, also when no
+session names that process (the private server of a standalone OpenCode TUI). An omp or
 pi process keeps the extension it loaded at its start: after an upgrade, restart it to get the
 new one. While the file is old, `hage doctor` says "hage extension out of date; reinstall" on
 the check `omp-channel` or `pi-channel`; while a running process has the old one loaded, that
