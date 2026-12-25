@@ -6,7 +6,7 @@
 .ctx .ctabs button.on{color:var(--tint);border-bottom-color:var(--tint);font-weight:600}
 .ctx .ctabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 45%,transparent);outline-offset:-3px}
 .ctx .bar:has(.ctabs){padding-bottom:0;border-bottom:.5px solid var(--rule)}
-.ctx .bar .ctabs{padding:0;margin-left:-10px;border-bottom:0}
+.ctx .bar .ctabs{padding:0;margin-left:-10px;border-bottom:0;flex:0 1 auto;flex-wrap:wrap}
 .ctx .cbody.conv-head{flex:0 1 auto;padding-top:6px;overflow:auto}
 /* a long ask scrolls in the head, and its answers stay in sight at the head's foot on a short screen */
 .conv-head .ask pre.verbatim{max-height:min(16vh,7.5em);overflow:auto}

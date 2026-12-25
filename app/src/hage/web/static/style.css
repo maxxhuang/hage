@@ -461,7 +461,7 @@ img.agicon{width:15px;height:15px;flex:none}
 .conv-count.zero{color:var(--ink-faint);background:var(--sink)}
 .ctx .bar .x{font-size:14px;padding:2px 8px}
 .ctx .cbody{overflow:auto;padding:0 14px 10px;min-height:0}
-.ctx .ch{padding-top:2px}
+.ctx .ch{padding-top:2px;flex-wrap:wrap}
 .ctx .cbody > .filing:first-of-type{margin-top:6px}
 .ctx .cbody > dl.facts{margin-top:12px;padding-top:9px;border-top:.5px solid var(--rule-soft)}
 
@@ -762,7 +762,7 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 
 /* ---- Three panes: a sidebar, the list, and an inspector that slides in from the right ---- */
 :root[data-layout="panes"]{--side:276px;--panel-room:calc(100vw - var(--side) - var(--xside-w,0px) - 320px)}
-:root[data-layout="panes"] #root{margin-left:var(--side);margin-right:var(--ctx-room,0px)}
+:root[data-layout="panes"] #root{margin-left:var(--side);margin-right:calc(var(--ctx-room,0px) + var(--xside-w,0px))}
 :root[data-layout="panes"] .side{position:fixed;z-index:70;left:0;top:0;bottom:0;width:var(--side);overflow:auto;
   padding:18px 12px 32px;display:flex;flex-direction:column;gap:6px;
   background:color-mix(in srgb,var(--sink) 72%,transparent);-webkit-backdrop-filter:blur(40px) saturate(170%);
