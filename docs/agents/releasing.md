@@ -57,6 +57,28 @@ link to the commits since the last tag. `hage update` moves only to a higher fin
 Never delete a release or move a pushed tag. Yank the version on PyPI (the update notice skips
 yanked versions), then ship a patch release.
 
+## The release smoke test
+
+After a release is on GitHub and PyPI, run the **Release smoke** workflow
+(`.github/workflows/release-smoke.yml`) by hand. On a clean `macos-latest` and `ubuntu-latest`
+runner it:
+
+1. Installs hage with the one-line `install.sh` (input `install-version`: empty takes the latest
+   release, `X.Y.Z` takes the fixed URL of that release).
+2. Checks `hage --version` (`(release)`) and `hage doctor`.
+3. Runs the daemon and `hage web` under launchd (`hage daemon install`, `hage web install`) or two
+   systemd user units.
+4. Drives a session through the fake codex (`app/tests/fake_codex.py`).
+
+With the input `update`, it also needs a release on PyPI that is newer than the installed one. It
+checks `hage update --check` (exit 1), the update notice in `hage doctor`, the CLI and `hage web`,
+then runs `hage update --yes` while the session is busy. It checks the new version, a new daemon
+PID under the supervisor, and an answer from the same session.
+
+To prove an update, install the older release: for example `install-version: 0.1.0` and
+`update: true` after `0.1.1` is on PyPI. The workflow cannot prove a real agent session: the
+driven session uses the fake codex, with no agent login.
+
 ## One-time setup
 
 - GitHub environment `release`, with Max as a required reviewer, and a PyPI trusted publisher for
