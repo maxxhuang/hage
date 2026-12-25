@@ -239,7 +239,8 @@ SERVE_PID=$!
 record_tree "$SERVE_PID"
 wait_for "grep -q listening '$HV_ROOT/oc-serve.out'" "$WAIT" || setup_fail "opencode serve did not start; see $HV_ROOT/oc-serve.out"
 record_tree "$SERVE_PID"
-api() { curl -s -m 60 -u "opencode:$SERVE_PW" -X POST -H 'content-type: application/json' -d "$2" "http://127.0.0.1:$SERVE_PORT$1" < /dev/null; }
+# curl reads the password from a config on stdin, so it is not on curl's argv.
+api() { curl -s -m 60 -K - -X POST -H 'content-type: application/json' -d "$2" "http://127.0.0.1:$SERVE_PORT$1" <<< "user = \"opencode:$SERVE_PW\""; }
 SID=$(api /api/session '{"title":"person-skill"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])' 2>/dev/null)
 [[ -n "$SID" ]] || setup_fail "the private server made no session"
 api "/api/session/$SID/prompt" '{"text":"/probe-skill say hello","skills":[{"id":"probe-skill","mention":{"start":0,"end":12,"text":"/probe-skill"}}]}' > "$OUT/B-prompt.json"
