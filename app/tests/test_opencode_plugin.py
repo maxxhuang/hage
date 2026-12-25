@@ -35,6 +35,7 @@ from opencode_wire import (
     shown,
     until,
 )
+from waits import stays
 
 from hage.cli import RemoteError
 from hage.extensions.opencode import hook as opencode_hook
@@ -186,11 +187,18 @@ async def server(plugin: Path, env: dict[str, str], *args: str, instances: int =
 
 
 class Recorder:
-    def __init__(self, path: Path, standing: str | None = "hage standing text") -> None:
+    def __init__(
+        self,
+        path: Path,
+        standing: str | None = "hage standing text",
+        declines: tuple[str, ...] = (),
+    ) -> None:
         self.path = path
         self.standing = standing
+        self.declines = declines
         self.requests: list[dict] = []
         self.connections = 0
+        self.closed = 0
         self._server: asyncio.AbstractServer | None = None
 
     async def __aenter__(self) -> Recorder:
@@ -203,6 +211,12 @@ class Recorder:
 
     async def _serve(self, reader, writer) -> None:
         self.connections += 1
+        try:
+            await self._read(reader, writer)
+        finally:
+            self.closed += 1
+
+    async def _read(self, reader, writer) -> None:
         while text := await reader.readline():
             message = json.loads(text)
             self.requests.append(message)
@@ -212,6 +226,10 @@ class Recorder:
                 reply = {"stdout": {"text": self.standing}}
             elif message["method"] == "hook.standing":
                 reply = {"stdout": None}
+            elif (params.get("payload") or {}).get("callKey") in self.declines and params.get(
+                "event"
+            ) == "permission.asked":
+                reply = {"stdout": None, "declined": "a hage prompt is open"}
             elif params.get("event") not in ("session.execution.started", "permission.asked"):
                 reply = {"stdout": None}
             if reply is not None:
@@ -253,19 +271,21 @@ async def test_the_plugin_finds_the_store_the_way_hage_does(plugin, server_env, 
         assert said == (member_path(expected, SESSION) if expected else "")
 
 
-async def test_a_server_hage_started_steps_aside_except_the_shared_service(plugin, server_env):
+@pytest.mark.parametrize(
+    "env, argv, kind",
+    [
+        ({"HAGE_STARTED": "1"}, ["bun", "x", "serve", "--service"], "service"),
+        ({}, ["bun", "x", "serve", "--service"], "service"),
+        ({"HAGE_STARTED": "1"}, ["bun", "x", "serve", "--stdio"], "driven"),
+        ({}, ["bun", "x", "serve", "--stdio"], "private"),
+        ({}, ["bun", "x", "acp"], "private"),
+    ],
+)
+async def test_the_server_kind_is_the_shared_service_a_server_hage_drives_or_a_private_one(
+    plugin, server_env, env, argv, kind
+):
     async with server(plugin, server_env, instances=0) as host:
-        step = "stepsAside"
-        assert (
-            await host.pure(step, {"HAGE_STARTED": "1"}, ["bun", "x", "serve", "--stdio"]) is True
-        )
-        assert (
-            await host.pure(step, {"HAGE_STARTED": "1"}, ["bun", "x", "serve", "--service"])
-            is False
-        )
-        assert await host.pure(step, {}, ["bun", "x", "acp"]) is False
-        assert await host.pure("serverKind", ["bun", "serve", "--service"]) == "service"
-        assert await host.pure("serverKind", ["bun", "serve", "--stdio"]) == "private"
+        assert await host.pure("serverKind", env, argv) == kind
 
 
 async def test_only_a_humans_once_or_reject_reaches_opencode(plugin, server_env):
@@ -281,18 +301,42 @@ async def test_only_a_humans_once_or_reject_reaches_opencode(plugin, server_env)
             assert await host.pure("replyFor", stdout) == expected
 
 
-async def test_in_a_server_hage_started_the_plugin_sends_nothing_and_adds_no_text(
+async def test_in_a_server_hage_started_the_plugin_sends_only_its_asks_and_adds_no_text(
     paths, plugin, server_env
 ):
     async with Recorder(paths.socket) as daemon:
         async with server(plugin, {**server_env, "HAGE_STARTED": "1"}) as host:
             await host.session(SESSION)
             await host.emit("session.execution.started", {"sessionID": SESSION})
+            await host.emit("form.created", form())
             await host.emit("permission.asked", asked())
+            await until(lambda: _async(len(daemon.requests) == 1))
+            await host.emit("session.execution.succeeded", {"sessionID": SESSION})
             system = [{"text": "OpenCode's prompt"}]
             assert await host.context(SESSION, system) == system
+            await stays(lambda: len(daemon.requests) == 1 and daemon.connections == 1)
+            [ask] = daemon.events()
+            assert ask["event"] == "permission.asked"
+            assert (ask["payload"]["server"], ask["payload"]["callKey"]) == ("driven", REQUEST)
             assert host.errors == []
-        assert (daemon.connections, daemon.requests) == (0, [])
+
+
+async def test_a_declined_driven_ask_is_forgotten_and_sends_no_end(paths, plugin, server_env):
+    held = "per_2a3c26914001HeldHeldHeldHeld"
+    async with Recorder(paths.socket, declines=(REQUEST,)) as daemon:
+        async with server(plugin, {**server_env, "HAGE_STARTED": "1"}) as host:
+            await host.session(SESSION)
+            await host.emit("permission.asked", asked())
+            await host.emit("permission.asked", asked(request=held))
+            await until(lambda: _async(len(daemon.events("permission.asked")) == 2))
+            await until(lambda: _async(daemon.closed == 1))
+            await host.emit("permission.replied", replied())
+            await host.emit("permission.replied", replied(request=held))
+            await until(lambda: _async(len(daemon.events("permission.replied")) == 1))
+            await stays(lambda: len(daemon.events("permission.replied")) == 1)
+            [end] = daemon.events("permission.replied")
+            assert (end["payload"]["callKey"], end["payload"]["server"]) == (held, "driven")
+            assert host.errors == []
 
 
 async def test_in_the_shared_service_the_plugin_reports_whatever_the_environment_says(
@@ -535,7 +579,7 @@ async def test_a_turn_whose_connection_fails_to_end_leaves_no_unhandled_rejectio
             await host.send(cmd="fail", end=True)
             await host.emit("session.execution.succeeded", {"sessionID": SESSION})
             await host.line("ended", True)
-            await host.pure("serverKind", [])
+            await host.pure("serverKind", {}, [])
             assert [line for line in host.lines if "unhandled" in line] == []
             assert host.errors == []
             assert host.process.returncode is None
@@ -662,7 +706,7 @@ async def test_with_no_daemon_nothing_is_sent_nothing_is_added_and_nothing_throw
         await host.emit("session.execution.succeeded", {"sessionID": SESSION})
         system = [{"text": "OpenCode's prompt"}]
         assert await host.context(SESSION, system) == system
-        assert await host.pure("serverKind", []) == "private"
+        assert await host.pure("serverKind", {}, []) == "private"
         assert host.errors == []
 
 
@@ -688,7 +732,7 @@ async def test_broken_input_and_failing_calls_never_throw_out_of_the_plugin(
         await host.emit("permission.replied", replied())
         await none_pending(paths)
         assert [line for line in host.lines if "reply" in line] == []
-        assert await host.pure("serverKind", []) == "private"
+        assert await host.pure("serverKind", {}, []) == "private"
         assert host.errors == []
 
 
