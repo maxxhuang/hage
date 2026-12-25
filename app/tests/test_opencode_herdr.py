@@ -449,8 +449,9 @@ def test_two_callers_at_once_start_one_login_shell(login_shell):
 
 
 def test_two_callers_at_once_share_one_login_shell_that_did_not_answer(login_shell, monkeypatch):
-    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 0.5)
-    runs = login_shell("sleep 5")
+    # Long enough that the second caller is waiting before the first read ends, under load too.
+    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 2.0)
+    runs = login_shell("sleep 10")
     both = threading.Barrier(2)
 
     def ask(_):

@@ -1126,7 +1126,7 @@ def login_shell_config_home() -> str | None:
     """`XDG_CONFIG_HOME` as a login shell sees it ("" when unset), which a pane's OpenCode reads,
     not hage's own. None: the shell did not answer, and the next call asks again; a found value
     is kept for the life of the process. One shell runs at a time, and a caller that waited for
-    it takes its answer."""
+    it takes its answer, a failed one too."""
     global _shell_config_home, _shell_reads
     before = _shell_reads
     with _shell_lock:
