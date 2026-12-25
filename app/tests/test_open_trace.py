@@ -412,9 +412,8 @@ def test_the_toad_app_marks_when_its_prompt_takes_the_first_key(tmp_path):
     assert [x["mark"] for x in lines] == ["appStart", "keyTaken"]
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
-def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
+def replay_real_toad(tmp_path, extra_env=None):
+    """One replay in the real Toad app; returns its completed process and its trace directory."""
     directory = tmp_path / "trace"
     fixture = tmp_path / "replay.json"
     reply = {
@@ -437,6 +436,7 @@ def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
         "HAGE_TRACE_OPEN": "0123456789ab",
         # A loaded machine can take more than the script's default 30 s for one wait.
         "TOAD_CARDS_WAIT": "120",
+        **(extra_env or {}),
     }
     out = subprocess.run(
         [toads_python(), str(HERE / "toad_cards.py"), "replay", str(fixture), str(work)],
@@ -446,6 +446,13 @@ def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
         timeout=300,
     )
     assert out.returncode == 0, out.stderr[-3000:]
+    return out, directory
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
+def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
+    out, directory = replay_real_toad(tmp_path)
     lines = [
         json.loads(x) for x in (directory / "marks/0123456789ab.jsonl").read_text().splitlines()
     ]
@@ -454,7 +461,15 @@ def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
     assert set(at) == {*APP, "keyTaken"}, out.stdout[-1000:]
     assert at["appStart"] <= at["appImports"] <= at["appPaint"] <= at["firstPainted"]
     assert at["firstPainted"] <= at["told"] <= at["lastPainted"]
-    # Not asserted: told <= keyTaken. Keys reach the prompt before the first-paint refresh.
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
+def test_a_real_toad_tells_the_page_ready_only_after_its_first_paint(tmp_path):
+    # A delayed refresh callback makes a page signal sent too early visible.
+    out, _ = replay_real_toad(tmp_path, {"TOAD_INVOKE_DELAY": "0.3"})
+    report = json.loads(out.stdout.splitlines()[-1])
+    assert report["readyFirstPaints"] == 1, out.stdout[-1000:]
 
 
 async def test_an_untraced_proxy_writes_no_marks(paths):
