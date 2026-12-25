@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
+from waits import until
 
 from hage import hook_shim
 from hage.cli import RemoteError
@@ -1029,13 +1030,13 @@ def test_the_shim_never_answers_on_garbage(tmp_path) -> None:
     assert done.returncode == 0 and done.stdout == ""
 
 
+async def _pending_ask(paths: Paths) -> dict | None:
+    asks = (await call(paths, "ask.pending"))["asks"]
+    return asks[0] if asks else None
+
+
 async def _wait_for_ask(paths: Paths) -> dict:
-    for _ in range(400):
-        asks = (await call(paths, "ask.pending"))["asks"]
-        if asks:
-            return asks[0]
-        await asyncio.sleep(0.01)
-    raise AssertionError("no ask ever appeared")
+    return await until(lambda: _pending_ask(paths), seconds=30, what="an ask")
 
 
 async def _wait_until_closed(paths: Paths, ask: dict) -> None:

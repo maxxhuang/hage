@@ -447,21 +447,34 @@ def _signal(app, url):
         app.open_url(url, new_tab=False)
 
 
-def _told(target):
+def _send_page(target, url):
+    # The page is told ready only after the first replayed paint.
+    if url == "#hage:ready" and target.__dict__.get("_hage_first_paint"):
+        target._hage_ready_waiting = True
+        return
+    _signal(target.app, url)
+    if _TRACE.on and url == "#hage:ready":
+        _told_now(target)
+
+
+def _told_now(target):
     _TRACE.mark("told")
     target.call_after_refresh(_TRACE.mark, "lastPainted")
+
+
+def _first_painted(target):
+    _TRACE.mark("firstPainted")
+    target._hage_first_paint = False
+    if target.__dict__.pop("_hage_ready_waiting", False):
+        _send_page(target, "#hage:ready")
 
 
 def _tell_page(target, url, now=False):
     if now:
         # Queued messages come before a call_later, and a fill's messages are already queued.
-        _signal(target.app, url)
-        if _TRACE.on and url == "#hage:ready":
-            _told(target)
+        _send_page(target, url)
         return
-    target.call_later(_signal, target.app, url)
-    if _TRACE.on and url == "#hage:ready":
-        target.call_later(_told, target)
+    target.call_later(_send_page, target, url)
 
 
 def _meta_marks(module):
@@ -854,8 +867,8 @@ def _replay_batch(module):
             return await dispatch(self, message)
         if replay:
             hold.hold()
-            if _TRACE.wants("firstPainted"):
-                self.call_after_refresh(_TRACE.mark, "firstPainted")
+            if not self.__dict__.get("_hage_first_paint"):
+                self._hage_first_paint = self.call_after_refresh(_first_painted, self)
         try:
             result = await dispatch(self, message)
         except BaseException:

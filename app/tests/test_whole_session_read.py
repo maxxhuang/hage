@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import subprocess
 import threading
 import time
@@ -13,7 +14,7 @@ from conftest import call, running_daemon
 from test_activity_rpc import Model, ended_session
 
 from hage.cli import _estimate_text
-from hage.client import RemoteError
+from hage.client import Client, RemoteError
 from hage.history import ROUGH, estimate
 from hage.inference import REQUEST_SYSTEM, ClaudeCliDriver, Inference
 from hage.paths import Paths
@@ -90,7 +91,7 @@ def test_the_cli_says_an_unknown_cost_is_unknown():
     assert _estimate_text(est) == "≈ 2 calls, cost unknown, ≈ 9 s"
 
 
-async def test_the_estimate_is_counted_without_a_model_call(paths: Paths, tmp_path):
+async def test_the_estimate_is_counted_and_only_the_shown_entry_is_inferred(paths: Paths, tmp_path):
     adapter, _ = ended_session(tmp_path, turns=5)
     model = MeteredModel()
     async with running_daemon(paths, adapter, inference=Inference(model)) as d:
@@ -99,7 +100,10 @@ async def test_the_estimate_is_counted_without_a_model_call(paths: Paths, tmp_pa
         whole = got["wholeSession"]
         assert whole["read"] is None
         assert (whole["estimate"]["calls"], whole["estimate"]["rough"]) == (10, True)
-        assert model.calls == []
+        await d.history.drain()
+        # The shown entry is inferred on read: its Request and its end line, no older entry.
+        assert len(model.calls) == 2
+        assert model.calls[0][1] == "user: ask 4"
 
 
 async def test_a_whole_session_read_infers_every_entry_and_measures_its_calls(
@@ -301,22 +305,35 @@ async def hage_all(paths: Paths, session_id: str, *more: str) -> int:
     return await _main(["--home", str(paths.home), "activity", session_id, "--all", *more])
 
 
+@pytest.mark.parametrize("shown_first", [False, True], ids=["unforced", "shown-entry-first"])
 async def test_hage_activity_all_reads_after_a_yes_and_prints_every_entry(
     paths: Paths,
     tmp_path,
     capsys,
     monkeypatch,
+    shown_first: bool,
 ):
     monkeypatch.setattr("hage.cli._POLL", 0.01)
     monkeypatch.setattr("builtins.input", lambda prompt="": "y")
     adapter, _ = ended_session(tmp_path, turns=5)
     model = MeteredModel()
     async with running_daemon(paths, adapter, inference=Inference(model)) as d:
+        real_call = Client.call
+
+        async def call_after_shown(self, method, params=None, on_notification=None):
+            if shown_first and method == "session.activity.read":
+                await d.history.drain()
+            return await real_call(self, method, params, on_notification)
+
+        monkeypatch.setattr(Client, "call", call_after_shown)
         session_id = await sid(paths, d)
         assert await hage_all(paths, session_id) == 0
         out, err = capsys.readouterr()
         assert "≈ 10 calls" in err and "API-equivalent" in err and "(rough)" in err
-        assert "Read 5 of 5" in err
+        progress = re.search(r"Read (\d+) of (\d+)", err)
+        # The bulk read covers the entries still without text: 4 when the shown one came first.
+        expected = {"4"} if shown_first else {"4", "5"}
+        assert progress and progress[1] == progress[2] and progress[2] in expected, err
         assert out.count("line (inferred): line") == 5
         assert "older entr" not in out
         assert len(model.calls) == 10
