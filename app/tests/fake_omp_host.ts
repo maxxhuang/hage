@@ -33,6 +33,8 @@ const ctx = {
 const extension = await import(process.argv[2]);
 extension.default(pi);
 
+// FAKE_OMP_EVENT_DELAY_MS delays each stdin event: a race check for the test's ordering.
+const eventDelay = Number(process.env.FAKE_OMP_EVENT_DELAY_MS || 0);
 let buffer = "";
 for await (const chunk of Bun.stdin.stream()) {
   buffer += new TextDecoder().decode(chunk);
@@ -40,6 +42,7 @@ for await (const chunk of Bun.stdin.stream()) {
   while ((at = buffer.indexOf("\n")) >= 0) {
     const { event, data } = JSON.parse(buffer.slice(0, at));
     buffer = buffer.slice(at + 1);
+    if (eventDelay) await Bun.sleep(eventDelay);
     if (event === "busy") idle = !data.busy;
     if (event === "editor") editor = data.text;
     if (event === "tools") {

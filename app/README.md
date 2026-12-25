@@ -619,10 +619,13 @@ leaves the plist as it is.
 - When the daemon takes the connection of `hage daemon stop` but does not answer it within about
   1 s, the command changes nothing: it sends no signal, writes no `daemon.stopped` and leaves the
   job loaded. It says that the daemon does not answer, names `lsof -t <home>/daemon.lock` to find
-  the daemon's pid for a `kill`, and exits 1.
+  the daemon's pid for a `kill` (and, under launchd for the default home only, the `launchctl
+  kickstart -k` command), and exits 1.
 - When the daemon takes the connection of `hage daemon start|stop|restart` or `hage web
   start|stop|restart` but does not answer the caller check within 10 s, the command is refused: it
-  changes nothing, says that the daemon does not answer the caller check, and exits 1.
+  changes nothing, says that the daemon does not answer the caller check, names `lsof -t
+  <home>/daemon.lock` to find its pid for a `kill` (and, under launchd for the default home only,
+  the `launchctl kickstart -k` command that restarts it), and exits 1.
 - `hage daemon stop` also writes `daemon.stopped` in the home. While that file exists, no command
   starts the daemon, and a command says: "the daemon was stopped with `hage daemon stop`; run
   `hage daemon start`". A hook does not start it either. `hage web` serves the page and says so.

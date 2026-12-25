@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -1138,15 +1140,23 @@ async def test_a_wake_keeps_the_one_writer_rule(paths, adapter):
     from hage.adapters.base import ProcessHandle
 
     probe(paths)
+    outside = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     handles: list = []
-    async with running_daemon(paths, adapter, scan=lambda: handles) as daemon:
-        sid = await _driven(paths, daemon)
-        await call(paths, "session.stop", {"sessionId": sid})
-        adapter.processes[4242] = Discovered(
-            agent_session_id="agent-1", path="/t/a.jsonl", cwd="/tmp", last_activity_at=time.time()
-        )
-        handles.append(ProcessHandle(pid=4242, argv=("fake",)))
-        woken = await call(paths, "ext.probe.prompt", {"id": sid, "wake": True})
+    try:
+        async with running_daemon(paths, adapter, scan=lambda: handles) as daemon:
+            sid = await _driven(paths, daemon)
+            await call(paths, "session.stop", {"sessionId": sid})
+            adapter.processes[outside.pid] = Discovered(
+                agent_session_id="agent-1",
+                path="/t/a.jsonl",
+                cwd="/tmp",
+                last_activity_at=time.time(),
+            )
+            handles.append(ProcessHandle(pid=outside.pid, argv=("fake",)))
+            woken = await call(paths, "ext.probe.prompt", {"id": sid, "wake": True})
+    finally:
+        outside.kill()
+        outside.wait()
     assert woken == {"sent": None, "refused": "not-driven", "woke": False, "requestId": None}
     assert adapter.resumed == []
 
