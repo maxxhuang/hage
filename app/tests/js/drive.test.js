@@ -177,6 +177,14 @@ test("the dialog of a hand-over that will be refused says why, names no signal a
   assert.equal(Drive.canHandOver(null), false);
 });
 
+test("the dialog of a refused hand-over points to a fork only where the row offers one", () => {
+  const plan = {pid: null, endsNothing: false, refused: "process 7 writes many sessions, and hage never ends it",
+    mode: "default", modeFrom: "terminal", turnRunning: false, drives: false};
+  const x = row({agent: "opencode", pid: 7, sharedWriter: true});
+  assert.match(Drive.handOverSays(x, "pane", plan).join(" "), /Fork into hage leaves it running/);
+  assert.doesNotMatch(Drive.handOverSays({...x, fork: false}, "pane", plan).join(" "), /Fork/);
+});
+
 test("a move whose pane start is refused says why and disables only the move", () => {
   const x = row({pid: 4242});
   const plan = {pid: 4242, refused: null, paneRefused: "an OpenCode pane has no plan mode",
