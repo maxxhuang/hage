@@ -71,7 +71,8 @@ test("a session hage cannot resume gives the daemon's reason on the tab", () => 
 test("a session live in a terminal offers its hand-over buttons on the tab, not below it", () => {
   const said = Conversation.says({drives: false}, null, "terminal");
   assert.equal(said.handOver, true);
-  assert.match(said.text, /Take it over/);
+  // The buttons say what the row offers: the text offers nothing a row may not have.
+  assert.doesNotMatch(said.text, /Take it over|fork/i);
   assert.doesNotMatch(said.text, /below/);
 });
 
