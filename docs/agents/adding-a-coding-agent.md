@@ -1433,7 +1433,8 @@ answered). Rules for what the hook offers and sends back (#64):
   `HookCall.agent_pid = parent_pid`, so the 2 s pid check sees its exit and ends the
   session's open asks of that pid (the asking pid is `agent_pid`, else an int `pid` in the
   payload; an ask of no known pid ends at any exit of the session, #1113; the daemon also
-  watches the asking pid itself, so its exit ends its asks when no session names it, #1127). If the agent records a dialog decision only in a file the hook never
+  watches the asking pid itself, so its exit ends its asks when no session names it, #1127).
+  If the agent records a dialog decision only in a file the hook never
   sees, give it `dropped(transcript_path, call_id)` → `Ending | None` and `drop_wait` (s; default `None`, it records none): the daemon
   looks for that long before `gone` (claude: the transcript rejection on No / Esc, 1 s, #131).
   If the agent's end for a call can reach the daemon before the ask for it opens (it sends the two
