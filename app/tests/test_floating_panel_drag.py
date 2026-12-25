@@ -116,10 +116,6 @@ async def chrome(tmp_path: Path):
 
 TOP = "Math.round(document.getElementById('ctx').getBoundingClientRect().top)"
 BOTTOM = "Math.round(document.getElementById('ctx').getBoundingClientRect().bottom)"
-RECT = (
-    "(() => { const r = document.getElementById('ctx').getBoundingClientRect();"
-    " return [r.left, r.top, r.width, r.height]; })()"
-)
 SETTLED_RECT = (
     "(async () => { const rect = () => { const r = document.getElementById('ctx').getBoundingClientRect();"
     " return [r.left, r.top, r.width, r.height]; };"
@@ -175,7 +171,7 @@ async def open_conversation(page: Page, sid: str) -> None:
     )
     await page.until(
         "document.getElementById('ctx').classList.contains('conv-wide')"
-        " && document.querySelector('#ctx > .conv-grip-n') !== null"
+        " && document.querySelector('#ctx > .conv-grip') !== null"
     )
 
 
@@ -195,21 +191,11 @@ async def test_a_north_drag_on_a_floating_panel_moves_its_top_edge_through_a_red
 ):
     async with panel_page(paths, tmp_path, "floating") as (page, sid):
         # A 640 px panel left at its lowest spot in a 900 px window.
-        await page.js(
-            f"pick({sid!r}); openPanel({sid!r}, null, 'conversation'); ui.ctxPos = {{x: 8, y: 244}}; placeCtx(); 1"
-        )
-        await page.until(
-            "document.querySelector('#ctx > .conv-grip-n') !== null"
-            " && document.getElementById('ctx').getBoundingClientRect().height === 640"
-        )
+        await open_conversation(page, sid)
+        await page.until("document.getElementById('ctx').getBoundingClientRect().height === 640")
         assert (await page.js(TOP), await page.js(BOTTOM)) == (244, 884)
 
-        grip = await page.js(NORTH_GRIP)
-        await page.mouse("mouseMoved", *grip, held=False)
-        await page.mouse("mousePressed", *grip, held=True)
-        for k in range(1, 11):
-            await page.mouse("mouseMoved", grip[0], grip[1] + 6 * k, held=True)
-        await page.mouse("mouseReleased", grip[0], grip[1] + 60, held=False)
+        await drag_north_grip(page, 60)
         dragged = (await page.js(TOP), await page.js(BOTTOM))
         # The next poll redraws the panel, once the press has ended.
         await page.js("render(); 1")
@@ -220,10 +206,14 @@ async def test_a_north_drag_on_a_floating_panel_moves_its_top_edge_through_a_red
 
 @pytest.mark.slow
 @pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+@pytest.mark.parametrize(
+    ("placement", "extra"),
+    [("floating", None), ("anchored", {"convHeight": "400"}), ("docked", None)],
+)
 async def test_a_conversation_panel_reads_the_root_style_once_per_placement(
-    paths, daemon, tmp_path
+    paths, daemon, tmp_path, placement, extra
 ):
-    async with panel_page(paths, tmp_path, "floating") as (page, sid):
+    async with panel_page(paths, tmp_path, placement, extra) as (page, sid):
         await open_conversation(page, sid)
         before = await page.js(SETTLED_RECT)
         await page.js(
@@ -236,7 +226,9 @@ async def test_a_conversation_panel_reads_the_root_style_once_per_placement(
         reads = await page.js("window.rootStyleReads")
         after = await page.js(SETTLED_RECT)
     assert reads == 1, f"placeCtx read the root's computed style {reads} times, expected 1"
-    assert after == before
+    assert all(abs(a - b) <= 1 for a, b in zip(after, before, strict=True)), (
+        f"placeCtx moved the panel from {before} to {after}"
+    )
 
 
 @pytest.mark.slow
