@@ -69,7 +69,7 @@ fake_agent() {
   mkdir -p "$SMOKE_DIR/bin" "$SMOKE_DIR/work"
   cat >"$SMOKE_DIR/bin/codex" <<EOF
 #!/bin/sh
-export FAKE_CODEX_HOME="$SMOKE_DIR/codex-home"
+export FAKE_CODEX_HOME="$HOME/.codex"
 exec python3 "$GITHUB_WORKSPACE/app/tests/fake_codex.py" "\$@"
 EOF
   chmod +x "$SMOKE_DIR/bin/codex"
