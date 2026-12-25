@@ -5715,8 +5715,8 @@ The page also acts:
     chips come from the agent's model catalog (`agent.models`); **Agent default** sends nothing. The
     model and effort the session last reported start chosen, tagged **last used** (a session on disk
     has none, so it starts on the agent default). The checks show before the choice: the working
-    folder, the conversation on disk and that no process writes it (a forgotten session checks its
-    folder only). A failed check turns the sheet red with its reason and its next step, and Resume is
+    folder, the conversation on disk and that no process writes it (a write to another session of the
+    same store does not count; a forgotten session checks its folder only). A failed check turns the sheet red with its reason and its next step, and Resume is
     off. The red box offers **Check again**; **Adopt this one** for an On disk session that a process
     writes (it joins hage without starting); **Restore only** for a forgotten session (the record comes
     back, the agent does not start). An On disk Resume calls `ext.search.resume {key, model, effort}`;

@@ -781,6 +781,13 @@ class OpencodeAdapter(AgentAdapter):
         row = self._quietly(path, lambda store, session_id, _: store.session(session_id))
         return None if row is None else row.activity_ms / 1000
 
+    def member_busy(self, path: str) -> bool:
+        def busy(store: Store, session_id: str, _: Any) -> bool:
+            top = store.top_level_session(session_id)
+            return top is not None and any(r.id == top.id for r in store.busy_sessions())
+
+        return bool(self._quietly(path, busy))
+
     def enumerate_sessions(self, since: float | None) -> Iterable[Discovered]:
         return self._listed(None if since is None else int(since * 1000), SESSION_LIMIT)
 
