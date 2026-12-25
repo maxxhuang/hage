@@ -127,6 +127,10 @@ names its agent (`--agent <agent>`); the daemon declines a hook call that names 
 agent shows its own dialog. A claude entry written before entries named their agent reads as
 stale, and the daemon rewrites it at its next start.
 
+For omp, pi and OpenCode, `hage hook install` prints the file's path with `(created)`,
+`(rewritten)` or `(already current)`. `hage hook status` names each agent's file `shim`,
+`extension` or `plugin`.
+
 The hook also gives the sessions you start yourself the standing text of hage extensions (for
 example how to use `hage message`; see "Standing text" under "hage extensions"). At session
 start it sends the agent's own session id to the daemon, and the daemon gives the same joined
@@ -1357,7 +1361,7 @@ can and says which (`session.prompt` returns `sent`):
 | omp | **steers** the running turn through hage's extension (`hage hook install --agent omp`); else **interrupts** the turn, then sends |
 | agy | **queued** as the next turn |
 | pi | **queued** as the next turn (pi-acp) |
-| codex | **steers** the running turn (`turn/steer`, in hage's own app-server session) once the turn's id is known; when no turn runs, or its id is not known yet, hage starts a turn, and codex's own queue can hold it behind the running turn |
+| codex | **steers** the running turn (`turn/steer`, in hage's own app-server session) once the turn's id is known; when no turn runs, or its id is not known yet, hage starts a turn, and hage's codex queue can hold it behind the running turn |
 | cursor | **queued** as the next turn (hage holds it; cursor cancels a running turn on a second prompt, so hage never sends one) |
 | opencode | **steers** the running turn (`_session/steering`); a prompt it does not steer is **queued** as the next turn (hage holds it, since OpenCode refuses a second prompt in a turn) |
 
@@ -2725,7 +2729,9 @@ daemon halves changed, the page does not reload.
   that hage starts reads hage's. A server that already runs loads it only at its next start, so
   restart the shared service after the install (`opencode service stop`, then `opencode service
   start`). For a session that hage did not start, it holds a connection while a turn runs
-  (the row is live, and the connection's drop ends it, even by `kill -9`), shows each tool-permission
+  (the row is live, and the connection's drop ends it, even by `kill -9`), so between turns the row
+  reads `unknown`, not live, while its server runs; pi and omp hold one connection per process, so
+  their sessions read `live` between turns. It shows each tool-permission
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
   dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question

@@ -22,7 +22,9 @@ reports when it is known, with a mark when the stated value is applying, held or
 - `models-spawn-picker`: hage web's spawn form offers the catalog in a sheet, a popover and the
   composer, a typed id, and a refresh.
 - `models-live-popover`: the model popover on a session panel's header applies a change, holds it
-  during a turn, and is read only where hage cannot change it. A stopped session's conversation
+  during a turn, and is read only where hage cannot change it. While it is open, its status line
+  follows each poll: the turn line goes when the held change applies and comes when another client
+  holds one (#972). A stopped session's conversation
   slot has a **Model & effort** button that saves a change for the next resume.
 - `models-shown-web`: the panel header's agent icon label, the node icon's tooltip and a fork's
   **Default (parent: X)** show the shown value.

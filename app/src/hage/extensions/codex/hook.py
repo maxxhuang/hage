@@ -352,6 +352,7 @@ def state(home: Path) -> dict[str, Any]:
     return {
         "installed": installed,
         "shim": str(target),
+        "kind": "shim",
         "shimPresent": target.exists(),
         "stale": target.exists() and not shim_current(target),
         "trust": trust,
