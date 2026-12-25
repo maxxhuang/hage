@@ -1908,6 +1908,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   `AgentAdapter.member_busy(path)`). The On disk writer check uses it (concern 34).
   Level 138 adds `ctx.reserved()` to the `hage.side` column's ctx: the room the page keeps for its
   own parts beside the column (see the `hage.side` row).
+  Level 139 adds `SteerResult` and `steer_result_of` to `hage.agent_api`: a steer's answer
+  (`injected`, `refused` or `idle`) and the mapping of a `_session/steering` reply to it.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.

@@ -21,7 +21,7 @@ import os
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from hage.agent_api import (
     Capabilities,
@@ -29,6 +29,7 @@ from hage.agent_api import (
     PermissionGate,
     ReportedModel,
     SpawnedProcess,
+    SteerResult,
     UpdateSink,
     reported_update,
 )
@@ -175,7 +176,7 @@ class CodexSession(SpawnedProcess):
             self.config[key] = value
         self._applied = None
 
-    async def steer(self, text: str) -> Literal["injected", "refused", "idle"]:
+    async def steer(self, text: str) -> SteerResult:
         """Into the running turn, once codex names it. Raises when the session stops or dies
         before the id comes."""
         self._caps.require("prompt")

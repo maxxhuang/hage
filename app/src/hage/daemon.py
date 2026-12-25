@@ -6137,8 +6137,7 @@ class Daemon:
             live.held_prompts -= 1
 
     async def _steer_through_extension(self, session_id: str, text: str) -> SteerResult | None:
-        """`idle`: the agent is idle, so a steer would start a run that ACP never shows.
-        None: no extension answered."""
+        """The extension's answer as a steer result; None when no extension answered."""
         send = self._held_sends.get(session_id)
         if send is None:
             return None

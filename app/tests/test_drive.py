@@ -19,7 +19,7 @@ from conftest import FakeAdapter, FakeAgentSession, call, running_daemon
 from test_turn_index import FileAdapter, calls, ends, said, write
 
 from hage import turns as turn_index
-from hage.adapters.base import Discovered, OperationUnavailable
+from hage.adapters.base import Discovered, OperationUnavailable, SteerResult
 from hage.cli import RemoteError, _print_activity
 from hage.daemon import ClientGone, Daemon, _move_max_hops_settings
 from hage.extensions.pi import hook as pi_hook
@@ -84,13 +84,13 @@ class SteeringSession(InterruptibleSession):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.steers: list[str] = []
-        self.steer_answer: str | None = "injected"
+        self.steer_answer: SteerResult | None = "injected"
 
     @property
     def can_steer(self) -> bool:
         return self.steer_answer is not None
 
-    async def steer(self, text: str) -> str:
+    async def steer(self, text: str) -> SteerResult:
         if self.steer_answer == "injected":
             self.steers.append(text)
         return self.steer_answer
@@ -123,7 +123,7 @@ class SteeringQueueAdapter(SteeringAdapter):
 class RaisingSteerSession(SteeringSession):
     """codex: a steer that waits for the turn id raises when the session stops first."""
 
-    async def steer(self, text: str) -> str:
+    async def steer(self, text: str) -> SteerResult:
         raise OperationUnavailable("the session was stopped")
 
 

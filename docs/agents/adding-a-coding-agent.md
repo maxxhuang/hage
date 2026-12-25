@@ -545,11 +545,12 @@ that explains the member.
     `OpencodeSession`, which steers first over `_session/steering`, as claude). Never leave a plain prompt that can
     fold. **Guarded by `send_during_turn_problems`**: an agent hage can prompt fails without it.
   - A steer over the driver: give the session `can_steer` (from the agent's `initialize`
-    reply) and `async steer(text) -> Literal["injected", "refused", "idle"]` (`SteerResult` in
-    `hage.adapters.base`): `injected` joined the running turn; `refused`, a turn runs and the agent
-    would not take the steer (the daemon then interrupts, or queues, by `send_during_turn`);
-    `idle`, no agent turn runs (the daemon starts the prompt as a new turn). Claude answers
-    `promptRequired` when idle, and any other outcome that is not `injected` is `refused`. A
+    reply) and `async steer(text) -> SteerResult` (the type in `hage.agent_api`): `injected`
+    joined the running turn; `refused`, a turn runs and the agent would not take the steer (the
+    daemon then interrupts, or queues, by `send_during_turn`); `idle`, no agent turn runs (the
+    daemon starts the prompt as a new turn). Map a `_session/steering` reply with
+    `steer_result_of` (`hage.agent_api`), not a copy of it: `injected` is `injected`, `idle` and
+    `promptRequired` are `idle`, any other reply is `refused`. Claude and OpenCode both use it. A
     session is in a turn before the agent names the turn, so `steer` waits for the turn id as
     `cancel` does (`CodexSession`, #1031). A steer that waits for the turn id raises
     `OperationUnavailable` (with the reason) when the session stops or dies first; it never returns
