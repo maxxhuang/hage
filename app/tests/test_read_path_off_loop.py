@@ -3,8 +3,10 @@ message feed run, and by extension reads of sessions, resolve and transcripts (c
 
 from __future__ import annotations
 
+import os
 import threading
 import time
+from typing import Any
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
@@ -20,6 +22,20 @@ from hage import extension_host
 @pytest.fixture(autouse=True)
 def no_builtins(tmp_path, monkeypatch):
     monkeypatch.setattr(extension_host, "BUILTINS", tmp_path / "no-builtins")
+
+
+def _adopt_chat(d) -> Any:
+    """A store-only session of the fake adapter, with no transcript path on record."""
+    d.store.adopt(
+        session_id="s_chat",
+        agent_type="fake",
+        agent_session_id="chat-1",
+        cwd="/w",
+        transcript_path=None,
+        last_activity_at=time.time(),
+        discovered_at=time.time(),
+    )
+    return d.store.get("s_chat")
 
 
 async def test_the_message_feed_looks_for_a_store_only_session_off_the_loop(paths, tmp_path):
@@ -63,15 +79,7 @@ async def test_extension_reads_of_a_store_only_session_look_off_the_loop(paths, 
     ]
     async with running_daemon(paths, adapter) as d:
         sid = "s_chat"
-        d.store.adopt(
-            session_id=sid,
-            agent_type="fake",
-            agent_session_id="chat-1",
-            cwd="/w",
-            transcript_path=None,
-            last_activity_at=time.time(),
-            discovered_at=time.time(),
-        )
+        _adopt_chat(d)
         d._read_paths.clear()
         looks.clear()
         form = await call(paths, "ext.probe.session", {"id": sid})
@@ -97,15 +105,7 @@ async def test_a_restart_finds_the_file_of_each_session_off_the_loop(paths, tmp_
 
     adapter.read_path_for = looking
     async with running_daemon(paths, adapter) as d:
-        d.store.adopt(
-            session_id="s_chat",
-            agent_type="fake",
-            agent_session_id="chat-1",
-            cwd="/w",
-            transcript_path=None,
-            last_activity_at=time.time(),
-            discovered_at=time.time(),
-        )
+        _adopt_chat(d)
     looks.clear()
     async with running_daemon(paths, adapter) as d:
         row = d.store.get("s_chat")
@@ -132,16 +132,7 @@ async def test_a_held_read_path_is_checked_off_the_loop(paths, tmp_path, monkeyp
 
     monkeypatch.setattr(daemon_module, "store_file", checking)
     async with running_daemon(paths, adapter) as d:
-        d.store.adopt(
-            session_id="s_chat",
-            agent_type="fake",
-            agent_session_id="chat-1",
-            cwd="/w",
-            transcript_path=None,
-            last_activity_at=time.time(),
-            discovered_at=time.time(),
-        )
-        row = d.store.get("s_chat")
+        row = _adopt_chat(d)
         await d._warm_read_paths([row])
         checked.clear()
         found = d._read_path(row, look=False)
@@ -155,16 +146,7 @@ async def test_a_warm_forgets_a_held_path_whose_file_is_gone(paths, tmp_path):
     adapter = FakeAdapter()
     adapter.read_path_for = lambda chat: str(store) if store.exists() else None
     async with running_daemon(paths, adapter) as d:
-        d.store.adopt(
-            session_id="s_chat",
-            agent_type="fake",
-            agent_session_id="chat-1",
-            cwd="/w",
-            transcript_path=None,
-            last_activity_at=time.time(),
-            discovered_at=time.time(),
-        )
-        row = d.store.get("s_chat")
+        row = _adopt_chat(d)
         await d._warm_read_paths([row])
         assert d._read_path(row, look=False) == str(store)
         store.unlink()
@@ -178,16 +160,7 @@ async def test_a_sweep_drops_a_held_path_whose_file_is_gone(paths, tmp_path):
     adapter = FakeAdapter()
     adapter.read_path_for = lambda chat: str(store) if store.exists() else None
     async with running_daemon(paths, adapter) as d:
-        d.store.adopt(
-            session_id="s_chat",
-            agent_type="fake",
-            agent_session_id="chat-1",
-            cwd="/w",
-            transcript_path=None,
-            last_activity_at=time.time(),
-            discovered_at=time.time(),
-        )
-        row = d.store.get("s_chat")
+        row = _adopt_chat(d)
         await d._warm_read_paths([row])
         assert d._held_read_path(row) == (True, str(store))
         store.unlink()
@@ -195,3 +168,24 @@ async def test_a_sweep_drops_a_held_path_whose_file_is_gone(paths, tmp_path):
         assert d._held_read_path(row) == (True, None), (
             "the sweep dropped the path and the look missed"
         )
+
+
+async def test_a_path_renewed_while_its_old_file_is_checked_is_kept(paths, tmp_path, monkeypatch):
+    old, new = tmp_path / "old.db", tmp_path / "new.db"
+    new.write_bytes(b"")
+    real_exists = os.path.exists
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        key = (row.agent_type, row.agent_session_id)
+        d._read_paths[key] = (str(old), time.monotonic())
+
+        def renewed_while_checked(path: str) -> bool:
+            if path == daemon_module.store_file(str(old)):
+                d._read_paths[key] = (str(new), time.monotonic())
+                return False
+            return real_exists(path)
+
+        monkeypatch.setattr(daemon_module.os.path, "exists", renewed_while_checked)
+        await d._forget_gone_read_paths([key])
+        assert d._read_paths[key][0] == str(new)

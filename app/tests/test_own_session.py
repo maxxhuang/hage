@@ -196,13 +196,53 @@ async def test_no_variable_and_no_agent_process_above_finds_no_session(
     assert "no hage session runs this command" in found["why"]
 
 
-async def test_a_ps_that_does_not_answer_refuses_the_caller_instead_of_reading_the_env(
+PS_DID_NOT_ANSWER = "ps did not answer, so hage cannot tell which session runs this command"
+
+
+async def test_a_ps_that_does_not_answer_refuses_describe_and_name_in_an_agent(
+    daemon: Daemon, paths: Paths, monkeypatch, capsys
+):
+    a, b = await _two(paths)
+    monkeypatch.setattr(discovery, "parents", lambda: None)
+    monkeypatch.setenv("FAKE_SESSION_ID", (await _rows(paths))[b]["agentSessionId"])
+    assert await _hage(paths, "describe", "fix the flaky test") != 0
+    assert await _hage(paths, "name", "--self", "flaky-test") != 0
+    assert capsys.readouterr().err.count(PS_DID_NOT_ANSWER) == 2
+    row = (await _rows(paths))[b]
+    assert (row["description"], row["name"]) == (None, None)
+
+
+async def test_a_ps_that_does_not_answer_refuses_a_gated_command_in_an_agent(
+    daemon: Daemon, paths: Paths, monkeypatch
+):
+    a, b = await _two(paths)
+    monkeypatch.setattr(discovery, "parents", lambda: None)
+    env = {"FAKE_SESSION_ID": (await _rows(paths))[b]["agentSessionId"]}
+    with pytest.raises(RemoteError, match=PS_DID_NOT_ANSWER):
+        await call(
+            paths,
+            "session.name",
+            {"sessionId": a, "name": "billing", "env": env, "pid": os.getpid()},
+        )
+
+
+async def test_a_ps_that_does_not_answer_does_not_refuse_a_human_shell(
     daemon: Daemon, paths: Paths, monkeypatch
 ):
     a, _ = await _two(paths)
     monkeypatch.setattr(discovery, "parents", lambda: None)
-    with pytest.raises(RemoteError, match="ps did not answer"):
-        await call(paths, "session.caller", {"pid": os.getpid(), "env": {"HAGE_SESSION_ID": a}})
+    monkeypatch.delenv("FAKE_SESSION_ID", raising=False)
+    assert await _hage(paths, "describe", a, "split the invoice job") == 0
+    assert (await _rows(paths))[a]["description"] == "split the invoice job"
+
+
+async def test_a_ps_that_does_not_answer_names_no_caller_without_an_agent_variable(
+    daemon: Daemon, paths: Paths, monkeypatch
+):
+    a, _ = await _two(paths)
+    monkeypatch.setattr(discovery, "parents", lambda: None)
+    found = await call(paths, "session.caller", {"pid": os.getpid(), "env": {"HAGE_SESSION_ID": a}})
+    assert found["sessionId"] is None
 
 
 async def _mine(daemon: Daemon, paths: Paths) -> tuple[str, str]:
