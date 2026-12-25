@@ -659,6 +659,10 @@ class TurnIndex:
         if self._task:
             await asyncio.gather(self._task, return_exceptions=True)
 
+    def scanning(self, session_id: str) -> bool:
+        lock = self._locks.get(session_id)
+        return lock is not None and lock.locked()
+
     def holds_live(self, session_id: str) -> bool:
         """Live at the last sweep: only the sweep closes its open turn."""
         return session_id in self._was_live

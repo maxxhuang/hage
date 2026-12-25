@@ -197,6 +197,8 @@ OWN_TURN_POLL = 0.25
 # claude runs its Stop hook before it writes the turn's last records (measured, 2.1.316):
 # a turn-end scan reads again until the turn is closed, then the sweep is the backstop.
 TURN_END_WAIT = 10.0
+# How long a prompt waits for a store scan in progress to tell the fires it read (#1157).
+SCAN_WAIT = 1.0
 ENDED_TURNS_KEPT = 4096
 # The end lines on a session row: card G's trail shows three steps at most.
 TRAIL_STEPS = 3
@@ -5895,6 +5897,7 @@ class Daemon:
         only with `wait`."""
         await self._require_capability(row, "prompt")
         self._refuse_prompt(row.agent_type, text)
+        await self._journal_ended_fires(row)
         if self.drain.active:
             self.store.hold_prompt(row.session_id, text, origin)
             return {"sessionId": row.session_id, "sent": "held", "resumed": False}
@@ -5908,6 +5911,7 @@ class Daemon:
             # Convenient, never silent: the caller is told a process was spawned.
             live = await self._resume(row.session_id)
             resumed = True
+            await self._journal_ended_fires(row)
         turn = self._start_turn(live, text, origin)
         reply = {"sessionId": live.session_id, "sent": "started", "resumed": resumed}
         if wait:
@@ -5918,6 +5922,35 @@ class Daemon:
             except Exception as exc:  # noqa: BLE001 - the agent's own failure, told as such
                 raise jsonrpc.RpcError(TURN_FAILED, str(exc)) from exc
         return reply
+
+    async def _journal_ended_fires(self, row: Any) -> None:
+        """A fire the store ended before this prompt goes to the journal before the prompt's
+        turn: the sweep tells it up to a minute late, and a fire journaled after a later turn
+        breaks the journal's transcript order, which a trim and a replay from a compaction
+        read (#1157). A scan in progress tells the fires it read after its read, so the prompt
+        waits a short while for it. The wait ends when a turn starts: the fire then goes after
+        that turn."""
+        live = self.live.get(row.session_id)
+        adapter = self.adapters.get(row.agent_type)
+        if live is None or live.in_turn or adapter is None or adapter.journal_position is None:
+            return
+        deadline = time.monotonic() + SCAN_WAIT
+        while self.turns.scanning(row.session_id) and time.monotonic() < deadline:
+            await asyncio.sleep(OWN_TURN_POLL / 5)
+        if not self.turns.scanning(row.session_id):
+            path = await asyncio.to_thread(self._read_path, row)
+            if path is None:
+                return
+            try:
+                await self.turns.scan(row.session_id, adapter, path, live=True)
+            except FileNotFoundError:
+                return
+            except Exception:
+                log.exception("fires of %s before a prompt", row.session_id)
+                return
+        fires = self._fire_tasks.get(row.session_id)
+        while fires is not None and not fires.done() and not live.in_turn:
+            await asyncio.wait([fires], timeout=OWN_TURN_POLL)
 
     def _refuse_prompt(self, agent_type: str, text: str) -> None:
         refuse = self._adapter_of(agent_type).refuse_prompt
@@ -6271,6 +6304,7 @@ class Daemon:
             woke = True
             start["woken"] = wake_note or f"woken by the extension {extension}"
             row = self.store.get(session_id)
+        await self._journal_ended_fires(row)
         await self._fresh_size(session_id)
         if if_idle and (reason := self._not_idle(live, row, held_prompt_is_idle=True)):
             return _refused(reason, woke)
