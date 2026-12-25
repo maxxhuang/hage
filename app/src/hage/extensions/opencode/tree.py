@@ -89,7 +89,7 @@ class Records:
         if root in {proc.key for proc in procs}:  # a sweep can read its table before an acp starts
             return
         await end_processes(owned, why)
-        after = {proc.key for proc in await asyncio.to_thread(process_table)}
+        after = {proc.key for proc in await asyncio.to_thread(process_table) or ()}
         if after and not any(proc.key in after for proc in owned):
             trees = await self._recorded()
             if trees.pop(root, None) is not None:
@@ -145,6 +145,8 @@ class Tree:
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
         if procs is None:
             procs = await asyncio.to_thread(process_table)
+            if procs is None:
+                return
         if self._root is None and self._acp is not None and self._acp.returncode is None:
             self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
         if self._root is None or self._root.key not in {proc.key for proc in procs}:

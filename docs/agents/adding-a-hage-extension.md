@@ -895,7 +895,7 @@ Add the point to the host first, in its own commit, then build the extension on 
   `ExtensionHook` the parameter `template` (the file it renders) and a `folder` that may be a
   function, read at each use. The built-in `opencode` uses them for its plugin (#1014).
   Level 133 adds the process helpers to `hage.agent_api`: `Proc` and `ProcessKey` (a process by its
-  PID and its start time), `process_table`, `descendants_of`, `still_running`, `end_processes`,
+  PID and its start time), `process_table` (None when `ps` failed), `descendants_of`, `still_running`, `end_processes`,
   `PROCESS_LIST_TIMEOUT` (the seconds a `ps` read may take), and `read_process_record` /
   `write_process_record` for a record of the processes an agent started. It also adds the optional
   `AgentAdapter.member_written_at(path)`: when the session at a member path last wrote. The check

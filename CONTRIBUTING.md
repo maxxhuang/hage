@@ -39,7 +39,7 @@ hage is issue-gated. A pull request is accepted only when all of these are true:
 - Its description refers to the issue as `(#N)`. Do not use a close keyword such as "Fix #N".
 - It has proof that the change works. For CLI and `hage web` behaviour, use the `verify` skill
   (`.agents/skills/verify/`) and attach its output.
-- `just check` passes. The command runs the lint, the tests and the private-data scan.
+- `just check` passes. The command runs the lint, the Python and JS tests and the private-data scan.
 - It changes only what the issue asks. Update `app/README.md` when the change alters behaviour.
 
 The maintainer closes any other pull request with a pointer to this file. To start work on a

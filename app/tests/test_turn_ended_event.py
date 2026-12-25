@@ -16,6 +16,7 @@ from test_drive import until
 from test_extension_daemon import no_builtins, probe, seen  # noqa: F401
 from test_journal_watch import watched
 from test_turn_index import FileAdapter, calls, said, write
+from waits import stays
 
 from hage.adapters import transcripts
 from hage.adapters.base import Discovered, ProcessHandle
@@ -906,7 +907,7 @@ async def test_a_fire_whose_end_is_told_twice_shows_once_in_its_conversation(pat
         await until(lambda: _fire_starts(d, sid), "the fire in the journal")
         (fired,) = (t for t in d.store.turns(sid) if t["source"] == "scheduled")
         d._transcript_turn(sid, "turn.ended", time.time(), {**fired, "final_text": "again"})
-        await asyncio.sleep(0.1)
+        await stays(lambda: len(_fire_starts(d, sid)) <= 1, 0.1, "one fire in the journal")
         await settle(d)
         assert len(_fire_starts(d, sid)) == 1
 
@@ -931,7 +932,7 @@ async def test_a_fire_whose_end_is_told_twice_at_once_shows_once_in_its_conversa
         write(store, stamped(said("next")), chunk("second"), ends())
         held.set_result("end_turn")
         await until(lambda: len(_fire_starts(d, sid)) == 2, "the second fire in the journal")
-        await asyncio.sleep(0.1)
+        await stays(lambda: len(_fire_starts(d, sid)) == 2, 0.1, "two fires in the journal")
         assert [e["update"]["prompt"] for e in _fire_starts(d, sid)] == ["tick", "again"]
 
     await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None), then=tell_twice)
@@ -982,7 +983,7 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
         write(store, stamped(said("next")), chunk("second"), ends())
         write(store, fire("tick", "msg_aut_1"), chunk("ticked"), ends())
         await settle(d)
-        await asyncio.sleep(0.1)
+        await stays(lambda: _fire_starts(d, sid) == [], 0.1, "no fire in the journal")
         assert ("turn.ended", "scheduled") in [
             (n, p["source"]) for n, p in await turn_events(paths, d)
         ]

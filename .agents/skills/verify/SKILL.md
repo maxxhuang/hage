@@ -133,8 +133,9 @@ same.
 
 `down` stops the web PID first. Then it
 stops the daemon PID, with TERM and then KILL after 10 s. It also stops the process whose pid
-`daemon.lock` in the instance's home names, when that process runs this instance's `HAGE_HOME`
-(a daemon that `hage daemon start` made). A daemon stop also ends the agents that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
+`daemon.lock` in the instance's home names (a daemon that `hage daemon start` made). It stops
+each of these pids only while that process runs this instance's `HAGE_HOME`: after a process ends,
+another process can take its pid. `restart-web` does the same check on the web PID. A daemon stop also ends the agents that it drives. `down` fails, and kills nothing, if any process still holds the lock or still
 has this instance's `HAGE_HOME`. It names those processes. Read each one, then stop it by its
 exact PID. `down` then removes `$HV_ROOT` and keeps the evidence folder. Run `down` after every
 failed attempt too.
@@ -175,8 +176,8 @@ failed attempt too.
   instance listens on it, because 49374 is in the ephemeral range. A process of the instance has
   an instance path in `HOME`, `HAGE_HOME` or an `XDG_*` folder, or its program is OpenCode
   (`opencode` or `opencode-cli`, read as hage reads it, and also a relative `…/opencode` argument
-  after an absolute program) and it runs under the instance web, the daemon that `up` started
-  (while that pid runs the instance home), or the daemon that holds the lock of the instance home. `down` runs
+  after an absolute program) and it runs under the web or the daemon that `up` started (each
+  while its pid runs the instance home), or the daemon that holds the lock of the instance home. `down` runs
   the process check before it stops anything; on a refusal it still stops and cleans, then
   exits 1.
 
@@ -200,8 +201,8 @@ failed attempt too.
   `fake_codex.py` and `fake_agy.py`, so the real `cursor-agent` runs. There is no fake pi. Do not
   report the sign-in failures as a bug.
 - **OpenCode isolation:** `vh` sets the four `XDG_*` folders to their defaults under the
-  instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses a
-  name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a
+  instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses
+  `HOME`, `HAGE_HOME` and any name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a
   free port itself: never use 49374.
 - **`$HV_ROOT/extra.env`:** each `$VH` call reads it. It holds the `--env` values of `vh up`, and
   a recipe that acts as an agent appends `CODEX_THREAD_ID=<agentSessionId>` to it. To act as the

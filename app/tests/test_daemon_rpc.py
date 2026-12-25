@@ -1024,6 +1024,20 @@ async def test_a_running_agent_the_app_never_started_appears_in_the_listing(path
         assert rows[0]["cwd"] == "/work"
 
 
+async def test_a_sweep_whose_process_read_fails_keeps_a_live_session_live(paths: Paths, live_pid):
+    """A `ps` that fails says nothing about which process runs (#1018)."""
+    adapter = FakeAdapter()
+    adapter.processes[live_pid] = _found(pid=live_pid)
+    handles: list[ProcessHandle] | None = [ProcessHandle(pid=live_pid, argv=("fake",))]
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        await call(paths, "session.discover")
+        handles = None
+        await call(paths, "session.discover")
+        [row] = (await call(paths, "session.list"))["sessions"]
+        assert row["live"] is True
+        assert row["pid"] == live_pid
+
+
 async def test_a_foreign_session_with_a_process_is_live_in_the_extension_form(
     paths: Paths, live_pid
 ):

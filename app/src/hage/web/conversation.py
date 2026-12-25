@@ -114,7 +114,7 @@ class Conversations(SpareRefill, Retention):
         toad: Callable[[], list[str] | None] = toad_argv,
         idle: float = IDLE,
         ready_wait: float = READY_WAIT,
-        measure: Callable[[], Awaitable[str]] = process_table,
+        measure: Callable[[], Awaitable[str | None]] = process_table,
         limit_mb: int | None = None,
         ram_bytes: int | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -295,7 +295,9 @@ class Conversations(SpareRefill, Retention):
         enforce = bool(kept) and not leaving
         if enforce:
             await self._enforce()
-        usage, apps = await self._owned()
+        owned = await self._owned()
+        # An unread process table measures nothing, so memory ends no view.
+        usage, apps = owned if owned is not None else ({}, {})
         limit = await self.memory_limit()
         recycled: list[dict[str, Any]] = []
         if enforce:
@@ -639,7 +641,8 @@ class Conversations(SpareRefill, Retention):
         async with self._spawn_lock:
             owned = self._owned_pids()
             records = await self._read_records()
-            found = toad_children(await self.measure(), me)
+            table = await self.measure()
+            found = {} if table is None else toad_children(table, me)
             stray = [pid for pid in found if pid not in owned and pid not in records]
             starts = await started_at(stray)
             candidates = [
