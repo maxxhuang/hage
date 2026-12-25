@@ -584,6 +584,48 @@ async def test_a_row_offers_take_over_only_when_hage_could_resume_it_but_for_its
         assert (await _row(paths))["takeOver"] is False
 
 
+async def test_a_row_offers_fork_only_when_the_agent_forks_and_could_resume_it(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        assert row["fork"] is True
+        adapter.can_fork = False
+        assert (await _row(paths))["fork"] is False
+        adapter.can_fork = True
+        # OpenCode refuses a fork of a session outside hage's store, as it refuses a resume.
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        assert (await _row(paths))["fork"] is False
+
+
+async def test_a_write_to_a_terminal_row_offers_only_the_hand_overs_that_pass(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        prompt = {"sessionId": row["sessionId"], "text": "hi"}
+        with pytest.raises(RemoteError, match="terminal: Take over or Fork into hage"):
+            await call(paths, "session.prompt", prompt)
+        adapter.can_fork = False
+        with pytest.raises(RemoteError, match="terminal: Take over$"):
+            await call(paths, "session.prompt", prompt)
+        adapter.can_fork = True
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        with pytest.raises(RemoteError) as refused:
+            await call(paths, "session.prompt", prompt)
+        assert "Take over" not in str(refused.value) and "Fork" not in str(refused.value)
+        assert "running in a terminal" in str(refused.value)
+
+
+async def test_a_pane_row_offers_take_over_only_once_hage_sees_its_writer(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        assert (await _row(paths, made["sessionId"]))["takeOver"] is False
+        adapter.processes[live_pid] = _found(live_pid, session_id="pane-1", cwd="/w")
+        table.handles.append(ProcessHandle(pid=live_pid, argv=("fake",)))
+        await call(paths, "session.discover")
+        assert (await _row(paths, made["sessionId"]))["takeOver"] is True
+
+
 async def test_a_rows_take_over_check_never_reads_the_disk_on_the_daemon_loop(paths, live_pid):
     adapter, table = FakeAdapter(), Table()
     async with running_daemon(paths, adapter, scan=table) as daemon:
@@ -591,6 +633,19 @@ async def test_a_rows_take_over_check_never_reads_the_disk_on_the_daemon_loop(pa
         threads: list[int] = []
         daemon.is_directory = lambda path: threads.append(threading.get_ident()) or True
         await call(paths, "session.list", {"tempCwd": "show", "ids": [row["sessionId"]]})
+    assert threads and threading.get_ident() not in threads
+
+
+async def test_a_refused_write_to_a_terminal_row_never_reads_the_disk_on_the_daemon_loop(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table) as daemon:
+        row = await _terminal(paths, adapter, table, live_pid)
+        threads: list[int] = []
+        daemon.is_directory = lambda path: threads.append(threading.get_ident()) or True
+        with pytest.raises(RemoteError, match="terminal: Take over"):
+            await call(paths, "session.prompt", {"sessionId": row["sessionId"], "text": "hi"})
     assert threads and threading.get_ident() not in threads
 
 
@@ -607,6 +662,34 @@ async def test_move_checks_skip_the_adapters_refusal_of_hages_own_resume(paths, 
 
         assert moved["runsIn"] == "pane"
         assert not _running(live_pid)
+
+
+async def test_a_writer_found_again_at_a_move_is_refused_with_only_the_hand_overs_that_pass(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    adapter.refuse_resume = lambda *_: "is not in hage's store"
+    later = await asyncio.create_subprocess_exec("sleep", "60")
+    adapter.processes[later.pid] = _found(later.pid)
+
+    def scan() -> list[ProcessHandle]:
+        # A second terminal opens the session once the first one ends.
+        if not _running(live_pid) and all(h.pid != later.pid for h in table.handles):
+            table.handles.append(ProcessHandle(pid=later.pid, argv=("fake",)))
+        return table()
+
+    try:
+        async with running_daemon(paths, adapter, scan=scan):
+            row = await _terminal(paths, adapter, table, live_pid)
+            with pytest.raises(RemoteError) as refused:
+                await call(paths, "session.moveToHerdr", {"sessionId": row["sessionId"]})
+    finally:
+        later.kill()
+        await later.wait()
+    said = str(refused.value)
+    assert f"running in a terminal (process {later.pid})" in said
+    assert "Take over" not in said and "Fork" not in said
+    assert said.endswith("use its terminal")
 
 
 async def test_a_move_whose_terminal_states_no_mode_lets_the_pane_apply_its_own_default(

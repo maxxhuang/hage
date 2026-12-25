@@ -160,9 +160,9 @@ function handOver(x, compact) {
       title: "end its terminal's process, then resume the conversation in hage and drive it",
       onclick: () => openHand(rowNow(x), "hage")}) : null,
     can.moveToHerdr ? moveButton(x) : null,
-    h("button", {class: "act", text: "Fork into hage…",
+    can.fork ? h("button", {class: "act", text: "Fork into hage…",
       title: "a new session spawned from this one, driven by hage; this one keeps running in its terminal",
-      onclick: (e) => openSpawn({kind: "session", parentId: x.sessionId, runIn: "hage"}, e)}),
+      onclick: (e) => openSpawn({kind: "session", parentId: x.sessionId, runIn: "hage"}, e)}) : null,
   ];
 }
 

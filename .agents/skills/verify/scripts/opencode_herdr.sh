@@ -694,6 +694,61 @@ else
   fail "M3 setup: hage new or its first turn failed; see $OUT/M3-new.txt and $OUT/M3-prompt.txt"
 fi
 
+# --- PF: a fork of a session hage made, into a pane, with a first prompt (#1124) -----------------
+# The pane resumes the fork, so the bridge sends the prompt with `herdr agent prompt`. Either the
+# scripted model gets it, or the row keeps it as `unsentPrompt`; PFb says which.
+# `unsentPrompt.reason` of hage session $2 in session.list file $1 ("" when it has none).
+unsent_reason() {
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+try:
+    rows = json.load(open(sys.argv[1]))["result"]["sessions"]
+except Exception:
+    rows = []
+r = next((r for r in rows if r.get("sessionId") == sys.argv[2]), None) or {}
+u = r.get("unsentPrompt")
+print("" if not u else (u.get("reason") or "(no reason)"))
+PY
+}
+PF_OUT=$("$VH" hage new --agent opencode --cwd "$MW" --mode default --model hvfake/scripted --name pf 2>&1)
+echo "$PF_OUT" > "$OUT/PF-parent-new.txt"
+PF_PARENT=$(echo "$PF_OUT" | tail -1)
+PF_PROMPT="hv1124 pf fork prompt"
+if [[ "$PF_PARENT" == s_* ]] && timeout 120 "$VH" hage prompt "$PF_PARENT" "hv1124 pf parent prompt" > "$OUT/PF-parent-prompt.txt" 2>&1; then
+  "$VH" rpc session.list '{"tempCwd":"show"}' > "$OUT/PF-list-before.json" 2>&1
+  PF_PARENT_ID=$(python3 -c 'import json,sys; print(next((r.get("agentSessionId") or "" for r in json.load(open(sys.argv[1]))["result"]["sessions"] if r["sessionId"] == sys.argv[2]), ""))' "$OUT/PF-list-before.json" "$PF_PARENT")
+  params=$(python3 -c 'import json,sys; print(json.dumps({"parent":sys.argv[1],"start":"fork","runsIn":"pane","prompt":sys.argv[2]}))' "$PF_PARENT" "$PF_PROMPT")
+  say "PF: parent $PF_PARENT (OpenCode $PF_PARENT_ID); session.new $params"
+  "$VH" rpc session.new "$params" > "$OUT/PF-new.json" 2>&1
+  PF_SID=$(jget "$OUT/PF-new.json" result.sessionId)
+  PF_ID=$(jget "$OUT/PF-new.json" result.agentSessionId)
+  ok=0
+  [[ -n "$PF_SID" && "$(jget "$OUT/PF-new.json" result.forked)" == true && "$(jget "$OUT/PF-new.json" result.start)" == fork \
+    && "$(jget "$OUT/PF-new.json" result.runsIn)" == pane && -n "$(jget "$OUT/PF-new.json" result.paneId)" \
+    && "$(jget "$OUT/PF-new.json" result.pane.prompt)" == "$PF_PROMPT" && -n "$PF_ID" && "$PF_ID" != "$PF_PARENT_ID" ]] && ok=1
+  verdict PFa "$ok" "reply: session $PF_SID, forked $(jget "$OUT/PF-new.json" result.forked), start $(jget "$OUT/PF-new.json" result.start), runsIn $(jget "$OUT/PF-new.json" result.runsIn), pane $(jget "$OUT/PF-new.json" result.paneId), argv $(jget "$OUT/PF-new.json" result.pane.argv), agentSessionId $PF_ID (parent $PF_PARENT_ID), prompt kept for the bridge"
+  if [[ -n "$PF_SID" ]]; then
+    PF_HOW="" PF_WHY=""
+    wait_for '"$VH" rpc session.list "{\"tempCwd\":\"show\"}" > "$OUT/PF-list-after.json" 2>&1; PF_WHY=$(unsent_reason "$OUT/PF-list-after.json" "$PF_SID"); if grep -qF "$PF_PROMPT" "$HV_ROOT/oc-fakemodel.jsonl" 2>/dev/null; then PF_HOW=delivered; elif [[ -n "$PF_WHY" ]]; then PF_HOW=unsent; fi; [[ -n "$PF_HOW" ]]' "$WAIT"
+    for p in $(tui_pids "${PF_ID:-none}"); do record_tree "$p"; done
+    pane=$(jget "$OUT/PF-new.json" result.paneId)
+    [[ -n "$pane" ]] && hr 10 pane read "$pane" > "$OUT/PF-pane-screen.txt" 2>&1
+    ok=0; [[ -n "$PF_HOW" ]] && ok=1
+    case "$PF_HOW" in
+      delivered) what="delivered: the scripted model got '$PF_PROMPT' ($(grep -cF "$PF_PROMPT" "$HV_ROOT/oc-fakemodel.jsonl") request(s)); in hage's store for $PF_ID: $(text_in_store "$HDB" "$PF_ID" "$PF_PROMPT" && echo yes || echo no)" ;;
+      unsent) what="not sent: the row has unsentPrompt, reason: $PF_WHY" ;;
+      *) what="neither: the scripted model has no '$PF_PROMPT' and the row has no unsentPrompt in ${WAIT}s" ;;
+    esac
+    verdict PFb "$ok" "the first prompt of the fork: $what"
+    ok=0; [[ -n "$PF_ID" ]] && has_row_in "$HDB" "$PF_ID" && ! has_row "$PF_ID" && ok=1
+    verdict PFc "$ok" "the fork ${PF_ID:-none} is in hage's store: $(has_row_in "$HDB" "${PF_ID:-none}" && echo yes || echo no); in the user-scratch store: $(has_row "${PF_ID:-none}" && echo yes || echo no)"
+  else
+    fail "PFb no fork session to follow; see $OUT/PF-new.json"
+  fi
+else
+  fail "PF setup: hage new or the parent's first turn failed; see $OUT/PF-parent-new.txt and $OUT/PF-parent-prompt.txt"
+fi
+
 # --- M4: a standalone TUI with no -s -----------------------------------------------------------
 M4_BEFORE=$(store_ids)
 M4_ID="" M4_SID="" ROW=""

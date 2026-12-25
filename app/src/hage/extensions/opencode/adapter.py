@@ -20,6 +20,8 @@ import shlex
 import shutil
 import signal
 import subprocess
+import tempfile
+import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -202,8 +204,11 @@ HERDR_STATUS_TIMEOUT = 10.0
 # `herdr integration status` names an installed plugin older than this Herdr's: `outdated (vN < vM)`.
 OUTDATED_PLUGIN = re.compile(r"outdated \(v(\d+) < v(\d+)\)")
 SHELL_MARK = "<hage-xdg>"
+# Set in the login shell hage reads, so the rc files can skip slow work.
+SHELL_PROBE = "HAGE_SHELL_PROBE"
 SHELL_TIMEOUT = 5.0
 _shell_config_home: str | None = None
+_shell_lock = threading.Lock()
 AUTO_FLAGS = ("--auto", "--yolo", "--dangerously-skip-permissions")
 PANE_AUTO_MODES = ("auto", "bypassPermissions")
 NOT_OURS = "this OpenCode session is not in hage's store, so hage cannot {} it"
@@ -1019,12 +1024,12 @@ class OpencodeAdapter(AgentAdapter):
         line = next((x for x in done.stdout.splitlines() if x.startswith("opencode:")), None)
         if line is None:
             return Found("unknown", looked_for, reason="it lists no opencode row")
-        config_home, where = login_shell_config_home(), "your login shell"
+        config_home, where = login_shell_config_home(), "as a login shell sees it"
         if config_home is None:
             config_home = os.environ.get("XDG_CONFIG_HOME")
-            where = "hage's own environment (not your terminal's)"
+            where = "in hage's own environment (not your terminal's)"
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
-        own = f"warn: XDG_CONFIG_HOME is {config_home} in {where}"
+        own = f"warn: XDG_CONFIG_HOME is {config_home} {where}"
         up_to_date = line.startswith("opencode: current")
         missing, stale = "not installed" in line, OUTDATED_PLUGIN.search(line)
         if custom and (missing or stale):
@@ -1117,37 +1122,48 @@ class OpencodeAdapter(AgentAdapter):
 
 
 def login_shell_config_home() -> str | None:
-    """`XDG_CONFIG_HOME` as the user's login shell sets it ("" when unset), which a pane's
-    OpenCode reads, not hage's own. None: the shell did not answer, and the next call asks again;
-    a found value is kept for the life of the process."""
+    """`XDG_CONFIG_HOME` as a login shell sees it ("" when unset), which a pane's OpenCode reads,
+    not hage's own. None: the shell did not answer, and the next call asks again; a found value
+    is kept for the life of the process. One shell runs at a time."""
     global _shell_config_home
-    if _shell_config_home is not None:
+    with _shell_lock:
+        if _shell_config_home is None:
+            _shell_config_home = _ask_login_shell()
         return _shell_config_home
+
+
+def _ask_login_shell() -> str | None:
     shell = os.environ.get("SHELL")
     if not shell:
         return None
     try:
+        fd, answer = tempfile.mkstemp(prefix="hage-xdg-")
+    except OSError:
+        return None
+    os.close(fd)
+    # The value goes to a file: a daemon that the rc files start can keep stdout open for good.
+    write = f'printf "{SHELL_MARK}%s{SHELL_MARK}" "${{XDG_CONFIG_HOME-}}" >| {shlex.quote(answer)}'
+    try:
         with subprocess.Popen(
-            [shell, "-lic", f'printf "{SHELL_MARK}%s{SHELL_MARK}" "${{XDG_CONFIG_HOME-}}"'],
+            [shell, "-lic", write],
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             start_new_session=True,
+            env={**os.environ, SHELL_PROBE: "1"},
         ) as proc:
             try:
-                out, _ = proc.communicate(timeout=SHELL_TIMEOUT)
+                proc.wait(timeout=SHELL_TIMEOUT)
             except subprocess.TimeoutExpired:
                 # The rc files may have started children; they share the shell's new session.
                 os.killpg(proc.pid, signal.SIGKILL)
                 return None
+        parts = Path(answer).read_text(errors="replace").split(SHELL_MARK)
     except OSError:
         return None
-    parts = out.split(SHELL_MARK)
-    if len(parts) != 3:
-        return None
-    _shell_config_home = parts[1]
-    return _shell_config_home
+    finally:
+        Path(answer).unlink(missing_ok=True)
+    return parts[1] if len(parts) == 3 else None
 
 
 def _same_folder(path: str, other: str) -> bool:
