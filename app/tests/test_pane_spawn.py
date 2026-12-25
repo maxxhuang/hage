@@ -558,3 +558,15 @@ async def test_a_refused_pane_start_comes_before_herdr_is_asked(
     assert asked == []
     await in_pane(paths)
     assert asked == [True]
+
+
+async def test_a_pane_whose_first_prompt_was_not_typed_gets_one_note(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
+):
+    monkeypatch.setattr(adapter, "pane_prompt_waits_for_session", True)
+    monkeypatch.setattr(adapter, "herdr_names_sessions", lambda: False)
+    made = await in_pane(paths, prompt="fix it\nthen test")
+    row = await listed(paths, made["sessionId"])
+    assert "integration" in row["unsentPrompt"]["reason"]
+    assert "paneNote" not in made
+    assert "hage doctor" in (await in_pane(paths))["paneNote"]
