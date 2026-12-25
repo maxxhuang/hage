@@ -69,7 +69,7 @@ function page({sessions = [row()], status = "applied", refuse = null, live = tru
   const run = (code) => vm.runInContext(code, ctx);
   run(`fleet = {list: ${JSON.stringify({sessions, tasks: [], herdr: true})}, asks: {asks: []}}; ui.agents = ${JSON.stringify(agents)};`);
   const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
-  return {run, calls, settle, json: (code) => JSON.parse(run(`JSON.stringify(${code})`))};
+  return {run, calls, settle, setRefuse: (message) => { refuse = message; }, json: (code) => JSON.parse(run(`JSON.stringify(${code})`))};
 }
 
 async function opened(p, id = "s_live0001") {
@@ -361,6 +361,24 @@ test("a change saved for the session's next resume keeps its status line on the 
   await p.run("poll()");
   await p.settle();
   assert.equal(statusLine(root), "Saved: it applies when the session resumes.");
+});
+
+test("a poll keeps this client's failed status line while the hold is unchanged (#972)", async () => {
+  const sessions = [row({configAt: 50})];
+  const p = page({sessions, status: "held"});
+  const root = popoverRoot(p);
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(statusLine(root), TURN_HELD);
+  Object.assign(sessions[0], {heldConfig: {effort: "high"}, configAt: 100});
+  p.setRefuse("effort: session s_live0001 is running in a terminal: Take over or Fork into hage");
+  p.run(`pickEffort(livePick, "medium")`);
+  await p.settle();
+  assert.match(statusLine(root), /running in a terminal/);
+  await p.run("poll()");
+  await p.settle();
+  assert.match(statusLine(root), /running in a terminal/);
 });
 
 test("a poll does not reset a change in flight or an id being typed (#615)", async () => {
