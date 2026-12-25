@@ -194,11 +194,14 @@ do). Some concerns have their own checklist or map; the action then points to it
   a process unused) treats that read as failed (#1001, #1008): it returns None, and its caller
   skips the absence step. So do `discovery.table()` and `web/retention.py` `process_table`
   (#1018), `discovery.sweep()`, `processes()` and `parents()` (#1063), and
-  `hage.agent_api.process_table()`. Core reads the whole table through `discovery.table()` and an
-  extension through `process_table()`; no other module starts a full-table `ps`.
+  `hage.agent_api.process_table()`. `_nearest_sessions` in `daemon.py` (a command's caller)
+  returns None on a failed read, and `_resolve_caller` then refuses the command unless the
+  agent's own session variable names the session: a failed read is never the human. Core
+  reads the whole table through `discovery.table()` and an extension through
+  `process_table()`; no other module starts a full-table `ps`.
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`, `app/tests/test_own_session.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
