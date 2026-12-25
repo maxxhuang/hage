@@ -326,7 +326,8 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_stops(
     await asyncio.sleep(0.05)
     started = time.monotonic()
     await session.stop()
-    assert await asyncio.wait_for(steer, 5) is False
+    with pytest.raises(OperationUnavailable, match="stopped"):
+        await asyncio.wait_for(steer, 5)
     assert time.monotonic() - started < 2.5
     assert await turn == "cancelled"
 
@@ -360,7 +361,8 @@ async def test_a_steer_waiting_for_the_turn_id_does_not_wait_for_codex_to_exit(
     steer = asyncio.ensure_future(session.steer("early"))
     await asyncio.sleep(0.05)
     stopping = asyncio.ensure_future(session.stop())
-    assert await asyncio.wait_for(steer, 2.5) is False
+    with pytest.raises(OperationUnavailable, match="stopped"):
+        await asyncio.wait_for(steer, 2.5)
     await asyncio.wait_for(stopping, 10)
     assert await turn == "cancelled"
 
@@ -376,7 +378,8 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_codex_exits(
     await until(lambda: len(sent(requests, "turn/start")) == 1)
     steer = asyncio.ensure_future(session.steer("early"))
     started = time.monotonic()
-    assert await asyncio.wait_for(steer, 4) is False
+    with pytest.raises(OperationUnavailable, match="exited"):
+        await asyncio.wait_for(steer, 4)
     assert time.monotonic() - started < 2.5
     with pytest.raises(OperationUnavailable):
         await turn
@@ -415,7 +418,8 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_dies_first(
     await asyncio.sleep(0.05)
     started = time.monotonic()
     session._die("codex app-server exited with code 3")
-    assert await asyncio.wait_for(steer, 4) is False
+    with pytest.raises(OperationUnavailable, match="exited with code 3"):
+        await asyncio.wait_for(steer, 4)
     assert time.monotonic() - started < 2.5
     with pytest.raises(OperationUnavailable):
         await turn

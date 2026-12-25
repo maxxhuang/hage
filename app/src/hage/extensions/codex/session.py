@@ -176,7 +176,8 @@ class CodexSession(SpawnedProcess):
         self._applied = None
 
     async def steer(self, text: str) -> bool:
-        """Into the running turn, once codex names it; False when none runs or it gets no id."""
+        """Into the running turn, once codex names it; False when none runs or it gets no id.
+        Raises when the session stops or dies before the id comes."""
         self._caps.require("prompt")
         turn = self._running
         if turn is None:
@@ -184,6 +185,8 @@ class CodexSession(SpawnedProcess):
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(turn.named.wait(), TURN_ID_WAIT)
         if turn.id is None:
+            if self._ending or self._dead:
+                raise OperationUnavailable(self._dead or "the session was stopped")
             return False
         try:
             await self._request(
