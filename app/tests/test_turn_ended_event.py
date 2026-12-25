@@ -913,6 +913,39 @@ async def test_a_fire_whose_end_is_told_twice_shows_once_in_its_conversation(pat
     await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None), then=tell_again)
 
 
+async def test_an_errored_fire_shows_once_in_activity_and_in_the_read(paths, tmp_path):
+    got = {}
+
+    async def fail_a_fire(d, sid, store):
+        write(store, fire("boom", "msg_aut_2"), chunk("partial"), ends("error", "error"))
+        write(store, said("after"))
+        await settle(d)
+        await until(lambda: len(_fire_starts(d, sid)) == 2, "both fires in the journal")
+        got["activity"] = await call(paths, "session.activity", {"sessionId": sid, "limit": 20})
+        got["read"] = await call(paths, "session.read", {"sessionId": sid})
+
+    await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None), then=fail_a_fire)
+    reasons = [e.get("endReason") for e in got["activity"]["entries"]]
+    assert reasons.count("error") == 1, reasons
+    texts = [(u.get("content") or {}).get("text") for u in got["read"]["updates"]]
+    assert texts.count("partial") == 1, texts
+
+
+async def test_fires_told_in_one_sweep_show_in_store_order(paths, tmp_path):
+    order = []
+
+    async def fire_four_times(d, sid, store):
+        await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
+        for name in "abcd":
+            write(store, fire(name, f"msg_aut_{name}"), chunk(name.upper()), ends())
+        await settle(d)
+        await until(lambda: len(_fire_starts(d, sid)) == 5, "five fires in the journal")
+        order.extend(e["update"]["prompt"] for e in _fire_starts(d, sid))
+
+    await _fired_after_a_driven_turn(paths, tmp_path, StoreBacked(None), then=fire_four_times)
+    assert order == ["tick", "a", "b", "c", "d"]
+
+
 async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths, tmp_path):
     """The sweep tells a fire up to a minute late, so a prompt can start before it is told."""
     replay = []
@@ -924,6 +957,9 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
         await until(lambda: agent.prompts == ["go", "next"], "the second prompt")
         await settle(d)
         await asyncio.sleep(0.1)
+        assert ("turn.ended", "scheduled") in [
+            (n, p["source"]) for n, p in await turn_events(paths, d)
+        ]
         assert _fire_starts(d, sid) == []
         write(store, stamped(said("next")), chunk("second"), ends())
         held.set_result("end_turn")
