@@ -773,11 +773,23 @@ def busy_and_idle(db: Db) -> None:
     db.session("ses_sub", parent="ses_busy", busy=T0 + 20)
 
 
+def real_program(argv: tuple[str, ...], tmp_path: Path) -> tuple[str, ...]:
+    """Puts an executable at a `{tmp}` program path that `ps` split at its space."""
+    argv = tuple(token.replace("{tmp}", str(tmp_path)) for token in argv)
+    if str(tmp_path) in argv[0]:
+        end = next(i for i, token in enumerate(argv) if token.endswith("/opencode-cli"))
+        program = Path(" ".join(argv[: end + 1]))
+        program.parent.mkdir(parents=True)
+        program.write_text("#!/bin/sh\n")
+        program.chmod(0o755)
+    return argv
+
+
 SERVERS = [
     pytest.param(("opencode", "serve", "--service"), id="shared service"),
     pytest.param(("/opt/oc/opencode-cli", "serve", "--service"), id="desktop service"),
     pytest.param(
-        ("/opt/Library/Application", "Support/rune.stable/cli/2.6.6/opencode-cli", "serve")
+        ("{tmp}/Library/Application", "Support/rune.stable/cli/2.6.6/opencode-cli", "serve")
         + ("--service",),
         id="desktop service, path with a space",
     ),
@@ -788,7 +800,10 @@ SERVERS = [
 
 
 @pytest.mark.parametrize("argv", SERVERS)
-def test_a_server_that_holds_the_store_writes_each_busy_session_with_no_terminal(db, argv):
+def test_a_server_that_holds_the_store_writes_each_busy_session_with_no_terminal(
+    db, argv, tmp_path
+):
+    argv = real_program(argv, tmp_path)
     busy_and_idle(db)
     adapter = OpencodeAdapter(db.path)
     found = adapter.recognize_processes(process(41, *argv, files=(db.path,)))
