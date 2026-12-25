@@ -8,8 +8,8 @@ per ticket. Planning, knowledge and code share this repo: `app/` is the code.
 
 ## Status
 
-Durable, gated, on five agents, and it sees the fleet it did not start. `claude`, `omp`, `pi`,
-`agy` and `codex` cross the same seam with no agent-specific branching above it; `pi`, which has
+Durable, gated, on seven agents, and it sees the fleet it did not start. `claude`, `omp`, `pi`,
+`agy`, `codex`, `cursor` and `opencode` cross the same seam with no agent-specific branching above it; `pi`, which has
 no ACP of its own, is driven through the third-party `pi-acp`, and `codex` (the OpenAI Codex CLI)
 through its own `codex app-server`. hage answers the asks of a codex session it did not start
 through a hook.

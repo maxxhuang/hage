@@ -3,7 +3,8 @@
 Create, prompt, monitor and manage coding-agent sessions, grouped by task.
 
 hage is a daemon that owns your coding-agent sessions, a CLI that talks to it, and a browser page
-(`hage web`) that shows the fleet. One seam drives five agents: claude, omp, pi, agy and codex.
+(`hage web`) that shows the fleet. One seam drives seven agents: claude, omp, pi, agy, codex,
+cursor and opencode.
 
 ![hage web: four sessions in a fleet; one waits on you for permission to edit files](docs/assets/hage-web.png)
 
