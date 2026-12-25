@@ -509,7 +509,7 @@ line, not an error. `hage doctor` names the log file.
 hage knows when an agent session runs a command: it finds the session by the agent's session
 variable, or by an agent process above the command (the **caller**). This works for a session
 that hage drives, one in a Herdr pane that hage started, and a foreign session that hage adopted.
-When `ps` does not answer, hage cannot see the processes above the command: the agent's session
+When `ps` does not answer twice in a row, hage cannot see the processes above the command: the agent's session
 variable still names its session, and with no variable the daemon refuses the command ("ps did
 not answer, so hage cannot tell who is calling: try again"), in your own terminal too. It never
 takes such a caller for you. `hage whoami`, `hage describe` and `hage name` with no session give

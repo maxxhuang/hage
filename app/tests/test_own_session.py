@@ -333,6 +333,26 @@ def ps_fails(request, daemon: Daemon, monkeypatch):
     daemon._parents = None
 
 
+async def test_one_ps_read_that_does_not_answer_is_read_again(
+    daemon: Daemon, paths: Paths, monkeypatch
+):
+    _, b = await _mine(daemon, paths)
+    real, failed = discovery.parents, []
+
+    def fails_once() -> dict[int, int] | None:
+        if not failed:
+            failed.append(True)
+            return None
+        return real()
+
+    monkeypatch.setattr(discovery, "parents", fails_once)
+    monkeypatch.delenv("FAKE_SESSION_ID", raising=False)
+    monkeypatch.delenv("HAGE_SESSION_ID", raising=False)
+    daemon._parents = None
+    found = await call(paths, "session.caller", {"pid": os.getpid(), "env": {}})
+    assert (found["sessionId"], found["via"]) == (b, "process")
+
+
 async def test_when_ps_does_not_answer_the_caller_is_unknown_not_the_human(
     daemon: Daemon, paths: Paths, ps_fails
 ):

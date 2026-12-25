@@ -3324,12 +3324,14 @@ class Daemon:
 
     async def _parents_of(self, pid: int) -> dict[int, int] | None:
         """The process table, read again when it is old or does not have `pid` yet. None when
-        ps did not answer."""
+        ps did not answer twice: a cut-short read is most often a one-off."""
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            parents = await asyncio.to_thread(discovery.parents)
-            if parents is None:
+            for _ in range(2):
+                if (parents := await asyncio.to_thread(discovery.parents)) is not None:
+                    break
+            else:
                 return None
             kept = self._parents = (now, parents)
         return kept[1]
