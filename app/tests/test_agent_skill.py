@@ -178,7 +178,7 @@ async def test_the_hook_commands_name_the_skill_file(paths, adapter, capsys):
     home = ["--home", str(paths.home)]
     async with daemon(paths, adapter):
         await _main([*home, "hook", "install", "--agent", "pi"])
-        assert f"  skill    {skill_file('pi')}" in capsys.readouterr().out
+        assert f"  skill     {skill_file('pi')}" in capsys.readouterr().out
         skill_file("pi").write_text("an old skill")
         await _main([*home, "hook", "status"])
         assert f"  skill     {skill_file('pi')}  (stale — reinstall)" in capsys.readouterr().out

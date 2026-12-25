@@ -2256,7 +2256,7 @@ async def _hook(client: Client, args: Any) -> None:
                 + (f" (backup {result['backup']})" if result["backup"] else " (created)")
             )
         if result.get("skill"):
-            print(f"  skill    {result['skill']}")
+            print(f"  skill     {result['skill']}")
         if result["state"].get("reach") not in ("liveness", "events"):
             print("  a prompt stays answerable here for as long as the agent waits")
         _warn_hooks({args.agent: result["state"]}, [])
