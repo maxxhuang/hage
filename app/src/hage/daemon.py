@@ -5865,6 +5865,7 @@ class Daemon:
         if self.drain.active:
             self.store.hold_prompt(row.session_id, text, origin)
             return {"sessionId": row.session_id, "sent": "held", "resumed": False}
+        await self._journal_ended_fires(row)
         await self._fresh_size(row.session_id)
         live = self.live.get(row.session_id)
         if live is not None and live.agent is not None and live.in_turn:
@@ -5885,6 +5886,29 @@ class Daemon:
             except Exception as exc:  # noqa: BLE001 - the agent's own failure, told as such
                 raise jsonrpc.RpcError(TURN_FAILED, str(exc)) from exc
         return reply
+
+    async def _journal_ended_fires(self, row: Any) -> None:
+        """A fire the store ended before this prompt goes to the journal before the prompt's
+        turn: the sweep tells it up to a minute late, and a fire journaled after a later turn
+        breaks the journal's transcript order, which a trim and a replay from a compaction
+        read (#1157). A scan that runs already tells its fires itself: a prompt does not wait
+        for it."""
+        live = self.live.get(row.session_id)
+        adapter = self.adapters.get(row.agent_type)
+        if live is None or live.in_turn or adapter is None or adapter.journal_position is None:
+            return
+        if self.turns.scanning(row.session_id):
+            return
+        path = await asyncio.to_thread(self._read_path, row)
+        if path is None:
+            return
+        try:
+            await self.turns.scan(row.session_id, adapter, path, live=True)
+        except Exception:
+            log.exception("fires of %s before a prompt", row.session_id)
+            return
+        if (fires := self._fire_tasks.get(row.session_id)) is not None:
+            await asyncio.wait([fires])
 
     def _refuse_prompt(self, agent_type: str, text: str) -> None:
         refuse = self._adapter_of(agent_type).refuse_prompt

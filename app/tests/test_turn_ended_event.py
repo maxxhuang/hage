@@ -971,7 +971,7 @@ async def test_fires_told_in_one_sweep_show_in_store_order(paths, tmp_path):
 
 
 async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths, tmp_path):
-    """The sweep tells a fire up to a minute late, so a prompt can start before it is told."""
+    """A fire the store wrote after the prompt's turn began waits for that turn to end."""
     replay = []
 
     async def prompt_then_tell(d, sid, store):
@@ -979,13 +979,14 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
         held = agent.hold_turn()
         await call(paths, "session.prompt", {"sessionId": sid, "text": "next", "wait": False})
         await until(lambda: agent.prompts == ["go", "next"], "the second prompt")
+        write(store, stamped(said("next")), chunk("second"), ends())
+        write(store, fire("tick", "msg_aut_1"), chunk("ticked"), ends())
         await settle(d)
         await asyncio.sleep(0.1)
         assert ("turn.ended", "scheduled") in [
             (n, p["source"]) for n, p in await turn_events(paths, d)
         ]
         assert _fire_starts(d, sid) == []
-        write(store, stamped(said("next")), chunk("second"), ends())
         held.set_result("end_turn")
         await until(lambda: _fire_starts(d, sid), "the fire in the journal")
         replay.extend(await watched(paths, sid))
@@ -1005,7 +1006,6 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
         held.set_result("end_turn")
         await until(lambda: not d.live[sid].turns, "the turn end")
         await settle(d)
-        write(store, fire("tick", "msg_aut_1"), chunk("ticked"), ends())
         await prompt_then_tell(d, sid, store)
         events = await turn_events(paths, d)
     kinds_seen = [(u["update"]["sessionUpdate"], u["update"].get("from")) for u in replay]
@@ -1018,6 +1018,28 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
     assert [k for k, _ in kinds_seen[:fire_start]].count("turn_ended") == 2
     ended = [p for n, p in events if n == "turn.ended" and p["source"] != "scheduled"]
     assert ended[-1]["finalText"] == "echo:next"
+
+
+async def test_a_fire_that_ended_before_a_prompt_shows_before_its_turn(paths, tmp_path):
+    """No sweep has told the fire yet: the prompt's turn must not go into the journal first,
+    or a journal trim or a replay from a compaction loses or repeats a turn (#1157)."""
+    entries = []
+
+    async def prompt_before_the_sweep(d, sid, store):
+        await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
+        write(store, fire("again", "msg_aut_2"), chunk("again"), ends())
+        await call(paths, "session.prompt", {"sessionId": sid, "text": "next", "wait": False})
+        write(store, stamped(said("next")), chunk("second"), ends())
+        await until(lambda: len(_fire_starts(d, sid)) == 2, "the second fire in the journal")
+        entries.extend(d.journal.entries(sid))
+
+    await _fired_after_a_driven_turn(
+        paths, tmp_path, StoreBacked(None), then=prompt_before_the_sweep
+    )
+    starts = [e for e in entries if e["update"].get("sessionUpdate") == "turn_started"]
+    assert [s["update"]["prompt"] for s in starts] == ["go", "tick", "again", "next"]
+    sizes = [s["transcriptSize"] for s in starts]
+    assert sizes == sorted(sizes)
 
 
 async def test_a_fire_in_a_driven_session_whose_stream_tells_it_is_told_only_by_the_stream(
