@@ -8,10 +8,12 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from scheduler_fakes import ID, build_world
+from scheduler_fakes import ID, THREAD_ERRORS_FAIL, build_world
 
 from hage.extension_api import Call
 from hage.extensions.scheduler.verbs import METHODS, Refused
+
+pytestmark = THREAD_ERRORS_FAIL
 
 CANCEL_SENDER = "hage: cancel a schedule"
 INTERNAL = Call("daemon", ID)

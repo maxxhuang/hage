@@ -244,7 +244,7 @@ async def test_the_daemon_refuses_to_fork_a_parent_that_runs_a_turn(
             call(paths, "session.prompt", {"sessionId": sid, "text": "hold"})
         )
         await until(lambda: rig.prompts()[-1:] == ["hold"], "the held turn")
-        with pytest.raises(RemoteError, match="turn"):
+        with pytest.raises(RemoteError, match="the session or one of its subagents works now"):
             await call(paths, "session.new", {"parent": sid, "start": "fork"})
         assert rig.sent("session/fork") == []
         await call(paths, "session.cancel", {"sessionId": sid})

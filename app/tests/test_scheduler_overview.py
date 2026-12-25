@@ -8,7 +8,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from scheduler_fakes import ID, build_world
+from scheduler_fakes import ID, THREAD_ERRORS_FAIL, build_world
 from test_scheduler_doctor import LAUNCHD, fake_daemon
 from test_scheduler_verbs import message_spec
 
@@ -19,6 +19,8 @@ from hage.extension_host import ExtensionHost, StateStore, _StateView
 from hage.extensions.scheduler.runners import SETTLE_TRIES
 from hage.extensions.scheduler.store import SETTLE_MAX_WAIT
 from hage.extensions.scheduler.verbs import METHODS, Refused
+
+pytestmark = THREAD_ERRORS_FAIL
 
 
 @pytest.fixture

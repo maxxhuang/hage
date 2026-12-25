@@ -25,6 +25,7 @@ from scheduler_fakes import (
     FAKE_AGENT,
     ID,
     NOW,
+    THREAD_ERRORS_FAIL,
     FakeAgents,
     FakeSessions,
     build_world,
@@ -33,6 +34,8 @@ from scheduler_fakes import (
 
 from hage.extension_api import TurnEnded
 from hage.extensions.scheduler.verbs import Refused
+
+pytestmark = THREAD_ERRORS_FAIL
 
 NAME = "nightly"
 TEXT = "build it"

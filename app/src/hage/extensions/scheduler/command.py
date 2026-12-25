@@ -84,6 +84,7 @@ class CommandRun:
         self._kill_after = kill_after
         self._proc: subprocess.Popen[bytes] | None = None
         self._out: Output | None = None
+        self._watcher: threading.Thread | None = None
         self.exit_code: int | None = None
         self.timed_out = False
         self.cancelled = False
@@ -106,10 +107,17 @@ class CommandRun:
             raise RuntimeError(f"cannot start the command: {e.strerror or e}") from e
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
-        threading.Thread(target=self._watch, daemon=True).start()
+        self._watcher = threading.Thread(target=self._watch, daemon=True)
+        self._watcher.start()
 
     def written(self) -> int:
         return self._out.total if self._out is not None else 0
+
+    def wait(self, timeout: float) -> bool:
+        """Until `on_end` has returned, or `timeout` seconds; True once it has returned."""
+        if self._watcher is not None:
+            self._watcher.join(timeout)
+        return self._watcher is None or not self._watcher.is_alive()
 
     def cancel(self) -> None:
         self.cancelled = True
