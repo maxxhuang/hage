@@ -561,3 +561,45 @@ async def test_an_unindex_and_reindex_between_pages_keeps_the_new_pick_whole(
         hits = (await search(paths, "zephyrfirst", kinds=["messages"]))["messages"]["hits"]
     assert paused, "the read never reached a second page"
     assert hits
+
+
+@pytest.fixture
+def on_disk(monkeypatch) -> list:
+    """The daemon's `OnDisk`, taken from the `disk` rpc it registers."""
+    found: list = []
+    real_rpc = extension_host.Backend.rpc
+
+    def rpc(self, name, fn, params, result, web, public) -> None:
+        if self.id == ID and name == "disk":
+            found.append(fn.__self__)
+        real_rpc(self, name, fn, params, result, web, public)
+
+    monkeypatch.setattr(extension_host.Backend, "rpc", rpc)
+    return found
+
+
+def held_by(owner, binding: str) -> list[str]:
+    """The attributes of `owner` that keep a dict or set entry for the binding."""
+    return [
+        name
+        for name, value in vars(owner).items()
+        if isinstance(value, (dict, set)) and binding in value
+    ]
+
+
+async def test_unindex_and_reindex_keep_no_per_binding_state_once_no_read_runs(
+    paths, tmp_path, on_disk
+):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await until(lambda: indexed_at(paths, "fake/d-1"))
+        await method(paths, "unindex", {"targets": ["fake/d-1"]})
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await until(lambda: indexed_at(paths, "fake/d-1"))
+        await method(paths, "unindex", {"targets": ["fake/d-1"]})
+        (owner,) = on_disk
+    assert held_by(owner, "fake/d-1") == []
