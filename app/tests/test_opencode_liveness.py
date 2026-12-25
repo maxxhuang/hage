@@ -162,6 +162,30 @@ async def test_a_session_whose_own_turn_ended_is_live_and_its_working_subagent_r
         db.close()
 
 
+async def test_a_session_whose_subagent_goes_idle_and_works_again_reads_live_again(
+    paths, live_pid, tmp_path
+):
+    db = Db(tmp_path / "opencode.db")
+    family(db, child_busy=True, grandchild=False)
+    table = Processes()
+    try:
+        async with running_daemon(
+            paths, None, scan=table, adapters={"opencode": OpencodeAdapter(db.path)}
+        ):
+            table.handles.append(server(live_pid, db))
+            await row_when(paths, lambda r: r["live"], P)
+            db.settle("ses_child", T0 + 9000)
+            await row_when(paths, lambda r: not r["live"], P)
+            db.busy("ses_child", T0 + 9500)
+            row = await row_when(paths, lambda r: r["live"], P)
+            subs = (await call(paths, "session.subagents", {"sessionId": row["sessionId"]}))[
+                "subagents"
+            ]
+            assert {s["id"]: s["state"] for s in subs}["ses_child"] == "running"
+    finally:
+        db.close()
+
+
 async def test_a_service_session_has_no_take_over_and_the_service_keeps_running(
     paths, live_pid, store, monkeypatch
 ):

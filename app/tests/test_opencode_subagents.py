@@ -349,7 +349,7 @@ def test_a_shell_result_with_no_description_keeps_its_output(db):
     assert by_id(jobs(db))[SH_P]["output"] == "real output"
 
 
-def test_a_shell_result_whose_description_differs_from_the_command_cuts_at_the_first_greater_than_sign(
+def test_known_limit_a_shell_result_whose_description_is_not_the_command_cuts_at_the_first_greater_than_sign(
     db,
 ):
     family(db, grandchild=False)
