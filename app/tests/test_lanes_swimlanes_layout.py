@@ -12,10 +12,11 @@ FLEET_JS = (SRC / "web/static/fleet.js").read_text()
 LANES_JS = (SRC / "extensions/lanes/page.js").read_text()
 LANES_CSS = (SRC / "extensions/lanes/page.css").read_text()
 
-# A session node's face is fleet.js NODE_W scaled by 12.5 / 11; its card adds the 13 px side padding on each side.
+# A session node's face is fleet.js NODE_W scaled by 12.5 / 11; its card adds the --pad-x side padding on each side.
 NODE_W = int(re.search(r"^const NODE_W = (\d+);", FLEET_JS, re.M)[1])
 NODE_FACE = f"{NODE_W * 12.5 / 11:.2f}"
-NODE_CARD_PX = NODE_W * 12.5 / 11 + 2 * 13
+PAD_X = int(re.search(r"--pad-x:(\d+)px", LANES_CSS)[1])
+NODE_CARD_PX = NODE_W * 12.5 / 11 + 2 * PAD_X
 
 
 def find_chrome() -> str | None:
@@ -110,15 +111,18 @@ document.getElementById('out').textContent = JSON.stringify({
   nodeCardRight: node.right,
 });
 """
-MATRIX_SCRIPT = """
+MATRIX_SCRIPT = (
+    f"const LANES = {json.dumps(LANES)};"
+    + """
 const width = (el) => el.getBoundingClientRect().width;
 const cells = (lane) => [...document.querySelectorAll(`.matrix td.cell[data-lane="${lane}"]`)].map(width);
 document.getElementById('out').textContent = JSON.stringify({
   rowHead: width(document.querySelector('.matrix th.rowh')),
   heads: [...document.querySelectorAll('.matrix th.mhead')].map(width),
-  cells: Object.fromEntries(['a', 'b', 'c', 'd'].map((lane) => [lane, cells(lane)])),
+  cells: Object.fromEntries(LANES.map((lane) => [lane, cells(lane)])),
 });
 """
+)
 
 
 def measure(tmp_path: Path, markup: str, script: str) -> dict:
@@ -162,6 +166,17 @@ def test_the_swimlanes_node_width_in_css_is_the_one_fleet_js_sets():
     assert f"min-width:calc({NODE_W}px * var(--node-sc) + 2 * var(--pad-x))" in LANES_CSS
 
 
+# Only `class:` lines count, so a name used as a data key or in classList does not pass.
+def class_names_written(js: str) -> set[str]:
+    names = set()
+    for line in js.splitlines():
+        if not re.search(r"\bclass:", line):
+            continue
+        for quoted, template in re.findall(r'"([^"]*)"|`([^`]*)`', line):
+            names.update(re.sub(r"\$\{[^}]*\}", " ", quoted or template).split())
+    return names
+
+
 def test_the_lanes_markup_classes_are_the_ones_page_js_writes():
     classes = [
         "lanes",
@@ -184,7 +199,8 @@ def test_the_lanes_markup_classes_are_the_ones_page_js_writes():
         "cell",
         "corner",
     ]
-    assert [c for c in classes if not re.search(rf"\b{c}\b", LANES_JS)] == []
+    written = class_names_written(LANES_JS)
+    assert [c for c in classes if c not in written] == []
 
 
 @pytest.mark.slow
