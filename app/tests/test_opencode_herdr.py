@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -379,6 +380,24 @@ def test_the_rc_files_can_tell_that_hage_runs_them(login_shell, tmp_path):
     login_shell_config_home()
     assert seen.read_text().strip() == "1"
     assert "HAGE_SHELL_PROBE" not in os.environ
+
+
+def test_a_daemon_that_the_rc_files_start_does_not_hold_up_the_value(
+    login_shell, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 3.0)
+    kid = tmp_path / "kid"
+    # As ssh-agent: in its own session, it keeps the shell's stdout and stderr open.
+    login_shell(
+        f"{q(sys.executable)} -c 'import os, time; os.setsid(); time.sleep(15)' &\n"
+        f"echo $! > {q(kid)}\nexport XDG_CONFIG_HOME=/c"
+    )
+    try:
+        began = time.monotonic()
+        assert login_shell_config_home() == "/c"
+        assert time.monotonic() - began < 2
+    finally:
+        os.kill(int(kid.read_text()), signal.SIGKILL)
 
 
 def test_a_login_shell_that_times_out_is_killed_with_all_it_started(
