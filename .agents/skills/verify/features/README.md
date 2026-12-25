@@ -56,9 +56,9 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Install script](./install-sh.md): `install.sh` installs the release with uv, checks uv's version, repairs a release install and refuses a source install.
 - [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.
 - [Update notice](./update-notice.md): a newer hage is out: one CLI line, a closable Needs you notice, the doctor row, and the off switches.
-- [Daemon LaunchAgent](./daemon-launchd.md): `hage daemon install` is refused in a verify instance; `hage daemon uninstall` unloads the job before it removes the plist (a fake `launchctl`).
+- [Daemon LaunchAgent](./daemon-launchd.md): `hage daemon install` is refused in a verify instance; so is `hage daemon uninstall`, which calls no `launchctl` and keeps the plist (a fake `launchctl`).
 - [Daemon and web control](./daemon-control.md): `hage daemon start|stop|restart|status` and `hage web start|stop|restart|status`; a stop leaves the mark that stops every command from starting the daemon.
-- [Web LaunchAgent](./web-launchd.md): `hage web install` is refused in a verify instance; `hage web uninstall` unloads the job before it removes the plist (a fake `launchctl`).
+- [Web LaunchAgent](./web-launchd.md): `hage web install` is refused in a verify instance; so is `hage web uninstall`, which calls no `launchctl` and keeps the plist (a fake `launchctl`).
 - [Uninstall](./uninstall.md): `hage uninstall` stops hage, removes what it wrote into each agent, and removes the tool; a dry run lists it.
 - [Toad views](./toad-views.md): the Conversation tab and Watch in Herdr show a session in Toad; a closed tool card builds its content when it opens.
 - [Page socket](./page-socket.md): the page's calls, events and journal follows on one WebSocket; an open does not wait behind slow polls.
