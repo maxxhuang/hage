@@ -1237,6 +1237,46 @@ def test_down_runs_the_process_check_and_still_stops_and_cleans(tmp_path) -> Non
     assert (evidence / "logs" / "live-daemon.txt").exists()
 
 
+def test_down_names_a_left_over_process_without_its_environment(tmp_path) -> None:
+    root = tmp_path / "hv"
+    (root / "home").mkdir(parents=True)
+    (root / "h").mkdir()
+    left = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(root / "home"),
+            "HAGE_HOME": str(root / "h"),
+            "VH_TEST_SECRET": "leaked-secret-value",
+        },
+    )
+    (root / "instance.env").write_text(
+        f"REPO={quote(str(REPO))}\n"
+        f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
+        f"EVIDENCE={quote(str(tmp_path / 'evidence'))}\n"
+        "WEB_PID=\n"
+        "DAEMON_PID=\n"
+    )
+    try:
+        result = subprocess.run(
+            [str(VH), "down"],
+            cwd=REPO,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "HV_ROOT": str(root)},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    finally:
+        _stop(left)
+    assert result.returncode != 0
+    assert "still running" in result.stderr
+    listed = [
+        line for line in result.stderr.splitlines() if line.strip().startswith(f"{left.pid} ")
+    ]
+    assert listed and listed[0].endswith("time.sleep(60)"), result.stderr
+    assert "leaked-secret-value" not in result.stderr + result.stdout
+
+
 def test_free_port_never_gives_the_default_service_port(tmp_path) -> None:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
