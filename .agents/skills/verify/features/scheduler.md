@@ -52,7 +52,7 @@ form checks with `preview` before it saves.
   is no longer `cancellable` (#873). A claude wakeup does the same, proven only by the real-agent test
   `test_a_claude_wakeup_shows_ended_after_its_session_is_stopped_and_resumed` (claude is not logged in under `vh`).
 - `sc-page-edit-session`: Edit on a prompt schedule enables the Session button, which opens the session picker (Table look); a new session saves and `show` names it.
-- `sc-page-tab-read`: a session's Schedules tab says `Reading schedules…` before its first read, then shows its rows and the summary `N owned · N target it · N agent`. A failed `overview` read shows `Could not read schedules: <reason>` above the rows that are still there, and no `No schedule owns or targets this session.` note.
+- `sc-page-tab-read`: a session's Schedules tab says `Reading schedules…` before its first read, then shows its rows and the summary `N owned · N target it · N agent`. A failed `overview` read shows `Could not read schedules: <reason>` above the rows that are still there, and no `No schedule owns or targets this session.` note; the next good read clears it.
 
 ## How to get to it (user POV)
 
@@ -165,9 +165,12 @@ Read the state after each write with `"$VH" hage schedule ls --all` (a read-only
   `show nightly` names the new session. On edit, the Table form's Session button has no `disabled` attribute.
 - `sc-page-tab-read`: with `nightly` (`--prompt sched-target`) and a second session `sched-empty` that no schedule names,
   open each session's panel on its Schedules tab and `shot:` it. `sched-target` lists `nightly` and reads
-  `0 owned · 1 target it · 0 agent`; `sched-empty` reads `No schedule owns or targets this session.` The error state needs
-  an `overview` read that fails, and vh does not cause one. `app/tests/js/scheduler-page.test.js` covers it; no page proof
-  of it is made here. `Reading schedules…` shows only before the first read, so a shot taken after the read does not show it.
+  `0 owned · 1 target it · 0 agent`; `sched-empty` reads `No schedule owns or targets this session.` `Reading schedules…`
+  shows only before the first read. To see it and the error state, install a script before the page loads
+  (`Page.addScriptToEvaluateOnNewDocument`) that wraps `WebSocket.prototype.send` and `fetch` to `/api/rpc`: hold each
+  `ext.scheduler.overview` call to shot `Reading schedules…`, then send it renamed (for example
+  `ext.scheduler.overview-unreadable`) so hage web replies with a real error. A stopped daemon shows the page's own
+  stopped banner, not the tab error.
 
 ## Gotchas
 
