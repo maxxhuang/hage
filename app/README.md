@@ -336,7 +336,8 @@ stop. It works on macOS and Linux.
   resumed (see "After a daemon stop"). `--no-resume` leaves them interrupted (`hage resume
   --interrupted`).
 - **Restart.** Under launchd, `hage update` restarts the daemon with `launchctl kickstart -k`, and
-  `hage web` the same way when its LaunchAgent is installed. A `hage update` that a `hage web`
+  `hage web` the same way when its LaunchAgent is installed and the update is for the default home.
+  For another home, the `hage web` of that home runs itself again. A `hage update` that a `hage web`
   process runs goes on in a detached process, so that kick does not stop it (see "Start, stop and
   status"). Under systemd (a user unit), it runs
   `systemctl --user restart`. Otherwise it stops the daemon, and the next hage command starts it. A daemon that a command starts does not take the launchd
@@ -643,6 +644,9 @@ leaves the plist as it is.
   pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
   running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
   whether that is the installed hage. `--json` gives the same facts.
+  The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,
+  `restart` and `status` do not touch the LaunchAgent: they act only on the `hage web` processes of
+  that home.
 - An agent session cannot start, stop or restart the daemon or `hage web`. The command is refused.
 - On Linux, the daemon's systemd unit is stopped and started with `systemctl --user`. `hage web` has
   no LaunchAgent there; its `start` runs it in a detached process.
