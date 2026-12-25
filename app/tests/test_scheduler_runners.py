@@ -790,7 +790,7 @@ def test_stopping_the_daemon_kills_a_running_command(w, tmp_path):
     assert runs(w, s)[0]["state"] == "interrupted"
 
 
-def test_a_command_that_cannot_start_fails_its_run_and_is_not_waited_for(w, tmp_path):
+def test_a_command_that_cannot_start_fails_its_run_and_leaves_no_command_entry(w, tmp_path):
     s = add(w, command(tmp_path / "gone", "true"))
     w.timer.tick()
     (run,) = runs(w, s)

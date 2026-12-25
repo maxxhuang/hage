@@ -224,7 +224,11 @@ ok = row.get("live") is True and state == "running" and bool(standing) and all(v
 print(int(ok), f"row {json.dumps(row)}; child subagent state {state}; standing shell jobs {json.dumps(seen)}")
 PY
 }
-standing_shells() { sql "select id from job where kind = 'shell' order by id" | tr '\n' ' '; }
+# The shell job rows of the parent's tree whose call already names them (OpenCode writes the row
+# before the call's shellID, and hage lists a job from its call).
+standing_shells() {
+  sql "with recursive t(id) as (select '$SID' union all select s.id from session_v2 s join t on s.parent_id = t.id) select j.id from job j where j.kind = 'shell' and j.session_id in t and exists (select 1 from session_part p where p.type = 'tool' and json_extract(p.data, '\$.state.metadata.shellID') = j.id) order by j.id" | tr '\n' ' '
+}
 # One H5 sample: hage's row, subagents and jobs, kept only when the window (the child's row busy,
 # the parent's own row idle) stood before and after the reads. A sample in which no shell job row
 # stood both before and after the reads cannot judge the jobs, so it is only counted.

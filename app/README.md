@@ -2654,7 +2654,10 @@ daemon halves changed, the page does not reload.
   result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result
   `cancelled` or `error` (a removed shell) reads `stopped`, and `completed` reads `stopped` when a
   signal killed it (no exit code), `failed` on a non-zero exit code, else `done`. Any other value
-  reads `ended`. Limits: a session hage did not create reads live while its own row or any
+  reads `ended`. A job's output can start with the tail of its command when the command holds
+  `>` and the result message's `description` is not the command (OpenCode set it to the
+  command in every measured result).
+  Limits: a session hage did not create reads live while its own row or any
   subagent's row is busy, so a working subagent and its jobs read `running` while a row of the
   session's tree is busy, also after the session's own turn ended (the daemon reads `running` only
   for a live session). A background job that runs after every row of the tree went idle reads
@@ -2663,9 +2666,7 @@ daemon halves changed, the page does not reload.
   yet. The session's live flag follows the rows, so it can read not live between two results of a
   subagent that goes idle and works again, as a claude session can. A writer killed with `kill -9`
   leaves a row busy, so while a server holds the store that session and its child read live and
-  `running`. A job's output can start with the tail of its command when the command holds `>`
-  and the result does not name the command (OpenCode named it in every measured result). hage
-  opens the store read-only, in place. hage shows a session as live while the
+  `running`. hage opens the store read-only, in place. hage shows a session as live while the
   store marks a turn running in it or in one of its subagents and a process that holds the store
   runs: the shared service (`opencode serve --service`, also the desktop app's `opencode-cli`) or
   a private server (`serve --stdio`). That writer has no terminal of its own, so the row reads
