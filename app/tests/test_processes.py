@@ -73,7 +73,7 @@ async def test_a_process_whose_command_changed_is_not_signalled(monkeypatch) -> 
     try:
         me = next(proc for proc in process_table() if proc.pid == sleeper.pid)
         reused = replace(me, argv=("cursor-agent", "acp"))
-        monkeypatch.setattr(processes, "table", lambda: [reused])
+        monkeypatch.setattr(processes, "process_table", lambda: [reused])
         signalled: list[int] = []
         monkeypatch.setattr(os, "kill", lambda pid, sig: signalled.append(pid))
         await end_processes([me], "test")

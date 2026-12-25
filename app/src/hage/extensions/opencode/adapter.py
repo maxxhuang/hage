@@ -633,7 +633,7 @@ class OpencodeAdapter(AgentAdapter):
             session.learn(reply, new=how == "create")
             await self._state_the_settings(session, launch, reply)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 

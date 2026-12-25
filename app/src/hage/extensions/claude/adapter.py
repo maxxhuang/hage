@@ -920,7 +920,7 @@ class ClaudeAdapter(AgentAdapter):
             )
             await self._state_the_settings(session, mode, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -1004,7 +1004,7 @@ class ClaudeAdapter(AgentAdapter):
             await self._state_the_settings(session, mode, config)
             session.start_stream(answer)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -1070,7 +1070,7 @@ class ClaudeAdapter(AgentAdapter):
             )
             await self._state_the_settings(session, mode, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 

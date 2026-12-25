@@ -756,7 +756,7 @@ class OmpAdapter(AgentAdapter):
             )
             await self._state_the_settings(session, mode, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -833,7 +833,7 @@ class OmpAdapter(AgentAdapter):
             )
             await self._state_the_settings(session, mode, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -891,7 +891,7 @@ class OmpAdapter(AgentAdapter):
             )
             await self._state_the_settings(session, mode, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             if copied is not None:
                 _remove_copy(copied[1])
