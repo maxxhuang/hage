@@ -771,8 +771,9 @@ An ask ends in one of these ways:
 - **Ended elsewhere** — the agent's own record shows the question ended without hage: at the
   agent's own dialog, by the agent's policy, or with no decision (`nobody`): the agent withdrew
   its request, ended the turn under it, or exited. hage knows that it ended, and did not decide it.
-- **Cancelled** — hage declined to answer. Never a rejection of the tool. Also an ask whose
-  **Deadline** passed.
+- **Cancelled** — hage declined to answer. Never a rejection of the tool, with one exception:
+  in an OpenCode server hage drives, hage's plugin answers a cancelled fire ask with a reject,
+  since no OpenCode dialog exists (#1189). Also an ask whose **Deadline** passed.
 - **Unreachable** — hage lost its route to the question and does not know how it ended. The
   agent may still be waiting at its own dialog. Also every ask open when the daemon stops
   (`nobody`, `unknown`); a daemon that died is found at the next start.

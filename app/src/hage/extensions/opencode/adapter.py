@@ -1216,8 +1216,8 @@ def _write_plugin(target: Path, hage_home: Path | None) -> None:
     an automation fire, which ACP does not carry (#1183)."""
     try:
         socket = Paths.resolve(hage_home).socket
-    except ValueError:
-        # No daemon listens on a socket path past the unix limit.
+    except ValueError as exc:
+        log.warning("opencode plugin not written: %s", exc)
         return
     text = opencode_hook.HOOK.render(socket)
     with contextlib.suppress(FileNotFoundError):

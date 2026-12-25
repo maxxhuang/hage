@@ -192,10 +192,12 @@ class Recorder:
         path: Path,
         standing: str | None = "hage standing text",
         declines: tuple[str, ...] = (),
+        answers: dict[str, dict] | None = None,
     ) -> None:
         self.path = path
         self.standing = standing
         self.declines = declines
+        self.answers = answers or {}
         self.requests: list[dict] = []
         self.connections = 0
         self.closed = 0
@@ -221,15 +223,17 @@ class Recorder:
             message = json.loads(text)
             self.requests.append(message)
             params = message.get("params") or {}
+            key = (params.get("payload") or {}).get("callKey")
+            is_ask = params.get("event") == "permission.asked"
             reply = None
             if message["method"] == "hook.standing" and self.standing:
                 reply = {"stdout": {"text": self.standing}}
             elif message["method"] == "hook.standing":
                 reply = {"stdout": None}
-            elif (params.get("payload") or {}).get("callKey") in self.declines and params.get(
-                "event"
-            ) == "permission.asked":
+            elif key in self.declines and is_ask:
                 reply = {"stdout": None, "declined": "a hage prompt is open"}
+            elif key in self.answers and is_ask:
+                reply = {"stdout": self.answers[key]}
             elif params.get("event") not in ("session.execution.started", "permission.asked"):
                 reply = {"stdout": None}
             if reply is not None:
@@ -336,6 +340,43 @@ async def test_a_declined_driven_ask_is_forgotten_and_sends_no_end(paths, plugin
             await stays(lambda: len(daemon.events("permission.replied")) == 1)
             [end] = daemon.events("permission.replied")
             assert (end["payload"]["callKey"], end["payload"]["server"]) == (held, "driven")
+            assert host.errors == []
+
+
+@pytest.mark.parametrize(
+    "stdout, decision",
+    [
+        ({"decision": "once"}, "once"),
+        ({"decision": "reject"}, "reject"),
+        ({"cancelled": "the turn was interrupted"}, "reject"),
+    ],
+)
+async def test_a_driven_server_replies_the_daemons_decision_and_rejects_a_cancelled_ask(
+    paths, plugin, server_env, stdout, decision
+):
+    async with Recorder(paths.socket, answers={REQUEST: stdout}):
+        async with server(plugin, {**server_env, "HAGE_STARTED": "1"}) as host:
+            await host.session(SESSION)
+            await host.emit("permission.asked", asked())
+            sent = await host.line("reply")
+            assert sent["reply"] == {
+                "sessionID": SESSION,
+                "requestID": REQUEST,
+                "decision": decision,
+            }
+            assert host.errors == []
+
+
+async def test_outside_a_driven_server_a_cancelled_ask_sends_no_reply(paths, plugin, server_env):
+    async with Recorder(
+        paths.socket, answers={REQUEST: {"cancelled": "the turn was interrupted"}}
+    ) as daemon:
+        async with server(plugin, server_env) as host:
+            await host.session(SESSION)
+            await host.emit("session.execution.started", {"sessionID": SESSION})
+            await host.emit("permission.asked", asked())
+            await until(lambda: _async(len(daemon.events("permission.asked")) == 1))
+            await stays(lambda: not [line for line in host.lines if "reply" in line], seconds=0.5)
             assert host.errors == []
 
 
