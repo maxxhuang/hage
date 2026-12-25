@@ -214,8 +214,14 @@ def empty_run_state(monkeypatch):
 
 @pytest.fixture
 def pytester(pytester):
-    """Inner runs set the asyncio fixture loop scope, so pytest-asyncio prints no warning."""
-    pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
+    """Inner runs set the asyncio fixture loop scope, so pytest-asyncio prints no warning, and
+    register the `real_agent` marker, so its tests are not unknown."""
+    pytester.makeini(
+        "[pytest]\n"
+        "asyncio_default_fixture_loop_scope = function\n"
+        "markers =\n"
+        "    real_agent: drives a real agent binary\n"
+    )
     return pytester
 
 

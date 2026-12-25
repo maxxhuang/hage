@@ -16,6 +16,7 @@ from conftest import call, running_daemon
 from opencode_rig import Rig, until
 from opencode_wire import (
     CWD,
+    OTHER,
     REQUEST,
     SESSION,
     Plugin,
@@ -28,10 +29,12 @@ from opencode_wire import (
     one_pending,
     pending,
     row,
+    rows,
     shown,
 )
 from opencode_wire import until as until_async
 from test_opencode_adapter import Db
+from waits import stays
 
 from hage.adapters.base import (
     Capabilities,
@@ -879,3 +882,138 @@ async def test_a_fork_into_a_pane_of_a_session_hage_made_is_never_resumed_beside
             paths, d, rig, table, pane, fork["sessionId"], fork["pane"]
         )
         await call(paths, "session.stop", {"sessionId": parent})
+
+
+async def listed(paths) -> list[tuple[str, bool]]:
+    return [(s["sessionId"], s["live"]) for s in await rows(paths)]
+
+
+@contextlib.asynccontextmanager
+async def fire_server(paths, rig: Rig):
+    """hage's plugin in the server of a session hage drives, where an automation fire asks."""
+    server = await asyncio.create_subprocess_exec("sleep", "60")
+    try:
+        async with Plugin(paths, server.pid, str(rig.adapter.home.store)) as plugin:
+            yield plugin, server
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            server.kill()
+        await server.wait()
+
+
+@pytest.mark.parametrize(
+    "kind, decision, end, result",
+    [
+        ("allow_once", "once", {"event": "session.tool.success"}, "ran"),
+        ("reject_once", "reject", {"event": "permission.replied", "reply": "reject"}, "not-run"),
+    ],
+)
+async def test_a_fire_ask_from_hages_plugin_waits_on_the_driven_session_and_its_answer_goes_back(
+    paths, adapter, tmp_path, opencode_rigs, kind, decision, end, result
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, _):
+        made = await new_session(paths, tmp_path, mode="default")
+        native = made["agentSessionId"]
+        before = await listed(paths)
+        answer = await plugin.ask(session=native, server="driven")
+        ask = await one_pending(paths)
+        assert ask["sessionId"] == made["sessionId"]
+        assert (await shown(paths, ask["askId"]))["toolCall"]["title"] == "shell(echo hvask1)"
+        assert await listed(paths) == before
+        await call(paths, "ask.answer", {"askId": ask["askId"], "kind": kind})
+        assert (await asyncio.wait_for(answer, 5))["result"]["stdout"] == {"decision": decision}
+        await plugin.tell(session=native, server="driven", callKey=REQUEST, **end)
+
+        async def learned() -> bool:
+            return (await shown(paths, ask["askId"])).get("result") == result
+
+        await until_async(learned)
+        done = await shown(paths, ask["askId"])
+        assert (done["state"], done["chosenKind"]) == ("answered", kind)
+        assert await live(paths, native)
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+
+
+@pytest.mark.parametrize("method", ["session.cancel", "session.stop"])
+async def test_an_interrupt_or_stop_cancels_a_driven_fire_ask_so_the_plugin_rejects_it(
+    paths, adapter, tmp_path, opencode_rigs, method
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, _):
+        made = await new_session(paths, tmp_path, mode="default")
+        answer = await plugin.ask(session=made["agentSessionId"], server="driven")
+        ask = await one_pending(paths)
+        await call(paths, method, {"sessionId": made["sessionId"]})
+        said = (await asyncio.wait_for(answer, 5))["result"]
+        assert "cancelled" in (said["stdout"] or {})
+        await none_pending(paths)
+        assert (await shown(paths, ask["askId"]))["state"] == "cancelled"
+        if method == "session.cancel":
+            await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+
+
+async def test_a_plugin_ask_while_a_hage_prompt_runs_is_left_to_acp(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, _):
+        made = await new_session(paths, tmp_path, mode="default")
+        sid = made["sessionId"]
+        turn = asyncio.create_task(call(paths, "session.prompt", {"sessionId": sid, "text": "ask"}))
+        gate = await pending_ask(paths)
+        answer = await plugin.ask(session=made["agentSessionId"], server="driven")
+        said = (await asyncio.wait_for(answer, 5))["result"]
+        assert said["stdout"] is None and said["declined"]
+        assert [a["askId"] for a in await pending(paths)] == [gate["askId"]]
+        await call(paths, "ask.answer", {"askId": gate["askId"], "kind": "allow_once"})
+        assert (await turn)["stopReason"] == "end_turn"
+        await call(paths, "session.stop", {"sessionId": sid})
+
+
+async def test_a_driven_plugin_ask_for_a_session_hage_does_not_drive_is_declined_and_adopts_nothing(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, _):
+        before = await listed(paths)
+        answer = await plugin.ask(session=OTHER, server="driven")
+        said = (await asyncio.wait_for(answer, 5))["result"]
+        assert said["stdout"] is None and said["declined"]
+        assert await pending(paths) == []
+        assert await listed(paths) == before
+
+
+async def test_a_fire_ask_on_a_driven_session_cannot_be_handed_back(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, _):
+        made = await new_session(paths, tmp_path, mode="default")
+        await plugin.ask(
+            session=made["agentSessionId"],
+            server="driven",
+            subagent={"id": "ses_child", "type": "general"},
+        )
+        ask = await one_pending(paths)
+        assert ask["canHandBack"] is False
+        with pytest.raises(RemoteError, match="hage drives this session"):
+            await call(paths, "ask.handBack", {"askId": ask["askId"]})
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+
+
+async def test_the_driven_plugin_ask_ends_with_the_server(
+    paths, adapter, tmp_path, opencode_rigs
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, server):
+        made = await new_session(paths, tmp_path, mode="default")
+        native = made["agentSessionId"]
+        await plugin.ask(session=native, server="driven")
+        ask = await one_pending(paths)
+        server.kill()
+        await server.wait()
+        await none_pending(paths)
+        assert (await shown(paths, ask["askId"]))["state"] != "pending"
+        await stays(lambda: live(paths, native), what="the driven session's liveness")
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})

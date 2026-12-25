@@ -55,6 +55,10 @@ class OpencodeHome:
     def standing(self) -> Path:
         return self.root / STANDING
 
+    @property
+    def plugin(self) -> Path:
+        return self.config / "opencode" / "plugins" / "hage.ts"
+
     def env(self) -> dict[str, str]:
         return {
             "XDG_DATA_HOME": str(self.data),

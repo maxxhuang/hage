@@ -200,13 +200,13 @@ class Plugin:
         self.wires: list[Wire] = []
         self.turn: Wire | None = None
 
-    def who(self, session: str = SESSION) -> dict[str, Any]:
+    def who(self, session: str = SESSION, server: str = "private") -> dict[str, Any]:
         return {
             "sessionId": session,
             "sessionFile": member_path(self.store, session),
             "cwd": CWD,
             "pid": self.pid,
-            "server": "private",
+            "server": server,
         }
 
     async def wire(self) -> Wire:
@@ -224,17 +224,29 @@ class Plugin:
         return self.turn.send(event, {**self.who(session), **extra})
 
     async def ask(
-        self, command: str = "echo hvask1", session: str = SESSION, request: str = REQUEST
+        self,
+        command: str = "echo hvask1",
+        session: str = SESSION,
+        request: str = REQUEST,
+        server: str = "private",
+        **extra: Any,
     ) -> asyncio.Future:
         payload = {
-            **self.who(session),
+            **self.who(session, server),
             "toolCallId": TOOL,
             "action": "shell",
             "resources": [command],
             "save": ["echo *"],
             "callKey": request,
+            **extra,
         }
         return (await self.wire()).send("permission.asked", payload)
+
+    async def tell(
+        self, event: str, session: str = SESSION, server: str = "private", **extra: Any
+    ) -> asyncio.Future:
+        """One event on a connection of its own, as the plugin in a driven server sends an end."""
+        return (await self.wire()).send(event, {**self.who(session, server), **extra})
 
     async def question(self, session: str = SESSION) -> asyncio.Future:
         payload = {**self.who(session), "callKey": FORM, "questions": [{"question": "Pick one"}]}

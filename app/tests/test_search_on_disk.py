@@ -7,7 +7,6 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
-import sys
 import threading
 import time
 from pathlib import Path
@@ -16,7 +15,7 @@ import pytest
 from conftest import call, running_daemon
 from test_message_feed import FeedAdapter, answer, said, write
 
-from hage import extension_host
+from hage import extension_api, extension_host
 from hage.adapters import transcripts
 from hage.adapters.base import Discovered
 from hage.client import RemoteError
@@ -431,6 +430,7 @@ class Landing:
         self.paths = paths
         self.real_put = real_put
         self.target: str | None = None
+        self.owner = None
         self.landing: threading.Thread | None = None
         self.written = threading.Event()
         self.error: BaseException | None = None
@@ -438,9 +438,9 @@ class Landing:
     def arm(self, target: str) -> None:
         self.target = target
 
-    def put(self, state, key: str, value, owner) -> None:
-        """`owner` is the `OnDisk` whose method made the write, when the write is one of its own."""
-        if self.target is None or threading.current_thread() is not getattr(owner, "reader", None):
+    def put(self, state, key: str, value) -> None:
+        owner = self.owner
+        if self.target is None or owner is None or threading.current_thread() is not owner.reader:
             self.real_put(state, key, value)
             return
         target, self.target = self.target, None
@@ -478,24 +478,21 @@ class Landing:
         assert self.error is None, f"the landing did not settle: {self.error!r}"
 
 
-def writer_of(frame):
-    """The nearest caller that is an `OnDisk`, found by its reader thread and its lock."""
-    while frame is not None:
-        owner = frame.f_locals.get("self")
-        if hasattr(owner, "reader") and hasattr(owner, "lock"):
-            return owner
-        frame = frame.f_back
-    return None
-
-
 @pytest.fixture
 def landing(paths, monkeypatch) -> Landing:
     real_put = extension_host._StateView.put
+    real_rpc = extension_host.Backend.rpc
     landing = Landing(paths, real_put)
 
-    def put(state, key: str, value) -> None:
-        landing.put(state, key, value, owner=writer_of(sys._getframe(1)))
+    def rpc(self, name, fn, params, result, web, public) -> None:
+        if self.id == ID and name == "disk":
+            landing.owner = fn.__self__  # the OnDisk whose `view` is the `disk` rpc
+        real_rpc(self, name, fn, params, result, web, public)
 
+    def put(state, key: str, value) -> None:
+        landing.put(state, key, value)
+
+    monkeypatch.setattr(extension_host.Backend, "rpc", rpc)
     monkeypatch.setattr(extension_host._StateView, "put", put)
     return landing
 
@@ -533,3 +530,34 @@ async def test_an_unindex_that_lands_at_the_end_of_a_read_keeps_the_pick_gone(
         await landing.done()
         view = await method(paths, "disk")
     assert [e["key"] for e in view["indexSet"]] == []
+
+
+PAGE_BYTES = 2048  # a few messages a page: the transcript below takes several pages
+
+
+async def test_an_unindex_and_reindex_between_pages_keeps_the_new_pick_whole(
+    paths, tmp_path, monkeypatch
+):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add(
+        "d-1", said("zephyrfirst opening line"), *(said(f"filler {n} " * 8) for n in range(40))
+    )
+    real_disk = extension_api._Transcripts.disk
+    paused: list[bool] = []
+
+    def page(self, agent, agent_session_id, cursor=None, budget=0):
+        if cursor is not None and agent_session_id == "d-1" and not paused:
+            paused.append(True)
+            asyncio.run(call(paths, f"ext.{ID}.unindex", {"targets": ["fake/d-1"]}))
+            asyncio.run(call(paths, f"ext.{ID}.index", {"targets": ["fake/d-1"]}))
+        return real_disk(self, agent, agent_session_id, cursor, PAGE_BYTES)
+
+    monkeypatch.setattr(extension_api._Transcripts, "disk", page)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await until(lambda: indexed_at(paths, "fake/d-1"))
+        hits = (await search(paths, "zephyrfirst", kinds=["messages"]))["messages"]["hits"]
+    assert paused, "the read never reached a second page"
+    assert hits

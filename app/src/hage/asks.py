@@ -227,6 +227,8 @@ class Asks:
         self._hook_parents: dict[str, tuple[str, int | None, str]] = {}
         # Per open hook ask, the pid of the agent process that asked, when the hook names it.
         self._asker_pids: dict[str, int] = {}
+        # Parked hook asks from inside a process hage drives (`HookCall.driven`).
+        self._driven: set[str] = set()
         # A hook ask and the agent's id for its call arrive in either order (#61). Each
         # side waits here for the other, keyed by (agent, agent session, match key).
         self._call_ids: dict[tuple[str, str, str], list[str]] = {}
@@ -266,6 +268,8 @@ class Asks:
             return "it is already handed back"
         waiter = self._waiters.get(ask.ask_id)
         held = waiter is not None and waiter.route == "hook" and not waiter.future.done()
+        if held and ask.ask_id in self._driven:
+            return "hage drives this session: the agent shows no dialog of its own"
         if (ask.tool_call.get("agentPolicy") or {}).get("gate") == "unknown":
             # No decision from hage: the agent's own policy decides.
             return None if held else "hage is not holding it"
@@ -645,10 +649,13 @@ class Asks:
             }
         log.info("hook ask %s pending on %s session %s", ask_id, row.origin, row.session_id)
         self._hook_parents[ask_id] = (agent_type, parent, hook.transcript_path)
+        if hook.driven:
+            self._driven.add(ask_id)
         try:
             option_id = await self._park(ask_id, row.session_id, tool_call, options, seconds)
         finally:
             self._hook_parents.pop(ask_id, None)
+            self._driven.discard(ask_id)
             parked = self.store.get_ask(ask_id)
             if parked.state != "pending":
                 self._asker_pids.pop(ask_id, None)

@@ -1,6 +1,6 @@
-// installed by hage (`hage hook install --agent opencode`); reinstalling overwrites this file.
-// It reports this server's sessions to hage and gives the model hage's standing text. It never
-// throws: with no daemon it does nothing.
+// installed by hage (`hage hook install --agent opencode`, and in hage's own OpenCode config home
+// for the servers hage drives); reinstalling overwrites this file. It reports this server's sessions
+// to hage and gives the model hage's standing text. It never throws: with no daemon it does nothing.
 // @ts-nocheck
 
 import { createHash } from "node:crypto";
@@ -16,13 +16,10 @@ const NO_STANDING_MS = 30000;
 const REMEMBERED = 500;
 const STORE_NAME = "opencode.db";
 
-// The shared service inherits HAGE_STARTED from whichever pane started it: never step aside there.
-function stepsAside(env, argv) {
-  return Boolean(env.HAGE_STARTED) && !argv.includes("--service");
-}
-
-function serverKind(argv) {
-  return argv.includes("--service") ? "service" : "private";
+// The shared service inherits HAGE_STARTED from whichever pane started it: it is never "driven".
+function serverKind(env, argv) {
+  if (argv.includes("--service")) return "service";
+  return env.HAGE_STARTED ? "driven" : "private";
 }
 
 function joinPath(folder, name) {
@@ -111,6 +108,7 @@ function sharedState() {
     byTool: new Map(),
     standing: new Map(),
     dead: false,
+    driven: serverKind(process.env, process.argv) === "driven",
   });
 }
 
@@ -173,7 +171,7 @@ async function rootOf(state, ctx, id) {
 
 function identityOf(rootId, info) {
   return { sessionId: rootId, sessionFile: memberPath(storePath(process.env, process.env.HOME || homedir()), rootId),
-    cwd: info.cwd || process.cwd(), pid: process.pid, server: serverKind(process.argv) };
+    cwd: info.cwd || process.cwd(), pid: process.pid, server: serverKind(process.env, process.argv) };
 }
 
 function startTurn(state, rootId, identity) {
@@ -254,6 +252,15 @@ function track(state, key, item) {
   if (item.toolCallId) state.byTool.set(item.toolCallId, key);
 }
 
+function sendOnce(name, payload) {
+  const socket = connect();
+  const timer = setTimeout(() => socket.destroy(), REPLY_MS);
+  timer.unref?.();
+  socket.on("connect", () => socket.write(event(1, name, payload)));
+  lines(socket, () => socket.destroy());
+  socket.on("close", () => clearTimeout(timer));
+}
+
 function askDaemon(item, payload) {
   return new Promise((resolve) => {
     const socket = connect();
@@ -266,13 +273,18 @@ function askDaemon(item, payload) {
       resolve(value);
     };
     socket.on("connect", () => socket.write(event(1, "permission.asked", payload)));
-    lines(socket, (message) => settle(message.result?.stdout ?? undefined));
+    lines(socket, (message) => settle(message.result));
     socket.on("close", () => settle(undefined));
   });
 }
 
 async function answer(state, item, key, payload) {
-  const decision = replyFor(await askDaemon(item, payload));
+  const result = await askDaemon(item, payload);
+  // Declined in a driven server: a hage prompt is open and ACP carries the ask.
+  if (result?.declined) return forget(state, key);
+  // A driven server shows no dialog: an unanswered cancel would hold the fire forever.
+  const cancelled = state.driven && result?.stdout?.cancelled;
+  const decision = replyFor(result?.stdout) ?? (cancelled ? "reject" : undefined);
   if (!decision || !state.open.has(key)) return;
   for (const ctx of state.members.values()) {
     try {
@@ -292,7 +304,7 @@ function end(state, type, key, item, described) {
 }
 
 function ask(state, rootId, identity, described, key, asker) {
-  const item = { session: described.session, rootId, toolCallId: described.extra.toolCallId };
+  const item = { session: described.session, rootId, identity, toolCallId: described.extra.toolCallId };
   track(state, key, item);
   answer(state, item, key, { ...identity, ...described.extra, callKey: key, ...asker }).catch(() => {});
 }
@@ -321,6 +333,27 @@ async function onEvent(state, ctx, ev) {
     track(state, key, { session: described.session, rootId, toolCallId: described.extra.toolCallId });
     send(turn, type, { ...described.extra, callKey: key, ...asker });
   }
+}
+
+// No turn connection and no standing text here: hage drives this server over ACP, which carries
+// everything but the asks raised while no hage prompt is open (an automation fire, #1183).
+async function onDrivenEvent(state, ctx, ev) {
+  const type = ev?.type;
+  if (type !== "permission.asked" && !ENDS.includes(type)) return;
+  const described = describe(type, ev.data);
+  if (!described) return;
+  const key = described.key ?? state.byTool.get(described.toolCallId);
+  const item = key ? state.open.get(key) : undefined;
+  if (ENDS.includes(type)) {
+    if (!item || state.dead) return;
+    forget(state, key);
+    return sendOnce(type, { ...item.identity, ...described.extra, callKey: key });
+  }
+  if (!key || item) return;
+  const { rootId, info } = await rootOf(state, ctx, described.session);
+  const asker = described.session === rootId ? {} : {
+    subagent: { id: described.session, type: (await infoOf(state, ctx, described.session)).agent } };
+  ask(state, rootId, identityOf(rootId, info), described, key, asker);
 }
 
 function askStanding(identity) {
@@ -363,7 +396,7 @@ async function addStanding(state, ctx, context) {
   context.system.push({ ...context.system[context.system.length - 1], text });
 }
 
-async function follow(state, ctx, member) {
+async function follow(state, ctx, member, handle) {
   const iterator = ctx.event.subscribe()[Symbol.asyncIterator]();
   member.stop = () => {
     member.alive = false;
@@ -373,7 +406,7 @@ async function follow(state, ctx, member) {
     const { value, done } = await iterator.next();
     if (done) break;
     if (!leads(state, member)) continue;
-    try { await onEvent(state, ctx, value); } catch {}
+    try { await handle(state, ctx, value); } catch {}
   }
 }
 
@@ -397,19 +430,22 @@ const ID = `hage-${createHash("sha256").update(SOCKET).digest("hex").slice(0, 8)
 
 export default {
   id: ID,
-  pure: { stepsAside, serverKind, storePath, memberPath, replyFor, describe, questionsOf, learn },
+  pure: { serverKind, storePath, memberPath, replyFor, describe, questionsOf, learn },
   setup: async (ctx) => {
     try {
-      if (stepsAside(process.env, process.argv)) return () => {};
       const state = sharedState();
+      const { driven } = state;
       const member = { alive: true };
       state.members.set(member, ctx);
-      try {
-        await ctx.session.hook("context", async (context) => {
-          try { await addStanding(state, ctx, context); } catch {}
-        });
-      } catch {}
-      follow(state, ctx, member).catch(() => {}).finally(() => leave(state, member));
+      if (!driven) {
+        try {
+          await ctx.session.hook("context", async (context) => {
+            try { await addStanding(state, ctx, context); } catch {}
+          });
+        } catch {}
+      }
+      follow(state, ctx, member, driven ? onDrivenEvent : onEvent).catch(() => {})
+        .finally(() => leave(state, member));
       return () => leave(state, member);
     } catch {
       return () => {};
