@@ -12,7 +12,7 @@ import pytest
 
 from hage.adapters.base import Discovered, ProcessHandle
 from hage.agent_api import Cursor, OperationUnavailable
-from hage.extensions.opencode.adapter import OpencodeAdapter
+from hage.extensions.opencode.adapter import OpencodeAdapter, _write_plugin
 from hage.extensions.opencode.home import OpencodeHome
 from hage.extensions.opencode.hook import HOOK
 from hage.extensions.opencode.store import (
@@ -1325,3 +1325,13 @@ async def test_a_created_session_loads_hages_plugin_from_its_own_config_home(
     os.utime(plugin, (1, 1))
     await rig.create(mode="default")
     assert plugin.stat().st_mtime == 1
+
+
+def test_a_socket_path_past_the_unix_limit_writes_no_plugin_and_says_why(tmp_path, caplog):
+    plugin = tmp_path / "config" / "opencode" / "plugins" / "hage.ts"
+    with caplog.at_level("WARNING", logger="hage.extensions.opencode.adapter"):
+        _write_plugin(plugin, tmp_path / ("h" * 120))
+    assert not plugin.exists()
+    [record] = caplog.records
+    assert record.levelname == "WARNING"
+    assert "plugin" in record.getMessage()
