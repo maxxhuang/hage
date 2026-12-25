@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
+from hage import discovery
 from hage.adapters.base import AgentAdapter
 from hage.cli import RemoteError, _main
 from hage.daemon import Daemon
@@ -193,6 +194,15 @@ async def test_no_variable_and_no_agent_process_above_finds_no_session(
     found = await call(paths, "session.caller", {"pid": os.getpid(), "env": {}})
     assert found["sessionId"] is None
     assert "no hage session runs this command" in found["why"]
+
+
+async def test_a_ps_that_does_not_answer_refuses_the_caller_instead_of_reading_the_env(
+    daemon: Daemon, paths: Paths, monkeypatch
+):
+    a, _ = await _two(paths)
+    monkeypatch.setattr(discovery, "parents", lambda: None)
+    with pytest.raises(RemoteError, match="ps did not answer"):
+        await call(paths, "session.caller", {"pid": os.getpid(), "env": {"HAGE_SESSION_ID": a}})
 
 
 async def _mine(daemon: Daemon, paths: Paths) -> tuple[str, str]:

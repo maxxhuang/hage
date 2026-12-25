@@ -240,6 +240,9 @@ SESSION_NAME_TAKEN = -32011
 AGENT_NOT_GRANTED = -32012
 # How long the process table read for a command's caller is kept: one command makes several calls.
 CALLER_CACHE = 10.0
+_PS_DID_NOT_ANSWER = (
+    "ps did not answer, so the session that runs this command is not known: name the session"
+)
 
 
 def rename_warning(old: str | None, new: str | None) -> str | None:
@@ -3292,17 +3295,18 @@ class Daemon:
         return by_pid
 
     async def _nearest_sessions(self, pid: int | None) -> list[Any]:
-        """The session rows of the first agent process at or above `pid`; empty for none."""
+        """The session rows of the first agent process at or above `pid`; empty for none. Raises
+        when ps did not answer: that is not an absence of a caller."""
         if pid is None:
             return []
         agents = self._session_pids()
         try:
             parents = await self._parents_of(pid)
-        except Exception:  # noqa: BLE001 - no process table: no caller, not a failure
+        except Exception as exc:  # noqa: BLE001 - a failed read is not an absence (concern 10)
             log.exception("cannot read the process table for a command's caller")
-            return []
+            raise OperationUnavailable(_PS_DID_NOT_ANSWER) from exc
         if parents is None:
-            return []
+            raise OperationUnavailable(_PS_DID_NOT_ANSWER)
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -7842,15 +7846,15 @@ class Daemon:
         return self._remember_read_path(row, self._look_for(row), at)
 
     def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
-        """Whether a read path is held for the row, and it: a found path while its file is there,
-        or a miss (None) for `READ_PATH_MISS_SECONDS`."""
+        """Whether a read path is held for the row, and it: a found path (`_warm_read_paths` drops
+        it once its file is gone), or a miss (None) for `READ_PATH_MISS_SECONDS`."""
         held = self._read_paths.get((row.agent_type, row.agent_session_id))
         if held is None:
             return False, None
         path, at = held
-        if path is not None and os.path.exists(store_file(path)):
+        if path is not None:
             return True, path
-        if path is None and time.monotonic() - at < READ_PATH_MISS_SECONDS:
+        if time.monotonic() - at < READ_PATH_MISS_SECONDS:
             return True, None
         return False, None
 
@@ -7866,8 +7870,21 @@ class Daemon:
         return path
 
     async def _warm_read_paths(self, rows: list[Any]) -> None:
-        """Looks for the files of the rows whose read path is not known yet, in a thread, so
-        the loop's `_read_path` finds them held (#1062, concern 30)."""
+        """Checks that the found files of the rows still exist, and looks for the files of the rows
+        whose read path is not known yet, all in a thread, so the loop's `_read_path` finds them
+        held (#1062, #1099, concern 30)."""
+        found = [
+            (row, held[0])
+            for row in rows
+            if (held := self._read_paths.get((row.agent_type, row.agent_session_id)))
+            and held[0] is not None
+        ]
+        if found:
+            gone = await asyncio.to_thread(
+                lambda: [row for row, path in found if not os.path.exists(store_file(path))]
+            )
+            for row in gone:
+                self._read_paths.pop((row.agent_type, row.agent_session_id), None)
         todo = [r for r in rows if not r.transcript_path and not self._held_read_path(r)[0]]
         if not todo:
             return
