@@ -51,6 +51,51 @@ test("the session tab lists what a session owns, what targets it, and its agent 
   assert.equal(titleOf({hage: [], agents: []}), "Schedules");
 });
 
+test("the session tab says it is loading before the first read, and shows the read's error, not the no-schedule note", async () => {
+  class FakeNode {
+    constructor(tag) {
+      Object.assign(this, {tag, children: [], attrs: {}, listeners: {}, style: {}, dataset: {}, textContent: ""});
+    }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener(k, fn) { this.listeners[k] = fn; }
+    append(...kids) { this.children.push(...kids); }
+    replaceChildren(...kids) { this.children = kids; }
+    get text() { return [this.textContent, ...this.children.map((c) => c.text)].join(" "); }
+  }
+  const {mount} = await import(page("tab.js"));
+  const idle = {schedules: [], agents: [], now: UTC_8AM, zone: "UTC", loaded: false, error: null};
+  const base = (model) => ({model: () => model, filter: {tabDone: false}, look: () => "table", paintKey: () => "k",
+    refresh() {}, openForm() {}, openConfirm() {}, openSession() {}, verb: async () => {}});
+  const painted = (model) => {
+    const el = new FakeNode("div");
+    mount(el, {session: {id: "s1"}}, base(model));
+    return el.text;
+  };
+  const saved = {document: globalThis.document, Node: globalThis.Node};
+  globalThis.Node = FakeNode;
+  globalThis.document = {
+    createElement: (tag) => new FakeNode(tag),
+    createElementNS: (_ns, tag) => new FakeNode(tag),
+    createTextNode: (textContent) => Object.assign(new FakeNode("#text"), {textContent}),
+  };
+  try {
+    const loading = painted(idle);
+    assert.match(loading, /Loading schedules/);
+    assert.doesNotMatch(loading, /No schedule owns|0 owned/);
+
+    const failed = painted({...idle, error: "the daemon is not running"});
+    assert.match(failed, /the daemon is not running/);
+    assert.doesNotMatch(failed, /No schedule owns|0 owned/);
+
+    const empty = painted({...idle, loaded: true});
+    assert.match(empty, /No schedule owns or targets this session\./);
+    assert.match(empty, /0 owned · 0 target it · 0 agent/);
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.Node = saved.Node;
+  }
+});
+
 test("the form checks a draft and builds the add payload the daemon takes", async () => {
   const core = await import(page("form/core.js"));
   const d = core.newDraft("s1", Date.UTC(2026, 11, 1, 8));
