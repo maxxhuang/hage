@@ -863,6 +863,18 @@ function setSide(px) {
   placeSoon();
 }
 const pageRight = () => innerWidth - sideW;
+// The room the page keeps beside its side column: in Three panes the sidebar, the list and the inspector's floor.
+// The CSS values are fixed, so the style read runs once, not on each draw.
+let panesRoom = null;
+function sideRoom() {
+  const root = document.documentElement;
+  if (root.dataset.layout !== "panes") return 0;
+  if (panesRoom === null) {
+    const css = getComputedStyle(root);
+    panesRoom = ["--side", "--panes-list", "--panes-panel"].reduce((sum, name) => sum + (parseFloat(css.getPropertyValue(name)) || 0), 0);
+  }
+  return panesRoom;
+}
 
 function callout(all, items) {
   const needs = NeedsYou.ofKind(items, "ask");
@@ -2091,11 +2103,18 @@ const rowNow = (x) => rowAt(x.sessionId) || x;
 const panelPart = (el) => el.nodeType === 1 && !el.classList.contains("xmount")
   && !el.classList.contains("conv-grip") && !el.matches("button, input, select, textarea, a, label");
 
+// The bar's words. A floating panel's move hint hides at 900 px or less (style.css): a bottom sheet cannot be moved.
+function barWhere(label, place) {
+  const sep = label ? " · " : "";
+  if (place === "floating") return h("span", {class: "where"}, label, h("span", {class: "move-hint", text: `${sep}drag here to move`}));
+  if (place === "sheet") return h("span", {class: "where", text: `${label}${sep}drag the bar up or down`});
+  return h("span", {class: "where", text: label});
+}
+
 function panelBody(x, inline) {
   const place = inline ? "inline" : panelPlace();
-  const where = {floating: "drag here to move", sheet: "drag the bar up or down"}[place] || "";
   const bar = h("div", {class: "bar"},
-    h("span", {class: "where", text: where}),
+    barWhere("", place),
     inline ? null : h("button", {class: "act plain locate", text: "locate", title: "scroll the session into view",
       onclick: () => locate()}),
     h("button", {class: "act plain x", text: "×", "aria-label": "close", title: "close (Esc)", onclick: unpick}));
@@ -3053,9 +3072,8 @@ const taskPlace = () => TaskPanel.place(panelPlace(), Boolean(document.querySele
 
 function taskPanelBody(place) {
   const fresh = TaskPanel.isNew(taskView);
-  const where = {floating: "task · drag here to move", sheet: "task · drag the bar up or down"}[place] || "task";
   const bar = h("div", {class: "bar"},
-    h("span", {class: "where", text: where}),
+    barWhere("task", place),
     place === "inline" || fresh ? null : h("button", {class: "act plain locate", text: "locate",
       title: "scroll the task into view", onclick: () => locate()}),
     h("button", {class: "act plain x", text: "×", "aria-label": "close", title: "close (Esc)", onclick: unpick}));

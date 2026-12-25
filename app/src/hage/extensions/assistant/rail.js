@@ -26,14 +26,18 @@ export function mountRail(el, ctx, hage, store, parts) {
   const mark = (kind, size = 18, title = null) => h("span", {class: "ai-mark", "aria-hidden": title ? null : "true"}, icon(kind, size, title));
   const reduced = () => Boolean(globalMatch("(prefers-reduced-motion: reduce)"));
   const viewport = () => el.ownerDocument?.defaultView?.innerWidth || 1440;
+  const reserved = () => ctx.reserved();
+  // The width the person asked for; the open width is that, kept inside the window and the room.
+  let asked = Number(read(STORE_W)) || WIDTH.default;
   let give = ctx.width;
+  let room = reserved();
 
   const ui = {
     open: null,
     drafts: store.drafts || new Map(),
     shut: read(STORE_SHUT) === "1",
     chatOpen: read(STORE_CHAT) === "1",
-    width: clampWidth(Number(read(STORE_W)) || WIDTH.default, viewport()),
+    width: WIDTH.default,
     shown: 0,
     known: null,
     pulse: 0,
@@ -127,12 +131,17 @@ export function mountRail(el, ctx, hage, store, parts) {
     animate(shut ? WIDTH.strip : ui.width);
     if (then) then();
   }
-  function setWidth(w, keep = true) {
-    ui.width = clampWidth(w, viewport());
-    if (keep) write(STORE_W, String(ui.width));
-    grip.setAttribute("aria-valuenow", String(ui.width));
-    grip.setAttribute("aria-valuemax", String(clampWidth(Infinity, viewport())));
+  function fit() {
+    ui.width = clampWidth(asked, viewport(), reserved());
+    grip.setAttribute("aria-valuenow", String(ui.shut ? WIDTH.strip : ui.width));
+    grip.setAttribute("aria-valuemax", String(clampWidth(Infinity, viewport(), reserved())));
     if (!ui.shut) { sp.run++; show(ui.width); }
+  }
+  // A release, a key or a double-click asks for a width; the window and the room only change what shows.
+  function ask(w) {
+    asked = clampWidth(w, viewport(), reserved());
+    write(STORE_W, String(asked));
+    fit();
   }
 
   let grab = null;
@@ -151,7 +160,7 @@ export function mountRail(el, ctx, hage, store, parts) {
       grab.moved = true;
       if (ui.shut) { ui.shut = false; root.classList.remove("shut"); drawStrip(); }
     }
-    const d = dragged(raw, viewport());
+    const d = dragged(raw, viewport(), reserved());
     if (raw >= WIDTH.min) ui.width = d.shown;
     show(d.shown);
   });
@@ -161,26 +170,26 @@ export function mountRail(el, ctx, hage, store, parts) {
     grab = null;
     grip.classList.remove("drag");
     if (!moved) return;
-    if (dragged(raw, viewport()).collapse || (shut && raw < WIDTH.strip + 60)) {
+    if (dragged(raw, viewport(), reserved()).collapse || (shut && raw < WIDTH.strip + 60)) {
       ui.width = startW;
       setShut(true);
       return;
     }
-    setWidth(Math.max(raw, WIDTH.min));
+    ask(Math.max(raw, WIDTH.min));
     ui.shut = false;
     write(STORE_SHUT, "0");
     animate(ui.width);
   };
   grip.addEventListener("pointerup", drop);
   grip.addEventListener("pointercancel", drop);
-  grip.addEventListener("dblclick", () => { setWidth(WIDTH.default); if (ui.shut) setShut(false); });
+  grip.addEventListener("dblclick", () => { ask(WIDTH.default); if (ui.shut) setShut(false); });
   grip.addEventListener("keydown", (e) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
     e.stopPropagation();
     if (ui.shut) { if (e.key === "ArrowLeft" || e.key === "Home") setShut(false); return; }
     if (e.key === "End" || (e.key === "ArrowRight" && ui.width <= WIDTH.min)) { setShut(true); return; }
-    setWidth(ui.width + {ArrowLeft: WIDTH.step, ArrowRight: -WIDTH.step, Home: Infinity}[e.key]);
+    ask(ui.width + {ArrowLeft: WIDTH.step, ArrowRight: -WIDTH.step, Home: Infinity}[e.key]);
   });
 
   const onKey = (e) => {
@@ -189,7 +198,7 @@ export function mountRail(el, ctx, hage, store, parts) {
     e.preventDefault();
     setShut(!ui.shut);
   };
-  const onResize = () => setWidth(ui.width, false);
+  const onResize = () => fit();
   // A card's loose-end kind tag (`data-assistant-open`: its session id) opens that session's top
   // loose end here, in place of picking the card.
   const onTag = (e) => {
@@ -426,11 +435,17 @@ export function mountRail(el, ctx, hage, store, parts) {
   }
 
   root.classList.toggle("shut", ui.shut);
+  fit();
   drawHeader();
   setShut(ui.shut);
   draw(true);
   return {
-    update: (c) => { give = c.width || give; draw(); },
+    // The host runs this after each draw: a layout switch changes the room, and the rail takes it at once.
+    update: (c) => {
+      give = c.width || give;
+      if (reserved() !== room) { room = reserved(); fit(); }
+      draw();
+    },
     dispose: () => {
       if (tick !== null) clearInterval(tick);
       el.ownerDocument?.removeEventListener?.("keydown", onKey);
