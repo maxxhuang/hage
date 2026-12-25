@@ -5,8 +5,15 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import signal
 import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
@@ -314,116 +321,159 @@ def test_a_custom_config_home_of_the_login_shell_warns_when_hage_has_none(
     monkeypatch.setattr(opencode_adapter, "login_shell_config_home", lambda: "/c")
     found = herdr_check(adapter).probe(None)
     assert found.state == "unknown"
-    assert "XDG_CONFIG_HOME is /c in your login shell" in found.reason
+    # A login shell inherits hage's environment: the value may not come from the user's rc files.
+    assert "XDG_CONFIG_HOME is /c as a login shell sees it" in found.reason
+    assert "your login shell" not in found.reason
     assert adapter.herdr_names_sessions() is False
 
 
-class FakeShell:
-    """One login shell process: `said` is its output, an exception its `communicate` raises."""
-
-    pid = 4321
-
-    def __init__(self, argv, said, kw, timeouts):
-        self.args, self.said, self.kw, self.timeouts = argv, said, kw, timeouts
-        self.returncode = None
-        self.reaped = False
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        self.wait()
-
-    def communicate(self, input=None, timeout=None):
-        self.timeouts.append(timeout)
-        said, self.said = self.said, ""
-        if isinstance(said, BaseException):
-            raise said
-        return said, ""
-
-    def kill(self):
-        pass
-
-    def wait(self, timeout=None):
-        self.reaped, self.returncode = True, 0
-        return 0
-
-    def poll(self):
-        return self.returncode
-
-
 @pytest.fixture
-def shell(monkeypatch):
-    """The login shell, faked: each start is noted, and its answer is the next item of `says`
-    (OSError: the start fails; TimeoutExpired: the shell does not answer in time)."""
-    monkeypatch.setenv("SHELL", "/bin/fake-shell")
+def login_shell(tmp_path, monkeypatch):
+    """A fake `$SHELL`: it runs `rc` as a login shell runs its rc files, then the command hage
+    gives it. Each start adds its first argument to the returned file."""
     monkeypatch.setattr(opencode_adapter, "_shell_config_home", None)
-    calls: list[tuple[list[str], dict]] = []
-    says: list = []
-    started: list[FakeShell] = []
-    timeouts: list = []
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
+    runs = tmp_path / "shell-runs"
+    script = tmp_path / "fake-shell"
 
-    def popen(argv, **kw):
-        calls.append((argv, kw))
-        said = says.pop(0)
-        if isinstance(said, OSError):
-            raise said
-        started.append(FakeShell(argv, said, kw, timeouts))
-        return started[-1]
+    def make(rc: str = "") -> Path:
+        script.write_text(f'#!/bin/sh\necho "$1" >> {q(runs)}\n{rc}\nexec /bin/sh -c "$2"\n')
+        script.chmod(0o755)
+        monkeypatch.setenv("SHELL", str(script))
+        return runs
 
-    monkeypatch.setattr("subprocess.Popen", popen)
-    return calls, says, started, timeouts
+    return make
 
 
-def test_the_login_shell_value_is_read_between_the_marks_away_from_the_terminal(shell):
-    calls, says, _, timeouts = shell
-    says.append("motd\n<hage-xdg>/c<hage-xdg>bye\n")
-    assert login_shell_config_home() == "/c"
-    ((argv, kw),) = calls
-    assert argv[:2] == ["/bin/fake-shell", "-lic"]
-    assert "XDG_CONFIG_HOME" in argv[2] and "env" not in argv[2].split()
-    assert kw["stdin"] == subprocess.DEVNULL and timeouts[0] <= 5
+def q(path: Path | str) -> str:
+    return shlex.quote(str(path))
+
+
+def runs_of(runs: Path) -> list[str]:
+    return runs.read_text().splitlines() if runs.exists() else []
+
+
+def gone(pid: int) -> bool:
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_the_login_shell_value_is_read_away_from_the_terminal(login_shell, tmp_path):
+    sid, stdin = tmp_path / "sid", tmp_path / "stdin"
+    runs = login_shell(
+        "echo motd\nexport XDG_CONFIG_HOME=/c\n"
+        f"{q(sys.executable)} -c 'import os; print(os.getsid(0))' > {q(sid)}\necho $$ >> {q(sid)}\n"
+        f"{q(sys.executable)} -c 'import os; print(os.path.samestat(os.fstat(0),"
+        f" os.stat(os.devnull)))' > {q(stdin)}"
+    )
+    # A pipe stands in for the terminal on hage's own stdin.
+    read, write = os.pipe()
+    own = os.dup(0)
+    os.dup2(read, 0)
+    try:
+        assert login_shell_config_home() == "/c"
+    finally:
+        os.dup2(own, 0)
+        for fd in (own, read, write):
+            os.close(fd)
+    assert runs_of(runs) == ["-lic"]
     # Its own session: an interactive shell never takes the terminal `hage doctor` runs in.
-    assert kw["start_new_session"] is True
+    session, shell_pid = sid.read_text().split()
+    assert session == shell_pid
+    assert stdin.read_text().strip() == "True"
 
 
-def test_a_login_shell_that_times_out_is_killed_with_all_it_started(shell, monkeypatch):
-    calls, says, started, _ = shell
-    killed: list = []
-    monkeypatch.setattr("os.killpg", lambda pid, sig: killed.append((pid, sig)))
-    says.append(subprocess.TimeoutExpired("sh", 5))
+def test_the_rc_files_can_tell_that_hage_runs_them(login_shell, tmp_path):
+    seen = tmp_path / "probe"
+    login_shell(f'echo "${{HAGE_SHELL_PROBE-unset}}" > {q(seen)}')
+    login_shell_config_home()
+    assert seen.read_text().strip() == "1"
+    assert "HAGE_SHELL_PROBE" not in os.environ
+
+
+def test_a_daemon_that_the_rc_files_start_does_not_hold_up_the_value(
+    login_shell, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 3.0)
+    kid = tmp_path / "kid"
+    # As ssh-agent: in its own session, it keeps the shell's stdout and stderr open.
+    login_shell(
+        f"{q(sys.executable)} -c 'import os, time; os.setsid(); time.sleep(15)' &\n"
+        f"echo $! > {q(kid)}\nexport XDG_CONFIG_HOME=/c"
+    )
+    try:
+        began = time.monotonic()
+        assert login_shell_config_home() == "/c"
+        assert time.monotonic() - began < 2
+        assert list((tmp_path / "tmp").iterdir()) == []
+    finally:
+        os.kill(int(kid.read_text()), signal.SIGKILL)
+
+
+def test_a_login_shell_that_times_out_is_killed_with_all_it_started(
+    login_shell, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 0.5)
+    kid = tmp_path / "kid"
+    login_shell(f"sleep 30 &\necho $! > {q(kid)}\nwait")
     assert login_shell_config_home() is None
-    assert killed == [(FakeShell.pid, signal.SIGKILL)]
-    assert started[0].reaped
+    assert gone(int(kid.read_text()))
+    assert list((tmp_path / "tmp").iterdir()) == []
 
 
-def test_the_login_shell_is_asked_once(shell):
-    calls, says, *_ = shell
-    says.append("<hage-xdg><hage-xdg>")
+def test_the_login_shell_is_asked_once(login_shell):
+    runs = login_shell()
     assert login_shell_config_home() == login_shell_config_home() == ""
-    assert len(calls) == 1
+    assert len(runs_of(runs)) == 1
 
 
-def test_a_login_shell_that_did_not_answer_is_asked_again(shell):
-    calls, says, *_ = shell
-    says.extend([subprocess.TimeoutExpired("sh", 5), "<hage-xdg>/c<hage-xdg>"])
+def test_two_callers_at_once_start_one_login_shell(login_shell):
+    runs = login_shell("sleep 0.5\nexport XDG_CONFIG_HOME=/c")
+    both = threading.Barrier(2)
+
+    def ask(_):
+        both.wait()
+        return login_shell_config_home()
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(ask, range(2))) == ["/c", "/c"]
+    assert len(runs_of(runs)) == 1
+
+
+def test_a_login_shell_that_did_not_answer_is_asked_again(login_shell, tmp_path):
+    once = tmp_path / "once"
+    runs = login_shell(
+        f"[ -f {q(once)} ] || {{ touch {q(once)}; exit 0; }}\nexport XDG_CONFIG_HOME=/c"
+    )
     assert login_shell_config_home() is None
     assert login_shell_config_home() == login_shell_config_home() == "/c"
-    assert len(calls) == 2
+    assert len(runs_of(runs)) == 2
 
 
 @pytest.mark.parametrize(
-    "said", ["no marks\n", OSError("no shell"), subprocess.TimeoutExpired("sh", 5)]
+    "rc", ["exit 0", "sleep 5", None], ids=["no-answer", "timeout", "no-shell"]
 )
-def test_a_login_shell_that_does_not_answer_gives_no_value(shell, said):
-    shell[1].append(said)
+def test_a_login_shell_that_does_not_answer_gives_no_value(login_shell, monkeypatch, tmp_path, rc):
+    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 0.5)
+    login_shell(rc or "")
+    if rc is None:
+        monkeypatch.setenv("SHELL", str(tmp_path / "no-such-shell"))
     assert login_shell_config_home() is None
 
 
-def test_no_login_shell_is_started_without_a_shell(shell, monkeypatch):
+def test_no_login_shell_is_started_without_a_shell(login_shell, monkeypatch):
+    runs = login_shell()
     monkeypatch.delenv("SHELL")
     assert login_shell_config_home() is None
-    assert shell[0] == []
+    assert runs_of(runs) == []
 
 
 def test_the_default_config_home_set_by_hand_does_not_warn(adapter, herdr, monkeypatch):

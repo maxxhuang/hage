@@ -100,6 +100,15 @@ test("a row that hage could not resume but for its terminal offers no Take over"
     "Its terminal is its one writer (pid 4242). Move it, or write to a fork.");
 });
 
+test("a row whose fork the daemon would refuse offers no Fork into hage", () => {
+  const cap = {agent: "opencode", create: true, takeOver: true, moveToHerdr: true, paneViewsSharedWriter: true};
+  const live = row({agent: "opencode", pid: 4242, resumable: false, takeOver: false, fork: false});
+  assert.deepEqual(Drive.handOvers(live, cap, true), {takeOver: false, moveToHerdr: true, fork: false});
+  assert.equal(Drive.handOverLine(live, Drive.handOvers(live, cap, true)), "Its terminal is its one writer (pid 4242). Move it.");
+  assert.equal(Drive.handOvers({...live, noTerminal: true, sharedWriter: true}, cap, true).fork, false);
+  assert.equal(Drive.handOvers({...live, fork: undefined}, cap, true).fork, true, "a row that does not say keeps it");
+});
+
 test("a thread codex's shared daemon writes offers only Fork into hage: hage never ends the daemon", () => {
   const cap = {agent: "codex", create: true, takeOver: true, moveToHerdr: true};
   const daemon = row({agent: "codex", pid: 40204, resumable: false, noTerminal: true, sharedWriter: true});
@@ -166,6 +175,14 @@ test("the dialog of a hand-over that will be refused says why, names no signal a
   assert.equal(Drive.canHandOver(plan), false);
   assert.equal(Drive.canHandOver({...plan, refused: null}), true);
   assert.equal(Drive.canHandOver(null), false);
+});
+
+test("the dialog of a refused hand-over points to a fork only where the row offers one", () => {
+  const plan = {pid: null, endsNothing: false, refused: "process 7 writes many sessions, and hage never ends it",
+    mode: "default", modeFrom: "terminal", turnRunning: false, drives: false};
+  const x = row({agent: "opencode", pid: 7, sharedWriter: true});
+  assert.match(Drive.handOverSays(x, "pane", plan).join(" "), /Fork into hage leaves it running/);
+  assert.doesNotMatch(Drive.handOverSays({...x, fork: false}, "pane", plan).join(" "), /Fork/);
 });
 
 test("a move whose pane start is refused says why and disables only the move", () => {
