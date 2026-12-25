@@ -504,7 +504,7 @@ that explains the member.
   turn's `turn_context`. A hook that names the model sets `HookCall.model` (agy's `modelName`;
   the daemon keeps it for a session it already has). Fill the "Reported model" row. hage web
   then shows it with no per-agent code: the panel's agent icon, the node icon's tooltip, a pane
-  session's read-only popover and a fork's "Agent default" read the shown value.
+  session's read-only popover and a fork's "Default" read the shown value.
 - **A pane or foreign session's reported model** (#599): set `reported_model(record)` to a
   reader of one parsed record of the agent's own file: the `ReportedModel` it names (`model`
   None when it names only the effort), else None. Measure which records name the model and the

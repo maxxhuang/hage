@@ -158,7 +158,7 @@ test("↻ asks for a refresh", async () => {
   assert.deepEqual(p.calls.filter(([m]) => m === "agent.models").at(-1)[1], {agent: "codex", refresh: true});
 });
 
-test("a fork's Agent default names the parent's shown model, and sends nothing", async () => {
+test("a fork's Default option names the parent's shown model, and sends nothing", async () => {
   const p = page();
   const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
     config: {model: "gpt-6"}, reported: {model: "gpt-6-astra", effort: "high", at: 50}};
@@ -166,7 +166,20 @@ test("a fork's Agent default names the parent's shown model, and sends nothing",
   p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
   await p.settle();
   assert.equal(p.run("spawning.start"), "fork");
-  assert.equal(p.run("ModelPick.defaultOption(catOf(spawning), parentModel(spawning))"), "Agent default (parent's model: GPT-6 Astra)");
+  assert.equal(p.run("ModelPick.defaultOption(catOf(spawning), parentModel(spawning))"), "Default (parent: GPT-6 Astra)");
   await p.run("submitSpawn()");
   assert.equal("config" in sent(p)[0], false);
+});
+
+test("a fork's model select titles itself with the full Default text while Default is picked", async () => {
+  const p = page();
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    config: {model: "gpt-6"}, reported: {model: "gpt-6-astra", effort: "high", at: 50}};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  p.run(`document.createElement = (tag) => ({tag, attrs: {}, append() {}, addEventListener() {}, setAttribute(k, v) { this.attrs[k] = v; }});`);
+  assert.equal(p.run("modelSelect(spawning, 'pick mp-msel').attrs.title"), "Agent default (parent's model: GPT-6 Astra)");
+  p.run(`pickModel(spawning, "gpt-6");`);
+  assert.equal(p.run("modelSelect(spawning, 'pick mp-msel').attrs.title"), undefined);
 });

@@ -410,7 +410,7 @@ _Avoid_: current model, running model (they hide which source said it)
 The one model and effort that hage shows for a session, from its **config** and its **reported
 model** by one rule (`hage/shown_model.py`): the reported model when it is known, else the
 config, with a mark when they differ (`applying`, `next turn`, `stated`). `hage ls`, `hage config`
-and hage web all show it; a fork's "Agent default" names the parent's.
+and hage web all show it; a fork's "Default" names the parent's.
 _Avoid_: current model (it hides that the value can be stated, not yet run)
 
 ## Description
