@@ -909,7 +909,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   [real-agent test guide](../../app/tests/REAL_AGENTS.md) when agent behavior is at issue.
   Check that a driven agent's control channel carries the asks of turns that hage did not prompt.
   `opencode acp` carries none for an automation fire, so hage's plugin in the driven server sends
-  them (`HookCall.driven`), and the daemon takes one only while `live.turns` is empty (#1183).
+  them (`HookCall.driven`), and the daemon takes one only while `live.turns` is empty (#1183). A cancel of such an ask must
+  still answer the agent: the plugin rejects it, or the fire waits forever (#1189).
 - **Enforced by**: `app/tests/test_agent_approval_ban.py`, `app/tests/test_asks.py`, `app/tests/test_opencode_daemon.py`; partly manual
 - **Paths**: `app/src/hage/asks.py`, `app/src/hage/adapters/elicitation.py`, `app/src/hage/hook_shim.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/*/policy.py`, `app/src/hage/extensions/*/dialog.py`, `app/src/hage/web/static/ask-steps.js`
 

@@ -2757,7 +2757,9 @@ daemon halves changed, the page does not reload.
   command for it, only that it is answered at the agent's own dialog. In a server that hage
   started (`HAGE_STARTED`), except the shared service, the plugin holds no turn open (only an
   ask's own connection, while it waits), adds no standing text and sends only its permission asks and their ends. hage takes such an ask only for
-  a session it drives and only while no hage prompt is open, as in an automation fire. The plugin never throws:
+  a session it drives and only while no hage prompt is open, as in an automation fire. There an
+  ask that hage cancels (an Interrupt or a Stop) is rejected, since no OpenCode dialog can answer
+  it; in any other server a cancel sends nothing and OpenCode's dialog stays. The plugin never throws:
   with no daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
   it differs from this version's. `hage doctor` shows the row "See OpenCode sessions hage did not
   start live, answer their asks and give them standing text" (`opencode-plugin`: `missing`, `too
@@ -4121,7 +4123,9 @@ earlier OpenCode process holds no prompt. Two fires show in their store order. I
 hage drives (`default` or `plan`), a fire's tool call asks while no hage prompt is open, and
 OpenCode sends that ask on no ACP frame. hage's plugin in the session's server sends it to hage: it
 shows in `hage pending`, and `hage allow` or `hage deny` answers it once: an allow runs the call
-and the fire goes on, a deny ends the fire (measured on 2.6.6). It cannot be handed back, since the session has no OpenCode dialog. hage writes a
+and the fire goes on, a deny ends the fire (measured on 2.6.6). An Interrupt or a Stop while the
+ask is open cancels it, and the plugin then rejects it in OpenCode: the call does not run and the
+fire ends as `interrupted` (measured on 2.6.6, #1189). It cannot be handed back, since the session has no OpenCode dialog. hage writes a
 fire to the journal only while the daemon runs and the session stays live. A fire not yet
 written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity

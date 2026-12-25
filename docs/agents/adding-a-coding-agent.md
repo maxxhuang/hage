@@ -1421,7 +1421,8 @@ answered). Rules for what the hook offers and sends back (#64):
   permission ask with `driven=True` comes from the hook inside a process hage drives, whose control
   channel carries asks only while a hage prompt is open (an OpenCode fire, #1183): the daemon takes
   it only for a session it drives and only while `live.turns` is empty, and it cannot be handed
-  back. An
+  back. A cancel of such an ask (Interrupt, Stop) must still answer the agent, or the turn waits
+  forever: the OpenCode plugin rejects it (#1189). An
   agent whose own question tool hage turns off (omp's `ask`: `ask.enabled: false` in
   `omp_ask_off.yml` on argv, since omp 18.22.2 offers it under `acp`, measured 2026-12-18, #932) or that has none
   (pi) gets hage's tool: set `HAGE_QUESTION_TOOL` in its process.
