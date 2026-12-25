@@ -202,6 +202,8 @@ HERDR_STATUS_TIMEOUT = 10.0
 # `herdr integration status` names an installed plugin older than this Herdr's: `outdated (vN < vM)`.
 OUTDATED_PLUGIN = re.compile(r"outdated \(v(\d+) < v(\d+)\)")
 SHELL_MARK = "<hage-xdg>"
+# Set in the login shell hage reads, so the rc files can skip slow work.
+SHELL_PROBE = "HAGE_SHELL_PROBE"
 SHELL_TIMEOUT = 5.0
 _shell_config_home: str | None = None
 AUTO_FLAGS = ("--auto", "--yolo", "--dangerously-skip-permissions")
@@ -1132,6 +1134,7 @@ def login_shell_config_home() -> str | None:
             stderr=subprocess.PIPE,
             text=True,
             start_new_session=True,
+            env={**os.environ, SHELL_PROBE: "1"},
         ) as proc:
             try:
                 out, _ = proc.communicate(timeout=SHELL_TIMEOUT)

@@ -4254,8 +4254,12 @@ in** hage.
   `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the plugin
   is missing or outdated and `XDG_CONFIG_HOME` is not `~/.config`, the row warns in place of the
   reinstall advice: OpenCode then does not read the plugin Herdr installs. A broken plugin keeps
-  Herdr's own reason. hage reads that value from your login shell (`$SHELL -lic`, at most 5 s, the one
-  variable only) and keeps it until hage restarts. When the shell gives no answer, hage uses its
+  Herdr's own reason. hage reads that value as a login shell sees it (`$SHELL -lic`, at most 5 s,
+  the one variable only) and keeps it until hage restarts. The shell starts with hage's
+  environment, so the value can be hage's own. To read it, hage runs your login shell's rc files
+  once, with `HAGE_SHELL_PROBE=1` set. An rc file can test it to skip slow work, after the line
+  that sets `XDG_CONFIG_HOME`: `[ -n "$HAGE_SHELL_PROBE" ] && return`. When the shell gives no
+  answer, hage uses its
   own environment and asks the shell again at the next check; the row says which. The same
   variable moves where the `herdr` CLI looks for its server's socket: when hage and your Herdr
   server see a different `XDG_CONFIG_HOME`, the `herdr` row says `broken (its server is not
