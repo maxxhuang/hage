@@ -5727,7 +5727,7 @@ class Daemon:
         """`sent` says what the prompt did: `started` a turn, or, during a turn, `steered`
         it, `queued` behind it or `interrupted` it. Only a started turn is waited for, and
         only with `wait`."""
-        self._require_capability(row, "prompt")
+        await self._require_capability(row, "prompt")
         self._refuse_prompt(row.agent_type, text)
         if self.drain.active:
             self.store.hold_prompt(row.session_id, text, origin)
@@ -6096,7 +6096,7 @@ class Daemon:
             if not wake:
                 return not_driven
             try:
-                self._require_capability(row, "prompt")
+                await self._require_capability(row, "prompt")
                 live = await self._resume(row.session_id)
             except (OperationUnavailable, UnsupportedOperation) as exc:
                 log.info("%s: %s did not wake it: %s", session_id, extension, exc)
@@ -6307,7 +6307,7 @@ class Daemon:
     async def _rpc_session_cancel(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         row = self.store.resolve(params["sessionId"])
         await self._not_on_own_session(params, row, "cancel")
-        self._require_capability(row, "cancel")
+        await self._require_capability(row, "cancel")
         live = self._require_live(params)
         if live.own_turn and not live.turns:
             raise OperationUnavailable(
@@ -6410,7 +6410,7 @@ class Daemon:
 
     async def _rpc_session_setMode(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         row = self.store.resolve(params["sessionId"])
-        self._require_capability(row, "set_mode")
+        await self._require_capability(row, "set_mode")
         live = self._require_live(params)
         mode = _required_text(params, "mode")
         await live.agent.set_mode(mode)
@@ -6431,7 +6431,7 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         if row.runs_in == "pane" and not self._drives(row):
             raise OperationUnavailable(PANE_CONFIG_REFUSAL)
-        self._require_capability(row, "set_config")
+        await self._require_capability(row, "set_config")
         changes = _config_changes(params)
         # Before the agent is told: what it reports while it takes the change is newer.
         at = time.time()
@@ -6559,7 +6559,7 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         await self._not_on_own_session(params, row, "stop")
         # Stopping a session the app never started would kill someone else's terminal.
-        self._require_capability(row, "cancel")
+        await self._require_capability(row, "cancel")
         live = self.live.get(row.session_id)
         if live is None or live.agent is None:
             raise OperationUnavailable(
@@ -6748,7 +6748,7 @@ class Daemon:
     ) -> LiveSession:
         session_id = row.session_id
         self._refuse_not_resumable(row)
-        adapter = self._require_capability(row, "resume")
+        adapter = await self._require_capability(row, "resume")
         await self._one_writer(row, adapter)
         live = self.live.get(session_id) or LiveSession(session_id, self.journal)
         self.live[session_id] = live
@@ -8680,7 +8680,7 @@ class Daemon:
             return "unknown", row.liveness_reason or "nobody watched this session end"
         return row.liveness, row.liveness_reason
 
-    def _require_capability(self, row: Any, name: str) -> AgentAdapter:
+    async def _require_capability(self, row: Any, name: str) -> AgentAdapter:
         """A session live in a terminal is read-only, whatever its origin: its terminal
         is the one writer. Any other session hage drives or may resume."""
         adapter = self._adapter_for(row.agent_type)
@@ -8688,9 +8688,9 @@ class Daemon:
             try:
                 adapter.session_capabilities("foreign").require(name)
             except UnsupportedOperation:
+                advice = await asyncio.to_thread(self._hand_over_advice, row)
                 raise UnsupportedOperation(
-                    f"{name}: session {row.session_id} is running in a terminal"
-                    + self._hand_over_advice(row)
+                    f"{name}: session {row.session_id} is running in a terminal" + advice
                 ) from None
         adapter.session_capabilities("created").require(name)
         if not self._drives(row) and (why := _resume_refused(adapter, row)):
