@@ -112,16 +112,17 @@ function followLivePick() {
   const row = lp && fleet.list.sessions.find((s) => s.sessionId === lp.sessionId);
   if (!row || lp.said?.kind === "applying" || !newerRow(lp, row)) return;
   const changedElsewhere = ModelPick.changes(lp.config, row.config);
-  const holdChanged = JSON.stringify(lp.held) !== JSON.stringify({...row.heldConfig});
-  Object.assign(lp, {row, config: {...row.config}, held: {...row.heldConfig}, configAt: row.configAt ?? null});
+  const held = {...row.heldConfig};
+  const holdChanged = JSON.stringify(lp.held) !== JSON.stringify(held);
+  Object.assign(lp, {row, config: {...row.config}, held, configAt: row.configAt ?? null});
   if (changedElsewhere) {
     const {typed, typing} = pickOf(lp);
     lp.picks[lp.agent] = {...ModelPick.fromConfig(lp.config), typed, typing};
     paintPick(lp, "typed");
   }
   // The turn's hold line goes when the change applies; another client's hold replaces an earlier result.
-  const held = Object.keys(lp.held).length > 0;
-  if (holdChanged && lp.said && (held ? lp.said.kind !== "held" : lp.said.text === TURN_HELD)) lp.said = null;
+  const holding = Object.keys(held).length > 0;
+  if (holdChanged && lp.said && holding !== (lp.said.text === TURN_HELD)) lp.said = null;
   const el = document.getElementById("livepick");
   replaceIfChanged(el.querySelector(".bar"), liveHead(lp));
   if (lp.readOnly) replaceIfChanged(el.querySelector(".mp-b"), liveStated(lp));

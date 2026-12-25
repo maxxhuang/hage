@@ -363,6 +363,20 @@ test("a change saved for the session's next resume keeps its status line on the 
   assert.equal(statusLine(root), "Saved: it applies when the session resumes.");
 });
 
+test("another client's hold replaces an earlier Saved line with the turn line (#972)", async () => {
+  const sessions = [row({configAt: 100})];
+  const p = page({sessions, status: "held", live: false});
+  const root = popoverRoot(p);
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(statusLine(root), "Saved: it applies when the session resumes.");
+  Object.assign(sessions[0], {heldConfig: {effort: "max"}, configAt: 200});
+  await p.run("poll()");
+  await p.settle();
+  assert.equal(statusLine(root), TURN_HELD);
+});
+
 test("a poll keeps this client's failed status line while the hold is unchanged (#972)", async () => {
   const sessions = [row({configAt: 50})];
   const p = page({sessions, status: "held"});
