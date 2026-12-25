@@ -103,7 +103,9 @@ async def end_processes(
     for sig in (signal.SIGTERM, signal.SIGKILL):
         now = await asyncio.to_thread(process_table)
         if now is None:
-            log.warning("ps gave no process process_table: %d process(es) left: %s", len(targets), why)
+            log.warning(
+                "ps gave no process process_table: %d process(es) left: %s", len(targets), why
+            )
             return
         living = still_running(targets, now)
         if not living:
