@@ -11,6 +11,7 @@ Kind = Literal["server", "tui", "run", "acp", "other"]
 
 NAMES = ("opencode", "opencode-cli")
 STORE_FILES = "*/opencode*.db"
+DESKTOP = "opencode-cli"
 SESSION_CLIENTS = ("tui", "run")
 # `opencode --help` (2.6.6). Any other first word is the TUI's `[<directory>]`.
 SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp", "mini": "tui"}
@@ -62,7 +63,11 @@ def _program(argv: Sequence[str]) -> int | None:
     for i, token in enumerate(argv[1:SPLIT_PATH_PIECES], 1):
         if token.startswith(("-", "/")):
             return None
-        if token.endswith(tuple("/" + name for name in NAMES)):
+        if token.endswith("/" + DESKTOP):
+            return i
+        # A relative `…/opencode` argument is common: the piece counts only when the joined path is
+        # the program.
+        if token.endswith("/opencode") and os.access(" ".join(argv[: i + 1]), os.X_OK):
             return i
     return None
 

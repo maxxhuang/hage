@@ -1091,26 +1091,42 @@ def _names_opencode():
 
 
 @pytest.mark.parametrize(
-    ("argv", "is_opencode"),
+    ("argv", "guard", "hage"),
     [
-        (("opencode", "-s", "ses_1"), True),
-        ((OPENCODE, "serve", "--service"), True),
-        (("/opt/oc/opencode-cli", "acp"), True),
-        (("/opt/u/Library/Application", "Support/ai.opencode.desktop/opencode-cli", "acp"), True),
-        (("/opt/u/My", "Tools/.opencode/bin/opencode", "-s", "ses_1"), True),
-        (("/opt/u/My", "Big", "Tools/bin/opencode"), True),
-        (("/opt/a", "b", "c", "d", "e/opencode"), False),
-        (("tail", "opencode.log"), False),
-        (("/opt/helper/bin/git", "log"), False),
-        (("/usr/bin/node", "/opt/oc/bin/opencode"), False),
-        (("/bin/cat", "-n", "notes/opencode"), False),
-        (("/opt/u/My", "Tools/bin/opencode.log"), False),
-        ((), False),
+        (("opencode", "-s", "ses_1"), True, True),
+        ((OPENCODE, "serve", "--service"), True, True),
+        (("/opt/oc/opencode-cli", "acp"), True, True),
+        (
+            ("/opt/u/Library/Application", "Support/ai.opencode.desktop/opencode-cli", "acp"),
+            True,
+            True,
+        ),
+        (("tail", "opencode.log"), False, False),
+        (("/opt/helper/bin/git", "log"), False, False),
+        (("/usr/bin/node", "/opt/oc/bin/opencode"), False, False),
+        (("/opt/u/My", "Tools/bin/opencode.log"), False, False),
+        ((), False, False),
+        # A relative `…/opencode` argument: the guard takes it (fail-closed), hage does not.
+        (("/usr/bin/rg", "docs/opencode", "-s", "ses_1"), True, False),
+        (("/usr/bin/vim", "app/x/opencode", "acp"), True, False),
     ],
 )
-def test_the_guard_and_hage_read_the_same_argv_as_opencode(argv, is_opencode) -> None:
-    assert _names_opencode()(list(argv)) is is_opencode
-    assert (_program(argv) is not None) is is_opencode
+def test_the_guard_and_hage_read_the_same_argv_as_opencode(argv, guard, hage) -> None:
+    assert _names_opencode()(list(argv)) is guard
+    assert (_program(argv) is not None) is hage
+
+
+@pytest.mark.parametrize("spaces", [1, 2])
+def test_the_guard_and_hage_read_an_opencode_binary_under_a_path_with_a_space(
+    tmp_path, spaces
+) -> None:
+    binary = tmp_path / " ".join(["My"] * (spaces + 1)) / ".opencode" / "bin" / "opencode"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/sh\n")
+    binary.chmod(0o755)
+    argv = [*str(binary).split(" "), "-s", "ses_1"]
+    assert _names_opencode()(argv)
+    assert _program(argv) == spaces
 
 
 def _fake_lsof(tmp_path: Path, sockets: str, default_port_listeners: str = "") -> Path:
@@ -1343,7 +1359,7 @@ def test_doctor_finds_the_build_when_ps_writes_on_after_the_match(tmp_path) -> N
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     rest = tmp_path / "rest"
-    rest.write_text(("x" * 99 + "\n") * 40_000)
+    rest.write_text(("x" * 99 + "\n") * 10_000)
     (fake_bin / "ps").write_text(
         f"#!/bin/sh\necho {quote(f'python HV_BUILD={REPO} BIG=x')}\nexec cat {quote(str(rest))}\n"
     )

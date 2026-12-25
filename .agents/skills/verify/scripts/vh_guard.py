@@ -12,7 +12,7 @@ HV_DAEMON_PID (vh passes the lock holder of the instance home).
 With HV_ROOT set, every mode first checks the processes of the instance: none may use an OpenCode
 folder or a service port of the user. A process of the instance has an instance path in its env, or
 its program is OpenCode and it runs under HV_DAEMON_PID, HV_DAEMON_UP_PID (the daemon `vh up`
-started) or HV_WEB_PID.
+started, while it runs the instance home) or HV_WEB_PID.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 

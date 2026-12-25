@@ -778,10 +778,6 @@ SERVERS = [
         + ("--service",),
         id="desktop service, path with a space",
     ),
-    pytest.param(
-        ("/Users/x/My", "Tools/.opencode/bin/opencode", "serve", "--service"),
-        id="shared service, path with a space",
-    ),
     pytest.param(("opencode", "serve", "--stdio", "--port", "0"), id="private server"),
     pytest.param(("opencode", "serve", "--port", "4096"), id="server on a port"),
     pytest.param(("opencode", "--log-level", "debug", "serve", "--service"), id="flag first"),
