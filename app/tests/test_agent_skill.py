@@ -20,6 +20,8 @@ from hage.extensions.cursor import hook as cursor_hook
 from hage.extensions.cursor.adapter import CursorAdapter
 from hage.extensions.omp import hook as omp_hook
 from hage.extensions.omp.adapter import OmpAdapter
+from hage.extensions.opencode import hook as opencode_hook
+from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.pi import hook as pi_hook
 from hage.extensions.pi.adapter import PiAdapter
 
@@ -51,6 +53,7 @@ def daemon(paths, adapter):
             "pi": PiAdapter(),
             "agy": AgyAdapter(),
             "cursor": CursorAdapter(),
+            "opencode": OpencodeAdapter(),
         },
     )
 
@@ -180,3 +183,31 @@ async def test_the_hook_commands_name_the_skill_file(paths, adapter, capsys):
         assert f"  skill    {skill_file('pi')}  (stale — reinstall)" in capsys.readouterr().out
         await _main([*home, "hook", "uninstall", "--agent", "pi"])
         assert "skill removed" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("agent", "hook", "folder_env", "kind"),
+    [
+        ("omp", omp_hook.HOOK, omp_hook.EXTENSIONS_ENV, "extension"),
+        ("pi", pi_hook.HOOK, pi_hook.EXTENSIONS_ENV, "extension"),
+        ("opencode", opencode_hook.HOOK, opencode_hook.PLUGINS_ENV, "plugin"),
+    ],
+)
+async def test_an_extension_hook_says_what_it_did_to_its_one_file(
+    paths, adapter, capsys, monkeypatch, tmp_path, agent, hook, folder_env, kind
+):
+    monkeypatch.setenv(folder_env, str(tmp_path / "folder"))
+    target = hook.path(paths.home)
+    home = ["--home", str(paths.home)]
+    async with daemon(paths, adapter):
+        await _main([*home, "hook", "install", "--agent", agent])
+        assert f"installed: {target} (created)" in capsys.readouterr().out
+        await _main([*home, "hook", "install", "--agent", agent])
+        assert f"installed: {target} (already current)" in capsys.readouterr().out
+        target.write_text("// an older one\n")
+        await _main([*home, "hook", "install", "--agent", agent])
+        assert f"installed: {target} (rewritten)" in capsys.readouterr().out
+        await _main([*home, "hook", "status"])
+        assert f"  {kind:<10}{target}" in capsys.readouterr().out
+        await _main([*home, "hook", "uninstall", "--agent", agent])
+        assert f"1 hook entries removed, {kind} deleted" in capsys.readouterr().out

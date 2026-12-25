@@ -34,6 +34,8 @@ class ExtensionHook:
     folder_env: str
     # What the agent loses without it: "asks" (omp's dialog) or "liveness" (pi).
     reach: str = "asks"
+    # The agent's name for the file: "extension" (omp, pi) or "plugin" (OpenCode).
+    kind: str = "extension"
     template: Path = TEMPLATE
 
     def path(self, home: Path) -> Path:
@@ -55,9 +57,23 @@ class ExtensionHook:
 
     def install(self, home: Path, socket_path: Path) -> dict[str, Any]:
         target = self.path(home)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(self.render(socket_path))
-        return {"installed": True, "shim": str(target), "settings": str(target), "backup": None}
+        text = self.render(socket_path)
+        if not target.exists():
+            written = "created"
+        elif target.read_text() == text:
+            written = "current"
+        else:
+            written = "rewritten"
+        if written != "current":
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        return {
+            "installed": True,
+            "shim": str(target),
+            "settings": str(target),
+            "written": written,
+            "backup": None,
+        }
 
     def uninstall(self, home: Path) -> dict[str, Any]:
         target = self.path(home)
@@ -83,6 +99,7 @@ class ExtensionHook:
         return {
             "installed": present,
             "shim": str(target),
+            "kind": self.kind,
             "shimPresent": present,
             "stale": present and (socket is None or target.read_text() != self.render(socket)),
             # `--no-extensions` skips it, per process; nothing turns it off for all.

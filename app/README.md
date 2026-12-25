@@ -2723,7 +2723,9 @@ daemon halves changed, the page does not reload.
   that hage starts reads hage's. A server that already runs loads it only at its next start, so
   restart the shared service after the install (`opencode service stop`, then `opencode service
   start`). For a session that hage did not start, it holds a connection while a turn runs
-  (the row is live, and the connection's drop ends it, even by `kill -9`), shows each tool-permission
+  (the row is live, and the connection's drop ends it, even by `kill -9`), so between turns the row
+  reads `unknown`, not live, while its server runs; pi and omp hold one connection per process, so
+  their sessions read `live` between turns. It shows each tool-permission
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
   dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question
