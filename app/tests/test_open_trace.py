@@ -484,7 +484,6 @@ def test_a_real_toad_tells_the_page_ready_only_after_its_first_paint(tmp_path):
 @pytest.mark.slow
 @pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
 def test_a_real_toad_tells_the_page_ready_after_one_paint_when_the_replay_spans_refreshes(tmp_path):
-    # Replay messages that arrive after the first paint must not hold the ready signal again.
     out, _ = replay_real_toad(tmp_path, {"TOAD_INVOKE_DELAY": "0.3"}, turns=20, lines=200)
     report = json.loads(out.stdout.splitlines()[-1])
     assert report["readyFirstPaints"] == 1, out.stdout[-1000:]
@@ -493,7 +492,6 @@ def test_a_real_toad_tells_the_page_ready_after_one_paint_when_the_replay_spans_
 @pytest.mark.slow
 @pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
 def test_a_real_toad_tells_the_page_ready_at_once_when_nothing_was_replayed(tmp_path):
-    # With no replayed paint there is nothing to wait for, so the ready signal is not held.
     live = [
         {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "REPLAY_DONE"}}
     ]
