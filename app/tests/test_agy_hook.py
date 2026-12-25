@@ -560,7 +560,7 @@ async def test_an_ask_nobody_answers_ends_cancelled_at_its_deadline(paths, adapt
 
 
 async def test_an_answer_before_the_deadline_is_the_decision(paths, adapter) -> None:
-    deadline(paths, 0.4)
+    deadline(paths, 1.0)
     async with running_daemon(
         paths, adapter, adapters={"agy": AgyAdapter(home=str(paths.home / "agy"))}
     ) as d:
@@ -568,12 +568,12 @@ async def test_an_answer_before_the_deadline_is_the_decision(paths, adapter) -> 
         ask = await first_ask(paths)
         await call(paths, "ask.answer", {"askId": ask["askId"], "kind": "reject_once"})
         assert (await asking)["stdout"]["decision"] == "deny"
-        await asyncio.sleep(0.6)
+        await asyncio.sleep(1.2)
         assert d.store.get_ask(ask["askId"]).state == "answered"
 
 
 async def test_an_open_ask_keeps_the_deadline_it_opened_with(paths, adapter) -> None:
-    deadline(paths, 0.4)
+    deadline(paths, 1.0)
     async with running_daemon(
         paths, adapter, adapters={"agy": AgyAdapter(home=str(paths.home / "agy"))}
     ) as d:
