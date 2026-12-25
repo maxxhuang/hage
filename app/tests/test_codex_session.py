@@ -272,11 +272,11 @@ async def test_a_steer_joins_the_running_turn(tmp_path, requests):
     session, _ = await created(tmp_path)
     try:
         assert session.can_steer
-        assert await session.steer("idle steer") is False
+        assert await session.steer("idle steer") == "idle"
         turn = asyncio.ensure_future(session.prompt("slow"))
         await until(lambda: len(sent(requests, "turn/start")) == 1)
         await until(lambda: session.in_turn)
-        assert await session.steer("also this") is True
+        assert await session.steer("also this") == "injected"
         [steer] = sent(requests, "turn/steer")
         assert steer["input"][0]["text"] == "also this"
         await session.cancel()
@@ -291,13 +291,27 @@ async def test_a_steer_while_the_turn_starts_joins_it(tmp_path, requests):
         turn = asyncio.ensure_future(session.prompt("slow"))
         await asyncio.sleep(0)
         assert session.in_turn
-        assert await session.steer("early") is True
+        assert await session.steer("early") == "injected"
         [steer] = sent(requests, "turn/steer")
         assert steer["input"][0]["text"] == "early"
         await session.cancel()
         assert await turn == "cancelled"
     finally:
         await session.stop()
+
+
+async def test_a_steer_into_a_turn_codex_never_names_is_refused(tmp_path, requests, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 0.2)
+    session, _ = await created(tmp_path)
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: len(sent(requests, "turn/start")) == 1)
+    try:
+        assert await session.steer("early") == "refused"
+        assert sent(requests, "turn/steer") == []
+    finally:
+        await session.stop()
+    assert await turn == "cancelled"
 
 
 async def test_cancel_interrupts_only_a_running_turn(tmp_path, requests):
@@ -743,6 +757,43 @@ async def test_a_steer_waiting_for_the_turn_id_fails_its_prompt_when_the_session
         with pytest.raises(RemoteError, match="stopped") as failed:
             await asyncio.wait_for(early, 5)
         assert failed.value.code == UNAVAILABLE
+        assert (await asyncio.wait_for(slow, 5))["stopReason"] == "cancelled"
+    assert len(sent(requests, "turn/start")) == 1
+
+
+async def test_an_extension_steer_waiting_for_the_turn_id_fails_its_prompt_when_the_session_stops(
+    paths, adapter, tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
+    async with daemon_with_codex(paths, adapter, tmp_path) as d:
+        sid = (await call(paths, "session.new", {"agent": "codex", "cwd": str(tmp_path)}))[
+            "sessionId"
+        ]
+        slow = asyncio.create_task(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "slow"})
+        )
+        await until(lambda: len(sent(requests, "turn/start")) == 1)
+        live = d.live[sid]
+        early = asyncio.create_task(
+            d.extension_prompt(
+                sid,
+                "early",
+                extension="agent-messages",
+                sender="s_a",
+                hop=1,
+                if_idle=False,
+                wake=False,
+                channel=False,
+                queue=False,
+            )
+        )
+        await until(lambda: live.cycle == "steered")
+        await call(paths, "session.stop", {"sessionId": sid})
+
+        with pytest.raises(OperationUnavailable, match="stopped"):
+            await asyncio.wait_for(early, 5)
+        assert (live.cycle, live.steered_by) == ("running", None)
         assert (await asyncio.wait_for(slow, 5))["stopReason"] == "cancelled"
     assert len(sent(requests, "turn/start")) == 1
 

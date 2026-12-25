@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from .models import ModelCatalog, ReportedModel
 
 Origin = Literal["created", "foreign"]
+# A steer's answer: `injected` joined the running turn; `refused`, a turn runs and the agent
+# would not take the steer; `idle`, no agent turn runs.
+SteerResult = Literal["injected", "refused", "idle"]
 UpdateSink = Callable[[dict[str, Any]], None]
 StandingRoute = Literal["system-prompt", "before_agent_start", "first-prompt"] | None
 SESSION_ID_ENV = "HAGE_SESSION_ID"
