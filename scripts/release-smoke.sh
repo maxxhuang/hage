@@ -159,7 +159,10 @@ check_plan() {
 }
 
 notices() {
-  hage doctor 2>&1 | tee -a "$LOG" | grep -F "is available" || fail "hage doctor has no update notice"
+  local report
+  report="$(hage doctor 2>&1 || true)"
+  printf '%s\n' "$report" >>"$LOG"
+  grep -F "is available" <<<"$report" || fail "hage doctor has no update notice"
   wait_for 40 "the web shows the update notice" has_web_notice
   log "web notice: $(web_notice)"
   local out="$SMOKE_DIR/cli-notice.txt"
