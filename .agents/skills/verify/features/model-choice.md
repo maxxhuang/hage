@@ -25,7 +25,7 @@ reports when it is known, with a mark when the stated value is applying, held or
   during a turn, and is read only where hage cannot change it. A stopped session's conversation
   slot has a **Model & effort** button that saves a change for the next resume.
 - `models-shown-web`: the panel header's agent icon label, the node icon's tooltip and a fork's
-  **Agent default** show the shown value.
+  **Default (parent: X)** show the shown value.
 
 ## How to get to it (user POV)
 
@@ -125,8 +125,9 @@ read only: Reported, Model and Effort rows and `Runs in a pane: change it there 
 
 State: fork agent default. `shown_model_shots.mjs` (the **Shown model on the page** step), shot
 `sm-light-fork.png`. The form offers the fork by itself on a fake codex session (`readable: true`):
-the start is `fork` and the model select reads `Agent default (parent's model: gpt-fake)`. The
-script fails when the form does not offer the fork.
+the start is `fork` and the model select reads `Default (parent: gpt-fake)`, with
+`Agent default (parent's model: gpt-fake)` as its hover title while Default is picked. The script
+fails when the form does not offer the fork.
 
 ## Gotchas
 

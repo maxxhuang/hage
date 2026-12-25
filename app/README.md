@@ -1257,8 +1257,8 @@ change; `null` for a config stated at the spawn). Both outlive a daemon stop.
   and `· applying: sonnet`, `· next turn: sonnet` or `· stated: max` with a mark; a pane or
   foreign session with no report reads `not reported yet`), as the tooltip of the agent icon
   on the session node (no new line on the node), at the top of a pane session's read-only
-  popover, and on a fork's **Agent default** (`Agent default (parent's model: X)`, from the
-  parent's shown value; the fork sends no model).
+  popover, and on a fork's **Default** option (`Default (parent: X)`, from the parent's shown
+  value; its hover title reads `Agent default (parent's model: X)`; the fork sends no model).
 - **No push, but hints.** A report sends no event of its own. The daemon sends
   `sessions.changed {ids, all}` on the page's event stream (`extensions.events`, `/api/events`)
   when a row changes: every store write to a session row (#733; a session found, ended, archived
@@ -5580,8 +5580,9 @@ The page also acts:
   `agent.list`; one hage cannot start is greyed out) and, for a root, a task or a **New task…**.
   A refused fork offers **Start it blank instead**. Under the agents (the composer: two chips,
   **model** and **effort**), the **Model** select offers **Agent default** first (named "Agent
-  default (GPT-6.1 Sol)" when the catalog knows the default; a fork names the parent's shown
-  model, "Agent default (parent's model: Opus 5.5)", and sends nothing), then the agent's [model catalog](#model-catalogs); **✎** opens a field for a model id
+  default (GPT-6.1 Sol)" when the catalog knows the default; a fork's Default names the parent's
+  shown model, "Default (parent: Opus 5.5)", with the full text as the select's hover title, and
+  sends nothing), then the agent's [model catalog](#model-catalogs); **✎** opens a field for a model id
   that is sent as typed and never checked. Wherever hage web writes a model, it reads as the
   name the agent's catalog gives it ("Opus 5.5" for `opus`, "GPT-6.1 Sol" for `gpt-6.1-sol`),
   and as its id after the last `/` when the agent names it with its own id (pi: `gpt-5` for
