@@ -108,6 +108,7 @@ function sharedState() {
     byTool: new Map(),
     standing: new Map(),
     dead: false,
+    driven: serverKind(process.env, process.argv) === "driven",
   });
 }
 
@@ -281,7 +282,9 @@ async function answer(state, item, key, payload) {
   const result = await askDaemon(item, payload);
   // Declined in a driven server: a hage prompt is open and ACP carries the ask.
   if (result?.declined) return forget(state, key);
-  const decision = replyFor(result?.stdout);
+  // A driven server shows no dialog: an unanswered cancel would hold the fire forever.
+  const cancelled = state.driven && result?.stdout?.cancelled;
+  const decision = replyFor(result?.stdout) ?? (cancelled ? "reject" : undefined);
   if (!decision || !state.open.has(key)) return;
   for (const ctx of state.members.values()) {
     try {
@@ -430,8 +433,8 @@ export default {
   pure: { serverKind, storePath, memberPath, replyFor, describe, questionsOf, learn },
   setup: async (ctx) => {
     try {
-      const driven = serverKind(process.env, process.argv) === "driven";
       const state = sharedState();
+      const { driven } = state;
       const member = { alive: true };
       state.members.set(member, ctx);
       if (!driven) {

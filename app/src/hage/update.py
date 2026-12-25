@@ -399,10 +399,11 @@ def restart_command(supervisor: Supervisor, uid: int) -> list[str]:
     return ["systemctl", "--user", "restart", supervisor.name]
 
 
-def restart_web() -> bool:
-    """Restart `hage web` through its LaunchAgent (#908). False when no web job is installed or
-    loaded, so there is no web to restart. Raises when launchctl cannot restart it."""
-    if not launch_agent.plist_path(launch_agent.WEB_LABEL).exists():
+def restart_web(home: Path) -> bool:
+    """Restart `hage web` through its LaunchAgent (#908). False when the job does not serve
+    `home`, or no web job is installed or loaded, so there is no web job to restart. Raises when
+    launchctl cannot restart it."""
+    if not launch_agent.web_job_installed(home):
         return False
     done = subprocess.run(
         launchctl_kickstart(launch_agent.WEB_LABEL, os.getuid(), replace=True),
@@ -678,7 +679,7 @@ async def _update(client: Client, paths: Paths, args: Any, caller: str | None) -
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         return await _roll_back(client, paths, args, installed, status, exc, backups_before)
     try:
-        await asyncio.to_thread(restart_web)
+        await asyncio.to_thread(restart_web, paths.home)
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         _say(f"hage web did not restart: {exc}. Run `hage web uninstall`, then `hage web install`.")
     _say("hage restarted with the new code. The held prompts are sent after the resume.")

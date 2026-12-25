@@ -935,6 +935,24 @@ async def test_a_fire_ask_from_hages_plugin_waits_on_the_driven_session_and_its_
         await call(paths, "session.stop", {"sessionId": made["sessionId"]})
 
 
+@pytest.mark.parametrize("method", ["session.cancel", "session.stop"])
+async def test_an_interrupt_or_stop_cancels_a_driven_fire_ask_so_the_plugin_rejects_it(
+    paths, adapter, tmp_path, opencode_rigs, method
+) -> None:
+    rig = opencode_rigs(root=tmp_path / "rig")
+    async with daemon_with(paths, adapter, rig), fire_server(paths, rig) as (plugin, _):
+        made = await new_session(paths, tmp_path, mode="default")
+        answer = await plugin.ask(session=made["agentSessionId"], server="driven")
+        ask = await one_pending(paths)
+        await call(paths, method, {"sessionId": made["sessionId"]})
+        said = (await asyncio.wait_for(answer, 5))["result"]
+        assert "cancelled" in (said["stdout"] or {})
+        await none_pending(paths)
+        assert (await shown(paths, ask["askId"]))["state"] == "cancelled"
+        if method == "session.cancel":
+            await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+
+
 async def test_a_plugin_ask_while_a_hage_prompt_runs_is_left_to_acp(
     paths, adapter, tmp_path, opencode_rigs
 ) -> None:

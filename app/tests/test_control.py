@@ -19,7 +19,7 @@ from hage import control as control_module
 from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
 from hage.cli import _main
 from hage.client import ping
-from hage.paths import is_default_home
+from hage.paths import Paths, is_default_home
 
 REAL_SERVES = launch_agent.serves
 CALLER_CHECK_ANSWERS = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
@@ -70,6 +70,13 @@ async def test_daemon_stop_with_no_daemon_still_leaves_the_mark(paths, monkeypat
     assert code == 0
     assert paths.stopped_marker.exists()
     assert "was not running" in capsys.readouterr().out
+
+
+async def test_daemon_stop_before_the_home_exists_still_leaves_the_mark(paths, capsys):
+    home = Paths.resolve(paths.home / "new", ledger=paths.ledger)
+    code = await _main(["--home", str(home.home), "daemon", "stop"])
+    assert code == 0, capsys.readouterr().err
+    assert home.stopped_marker.exists()
 
 
 async def test_daemon_status_names_the_pid_and_the_code_the_daemon_runs(paths, adapter, capsys):
@@ -422,6 +429,24 @@ async def test_web_stop_under_its_job_unloads_the_job_first(paths, web_pids, fak
     assert (fake_launch_agent.folder / f"{WEB_LABEL}.plist").exists()
 
 
+async def test_web_stop_before_the_home_exists_says_hage_web_was_not_running(paths, capsys):
+    home = paths.home / "new"
+    code = await _main(["--home", str(home), "web", "stop"])
+    assert code == 0, capsys.readouterr().err
+    assert "hage web was not running" in capsys.readouterr().out
+
+
+async def test_web_stop_under_a_job_that_launchd_no_longer_has_still_stops_hage_web(
+    paths, web_pids, fake_launch_agent, capsys
+):
+    web_job(fake_launch_agent)
+    web_pid_file(paths)
+    fake_launch_agent.gone()
+    code = await _main(["--home", str(paths.home), "web", "stop"])
+    assert code == 0, capsys.readouterr().err
+    assert web_pids == [(777, "web")]
+
+
 async def test_web_start_runs_a_detached_web_on_the_port(paths, monkeypatch, capsys):
     spawned: list[list[str]] = []
     monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
@@ -480,6 +505,18 @@ async def test_web_restart_detached_kicks_the_web_job_and_waits_for_it(
     code = await _main(["--home", str(paths.home), "web", "restart", "--detached"])
     assert code == 0
     assert fake_launch_agent.calls() == [f"kickstart -k gui/{os.getuid()}/{WEB_LABEL}"]
+
+
+@pytest.mark.parametrize("action", [["stop"], ["restart", "--detached"]])
+async def test_web_commands_of_another_home_leave_the_web_job_of_the_default_home_alone(
+    paths, fake_launch_agent, monkeypatch, action
+):
+    monkeypatch.setattr(launch_agent, "serves", is_default_home)
+    web_job(fake_launch_agent)
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: True)
+    code = await _main(["--home", str(paths.home), "web", *action])
+    assert code == 0
+    assert fake_launch_agent.calls() == []
 
 
 async def test_hage_web_says_the_daemon_was_stopped_on_purpose(paths):

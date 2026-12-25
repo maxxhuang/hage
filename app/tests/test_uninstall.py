@@ -287,6 +287,17 @@ async def test_a_failed_unload_keeps_the_launch_agent_plist_and_the_daemon(
     assert stopped == []
 
 
+async def test_a_run_removes_a_launch_agent_that_launchd_no_longer_has(
+    paths, adapter, fake_launch_agent, capsys
+):
+    async with running(paths, adapter):
+        await call(paths, "launchd.install", {"path": "/usr/bin", "python": "/venv/bin/python"})
+        fake_launch_agent.gone()
+        code = await _main(["--home", str(paths.home), "uninstall", "--yes"])
+    assert code == 0, capsys.readouterr().err
+    assert not (fake_launch_agent.folder / "com.hage.daemon.plist").exists()
+
+
 async def test_a_run_unloads_the_web_launch_agent_before_hage_web_stops(
     paths, adapter, monkeypatch, fake_launch_agent
 ):
