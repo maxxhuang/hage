@@ -1351,7 +1351,7 @@ the oldest turn still in flight (#63). Check whether a new prompt while an ask i
 (claude-agent-acp) or cancels the turn (omp 17.4.0); both are covered. For a hook on foreign sessions, give the
 adapter a **hook part**: `hook`, an instance of a `HookPart` subclass (`hage.agent_api`; `None`
 when the agent has no hook). Put the class in the agent's `hook.py` (`ClaudeHook` in
-`extensions/claude/hook.py`, `AgyHook` in `extensions/agy/hook.py`; omp and pi subclass `ExtensionHookPart`). It must
+`extensions/claude/hook.py`, `AgyHook` in `extensions/agy/hook.py`; omp, pi and opencode subclass `ExtensionHookPart`). It must
 implement `read`, `install`, `uninstall` and `state`; every other member has the default of an
 agent that lacks it, so override only what the agent has. `state()` names the hook's file with
 `kind` (`shim`, `extension` or `plugin`); the doctor, `hage hook status` and `hage hook uninstall`

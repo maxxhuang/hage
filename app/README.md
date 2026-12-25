@@ -127,6 +127,10 @@ names its agent (`--agent <agent>`); the daemon declines a hook call that names 
 agent shows its own dialog. A claude entry written before entries named their agent reads as
 stale, and the daemon rewrites it at its next start.
 
+For omp, pi and OpenCode, `hage hook install` prints the file's path with `(created)`,
+`(rewritten)` or `(already current)`. `hage hook status` names each agent's file `shim`,
+`extension` or `plugin`.
+
 The hook also gives the sessions you start yourself the standing text of hage extensions (for
 example how to use `hage message`; see "Standing text" under "hage extensions"). At session
 start it sends the agent's own session id to the daemon, and the daemon gives the same joined

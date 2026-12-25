@@ -1099,3 +1099,8 @@ async def test_doctor_says_nothing_of_the_tested_version_of_an_agent_that_is_not
     _tested_with(monkeypatch, tmp_path, pi=("1.1.0", "2026-12-19"))
     _, out = await _doctor_out(home, capsys)
     assert "tested versions" not in out
+
+
+def test_a_hook_state_with_no_kind_names_its_file_a_shim():
+    state = {"installed": True, "shimPresent": False, "settings": "/s.json", "shim": "/s.py"}
+    assert preflight._hook(state).reason == "the shim /s.py is missing"

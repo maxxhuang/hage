@@ -2236,14 +2236,14 @@ async def _hook(client: Client, args: Any) -> None:
     if args.hook_command == "status":
         for agent, state in sorted((await client.call("hook.status"))["hooks"].items()):
             print(f"{agent}: {_hook_line(agent, state)}")
-            print(f"  settings {state['settings']}")
+            print(f"  settings  {state['settings']}")
             print(
-                f"  {state['kind']:<10}{state['shim']}"
+                f"  {state.get('kind', 'shim'):<10}{state['shim']}"
                 + ("" if state["shimPresent"] else "  (missing)")
                 + ("  (stale — reinstall)" if state["stale"] else "")
             )
             if skill := state.get("skill"):
-                print(f"  skill    {skill['path']}" + _skill_note(skill))
+                print(f"  skill     {skill['path']}" + _skill_note(skill))
         return
     if args.hook_command == "install":
         result = await client.call("hook.install", {"agent": args.agent})
@@ -2278,7 +2278,7 @@ async def _hook(client: Client, args: Any) -> None:
     result = await client.call("hook.uninstall", {"agent": args.agent})
     print(
         f"{result['removed']} hook entries removed"
-        + (f", {result['state']['kind']} deleted" if result["shim"] else "")
+        + (f", {result['state'].get('kind', 'shim')} deleted" if result["shim"] else "")
         + (", skill removed" if result.get("skill") else "")
         + (f" (backup {result['backup']})" if result["backup"] else "")
     )
@@ -2305,7 +2305,7 @@ def _hook_line(agent: str, state: dict[str, Any]) -> str:
             return "not installed — a session started outside hage shows only what its files hold"
         return "not installed — prompts stay in their own terminal"
     if not state.get("shimPresent"):
-        return f"installed but the {state['kind']} is missing — reinstall"
+        return f"installed but the {state.get('kind', 'shim')} is missing — reinstall"
     if state.get("problem"):
         return f"NOT TRUSTED — {state['problem']}"
     if state.get("reach") == "liveness":

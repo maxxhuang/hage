@@ -434,7 +434,7 @@ def _hook(state: dict[str, Any]) -> Found:
             "broken",
             looked_for,
             f"installed in {state['settings']}",
-            reason=f"the {state['kind']} {state['shim']} is missing",
+            reason=f"the {state.get('kind', 'shim')} {state['shim']} is missing",
         )
     if state.get("problem"):
         return Found(
@@ -445,7 +445,7 @@ def _hook(state: dict[str, Any]) -> Found:
             "too old",
             looked_for,
             f"installed in {state['settings']}",
-            reason=f"hage's {state['kind']} is out of date; reinstall",
+            reason=f"hage's {state.get('kind', 'shim')} is out of date; reinstall",
         )
     if state.get("partial"):
         return Found(

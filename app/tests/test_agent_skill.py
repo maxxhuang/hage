@@ -6,12 +6,13 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import call, running_daemon
 
 from hage import preflight
-from hage.cli import _main, _parser
+from hage.cli import _hook, _main, _parser
 from hage.extensions.agy import hook as agy_hook
 from hage.extensions.agy.adapter import AgyAdapter
 from hage.extensions.claude import hook as claude_hook
@@ -180,7 +181,7 @@ async def test_the_hook_commands_name_the_skill_file(paths, adapter, capsys):
         assert f"  skill    {skill_file('pi')}" in capsys.readouterr().out
         skill_file("pi").write_text("an old skill")
         await _main([*home, "hook", "status"])
-        assert f"  skill    {skill_file('pi')}  (stale — reinstall)" in capsys.readouterr().out
+        assert f"  skill     {skill_file('pi')}  (stale — reinstall)" in capsys.readouterr().out
         await _main([*home, "hook", "uninstall", "--agent", "pi"])
         assert "skill removed" in capsys.readouterr().out
 
@@ -211,3 +212,24 @@ async def test_an_extension_hook_says_what_it_did_to_its_one_file(
         assert f"  {kind:<10}{target}" in capsys.readouterr().out
         await _main([*home, "hook", "uninstall", "--agent", agent])
         assert f"1 hook entries removed, {kind} deleted" in capsys.readouterr().out
+
+
+async def test_a_hook_part_whose_state_has_no_kind_reads_as_a_shim(capsys):
+    state = {
+        "installed": True,
+        "shimPresent": False,
+        "settings": "/s.json",
+        "shim": "/s.py",
+        "stale": False,
+    }
+
+    class Client:
+        async def call(self, method, params=None):
+            if method == "hook.status":
+                return {"hooks": {"ext": state}}
+            return {"removed": 0, "shim": "/s.py", "state": state, "skill": None, "backup": None}
+
+    await _hook(Client(), SimpleNamespace(hook_command="status"))
+    assert "installed but the shim is missing" in capsys.readouterr().out
+    await _hook(Client(), SimpleNamespace(hook_command="uninstall", agent="ext"))
+    assert "shim deleted" in capsys.readouterr().out
