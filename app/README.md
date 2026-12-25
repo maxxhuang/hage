@@ -4105,7 +4105,8 @@ sent them. An agent message sent only to an idle session is refused (`busy` or `
 Interrupt is refused during the wait: a cancel does not stop a fire (measured). hage holds such a
 prompt in the daemon only: a session stop or a daemon stop drops it. A fire left open by an
 earlier OpenCode process holds no prompt. Two fires show in their store order. hage writes a
-fire to the journal only while the daemon runs and the session stays live. A fire not yet written at a
+fire to the journal only while the daemon runs and the session stays live. A fire not yet
+written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity
 panel and the Schedules row. The Schedules row lists the fire and links its turn. A paused
 automation reads `paused`, with no next fire. It can be cancelled in a live session. A pause
