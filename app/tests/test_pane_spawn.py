@@ -242,6 +242,21 @@ async def test_a_fork_into_a_pane_is_made_by_hage_then_resumed_in_the_pane(
         await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hi"})
 
 
+async def test_a_failed_herdr_check_after_a_fork_still_records_the_fork(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
+):
+    def fails() -> bool:
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr(adapter, "herdr_names_sessions", fails)
+    parent = await on_disk(paths, adapter, "terminal-1")
+    made = await in_pane(paths, parent=parent["sessionId"], cwd=None)
+    assert made["forked"] is True
+    assert "hage doctor" in made["paneNote"]
+    row = await listed(paths, made["sessionId"])
+    assert (row["runsIn"], row["agentSessionId"]) == ("pane", "fork-of-terminal-1")
+
+
 async def test_the_pane_start_of_a_fork_never_runs_on_the_daemon_loop(
     daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
 ):
