@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from acp.schema import PermissionOption
+from waits import stays, until
 
 from hage.adapters.base import Capabilities, OperationUnavailable
 from hage.adapters.hook_files import STARTED_ENV
@@ -213,10 +214,10 @@ async def hold_two_and_drop_the_first_caller(
     """A turn is held, and two prompts are queued behind it; the caller of the first queued
     prompt is cancelled (a dropped connection, a timeout)."""
     held = asyncio.ensure_future(session.prompt("hold"))
-    await asyncio.sleep(0.01)
+    await until(lambda: conn.prompts == ["hold"], what="the held prompt reached the agent")
     gone = asyncio.ensure_future(session.prompt("gone"))
     kept = asyncio.ensure_future(session.prompt("kept"))
-    await asyncio.sleep(0.01)
+    await until(lambda: len(session._queue) == 2, what="both prompts queued behind the turn")
     gone.cancel()
     await asyncio.gather(gone, return_exceptions=True)
     return held, kept
@@ -244,8 +245,7 @@ async def test_a_stop_still_ends_the_process_after_a_queued_caller_was_cancelled
     await session.stop()
     assert closed == [True]
     conn.release.set()
-    await asyncio.sleep(0.01)
-    assert conn.prompts == ["hold"]
+    await stays(lambda: conn.prompts == ["hold"], what="no queued prompt was sent after the stop")
     assert await held == "end_turn"
     assert await kept == "cancelled"
 
@@ -256,7 +256,7 @@ async def test_a_queued_text_whose_caller_was_cancelled_is_never_sent() -> None:
     held, kept = await hold_two_and_drop_the_first_caller(conn, session)
     conn.release.set()
     assert await held == "end_turn"
-    await asyncio.sleep(0.01)
+    await until(lambda: conn.prompts == ["hold", "kept"], what="the kept prompt reached the agent")
     conn.release.set()
     assert await asyncio.wait_for(kept, 2) == "end_turn"
     assert conn.prompts == ["hold", "kept"]
@@ -270,16 +270,15 @@ async def test_cancel_and_stop_still_end_a_turn_whose_caller_was_cancelled() -> 
     conn = FakeConn()
     session = session_on(conn)
     held = asyncio.ensure_future(session.prompt("hold"))
-    await asyncio.sleep(0.01)
+    await until(lambda: conn.prompts == ["hold"], what="the held prompt reached the agent")
     held.cancel()
     await asyncio.gather(held, return_exceptions=True)
     await session.cancel()
-    await asyncio.sleep(0.01)
+    await until(lambda: not session.in_turn, what="the cancelled turn ended")
     assert conn.cancelled == 1
-    assert not session.in_turn
     conn.stop_reason = "end_turn"
     next_turn = asyncio.ensure_future(session.prompt("next"))
-    await asyncio.sleep(0.01)
+    await until(lambda: conn.prompts == ["hold", "next"], what="the next turn reached the agent")
     conn.release.set()
     assert await asyncio.wait_for(next_turn, 2) == "end_turn"
     await session.stop()
