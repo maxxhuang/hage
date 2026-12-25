@@ -2,7 +2,7 @@
   "id": "codex",
   "name": "codex",
   "description": "The codex (OpenAI Codex CLI) coding agent: hage drives it over `codex app-server`, and answers the asks of a codex it did not start through hage's codex hook. A change takes effect at the next daemon start.",
-  "api": 74,
+  "api": 139,
   "daemon": "daemon.py",
   "agents": ["codex"]
 }

@@ -923,6 +923,8 @@ Add the point to the host first, in its own commit, then build the extension on 
   core keeps for its own parts beside the column (Three panes: the sidebar, the list's 320 px and
   the inspector's 320 px; else 0), read live. The column's `update(ctx)` runs after each draw, so a
   layout switch reaches it at once.
+  Level 139 adds `SteerResult` and `steer_result_of` to `hage.agent_api`: a steer's answer
+  (`injected`, `refused` or `idle`) and the mapping of a `_session/steering` reply to it.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

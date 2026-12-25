@@ -45,6 +45,7 @@ from .adapters.base import (
     ProcessSignature,
     ReadResult,
     SpawnedProcess,
+    SteerResult,
     UnsupportedOperation,
     UpdateSink,
     config_flags,
@@ -53,6 +54,7 @@ from .adapters.base import (
     in_folder,
     names_below,
     read_only,
+    steer_result_of,
 )
 from .adapters.extension_hook import (
     QUESTION_EVENT,
@@ -230,6 +232,9 @@ __all__ = [
     "in_folder",
     "names_below",
     "read_only",
+    # a steer's answer and the mapping of a `_session/steering` reply (level 139)
+    "SteerResult",
+    "steer_result_of",
     # an agent's schedules with the state the views show (level 111)
     "agent_schedule_view",
     # the model catalog (API level 70), `list_output` (71), what a driven session reports (72)

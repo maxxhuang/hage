@@ -65,6 +65,7 @@ from .adapters.base import (
     PaneStart,
     ProcessHandle,
     ReadResult,
+    SteerResult,
     UnsupportedOperation,
     sessions_held,
 )
@@ -6044,19 +6045,19 @@ class Daemon:
             live.cycle = "steered"
         if before == "held":
             live.steered_by = _starter_of(origin)
-        steered: bool | None = None
+        steered: SteerResult | None = None
         try:
             if live.fire is None and getattr(live.agent, "can_steer", False):
                 steered = await live.agent.steer(text)
             elif adapter.steers_through_extension:
                 steered = await self._steer_through_extension(row.session_id, text)
         finally:
-            if not steered:
+            if steered != "injected":
                 if live.cycle == "steered":
                     live.cycle = before
                 if before == "held":
                     live.steered_by = None
-        if steered:
+        if steered == "injected":
             # Neither agent streams the steer back, so hage shows what it sent.
             live.publish(
                 {
@@ -6075,13 +6076,12 @@ class Daemon:
             # folds a prompt or a steer into a running fire (#1163).
             return self._hold_prompt(live, row, text, origin)
         await self._fresh_size(live.session_id)
-        behind_turn = steered is False and live.in_turn
-        if steered is False:
+        if steered == "idle":
             # The agent runs no turn: an unprompted one still open missed its end.
             self._end_unprompted_turn(live, outcome="unknown")
-        if steered is False or not live.in_turn:
+        if steered == "idle" or not live.in_turn:
             self._start_turn(live, text, origin)
-            return "queued" if behind_turn and adapter.send_during_turn == "queue" else "started"
+            return "started"
         if adapter.send_during_turn == "interrupt":
             running = list(live.turns)
             self.asks.cancel_session(
@@ -6136,14 +6136,13 @@ class Daemon:
         finally:
             live.held_prompts -= 1
 
-    async def _steer_through_extension(self, session_id: str, text: str) -> bool | None:
-        """True: the extension steered the running turn. False: the agent is idle, so a
-        steer would start a run that ACP never shows. None: no extension answered."""
+    async def _steer_through_extension(self, session_id: str, text: str) -> SteerResult | None:
+        """The extension's answer as a steer result; None when no extension answered."""
         send = self._held_sends.get(session_id)
         if send is None:
             return None
         outcome = await self._ask_extension(send, "session.steer", {"text": text})
-        return {"queued": True, "idle": False}.get(outcome)
+        return {"queued": "injected", "failed": "refused", "idle": "idle"}.get(outcome)
 
     def _turn_flags(self, row: Any) -> dict[str, Any]:
         """Whether a turn runs, and what a Send during one does: only for a session hage

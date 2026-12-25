@@ -1070,7 +1070,7 @@ async def test_a_prompt_sent_while_a_fire_runs_waits_for_the_fire_to_end(paths, 
 
     async def steer(text):
         steers.append(text)
-        return True
+        return "injected"
 
     async def prompt_while_the_fire_runs(d, sid, store):
         await until(lambda: _fire_starts(d, sid), "the first fire in the journal")

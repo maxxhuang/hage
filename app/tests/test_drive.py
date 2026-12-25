@@ -19,7 +19,7 @@ from conftest import FakeAdapter, FakeAgentSession, call, running_daemon
 from test_turn_index import FileAdapter, calls, ends, said, write
 
 from hage import turns as turn_index
-from hage.adapters.base import Discovered, OperationUnavailable
+from hage.adapters.base import Discovered, OperationUnavailable, SteerResult
 from hage.cli import RemoteError, _print_activity
 from hage.daemon import ClientGone, Daemon, _move_max_hops_settings
 from hage.extensions.pi import hook as pi_hook
@@ -84,16 +84,16 @@ class SteeringSession(InterruptibleSession):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.steers: list[str] = []
-        self.steer_answer: bool | None = True
+        self.steer_answer: SteerResult | None = "injected"
 
     @property
     def can_steer(self) -> bool:
         return self.steer_answer is not None
 
-    async def steer(self, text: str) -> bool:
-        if self.steer_answer:
+    async def steer(self, text: str) -> SteerResult:
+        if self.steer_answer == "injected":
             self.steers.append(text)
-        return bool(self.steer_answer)
+        return self.steer_answer
 
 
 class Interrupting(FakeAdapter):
@@ -114,10 +114,16 @@ class SteeringAdapter(Interrupting):
     session_class = SteeringSession
 
 
+class SteeringQueueAdapter(SteeringAdapter):
+    """A queue agent that steers: a Send it does not steer is queued as the next turn."""
+
+    send_during_turn = "queue"
+
+
 class RaisingSteerSession(SteeringSession):
     """codex: a steer that waits for the turn id raises when the session stops first."""
 
-    async def steer(self, text: str) -> bool:
+    async def steer(self, text: str) -> SteerResult:
         raise OperationUnavailable("the session was stopped")
 
 
@@ -224,13 +230,60 @@ async def test_a_steer_after_the_turn_ended_starts_a_turn(paths: Paths):
     async with running_daemon(paths, adapter):
         sid, agent = await session(paths, adapter)
         turn = await running(paths, agent, sid)
-        agent.steer_answer = False
+        agent.steer_answer = "idle"
 
         sent = await bounded(call(paths, "session.prompt", {"sessionId": sid, "text": "next"}))
 
         assert sent["sent"] == "started"
         assert agent.prompts == ["one", "next"]
         turn.set_result("end_turn")
+
+
+async def test_an_idle_steer_on_a_queue_agent_starts_the_prompt_at_once(paths: Paths):
+    adapter = SteeringQueueAdapter()
+    async with running_daemon(paths, adapter):
+        sid, agent = await session(paths, adapter)
+        turn = await running(paths, agent, sid)
+        agent.steer_answer = "idle"
+
+        sent = await bounded(call(paths, "session.prompt", {"sessionId": sid, "text": "next"}))
+
+        assert sent["sent"] == "started"
+        assert agent.prompts == ["one", "next"]
+        assert not agent.cancelled
+        turn.set_result("end_turn")
+
+
+async def test_a_refused_steer_on_an_interrupt_agent_interrupts_then_sends(paths: Paths):
+    """claude's refused steer: never a plain prompt into the running turn (#1172)."""
+    adapter = SteeringAdapter()
+    async with running_daemon(paths, adapter):
+        sid, agent = await session(paths, adapter)
+        agent.steer_answer = "refused"
+        first = await running(paths, agent, sid)
+
+        sent = await bounded(call(paths, "session.prompt", {"sessionId": sid, "text": "instead"}))
+
+        assert sent["sent"] == "interrupted"
+        assert await first == "cancelled"
+        assert agent.prompts == ["one", "instead"]
+
+
+async def test_a_refused_steer_on_a_queue_agent_queues_behind_the_turn(paths: Paths):
+    adapter = SteeringQueueAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid, agent = await session(paths, adapter)
+        agent.steer_answer = "refused"
+        first = await running(paths, agent, sid)
+        second = agent.hold_turn()
+
+        sent = await bounded(call(paths, "session.prompt", {"sessionId": sid, "text": "two"}))
+
+        assert sent["sent"] == "queued"
+        assert not agent.cancelled
+        assert len(d.live[sid].turns) == 2
+        first.set_result("end_turn")
+        second.set_result("end_turn")
 
 
 async def test_a_steer_that_raises_restores_the_turn_cycle_and_fails_the_prompt(paths: Paths):

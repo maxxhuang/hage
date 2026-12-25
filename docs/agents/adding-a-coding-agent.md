@@ -539,19 +539,24 @@ that explains the member.
   end the turn (agy restarts its process), set `interrupt_title` on the adapter: the agent form's
   `interruptTitle` is the Interrupt tooltip in `drive.js`. In code (#158):
   - Declare `send_during_turn` on the adapter: `"queue"` (agy, pi, codex, cursor, opencode) or `"interrupt"` (claude,
-    omp), what the daemon does when no steer is offered. Where any prompt during a turn joins
+    omp), what the daemon does when no steer is offered or a steer is refused. Where any prompt during a turn joins
     it (codex's `turn/start`), the session keeps its own FIFO queue for `"queue"` (`CodexSession`).
     So does a session whose agent refuses or cancels on a second prompt (`CursorSession`;
     `OpencodeSession`, which steers first over `_session/steering`, as claude). Never leave a plain prompt that can
     fold. **Guarded by `send_during_turn_problems`**: an agent hage can prompt fails without it.
   - A steer over the driver: give the session `can_steer` (from the agent's `initialize`
-    reply) and `async steer(text) -> bool`, False when no turn runs (the daemon then sends a
-    prompt). A session is in a turn before the agent names the turn, so `steer` waits for the
-    turn id as `cancel` does (`CodexSession`, #1031). A steer that waits for the turn id raises
+    reply) and `async steer(text) -> SteerResult` (the type in `hage.agent_api`): `injected`
+    joined the running turn; `refused`, a turn runs and the agent would not take the steer (the
+    daemon then interrupts, or queues, by `send_during_turn`); `idle`, no agent turn runs (the
+    daemon starts the prompt as a new turn). Map a `_session/steering` reply with
+    `steer_result_of` (`hage.agent_api`), not a copy of it: `injected` is `injected`, `idle` and
+    `promptRequired` are `idle`, any other reply is `refused`. Claude and OpenCode both use it. A
+    session is in a turn before the agent names the turn, so `steer` waits for the turn id as
+    `cancel` does (`CodexSession`, #1031). A steer that waits for the turn id raises
     `OperationUnavailable` (with the reason) when the session stops or dies first; it never returns
-    False, so the daemon starts no turn on a stopping session. A steer through hage's extension:
+    a result, so the daemon starts no turn on a stopping session. A steer through hage's extension:
     `steers_through_extension = True` on the adapter; the extension answers `session.steer` on
-    its held connection with `queued` or `idle` (`hage_extension.ts`).
+    its held connection with `queued` (injected), `idle`, or `failed` (refused) (`hage_extension.ts`).
   - The daemon shows the steer itself (`user_message_chunk`, `provenance: "steering"`): add it
     to the agent's stream only if the agent echoes none.
   - `cancel()` returns the text of prompts that the interrupt ended before they ran (agy's

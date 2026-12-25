@@ -46,6 +46,7 @@ from hage.agent_api import (
     ReadResult,
     SessionModels,
     SpawnedProcess,
+    SteerResult,
     TextContentBlock,
     UpdateSink,
     acp_error_text,
@@ -62,6 +63,7 @@ from hage.agent_api import (
     not_found,
     read_only,
     spawn,
+    steer_result_of,
     terminal_standing,
 )
 from hage.agent_api import hook as hook_check
@@ -403,9 +405,9 @@ class ClaudeSession(SpawnedProcess):
         self._caps.require("cancel")
         await self._conn.cancel(session_id=self._agent_session_id)
 
-    async def steer(self, text: str) -> bool:
-        """Into the running turn; False when no turn runs. A plain `session/prompt` during a
-        turn would queue or fold into it (#145)."""
+    async def steer(self, text: str) -> SteerResult:
+        """Into the running turn. A plain `session/prompt` during a turn would queue or fold
+        into it (#145)."""
         self._caps.require("prompt")
         reply = await self._conn.ext_method(
             STEER_METHOD,
@@ -415,7 +417,7 @@ class ClaudeSession(SpawnedProcess):
                 "_meta": {"steering": {"idleBehavior": "promptRequired"}},
             },
         )
-        return (reply or {}).get("outcome") == "injected"
+        return steer_result_of(reply)
 
     async def set_mode(self, mode: str) -> None:
         """State the mode. A refusal is surfaced, never swallowed: a session whose

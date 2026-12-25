@@ -26,9 +26,11 @@ from hage.agent_api import (
     OperationUnavailable,
     PermissionGate,
     SpawnedProcess,
+    SteerResult,
     TextContentBlock,
     UpdateSink,
     acp_error_text,
+    steer_result_of,
 )
 
 log = logging.getLogger(__name__)
@@ -285,10 +287,10 @@ class OpencodeSession(SpawnedProcess):
             self._current = None
             self._start_next()
 
-    async def steer(self, text: str) -> bool:
+    async def steer(self, text: str) -> SteerResult:
         self._caps.require("prompt")
         if self._current is None:
-            return False
+            return "idle"
         try:
             reply = await self._conn.ext_method(
                 STEER_METHOD,
@@ -300,8 +302,8 @@ class OpencodeSession(SpawnedProcess):
             )
         except Exception as exc:
             log.warning("opencode: the steer was refused, the prompt waits its turn: %s", exc)
-            return False
-        return (reply or {}).get("outcome") == "injected"
+            return "refused"
+        return steer_result_of(reply)
 
     async def cancel(self) -> list[str]:
         self._caps.require("cancel")
