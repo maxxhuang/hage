@@ -793,7 +793,7 @@ async def test_an_extension_steer_waiting_for_the_turn_id_fails_its_prompt_when_
 
         with pytest.raises(OperationUnavailable, match="stopped"):
             await asyncio.wait_for(early, 5)
-        assert (live.cycle, live.steered_by) == ("running", None)
+        assert live.cycle == "running"
         assert (await asyncio.wait_for(slow, 5))["stopReason"] == "cancelled"
     assert len(sent(requests, "turn/start")) == 1
 

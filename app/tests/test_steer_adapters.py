@@ -8,10 +8,12 @@ import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
 
+import pytest
 from acp.schema import InitializeResponse
 from waits import until
 
 from hage.adapters.base import Capabilities
+from hage.agent_api import steer_result_of
 from hage.extensions.agy.adapter import AgyAdapter
 from hage.extensions.claude.adapter import ClaudeAdapter, ClaudeSession, offers_steering
 from hage.extensions.omp.adapter import OmpAdapter
@@ -71,6 +73,21 @@ async def test_a_claude_process_that_refuses_the_steer_answers_refused():
     finally:
         turn.cancel()
         await created.stop()
+
+
+@pytest.mark.parametrize(
+    ("reply", "result"),
+    [
+        ({"outcome": "injected"}, "injected"),
+        ({"outcome": "idle"}, "idle"),
+        ({"outcome": "promptRequired", "reason": "noRunningTurn"}, "idle"),
+        ({"outcome": "refused"}, "refused"),
+        ({"outcome": "something new"}, "refused"),
+        (None, "refused"),
+    ],
+)
+def test_a_steer_reply_maps_to_a_steer_result(reply, result):
+    assert steer_result_of(reply) == result
 
 
 def test_each_agent_states_what_a_send_during_a_turn_does_without_a_steer():

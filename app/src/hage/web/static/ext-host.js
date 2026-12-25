@@ -11,7 +11,7 @@ const ExtHost = (() => {
   const Shown = typeof ShownModel === "undefined" ? require("./shown-model.js") : ShownModel;
   const KeepRule = typeof Keep === "undefined" ? require("./keep.js") : Keep;
   const PickRule = typeof SessionPick === "undefined" ? require("./session-pick.js") : SessionPick;
-  const API_LEVEL = 138;
+  const API_LEVEL = 139;
   const LINE_LEVEL = 20;
   // Where a panel section goes: after the operations, after the activity row, after the facts.
   const ANCHORS = ["actions", "activity", "end"];

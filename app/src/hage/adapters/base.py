@@ -28,6 +28,16 @@ Origin = Literal["created", "foreign"]
 # A steer's answer: `injected` joined the running turn; `refused`, a turn runs and the agent
 # would not take the steer; `idle`, no agent turn runs.
 SteerResult = Literal["injected", "refused", "idle"]
+
+
+def steer_result_of(reply: Mapping[str, Any] | None) -> SteerResult:
+    """A `_session/steering` reply as a steer result: `idle` and `promptRequired` are idle."""
+    outcome = (reply or {}).get("outcome")
+    if outcome == "injected":
+        return "injected"
+    return "idle" if outcome in ("idle", "promptRequired") else "refused"
+
+
 UpdateSink = Callable[[dict[str, Any]], None]
 StandingRoute = Literal["system-prompt", "before_agent_start", "first-prompt"] | None
 SESSION_ID_ENV = "HAGE_SESSION_ID"
