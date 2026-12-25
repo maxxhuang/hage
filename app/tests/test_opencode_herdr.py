@@ -10,7 +10,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -418,6 +420,19 @@ def test_a_login_shell_that_times_out_is_killed_with_all_it_started(
 def test_the_login_shell_is_asked_once(login_shell):
     runs = login_shell()
     assert login_shell_config_home() == login_shell_config_home() == ""
+    assert len(runs_of(runs)) == 1
+
+
+def test_two_callers_at_once_start_one_login_shell(login_shell):
+    runs = login_shell("sleep 0.5\nexport XDG_CONFIG_HOME=/c")
+    both = threading.Barrier(2)
+
+    def ask(_):
+        both.wait()
+        return login_shell_config_home()
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(ask, range(2))) == ["/c", "/c"]
     assert len(runs_of(runs)) == 1
 
 
