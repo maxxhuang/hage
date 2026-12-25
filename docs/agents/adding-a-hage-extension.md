@@ -178,10 +178,11 @@ numpy and model2vec, the `hage[search]` extra, only inside the functions that us
   `cursor=None` ends it. Ask only when the words do not give the text. Choose a name that no core command has: a clash fails the load
   (`CORE_COMMANDS` comes from the CLI parser). `caller` is None for a human shell and also for
   a session hage has not found yet (foreign, not adopted): word a refusal for both ("hage
-  cannot tell which session you are", `agent-messages`). A human-only action goes in hage web
-  (`agent-messages`' Deliver now and Discard); when it also gets a verb, the verb refuses a
-  caller that is not None ("only the human sends this: run it in your own terminal"), which
-  is for correctness, not security. A method waits at most about 25 s for its own thread's job
+  cannot tell which session you are", `agent-messages`). When `ps` did not answer and no agent
+  session variable names the caller, core refuses the command before the extension gets it. A
+  human-only action goes in hage web (`agent-messages`' Deliver now and Discard); when it also
+  gets a verb, the verb refuses a caller that is not None ("only the human sends this: run it
+  in your own terminal"), which is for correctness, not security. A method waits at most about 25 s for its own thread's job
   (it polls its job, then says "still sending" and where the result shows).
 - **A session action waits.** `hage.sessions.prompt` with `wake` resumes a process first, and
   any call blocks its thread. Do not call it from a command method or an event handler (30 s
