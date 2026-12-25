@@ -208,6 +208,7 @@ SHELL_MARK = "<hage-xdg>"
 SHELL_PROBE = "HAGE_SHELL_PROBE"
 SHELL_TIMEOUT = 5.0
 _shell_config_home: str | None = None
+_shell_reads = 0
 _shell_lock = threading.Lock()
 AUTO_FLAGS = ("--auto", "--yolo", "--dangerously-skip-permissions")
 PANE_AUTO_MODES = ("auto", "bypassPermissions")
@@ -1124,11 +1125,14 @@ class OpencodeAdapter(AgentAdapter):
 def login_shell_config_home() -> str | None:
     """`XDG_CONFIG_HOME` as a login shell sees it ("" when unset), which a pane's OpenCode reads,
     not hage's own. None: the shell did not answer, and the next call asks again; a found value
-    is kept for the life of the process. One shell runs at a time."""
-    global _shell_config_home
+    is kept for the life of the process. One shell runs at a time, and a caller that waited for
+    it takes its answer."""
+    global _shell_config_home, _shell_reads
+    before = _shell_reads
     with _shell_lock:
-        if _shell_config_home is None:
+        if _shell_config_home is None and _shell_reads == before:
             _shell_config_home = _ask_login_shell()
+            _shell_reads += 1
         return _shell_config_home
 
 
