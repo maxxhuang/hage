@@ -913,7 +913,8 @@ each turn end the turn's text chunks are merged. It is kept until `hage forget`,
 Activity history → Journal limit per session (MB)** (`journalLimitMb`, default 20, 0 = no limit);
 above it hage drops the oldest whole turns at the next turn end. A session that runs in a Herdr
 pane, or a foreign live session, has no journal: `hage watch` refuses it ("runs in a Herdr pane:
-Focus it", "runs in a terminal hage does not drive: Take over to watch it"). `hage watch` is
+Focus it", "runs in a terminal hage does not drive" with the hand-overs that pass, or "use its
+terminal" when none does). `hage watch` is
 read-only; it says so at the start, with the command that sends: `hage prompt <id> "…"`. The web panel follows the
 journal for its **now** row (below); its Activity history still reads the transcript.
 
@@ -1441,7 +1442,8 @@ one writer: two processes on it never see each other's turns and damage its reco
   (hage cannot resume it), and for a pane row until hage sees its agent's process. Each row also
   says `fork`: the agent can fork, and hage could resume the session but for a terminal. It is
   false for an OpenCode session of your own store, and hage web then offers no **Fork into
-  hage**. A prompt to a session in a terminal is refused with the hand-overs that pass, or
+  hage**, and greys out **Fork** in the spawn form's Start. A prompt to a session in a terminal
+  is refused with the hand-overs that pass, or
   *"use its terminal"* when none does.
 - A session hage drives that a process **outside hage's own process tree** also runs is
   **flagged, not stopped**: `secondWriter` on its row names that process, and the panel says
@@ -4273,7 +4275,9 @@ in** hage.
   is missing or outdated and `XDG_CONFIG_HOME` is not `~/.config`, the row warns in place of the
   reinstall advice: OpenCode then does not read the plugin Herdr installs. A broken plugin keeps
   Herdr's own reason. hage reads that value as a login shell sees it (`$SHELL -lic`, at most 5 s,
-  the one variable only) and keeps it until hage restarts. The shell starts with hage's
+  the one variable only, one shell at a time; a check that waited for it takes its answer) and
+  keeps it until hage restarts. A fish login shell cannot run the read (it is POSIX shell), so
+  hage uses its own environment there. The shell starts with hage's
   environment, so the value can be hage's own. To read it, hage runs your login shell's rc files
   once, with `HAGE_SHELL_PROBE=1` set. An rc file can test it to skip slow work, after the line
   that sets `XDG_CONFIG_HOME`: `[ -n "$HAGE_SHELL_PROBE" ] && return`. When the shell gives no
