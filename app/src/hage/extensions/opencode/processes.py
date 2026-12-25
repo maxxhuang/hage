@@ -26,7 +26,7 @@ SESSION_FLAGS = ("-s", "--session")
 FORK_FLAG = "--fork"
 STANDALONE_FLAG = "--standalone"
 SERVICE_FLAG = "--service"
-# `ps` joins argv with spaces, so the desktop's `…/Application Support/…/opencode-cli` comes in pieces.
+# `ps` joins argv with spaces, so a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
 SPLIT_PATH_PIECES = 4
 
 
@@ -64,6 +64,11 @@ def _program(argv: Sequence[str]) -> int | None:
         if token.startswith(("-", "/")):
             return None
         if token.endswith("/" + DESKTOP):
+            return i
+        # A relative `…/opencode` argument is common: the piece counts only when the joined path is
+        # the program.
+        path = " ".join(argv[: i + 1])
+        if token.endswith("/opencode") and os.path.isfile(path) and os.access(path, os.X_OK):
             return i
     return None
 
