@@ -504,8 +504,8 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   from the store. It writes the turn to the session's journal: a `turn_started` from `scheduled`
   with the fire's prompt and the stored turn's offset, the reply, and a `turn_ended`. The turn
   waits while a driven turn runs. A turn end told twice is written once, and two fires are
-  written in store order. A fire not yet written at a daemon stop or a session restart is not
-  written later (inferred from the code). Measured in the walk (v2.6.6, scripted model,
+  written in store order. A fire not yet written at a daemon stop or a session restart can be
+  missing; a later queued fire can still be written after a restart (inferred from the code). Measured in the walk (v2.6.6, scripted model,
   2026-12-25): `hage watch --no-follow` has the `▶ (scheduled) AUTOFIRE ping` line and two turn
   ends (S3d). The page's Conversation tab shows a "Turn running (from scheduled)" card and the
   reply `ok` (screenshot `S3d.conversation.png`). The card was closed; its note holds the prompt

@@ -4081,7 +4081,7 @@ the prompt as a `▶ (scheduled)` line. The page's conversation reads the same s
 (read in the code; the card was closed in the measured run). When a turn runs at that time, the
 fire shows after that turn ends. Two fires show in their store order. hage writes a fire to the
 journal only while the daemon runs and the session stays live. A fire not yet written at a
-daemon stop or a session restart does not show in the conversation. It stays in the Activity
+daemon stop or a session restart can be missing from the conversation. It stays in the Activity
 panel and the Schedules row. The Schedules row lists the fire and links its turn. A paused
 automation reads `paused`, with no next fire. It can be cancelled in a live session. A pause
 keeps the row (measured on 2.6.6). The
