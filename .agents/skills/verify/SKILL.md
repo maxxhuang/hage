@@ -174,9 +174,10 @@ failed attempt too.
   process outside the instance). A connection to 49374 counts only when a process outside the
   instance listens on it, because 49374 is in the ephemeral range. A process of the instance has
   an instance path in `HOME`, `HAGE_HOME` or an `XDG_*` folder, or its program is OpenCode
-  (`opencode` or `opencode-cli`, read as hage reads it) and it runs under the instance web or the
-  daemon that holds the lock of the instance home. `down` runs the process check before it stops
-  anything; on a refusal it still stops and cleans, then exits 1.
+  (`opencode` or `opencode-cli`, read as hage reads it) and it runs under the instance web, the
+  daemon that `up` started, or the daemon that holds the lock of the instance home. `down` runs
+  the process check before it stops anything; on a refusal it still stops and cleans, then
+  exits 1.
 
 ## Gotchas
 

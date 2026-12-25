@@ -69,7 +69,8 @@ alive() { kill -0 "$1" 2>/dev/null; }
 lock_holder() {
   local pid
   pid=$(cat "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)
-  if alive "$pid" && ps eww -o command= -p "$pid" | tr ' ' '\n' | grep -qx "HAGE_HOME=$HAGE_HOME_DIR"; then
+  # Not `grep -q`: its early exit gives `tr` a SIGPIPE, and pipefail fails a long env.
+  if alive "$pid" && ps eww -o command= -p "$pid" | tr ' ' '\n' | grep -x "HAGE_HOME=$HAGE_HOME_DIR" > /dev/null; then
     echo "$pid"
   fi
   return 0
@@ -198,9 +199,12 @@ raw_rpc() {
     -d "{\"method\":\"$1\",\"params\":$2}" "http://127.0.0.1:$PORT/api/rpc"
 }
 
-# The lock holder, not DAEMON_PID: `hage daemon stop` and `start` make a daemon DAEMON_PID does
-# not name.
-guard_env() { HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="$(lock_holder)" HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"; }
+# HV_DAEMON_PID is the lock holder: `hage daemon stop` and `start` make a daemon DAEMON_PID does
+# not name. The recorded DAEMON_PID stays a root of the process check.
+guard_env() {
+  HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="$(lock_holder)" HV_DAEMON_UP_PID="${DAEMON_PID:-}" \
+    HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"
+}
 
 guard_processes() { guard_env python3 "$(dirname "$0")/vh_guard.py" processes; }
 

@@ -11,7 +11,8 @@ The rpc check and an ask check read the instance's HOME from HV_HOME and its dae
 HV_DAEMON_PID (vh passes the lock holder of the instance home).
 With HV_ROOT set, every mode first checks the processes of the instance: none may use an OpenCode
 folder or a service port of the user. A process of the instance has an instance path in its env, or
-its program is OpenCode and it runs under HV_DAEMON_PID or HV_WEB_PID.
+its program is OpenCode and it runs under HV_DAEMON_PID, HV_DAEMON_UP_PID (the daemon `vh up`
+started) or HV_WEB_PID.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 
@@ -69,7 +70,7 @@ def env_pid(name: str) -> int | None:
     value = os.environ.get(name, "")
     if not value:
         return None
-    if not value.isdigit():
+    if not (value.isascii() and value.isdigit()):
         refuse(f"{name} is {value!r}, not a pid")
     return int(value)
 
@@ -283,8 +284,8 @@ def check_processes(root: str) -> None:
     procs = read_processes()
     # A process the daemon or web starts with a reduced env is still theirs; only an OpenCode one
     # is taken, so a short-lived helper child gives no false refusal.
-    started = descendants(procs, {p for p in (env_pid("HV_DAEMON_PID"), env_pid("HV_WEB_PID"))
-                                  if p is not None})
+    roots = (env_pid("HV_DAEMON_PID"), env_pid("HV_DAEMON_UP_PID"), env_pid("HV_WEB_PID"))
+    started = descendants(procs, {p for p in roots if p is not None})
     ours = [(pid, env) for pid, _, argv, env in procs
             if is_instance(env, root) or (pid in started and names_opencode(argv))]
     for pid, env in ours:
