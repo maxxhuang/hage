@@ -197,6 +197,8 @@ OWN_TURN_POLL = 0.25
 # claude runs its Stop hook before it writes the turn's last records (measured, 2.1.316):
 # a turn-end scan reads again until the turn is closed, then the sweep is the backstop.
 TURN_END_WAIT = 10.0
+# How long a prompt waits for a store scan in progress to tell the fires it read (#1157).
+SCAN_WAIT = 1.0
 ENDED_TURNS_KEPT = 4096
 # The end lines on a session row: card G's trail shows three steps at most.
 TRAIL_STEPS = 3
@@ -5892,12 +5894,16 @@ class Daemon:
         """A fire the store ended before this prompt goes to the journal before the prompt's
         turn: the sweep tells it up to a minute late, and a fire journaled after a later turn
         breaks the journal's transcript order, which a trim and a replay from a compaction
-        read (#1157). A scan that runs already tells its fires itself. The wait ends when a
-        turn starts: the fire then goes after that turn."""
+        read (#1157). A scan in progress tells the fires it read after its read, so the prompt
+        waits a short while for it. The wait ends when a turn starts: the fire then goes after
+        that turn."""
         live = self.live.get(row.session_id)
         adapter = self.adapters.get(row.agent_type)
         if live is None or live.in_turn or adapter is None or adapter.journal_position is None:
             return
+        deadline = time.monotonic() + SCAN_WAIT
+        while self.turns.scanning(row.session_id) and time.monotonic() < deadline:
+            await asyncio.sleep(OWN_TURN_POLL / 5)
         if not self.turns.scanning(row.session_id):
             path = await asyncio.to_thread(self._read_path, row)
             if path is None:
