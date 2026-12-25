@@ -372,8 +372,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   drop first waits, at most `SETTLE_WAIT` (1 s, #1127), until no hook call of its agent is still
   unread and no hold of its session is still registering, so a next turn that is on its way
   counts as newer; a hold that names no pid clears the session's held pid (#1113). When that wait
-  times out, the drop keeps every ask of the session: the asking pid's exit or a later settled
-  drop ends them, so a hold agent must send its pid with each ask (#1142). The drop or
+  times out, the drop of a hold that names a pid keeps every ask of the session: the asking
+  pid's exit or a later settled drop ends them, so a hold agent must send its pid with each ask
+  (#1142). The drop or
   exit of a process ends only the asks of its pid and the asks whose pid is unknown
   (`process_gone`, the asking pid per ask in `asks.py`, #1113). The daemon also watches each
   asking pid, so its exit ends its open asks when no session names that pid (a standalone TUI's

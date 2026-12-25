@@ -1434,7 +1434,7 @@ answered). Rules for what the hook offers and sends back (#64):
   session's open asks of that pid (the asking pid is `agent_pid`, else an int `pid` in the
   payload; an ask of no known pid ends at any exit of the session, #1113; the daemon also
   watches the asking pid itself, so its exit ends its asks when no session names it, #1127;
-  a hold drop whose settle wait times out keeps every ask of the session for that exit, so a
+  a pid's hold drop whose settle wait times out keeps every ask of the session for that exit, so a
   holding agent must send its pid with each ask, #1142).
   If the agent records a dialog decision only in a file the hook never
   sees, give it `dropped(transcript_path, call_id)` → `Ending | None` and `drop_wait` (s; default `None`, it records none): the daemon
