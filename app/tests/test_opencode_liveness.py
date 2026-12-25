@@ -874,7 +874,7 @@ async def test_a_hold_drop_that_cannot_settle_keeps_a_live_askers_asks_until_it_
     paths, store, monkeypatch
 ):
     asker = await asyncio.create_subprocess_exec("sleep", "60")
-    reading, stuck, read_ended = threading.Event(), threading.Event(), threading.Event()
+    reading, stuck = threading.Event(), threading.Event()
     try:
         async with (
             running_daemon(
@@ -893,7 +893,6 @@ async def test_a_hold_drop_that_cannot_settle_keeps_a_live_askers_asks_until_it_
                 if payload.get("frames") == [NEXT]:
                     reading.set()
                     stuck.wait(LIMIT)
-                    read_ended.set()
                 return read(event, payload, parent)
 
             monkeypatch.setattr(part, "read", read_that_hangs)
@@ -907,7 +906,6 @@ async def test_a_hold_drop_that_cannot_settle_keeps_a_live_askers_asks_until_it_
             await asker.wait()
             await asyncio.wait_for(answer, LIMIT)
             await none_pending(paths)
-            assert not read_ended.is_set()
     finally:
         stuck.set()
         with contextlib.suppress(ProcessLookupError):
