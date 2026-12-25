@@ -10,7 +10,7 @@ const ConversationModel = (() => {
   // What the tab shows for a session row, its frame ({url} | {starting} | {error}), its drive
   // mode (DriveModel.mode) and a refused resume.
   const WHY = {
-    terminal: "It runs in a terminal now. Take it over, or write to a fork in hage:",
+    terminal: "It runs in a terminal now.",
     stopping: "It is stopping.",
     unready: "It has nothing to resume yet.",
     cannot: "hage cannot drive this agent.",

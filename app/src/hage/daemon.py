@@ -7999,8 +7999,10 @@ class Daemon:
         read_paths = await asyncio.to_thread(
             lambda: {r.session_id: self._read_path(r) for r in rows}
         )
-        take_over = await asyncio.to_thread(
-            lambda: {r.session_id: self._takes_over(r, on_disk) for r in rows}
+        hand_overs = await asyncio.to_thread(
+            lambda: {
+                r.session_id: (self._takes_over(r, on_disk), self._forks(r, on_disk)) for r in rows
+            }
         )
         sessions = [
             {
@@ -8031,7 +8033,8 @@ class Daemon:
                 "readable": bool(read_paths[r.session_id]),
                 "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
                 "notResumableReason": why and why[0],
-                "takeOver": take_over[r.session_id],
+                "takeOver": hand_overs[r.session_id][0],
+                "fork": hand_overs[r.session_id][1],
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
@@ -8211,6 +8214,7 @@ class Daemon:
                 self._shared_writer(r.session_id),
                 self._not_resumable(r, on_disk=on_disk),
                 self._takes_over(r, on_disk),
+                self._forks(r, on_disk),
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
@@ -8683,8 +8687,8 @@ class Daemon:
                 adapter.session_capabilities("foreign").require(name)
             except UnsupportedOperation:
                 raise UnsupportedOperation(
-                    f"{name}: session {row.session_id} is running in a terminal:"
-                    " Take over or Fork into hage"
+                    f"{name}: session {row.session_id} is running in a terminal"
+                    + self._hand_over_advice(row)
                 ) from None
         adapter.session_capabilities("created").require(name)
         if not self._drives(row) and (why := _resume_refused(adapter, row)):
@@ -8703,7 +8707,7 @@ class Daemon:
         pid = self._pid_of(session_id)
         return self.pid_starts.get(pid) if pid is not None else None
 
-    def _takes_over(self, row: Any, on_disk: dict[str, set[str]]) -> bool:
+    def _takes_over(self, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
         """Live in a terminal whose process hage sees, and resumable but for that: Take over
         passes its checks. A pane whose agent hage has not seen run yet is refused."""
         return (
@@ -8711,6 +8715,26 @@ class Daemon:
             and self._pid_of(row.session_id) is not None
             and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
         )
+
+    def _forks(self, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
+        """Fork into hage passes the checks a row can make: the agent forks, and hage could
+        resume the session but for a terminal. OpenCode refuses a fork of a session outside
+        hage's store, as it refuses a resume."""
+        adapter = self.adapters.get(row.agent_type)
+        return (
+            adapter is not None
+            and adapter.static_capabilities.fork
+            and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
+        )
+
+    def _hand_over_advice(self, row: Any) -> str:
+        """What a write to a session live in a terminal is told to do instead."""
+        offers = [
+            said
+            for said, passes in (("Take over", self._takes_over), ("Fork into hage", self._forks))
+            if passes(row, None)
+        ]
+        return f": {' or '.join(offers)}" if offers else ": use its terminal"
 
     def _in_terminal(self, row: Any) -> bool:
         """Another process is, or may be, the writer now. A pane is, until hage sees its

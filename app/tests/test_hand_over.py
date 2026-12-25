@@ -607,6 +607,7 @@ async def test_a_write_to_a_terminal_row_offers_only_the_hand_overs_that_pass(pa
         adapter.can_fork = False
         with pytest.raises(RemoteError, match="terminal: Take over$"):
             await call(paths, "session.prompt", prompt)
+        adapter.can_fork = True
         adapter.refuse_resume = lambda *_: "is not in hage's store"
         with pytest.raises(RemoteError) as refused:
             await call(paths, "session.prompt", prompt)
