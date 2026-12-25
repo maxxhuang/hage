@@ -25,7 +25,7 @@ const row = (over = {}) => ({sessionId: "s_live0001", agent: "codex", cwd: "/w",
   config: {model: "gpt-6", effort: "low"}, heldConfig: {}, ...over});
 
 // The page over a daemon that answers `session.setConfig` with `status` and records every call.
-function page({sessions = [row()], status = "applied", refuse = null} = {}) {
+function page({sessions = [row()], status = "applied", refuse = null, live = true} = {}) {
   const calls = [];
   const agents = {defaultAgent: "codex", agents: [
     {agent: "codex", create: true, models: true, setConfig: true},
@@ -39,7 +39,7 @@ function page({sessions = [row()], status = "applied", refuse = null} = {}) {
       const was = sessions.find((s) => s.sessionId === params.sessionId).config;
       const config = {...was};
       for (const [k, v] of Object.entries(params.config)) if (v === null) delete config[k]; else config[k] = v;
-      return {sessionId: params.sessionId, config, configAt: 100, status, held: status === "held" ? params.config : {}};
+      return {sessionId: params.sessionId, config, configAt: 100, status, held: status === "held" && live ? params.config : {}};
     }
     if (method === "session.list") return {sessions, tasks: [], herdr: true};
     if (method === "ask.pending") return {asks: []};
@@ -78,6 +78,38 @@ async function opened(p, id = "s_live0001") {
 }
 
 const sent = (p) => p.calls.filter(([m]) => m === "session.setConfig").map(([, params]) => params);
+
+const TURN_HELD = "A turn runs: the change applies from the next turn.";
+
+// The popover's root as a small DOM: a part keeps its parent, so the page can swap it in place.
+class FakeNode {
+  constructor(tag) { Object.assign(this, {tag, attrs: {}, dataset: {}, style: {}, kids: [], parent: null, textContent: ""}); }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith("data-")) this.dataset[k.slice(5)] = String(v); }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener() {}
+  descendants() { return this.kids.flatMap((k) => [k, ...k.descendants()]); }
+  matches(sel) { return sel.startsWith(".") ? (this.attrs.class || "").split(" ").includes(sel.slice(1)) : this.attrs[sel.slice(1, -1)] !== undefined; }
+  querySelectorAll(sel) { return this.descendants().filter((n) => n.matches(sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+  detach() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; return this; }
+  append(...nodes) { for (const n of nodes) { n.detach(); n.parent = this; this.kids.push(n); } }
+  replaceChildren(...nodes) { for (const k of this.kids) k.parent = null; this.kids = []; this.append(...nodes); }
+  replaceWith(n) { const {parent} = this, at = parent.kids.indexOf(this); this.detach(); n.detach(); n.parent = parent; parent.kids.splice(at, 0, n); }
+  after(n) { const {parent} = this, at = parent.kids.indexOf(this); n.detach(); n.parent = parent; parent.kids.splice(at + 1, 0, n); }
+  remove() { this.detach(); }
+  isEqualNode(o) { return this.outer() === o.outer(); }
+  outer() { return `${this.tag}${JSON.stringify(this.attrs)}${this.textContent}(${this.kids.map((k) => k.outer()).join("")})`; }
+}
+
+// Points the page's #livepick at a FakeNode root; returns the root.
+function popoverRoot(p) {
+  p.run(FakeNode.toString());
+  return p.run(`(() => { const root = new FakeNode("div");
+    document.getElementById = (id) => (id === "livepick" ? root : null);
+    document.createElement = (tag) => new FakeNode(tag);
+    document.createTextNode = (text) => Object.assign(new FakeNode("#text"), {textContent: text});
+    return root; })()`);
+}
 
 test("the popover starts from the stated config", async () => {
   const p = page();
@@ -274,6 +306,61 @@ test("an open popover's head follows the session's row at each poll (#615)", asy
   p.run(`pickEffort(livePick, "high")`);
   await p.settle();
   assert.deepEqual(sent(p).map((x) => x.config), [{effort: "high"}]);
+});
+
+const statusLine = (root) => root.querySelector(".lp-said")?.textContent ?? null;
+
+test("a held change that applies at the turn's end takes its status line off the open popover (#972)", async () => {
+  const sessions = [row({configAt: 50})];
+  const p = page({sessions, status: "held"});
+  const root = popoverRoot(p);
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(statusLine(root), TURN_HELD);
+  Object.assign(sessions[0], {config: {model: "gpt-6", effort: "high"}, heldConfig: {}, configAt: 200});
+  await p.run("poll()");
+  await p.settle();
+  assert.equal(statusLine(root), null);
+});
+
+test("a change another client holds while the popover is open adds its status line (#972)", async () => {
+  const sessions = [row({configAt: 50})];
+  const p = page({sessions});
+  const root = popoverRoot(p);
+  await opened(p);
+  assert.equal(statusLine(root), null);
+  Object.assign(sessions[0], {heldConfig: {effort: "high"}, configAt: 200});
+  await p.run("poll()");
+  await p.settle();
+  assert.equal(statusLine(root), TURN_HELD);
+});
+
+test("another client's hold replaces this client's earlier Applied. line (#972)", async () => {
+  const sessions = [row({configAt: 50})];
+  const p = page({sessions});
+  const root = popoverRoot(p);
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(statusLine(root), "Applied.");
+  Object.assign(sessions[0], {config: {model: "gpt-6", effort: "high"}, heldConfig: {effort: "max"}, configAt: 200});
+  await p.run("poll()");
+  await p.settle();
+  assert.equal(statusLine(root), TURN_HELD);
+});
+
+test("a change saved for the session's next resume keeps its status line on the open popover (#972)", async () => {
+  const sessions = [row({configAt: 100})];
+  const p = page({sessions, status: "held", live: false});
+  const root = popoverRoot(p);
+  await opened(p);
+  p.run(`pickEffort(livePick, "high")`);
+  await p.settle();
+  assert.equal(statusLine(root), "Saved: it applies when the session resumes.");
+  await p.run("poll()");
+  await p.settle();
+  assert.equal(statusLine(root), "Saved: it applies when the session resumes.");
 });
 
 test("a poll does not reset a change in flight or an id being typed (#615)", async () => {
