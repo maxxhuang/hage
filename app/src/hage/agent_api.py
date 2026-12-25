@@ -224,7 +224,6 @@ __all__ = [
     "ProcessSignature",
     "ReadResult",
     "SpawnedProcess",
-    "SteerResult",
     "UnsupportedOperation",
     "UpdateSink",
     "config_flags",
@@ -233,6 +232,8 @@ __all__ = [
     "in_folder",
     "names_below",
     "read_only",
+    # a steer's answer and the mapping of a `_session/steering` reply (level 139)
+    "SteerResult",
     "steer_result_of",
     # an agent's schedules with the state the views show (level 111)
     "agent_schedule_view",

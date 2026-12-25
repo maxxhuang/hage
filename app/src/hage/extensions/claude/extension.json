@@ -2,7 +2,7 @@
   "id": "claude",
   "name": "claude",
   "description": "The claude (Claude Code) coding agent: hage drives it over `claude-agent-acp`, and answers the asks of a claude it did not start through hage's claude hook. A change takes effect at the next daemon start.",
-  "api": 74,
+  "api": 139,
   "daemon": "daemon.py",
   "agents": ["claude"]
 }
