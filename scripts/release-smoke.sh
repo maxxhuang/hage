@@ -191,13 +191,13 @@ update() {
   [ "$before" != "$after" ] || fail "the version did not change"
   install_check
   [ "$(pid_of daemon)" != "$old_daemon" ] || fail "the daemon PID did not change ($old_daemon)"
-  hage daemon status 2>&1 | tee -a "$LOG" | grep -Fq "matches the installed hage" || fail "the daemon does not run the installed code"
+  hage daemon status 2>&1 | tee -a "$LOG" | grep -F "matches the installed hage" >/dev/null || fail "the daemon does not run the installed code"
   if [ "$OS" = Darwin ]; then
     [ "$(pid_of web)" != "$old_web" ] || fail "the web PID did not change ($old_web)"
   fi
   wait_for 60 "hage web answers" curl -sf "http://127.0.0.1:$PORT/"
   hage web status --json 2>&1 | tee -a "$LOG" | python3 -c 'import json,sys; r=json.load(sys.stdin)["running"]; sys.exit(0 if r and all(x["matchesInstalled"] for x in r) else 1)' || fail "hage web does not run the installed code"
-  hage ls 2>&1 | tee -a "$LOG" | grep -Fq "$SESSION" || fail "the session is gone after the update"
+  hage ls 2>&1 | tee -a "$LOG" | grep -F "$SESSION" >/dev/null || fail "the session is gone after the update"
   local i
   for i in 1 2 3 4 5 6; do
     if hage prompt "$SESSION" "echo:smoke-two" 2>&1 | tee -a "$LOG" >/dev/null && reply_is smoke-two; then return 0; fi
