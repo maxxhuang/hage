@@ -17,11 +17,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from scheduler_fakes import ID, NOW, build_world
+from scheduler_fakes import ID, NOW, THREAD_ERRORS_FAIL, build_world
 
 from hage.extension_api import Call, TurnEnded
 from hage.extensions.scheduler import cli
 from hage.extensions.scheduler.cli import WALL
+
+pytestmark = THREAD_ERRORS_FAIL
 
 PAGE = Path(cli.__file__).parent / "page" / "form" / "core.js"
 TEXT = "echo:pairwise"

@@ -35,9 +35,9 @@ when a declared surface has no driver in the harness or no row here.
 | Id | Surface | Agents today | Who can answer |
 |---|---|---|---|
 | **H** | Hook that races the agent's own dialog, on a foreign session | claude; foreign opencode with the hage plugin (#1014) | hage, the agent's own dialog, the agent's policy |
-| **A** | ACP gate on an app-created session (`hage new`) | claude, omp | hage, the agent's policy |
+| **A** | ACP gate on an app-created session (`hage new`) | claude, omp; opencode in `default` and `plan` (#1013) | hage, the agent's policy |
 | **O** | Observe only: the agent gates, hage cannot answer | foreign omp in `always-ask` with the hage extension (#66); agy `ask_question`; agy's own dialog under a gating policy, from agy's log (#175) | the agent's own dialog. hage shows **waiting on you** and clears it, but offers no answer |
-| **N** | No gate | pi; foreign omp in yolo; foreign opencode with no hage plugin; agy for a tool not on hage's list; foreign codex with no hage hook, under `auto_review`, `-a never` or `codex exec` | the agent alone. hage never shows an ask |
+| **N** | No gate | pi; foreign omp in yolo; foreign opencode with no hage plugin; opencode that hage starts in `auto` (#1013); agy for a tool not on hage's list; foreign codex with no hage hook, under `auto_review`, `-a never` or `codex exec` | the agent alone. hage never shows an ask |
 | **P** | Hook that decides first (the agent waits on the hook, no dialog races it) | agy `PreToolUse`; foreign codex `PermissionRequest` (#382) | hage; when the hook dies, the agent's own rule (agy: deny; codex: its own dialog or reviewer) |
 | **G** | App-server gate (JSON-RPC), app-created | codex in mode `default` (`CodexSession`, #383); in `auto` codex's own reviewer decides and hage asks nothing | hage; a second client is not possible: hage's app-server has one client |
 

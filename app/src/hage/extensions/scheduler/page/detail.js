@@ -15,7 +15,8 @@ const LIVE = new Set(["running", "waiting"]);
 const RUN_TONE = {running: "run", waiting: "caution", succeeded: "ok", failed: "fail", cancelled: "soft",
   interrupted: "faint", skipped: "faint", missed: "faint"};
 const SOURCE_WORDS = {"session-cron": "session cron", wakeup: "one wakeup", "durable-cron": "durable cron",
-  "agy-cron": "agy cron", "agy-timer": "agy timer"};
+  "agy-cron": "agy cron", "agy-timer": "agy timer",
+  "opencode-automation": "opencode automation"};
 
 const ms = (sec) => sec * 1000;
 export const isHage = (x) => Boolean(x.when);
@@ -32,31 +33,50 @@ export function stateTone(x) {
 
 const badge = (text, tone) => h("span", {class: `flag sc-st st-${tone}`, text});
 
-export function agentWhen(x) {
+// The trigger of an agent row as words: its cron (with its zone, which sets when it fires),
+// "every <interval>" or "at <time>".
+export function agentTrigger(x, zone) {
+  if (x.cron) return x.tz ? `${x.cron} (${x.tz})` : x.cron;
+  return (x.every && `every ${x.every}`) || (x.at && `at ${atText(x.at, zone)}`) || "";
+}
+
+// An `at` time in the page's zone; the agent's own text when it is no time.
+function atText(at, zone) {
+  const t = Date.parse(at);
+  return Number.isNaN(t) ? at : stamp(t, zone);
+}
+
+export function agentWhen(x, zone) {
   const word = SOURCE_WORDS[x.source] || x.source;
-  return x.cron ? `${word}: ${x.cron}` : word;
+  const t = agentTrigger(x, zone);
+  return t ? `${word}: ${t}` : word;
 }
 
 export function label(x) {
-  return isHage(x) ? x.name : clip(x.prompt || x.sessionName || x.source, 60);
+  return isHage(x) ? x.name : clip(x.prompt || x.command || x.name || x.sessionName || x.source, 60);
 }
+
+// The name and command rows of an agent row's facts, when it has them.
+export const agentFactRows = (x) => [x.name && ["name", x.name], x.command && ["command", x.command]].filter(Boolean);
 
 // An active schedule that its agent can cancel (`cancellable`, from the agent's cancel prompt), in
 // a session hage drives, can be asked to cancel (#767, #768).
-export const canAsk = (x) => Boolean(x.cancellable) && x.state === "active" && Boolean(x.drives);
+const isOpen = (x) => x.state === "active" || x.state === "paused";
+export const canAsk = (x) => Boolean(x.cancellable) && isOpen(x) && Boolean(x.drives);
 // An ask whose turn has not ended: the row reads "cancel asked" until the reader sees the end.
-export const askOpen = (x) => Boolean(x.ask && !x.ask.answered && x.state === "active");
+export const askOpen = (x) => Boolean(x.ask && !x.ask.answered && isOpen(x));
 
 // What an ask says while it is open, and once its turn ended with the schedule still running.
 export function askWords(x) {
   if (askOpen(x)) return "asked: the agent's turn runs; the row ends when its record shows the cancel";
-  return x.state === "active" ? "asked; the turn ended and the schedule still runs" : "asked earlier";
+  if (x.state === "active") return "asked; the turn ended and the schedule still runs";
+  return x.state === "paused" ? "asked; the turn ended and the schedule is still paused" : "asked earlier";
 }
 
 // An agent row's state as it reads: an open ask to cancel, else the schedule's own state.
 export function agentState(x) {
   if (askOpen(x)) return {text: "cancel asked", tone: "caution"};
-  return {text: x.state, tone: x.state === "active" ? "ok" : "faint"};
+  return {text: x.state, tone: x.state === "active" ? "ok" : x.state === "paused" ? "caution" : "faint"};
 }
 
 // The hage mark: a clock face, drawn inline.
@@ -280,13 +300,14 @@ export function mount(base, item, model, icon, onClose = () => {}, names = () =>
       const x = cur;
       slot.facts.replaceChildren(dl([
         ["source", sourceMark(x, ic)],
-        ["schedule", h("code", {text: agentWhen(x)})],
+        ["schedule", h("code", {text: agentWhen(x, zone())})],
+        ...agentFactRows(x).map(([k, v]) => [k, k === "command" ? h("code", {text: v}) : v]),
         ["session", h("button", {class: "act", type: "button", text: x.sessionName || x.sessionId,
           onclick: () => base.openSession(x.sessionId)})],
         ["state", badge(agentState(x).text, agentState(x).tone)],
         x.ask ? ["cancel", askWords(x)] : null,
         ["next", x.nextFireAt ? `${x.nextFireApprox ? "about " : ""}${stamp(ms(x.nextFireAt), zone())} · ${rel(ms(x.nextFireAt), ms(now()))}`
-          : x.resumeNote || "none"],
+          : x.state === "paused" ? "none while paused" : x.resumeNote || "none"],
         x.expiresAt ? ["expires", stamp(ms(x.expiresAt), zone())] : null,
         x.fires?.length ? ["past fires", h("ul", {class: "sc-fires"}, x.fires.map((f) => h("li", {},
           f.at ? stamp(ms(f.at), zone()) : "time unknown", " ",

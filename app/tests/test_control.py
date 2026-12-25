@@ -20,6 +20,20 @@ from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_ch
 from hage.cli import _main
 from hage.client import ping
 
+CALLER_CHECK_ANSWERS = {"daemon.ping": {"pid": 4242}, "agent.sessionEnv": {"names": []}}
+
+
+async def never_answers_the_caller_check(paths, answers: dict) -> asyncio.Server:
+    """A daemon that answers each method but `control.daemon`, so the caller check times out."""
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] != "control.daemon":
+                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+                await writer.drain()
+
+    return await asyncio.start_unix_server(daemon, path=str(paths.socket))
+
 
 def sigterm_daemon(monkeypatch, d) -> list[tuple[int, str]]:
     """`stop_process` sends SIGTERM to the in-process daemon: its own handler ends `serve`."""
@@ -585,6 +599,41 @@ async def test_daemon_stop_signals_the_pid_from_ping_when_update_status_never_an
         servers[0].close()
     assert signalled == [4242]
     assert code == 0, capsys.readouterr().err
+
+
+async def test_daemon_stop_is_refused_when_the_daemon_never_answers_the_caller_check(
+    paths, monkeypatch, capsys
+):
+    signalled = []
+    answers = {**CALLER_CHECK_ANSWERS, "update.status": {"supervisor": None}}
+
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: signalled.append(pid))
+    server = await never_answers_the_caller_check(paths, answers)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        server.close()
+    assert code == 1
+    assert "does not answer the caller check" in capsys.readouterr().err
+    assert signalled == []
+    assert not paths.stopped_marker.exists()
+
+
+async def test_daemon_start_is_refused_when_the_daemon_never_answers_the_caller_check(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    server = await never_answers_the_caller_check(paths, CALLER_CHECK_ANSWERS)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    assert code == 1
+    assert "does not answer the caller check" in capsys.readouterr().err
+    assert fake_launch_agent.calls() == []
 
 
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):

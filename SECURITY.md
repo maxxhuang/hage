@@ -170,8 +170,48 @@ access. The points below say what hage protects, and what it stores, opens and r
   `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`), with the daemon user's permissions.
   It opens the file read-only (`mode=ro`) and writes nothing to it or beside it. The file holds the
   messages and tool output of every opencode session of the user, so a session's `read` access
-  level, the search index and the journal see that text as they see any agent's. hage creates or
-  prompts no opencode session and starts no opencode process yet.
+  level, the search index and the journal see that text as they see any agent's. hage reads its
+  own OpenCode store (below) in the same way.
+- **OpenCode sessions.** For a session hage creates in OpenCode, hage starts `opencode acp` (the
+  binary `HAGE_OPENCODE` names, else the one on your `PATH`) with your permissions, one process
+  per session. The process gets hage's own folders as its four XDG folders,
+  `<hage home>/opencode/{data,config,state,cache}` (created with mode 0700), so its store, config, saved
+  "always" rows and sign-in are hage's, and hage never writes your OpenCode folders. hage removes
+  every `OPENCODE_*` variable from the process environment, so an inherited `OPENCODE_DB` or
+  `OPENCODE_CONFIG_CONTENT` cannot point it at your store or config, and sets its own
+  `OPENCODE_CONFIG_CONTENT`. In `default` and `plan`, that config holds a policy that makes every
+  tool ask, except the `question` tool, which asks through its own form. The policy beats your
+  OpenCode rules and your saved "always" rows. hage offers only Allow and Deny, never an "always",
+  so a session saves no rule. What stays: in `auto`, the default mode, hage sets no policy, and
+  OpenCode's own rules decide (by default no tool asks, measured on v2.6.6). A Deny ends the whole
+  OpenCode turn, not only the call. The policy is fixed when the process starts, so a change
+  between `auto` and a gated mode is refused. The policy is an `experimental.` OpenCode setting,
+  which a later OpenCode can change. The standing text is in a file of mode 0600, named for the hage
+  session, in `<hage home>/opencode/standing/`. The config's `instructions` names it. hage writes it
+  at each process start and removes it when the process ends. The doctor tells whether hage's store has a sign-in by a read-only SQLite query that
+  reads no credential value.
+  OpenCode's shared service keeps its server password in `$XDG_STATE_HOME/opencode/service.json`
+  (mode 0600), and `opencode service set` writes another `service.json`, with a password, in
+  `$XDG_CONFIG_HOME/opencode`. hage never reads either file and never sends a request to the
+  shared service over its HTTP API. Each `opencode acp` that hage starts runs its own private
+  server, with a random password that OpenCode makes, in hage's own folders. The
+  `opencode -s <id>` that hage runs in a Herdr pane, or offers to reopen a session of your store,
+  is OpenCode's own TUI: it uses the shared service as it does when you run it. A pane resume of
+  a session of hage's own store (one that an `opencode acp` of hage made) is
+  `opencode --standalone -s <id>` with hage's data folder: a private server, which still reads
+  your OpenCode config, state and cache folders.
+  The `claude-agent` provider runs your `claude` with your Claude Code
+  sign-in, and Claude Code writes its own transcripts under `~/.claude/projects/` (measured).
+- **OpenCode processes.** Each `opencode acp` starts its own server, the provider's process and a
+  pty daemon. A stop first sends `session/cancel` when a turn runs and waits up to 10 s for the
+  turn's end, so the store row is left idle and no later OpenCode service on that store takes the
+  turn up. Then it closes the process. While an acp lives, hage records the processes under it in
+  `<hage home>/opencode/processes.json`, each by pid and start time as `ps` showed them. After the
+  acp exits, hage ends those that still run, by SIGTERM, then SIGKILL after 2 s, each only while
+  its pid, start time and command still match. The daemon's 30 s sweep, and a later daemon, end
+  what a dead acp left. The file holds pids, start times and command lines; no session text. A
+  `ps` read that fails ends nothing and drops nothing from the file. hage never signals a process
+  group.
 - **OpenCode plugin.** `hage hook install --agent opencode` writes one TypeScript file, `hage.ts`
   (`hage-<8 hex>.ts` for another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else
   `~/.config/opencode/plugins`; `HAGE_OPENCODE_PLUGINS` names another folder). It touches no other
@@ -189,8 +229,9 @@ access. The points below say what hage protects, and what it stores, opens and r
   stays open at OpenCode's own dialog, where it can be answered first. No hage action signals the
   process of a plugin connection, whatever else says it may: a server writes many sessions, so
   hage never ends it. The plugin does nothing inside a server that hage started (`HAGE_STARTED`),
-  except the shared service; it catches every error, and with no daemon it does nothing. It never
-  reads OpenCode's files or its credentials.
+  except the shared service. hage's own `opencode acp` processes have that variable, and their
+  config folder is hage's, so they do not load the plugin from yours. The plugin catches every
+  error, and with no daemon it does nothing. It never reads OpenCode's files or its credentials.
 - **`hage uninstall`.** It runs with your user permissions. It sends SIGTERM to a process only
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each
   `web-<port>.pid` file in the hage home. It runs `uv tool uninstall hage` (on the default home

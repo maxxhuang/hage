@@ -126,8 +126,12 @@ do). Some concerns have their own checklist or map; the action then points to it
   session folders.
 - **Action**: give the write a `HAGE_*` override for tests, and make a test home never replace the
   live one's files (as `hage-<hash>.ts` does). Add the variable to README "Configuration".
-- **Enforced by**: `app/tests/conftest.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
-- **Paths**: `app/src/hage/paths.py`, `app/src/hage/adapters/hook_files.py`, `app/src/hage/extensions/*/hook.py`
+- **Action**: when hage runs an agent in folders under `HAGE_HOME` (opencode: the four XDG folders
+  in `<hage home>/opencode/`), remove each inherited variable that points the agent at the user's
+  store or config (every `OPENCODE_*`, `process_env`), and clear it in the test fixture too
+  (`no_real_opencode_store`).
+- **Enforced by**: `app/tests/conftest.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`, `app/tests/test_opencode_session.py`; partly manual
+- **Paths**: `app/src/hage/paths.py`, `app/src/hage/adapters/hook_files.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/opencode/home.py`
 
 ### 7. Settings and configuration
 
@@ -168,7 +172,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   claim is not a minimum: hard minimums and ranges stay only where a feature is known to break.
   `just test-real` writes it before each release ([releasing](releasing.md), step 1), with the
   "Tested with" table in `app/README.md` and the support matrix row; the guard in
-  `app/tests/test_agent_guards.py` fails when a doc disagrees with `tested.json`. On a newer
+  `app/tests/test_agent_guards.py` fails when a doc disagrees with `tested.json`; the hooks that
+  feed it are tested end to end in `app/tests/test_tested_with.py`. On a newer
   version, or on a format change at run time, hage reads on and warns in `hage doctor`; it does
   not refuse ([#926](https://github.com/maxxhuang/hage/issues/926),
   [#927](https://github.com/maxxhuang/hage/issues/927)).
@@ -185,17 +190,15 @@ do). Some concerns have their own checklist or map; the action then points to it
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
   A full-table `ps` read (`-A`, `-ax`, `-e`) that exits non-zero can leave out live processes,
-  even when it printed rows. Each full-table reader returns None for a read that did not run,
-  timed out or exited non-zero, never `[]`, `""` or `{}`, and a caller that acts on a process
-  being absent (ends a session, drops a record, finds a process unused) keeps its state on None
-  (#1001, #1008, #1018). Core reads the table through `discovery.table()`; `discovery.sweep()`,
-  `processes()` and `parents()` are built on it and return None too, and the daemon sweep then
-  keeps each session's process as the last sweep saw it. `web/retention.py` (rss) and
-  `web/servers.py` (lstart) read columns `table()` lacks; the cursor extension reads through
-  `extensions/cursor/processes.py` `table()`. Any other module spawns `ps` only for `ps -p`.
+  even when it printed rows. A reader that acts on a process being absent (drops a record, finds
+  a process unused) treats that read as failed (#1001, #1008): it returns None, and its caller
+  skips the absence step. So do `discovery.table()` and `web/retention.py` `process_table`
+  (#1018), `discovery.sweep()`, `processes()` and `parents()` (#1063), and
+  `hage.agent_api.process_table()`. Core reads the whole table through `discovery.table()` and an
+  extension through `process_table()`; no other module starts a full-table `ps`.
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
@@ -206,12 +209,14 @@ do). Some concerns have their own checklist or map; the action then points to it
   session, not a session of its own). Each agent records subagents in its own way, so check each
   one: claude streams subagent calls into the parent with `parentToolUseId` and keeps them in
   `subagents/`, and its parent transcript stops while a subagent works (claude, omp and codex: the
-  session's last activity time also reads the subagents' files, `FileSource.companions`); omp streams only the
+  session's last activity time also reads the subagents' files, `FileSource.companions`; opencode: the
+  activity SQL reads the newest message of every descendant row, #1088, and the liveness SQL counts a busy descendant row, #1100); omp streams only the
   parent `task` call; agy runs a child conversation; codex writes a child rollout that names its parent, and its parent rollout stops while it waits (`wait_agent`); pi has none. Use `session.subagents` (#217)
   where it is enough, and fill the Subagents row of the support matrix. It gives the states
   of the glossary (`running`, `done`, `failed`, `stopped`, `ended`), a last step and times;
   `hage subagents` and the web Activity tab show it (#222; the built-in `subagents` extension), and the fleet tree and the Ledger (#225, `session.list {subagents: true}`); claude, omp and agy have a reader
-  (#223), codex too (#394). Cursor reads the parent's `Task` calls and the child's own store;
+  (#223), codex too (#394), opencode too (#1088: a child is a `session_v2` row with a `parent_id`, read
+  with its `job` rows and result messages). Cursor reads the parent's `Task` calls and the child's own store;
   for Hage-driven Cursor sessions, the child stores are in `chats/` under the isolated Cursor
   config, beside `acp-sessions/`, not under the external chats root (concern 35).
   A subagent that has its own conversation (agy), rollout (codex) or store (Cursor) must not
@@ -359,7 +364,23 @@ do). Some concerns have their own checklist or map; the action then points to it
   `noTerminal`): never end or signal it for one session, and never take its tty as the
   session's. A terminal that only shows a session (`view`, the row's `terminalPid`) is its
   terminal, not its writer: its exit ends no ask and no liveness. Say what the feature does for
-  a session **live with no known terminal** (`GLOSSARY.md`).
+  a session **live with no known terminal** (`GLOSSARY.md`). A server that holds a store file
+  writes every session in it whose own or any descendant row is busy (opencode's `serve`: a
+  top-level session, #1100): match it only against the store it holds. When a held hook named another process as the writer of the session's turn, that claim
+  yields to it, also after the hook's connection drops, until that turn's end or until the store
+  shows a write made after the drop (`hook_writers` in `daemon.py`, #1073, #1095). A turn end acts
+  only when no other connection holds the session, and a hold's drop yields only to a newer hold
+  of the same pid: the next turn of one OpenCode server holds on a new connection (#1095). The
+  drop first waits, at most `SETTLE_WAIT` (1 s, #1127), until no hook call of its agent is still
+  unread and no hold of its session is still registering, so a next turn that is on its way
+  counts as newer; a hold that names no pid clears the session's held pid (#1113). The drop or
+  exit of a process ends only the asks of its pid and the asks whose pid is unknown
+  (`process_gone`, the asking pid per ask in `asks.py`, #1113). The daemon also watches each
+  asking pid, so its exit ends its open asks when no session names that pid (a standalone TUI's
+  `serve --stdio` child); an ask's own end drops its pid, and any pid left goes at its exit
+  (`asker_gone`, #1127). The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
+  held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
+  #1014) is never ended or signalled, whatever its claim says.
 - **Action** (a per-session value in a process's environment, such as `HAGE_SESSION_ID`,
   #583): never put it on a process that runs many sessions, or that starts a shared one (a
   codex TUI starts codex's daemon, which keeps that environment). Put `HAGE_HOME` beside it:
@@ -367,7 +388,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   so it only picks one session of the nearest agent process above the command; the parent
   walk decides (`_resolve_caller` in `daemon.py`). A lookup from a process to its session
   fails when the process runs more than one and nothing picks one: it never guesses.
-- **Enforced by**: `app/tests/test_own_session.py`; partly manual
+- **Enforced by**: `app/tests/test_own_session.py`, `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_opencode_liveness.py`; partly manual
 - **Paths**: `app/src/hage/discovery.py`, `app/src/hage/exitwatch.py`
 
 ### 19. The verification map
@@ -598,7 +619,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   daemon loop's thread, as `test_the_version_check_never_runs_on_the_daemon_loop` does. hage
   web's loop, the Toad app and `hage acp-proxy` follow the same rule: the open trace (#742)
   writes from a thread (`test_hage_web_writes_the_trace_off_its_event_loop`).
-- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
+- **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_opencode_session.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_read_path_off_loop.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
 - **Paths**: `app/src/hage/daemon.py`, `app/src/hage/web/__init__.py`, `app/src/hage/extensions/*/daemon.py`, `app/src/hage/extensions/*/jobs.py`, `app/src/hage/version_check.py`, `app/src/hage/update_check.py`
 
 ### 31. Fleet row changes arrive by an event
@@ -668,9 +689,16 @@ do). Some concerns have their own checklist or map; the action then points to it
   `hage.extension_api` (`store_file`, `stat_with_wal`, `change_key`), never `os.stat(path)`. A
   cache or an index that keys a session on a member path uses `change_key`: the store's inode
   and the session's own `lastActivityAt`, so a write to another session of the store changes no
-  key. A key on the store's stat makes every session of the store stale at each write.
+  key. A key on the store's stat makes every session of the store stale at each write. The On
+  disk "writer" check stats the store file on purpose: a write by another session of the store
+  reads as "being written", which is safe, until hage has a fresh per-session written time. A
+  read's `activity_at` is the same value as the listing's activity, so `lastActivityAt` does not
+  flip between reads and sweeps (#1067). The check for a conversation written after a daemon stop
+  (`Daemon._written_after_stop`) asks `AgentAdapter.member_written_at` for a member path, the
+  session's own last write (#1013).
 - **Enforced by**: `app/tests/test_cursor_adapter.py`, `app/tests/test_member_read_path.py`,
-  `app/tests/test_opencode_adapter.py`; partly manual
+  `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_activity.py`,
+  `app/tests/test_opencode_daemon.py`, `app/tests/test_search_resume_choice.py`; partly manual
 - **Paths**: `app/src/hage/tail.py`, `app/src/hage/journal.py`, `app/src/hage/adapters/transcripts.py`, `app/src/hage/extensions/*/transcripts.py`
 - **Verification**: test append/incremental reads and a rewrite, compaction or replacement where
   the adapter supports one. Check that the cursor resumes without skipping or duplicating content
@@ -715,13 +743,17 @@ do). Some concerns have their own checklist or map; the action then points to it
   message, or changes how a turn is started, queued, cancelled, replayed or ended.
 - **Action**: enforce [ADR 0002](../adr/0002-drive-any-session-one-writer-at-a-time.md).
   `origin` is how a session was born; current writer and liveness determine what hage may do.
-  Resume requires no other writer, including for a session hage created. A handover waits for
+  Resume requires no other writer, including for a session hage created. An agent whose process
+  cannot reach every session names the ones it cannot resume (`refuse_resume`): the daemon refuses
+  their resume, prompt, settings and take-over before any process starts (opencode: the user's
+  store, #1013). An answer to an ask is no write it refuses: the asks of hage's OpenCode plugin
+  stay answerable for such a session (#1014). A handover waits for
   the old writer to exit; a fork is a new identity. A view attaches or replays; it does not
   resume a session just by opening. For live delivery use the adapter's measured channel
   contract (Claude: [ADR 0003](../adr/0003-claude-gets-agent-messages-only-through-its-own-queue.md)).
   Keep the human's draft and active turn safe; distinguish a refusal, a queued send and a
   turn that started. Test what a retry or disconnect does to a pending send.
-- **Enforced by**: `app/tests/test_hand_over.py`, `app/tests/test_live_delivery.py`; partly manual
+- **Enforced by**: `app/tests/test_hand_over.py`, `app/tests/test_live_delivery.py`, `app/tests/test_opencode_daemon.py`; partly manual
 - **Paths**: `app/src/hage/live_channel.py`, `app/src/hage/turns.py`, `app/src/hage/hops.py`, `app/src/hage/handoff.py`, `app/src/hage/extensions/*/channel.py`, `app/src/hage/extensions/*/fork.py`, `app/src/hage/extensions/agent-messages/**`, `app/src/hage/extensions/handoff/**`
 - **Attribution**: stamp the real sender in the daemon (human, agent session, extension,
   schedule, or acting rule) and preserve it, the request/turn identity and the applicable
@@ -880,8 +912,13 @@ do). Some concerns have their own checklist or map; the action then points to it
   ends. A sweep and a later daemon start end the recorded targets whose owner died. Log each end,
   sweeps included, with its PID, command and reason. Describe the signal path in
   [`SECURITY.md`](../../SECURITY.md) (concern 25). Import only `hage.agent_api` (concern 12).
+- **Action**: build on the process helpers that `hage.agent_api` exports from
+  `adapters/processes.py` (`ProcessKey`, `Proc`, `process_table`, `descendants_of`,
+  `end_processes`, `still_running`, `read_process_record`, `write_process_record`), never on a
+  `ps` reader of the extension's own. cursor keeps its worker rules on them; opencode records the
+  whole tree of each `opencode acp` (`extensions/opencode/tree.py`).
 - **Action**: a failed `ps` read (concern 10) ends nothing and drops no record: an entry leaves
   the record only when a good read shows that its process ended or is no longer the process
   recorded.
-- **Enforced by**: `app/tests/test_cursor_processes.py`; partly manual
-- **Paths**: `app/src/hage/extensions/cursor/processes.py`, `app/tests/test_cursor_processes.py`
+- **Enforced by**: `app/tests/test_cursor_processes.py`, `app/tests/test_opencode_processes.py`; partly manual
+- **Paths**: `app/src/hage/adapters/processes.py`, `app/src/hage/extensions/cursor/processes.py`, `app/src/hage/extensions/opencode/tree.py`, `app/tests/test_cursor_processes.py`, `app/tests/test_opencode_processes.py`

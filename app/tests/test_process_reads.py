@@ -1,7 +1,7 @@
 """Who may spawn `ps`. Each reader had its own failure convention (`[]`, `""`, None, the rows of
 a cut read), and callers took a failed read for "the process is gone" (#1001, #1008, #1018).
 Core reads the whole table through `hage.discovery.table()`, None when `ps` failed; an
-extension, which may not import core, through its own owner module."""
+extension, which may not import core, through `hage.agent_api.process_table()`."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "hage"
 # which answer for the listed pids and are not a process table.
 OWNERS = {
     "discovery.py": "owner",
-    "extensions/cursor/processes.py": "owner",
+    "adapters/processes.py": "owner",
     "web/retention.py": "rss",
     "web/servers.py": "lstart",
     "web/terminal.py": "pid",
@@ -85,16 +85,9 @@ def _modules() -> dict[str, ast.Module]:
 
 
 def _reader_for(module: str) -> str:
-    parts = module.split("/")
-    if parts[0] != "extensions" or len(parts) < 3:
-        return "read the process table through `hage.discovery.table()` (None when `ps` failed)"
-    owner = next((m for m in OWNERS if m.startswith(f"extensions/{parts[1]}/")), None)
-    if owner is not None and OWNERS[owner] == "owner":
-        return f"read the process table through the extension's owner module `{owner}`"
-    return (
-        f"give `extensions/{parts[1]}/` one owner module whose reader returns None when `ps`"
-        " fails, and list it in OWNERS (an extension may not import hage core)"
-    )
+    if module.startswith("extensions/"):
+        return "read the process table through `hage.agent_api.process_table()` (None when `ps` failed)"
+    return "read the process table through `hage.discovery.table()` (None when `ps` failed)"
 
 
 @cache

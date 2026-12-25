@@ -9,12 +9,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from scheduler_fakes import build_world
+from scheduler_fakes import THREAD_ERRORS_FAIL, build_world
 
 from hage.extension_api import CommandResult
 from hage.extension_host import command_access, read_manifest
 from hage.extensions.scheduler.cli import duration, run_command
 from hage.extensions.scheduler.verbs import METHODS
+
+pytestmark = THREAD_ERRORS_FAIL
 
 BUILTIN = Path(__file__).resolve().parents[1] / "src" / "hage" / "extensions" / "scheduler"
 

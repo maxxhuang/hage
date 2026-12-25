@@ -18,7 +18,8 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
   `omp`), `HAGE_PI_ACP` (default `pi-acp`, with `HAGE_PI`, default `pi`), `HAGE_AGY`
   (default `agy`), `HAGE_CODEX` (default `codex`; a codex test also skips with no
   `$CODEX_HOME/auth.json` to copy), `HAGE_CURSOR` (default `cursor-agent`; its tests pass `--model` `HAGE_CURSOR_TEST_MODEL`,
-  default `composer-2.5`).
+  default `composer-2.5`), `HAGE_OPENCODE` (default `opencode`; its test sets the model
+  `HAGE_OPENCODE_TEST_MODEL`, default `claude-agent/haiku`).
 - At its end a run writes the tested-with version (#925, `tests/tested_with.py`): each agent whose
   real-agent tests were all selected and all passed gets the version of its binary and the date,
   in its `tested.json`, the "Tested with" table of `app/README.md` and the support matrix. A
@@ -29,20 +30,38 @@ HAGE_REAL_AGENTS=1 uv run pytest -q   # the full suite and the real-agent tests
   has a module with real-agent tests that failed to collect or skipped whole, or runs on xdist
   workers (`-n`) writes nothing: it cannot tell which real-agent tests it left out. So skip each
   real-agent test, not its whole module. A test counts for each agent it names in its
-  parameter id or as a word of its name (`omps` counts for omp).
+  parameter id or as a word of its name (`omps` counts for omp). A real-agent test that names
+  no agent fails the run when it is collected, selected or not, so the default run fails too.
+  Mark a test with the literal `pytest.mark.real_agent`: `test_tested_with.py` forbids building
+  a marker from a name.
 - Each step has a deadline (`START_LIMIT`, `TURN_LIMIT`, `ASK_LIMIT`, `EXIT_LIMIT`). A
   binary that does not answer fails the test with its name. It does not hang.
 - The tests use model usage. claude runs with `model=haiku`. omp and pi run with
   their own default model (when pi's default is refused, point `HAGE_PI` at a script that
-  adds `--model <provider/id>`); codex with its default model and `effort=low`.
+  adds `--model <provider/id>`); codex with its default model and `effort=low`; opencode with
+  `claude-agent/haiku`, whose provider runs your local `claude` with your Claude Code sign-in and
+  quota.
 - Each codex test runs in a scratch `CODEX_HOME` (`/tmp/hage-ra-codex-*`) with only a copy of
   `auth.json` and a small `config.toml`: your codex hooks, config and sessions folder are not
   read or written. The folder is removed after.
 - The cursor recall test runs under the scratch HOME of the `cursor_home` fixture (a Keychains link
   and a read-only copy of the CLI state), with `--model` `HAGE_CURSOR_TEST_MODEL`.
+- The opencode tests run under the `opencode_home` fixture: hage's own OpenCode folders (the four
+  XDG folders in `<test HAGE_HOME>/opencode/`), signed in there with `opencode auth login
+  claude-agent --method claude-login --standalone`. That stores a connection to the local
+  `claude`, so no secret is copied. OpenCode lists that provider's models only after one
+  session has run in the home, and refuses `claude-agent/haiku` as unknown before, so the fixture
+  also starts one `opencode acp` session in a scratch folder, waits (up to 90 s) until the model
+  list is saved in the store's `kv` table, and ends it by closing its input. Every OpenCode
+  command of a test runs with those folders and no `OPENCODE_*` variable, so it never writes
+  `~/.local/share/opencode` and never starts or joins your shared OpenCode service. The prompts
+  are small, in temp folders. When the sign-in fails or no model list is saved, the test skips
+  with OpenCode's message; a quota or plan-limit error fails the test with OpenCode's error.
+  Neither is worked around: report it.
 
 What they do, for `claude` (through `claude-agent-acp`), `omp`, `pi` (through `pi-acp`),
-`agy`, `codex` (through `codex app-server`) and, for the recall test, `cursor`:
+`agy`, `codex` (through `codex app-server`), `opencode` (through `opencode acp`; the recall, fork,
+deny and steer tests) and, for the recall test, `cursor`:
 
 | Test | Proves |
 |---|---|
@@ -57,7 +76,9 @@ What they do, for `claude` (through `claude-agent-acp`), `omp`, `pi` (through `p
 | `test_a_created_omp_has_no_question_tool_but_hages` | A created omp, in `auto` and in `default`, is told to call its own `ask` tool, or `ask_user` if it has no `ask`. The ask that hage shows comes from `ask_user`: hage turns off omp's `ask` in a session it starts (#932). Without that, omp 18.22.2 can call its own `ask`, which reaches hage as a "Fill in the form" ask. |
 | `test_an_agy_run_command_ask_allowed_runs_it` | agy asks through its `PreToolUse` hook. The test adds its own group to `~/.gemini/config/hooks.json`, allows the `run_command` ask, and the file exists. It removes the group and the two backups after. |
 | `test_agy_ends_on_each_of_its_own_commands_and_lists_no_other` | The premise of hage's agy guard (#229): each name in `CLI_COMMANDS`, sent as `/name` on `agy -p` stream-json stdin, ends agy with exit 2, and `agy -p /help` lists no name outside it. No model turn; about 2 min. |
-| `test_a_bash_ask_denied_is_not_run` | omp and pi in `default` ask before `bash` (pi through hage's gate extension and pi-acp). The test denies it, and the file that the command would make does not exist. |
+| `test_a_bash_ask_denied_is_not_run` | omp, pi and opencode in `default` ask before `bash` (pi through hage's gate extension and pi-acp; opencode through the policy in its content config). The test denies it, and the file that the command would make does not exist. |
+| `test_opencode_steers_a_running_turn` | During a `sleep 15` tool call of a created opencode session (`auto`), a second prompt steers the turn through `_session/steering` (`sent: steered`), and the answer follows the steer. |
+| `test_opencode_automation_is_made_listed_and_cancelled_by_a_real_model` | A created opencode session in `default` (`claude-agent/haiku`; the test allows each ask) calls Code Mode's `execute` with `tools.automation.create` (a cron far in the future). hage lists it (`opencode-automation`, active, cancellable). The adapter's cancel prompt, the text that `hage schedule ask-cancel` sends, makes the model call `tools.automation.delete`: the row is gone from the store and from the list (#1111). The `claude-agent` provider tells the model after each call that it was denied ("don't ask" mode), although OpenCode ran it. In `default` the model removed the row in 2 of 2 runs. In `auto` it refused the cancel call in 3 of 3 runs, so the test runs in `default` (#1130). |
 | `test_claude_steers_a_running_turn` | During a `sleep 15` tool call, a second prompt steers claude's turn (`sent: steered`): one turn, the answer follows the steer, and the steer shows once. claude's Bash tool does not refuse `sleep 15; echo slept` (#871's `sleep N` rule), and runs it in the foreground; the steer arrives during the call, and claude moves the call to the background to take it (`backgroundedToDeliverMessage`). Run live on claude 2.1.311, 2026-12-04: passes 2 of 2 (#872). |
 | `test_omp_steers_a_running_turn_through_hages_extension` | omp loads only a hage extension for the test daemon (`--no-extensions -e`, so the installed one and the live daemon stay out). Its hello during `session/new` joins the created row, and a prompt during the turn steers it. |
 | `test_a_codex_escalation_asked_over_the_app_server_and_allowed_runs_it` | codex in `default` sends an escalated `touch` to hage over the app-server gate (reviewer `user`). The test allows it, and the file exists. |
@@ -106,14 +127,17 @@ These tests start real agents, and an agent can go out of its directory. So:
 - A session a test daemon creates (surface A) is claimed in the shared ledger
   `~/.local/state/hage`, so a live daemon with this change does not adopt it (#130). A session a
   test starts in tmux (H, O, N, P) is not created by a daemon, so the live daemon still adopts it
-  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets it after a run.
+  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets the rows of the
+  agents not in `ISOLATED_AGENTS` after a run.
 - Each process that a test starts is stopped by its exact pid at the end of the test. The
   children of a killed agent are recorded before the kill.
 - `hage hook install` runs in the daemon, not in the CLI. To keep a test entry out of
   `~/.claude/settings.json`, set `HAGE_CLAUDE_SETTINGS` in the environment of the daemon
   you start, not only on the `hage hook install` command.
 - The agents write their own transcripts in their usual place (`~/.claude/projects`,
-  `~/.omp/agent/sessions`). The cwd is a temp folder, so `hage` hides these sessions by
+  `~/.omp/agent/sessions`). An opencode session is in hage's OpenCode store under the test
+  `HAGE_HOME`, and its `claude-agent` provider writes a Claude Code transcript under
+  `~/.claude/projects`. The cwd is a temp folder, so `hage` hides these sessions by
   default.
 - The `claude` under `claude-agent-acp` starts without your user settings: the adapter sends
   `settingSources: ["project", "local"]` at each session start (#870). So the permission rules,
@@ -189,8 +213,14 @@ What it touches outside its temp folders:
   the real agy log under `~/.gemini/antigravity-cli/log/` and changes nothing there.
 - `~/.local/state/hage/<agent>/<agent session id>`: one file per session a test daemon creates.
   It stays, so the live daemon never adopts that session. Unit tests write a temp ledger.
-- The live daemon: at the end of a run the suite forgets (`session.forget`) the rows the live
-  daemon adopted from the test's work folders, and prints their ids. `hage unforget` undoes it.
+- The live daemon: at the end of a run the suite forgets (`session.forget`) the rows of every
+  agent not in `ISOLATED_AGENTS` (`tests/ask_lifecycle.py`) that the live daemon adopted from the
+  test's work folders, and prints their ids. It connects to the live daemon only when such an agent
+  ran in this run. `hage unforget` undoes it. The isolated agents are codex (scratch `CODEX_HOME`)
+  and opencode (scratch config folders). The others (claude, agy, cursor, omp, pi) are not
+  isolated: claude's TUI stops at its "Managed settings require approval" screen under a scratch
+  HOME; omp and pi keep their login in their agent dir (omp `agent.db`, pi `auth.json`), so they
+  cannot run under a scratch HOME without a secret copy or a new login.
 - Each test has its own tmux server (`tmux -L hgat-<name>-<pid>`); every process in its tree is
   stopped by exact pid.
 

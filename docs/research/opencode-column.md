@@ -373,7 +373,12 @@ Polled every 0.25 s (`scripts2/poll.py`) during `run --standalone` turns with a 
   messages.
 - **Steering**: not measured.
 - **Reported model [M]**: `session_v2.model` and each `assistant` message's `model`
-  (`{"id","providerID","variant"}`).
+  (`{"id","providerID","variant"}`). A change of the model (`POST /api/session/{id}/model`,
+  body `{"model":{"providerID","id","variant"?}}`) writes a `model-switched` message
+  `{"time","model":{"id","providerID","variant"?},"previous"?}` and sets `session_v2.model`; the
+  next `assistant` message names the new model with `"variant":"default"`. A model set at create
+  (`run -m`) writes no `model-switched` message. The column stays NULL for a session on the
+  configured default (measured 2026-12-25, hage #1093).
 - **Timestamps [M]**: epoch milliseconds everywhere: `time_created` / `time_updated` per row,
   `assistant.data.time` `{created, firstToken, streamed, completed}`, tool `time`.
 - **Turns [M]**: `seq` per message (fact 5).
@@ -395,19 +400,112 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   `{id: "sh_…", kind: "shell", title: "<command>", status: "running", recovery: {"kind":"shell",
   "sessionID","shellID","command"}}` until the end, then the row was deleted and a `synthetic`
   `<background-result kind="shell" id="sh_…" state="completed" command="…">` with the output
-  came. So `job` lists only running jobs; finished ones are in the parent's `synthetic` messages
-  and the `.out` files.
+  came, in the session that ran the shell (a child's shell result is in the child). So `job`
+  lists only running jobs; finished ones are in the synthetic messages of the session that ran
+  the shell, and the `.out` files.
+- **More measured on 2.6.6 (2026-12-24, #1088, scripted model, parent, child, grandchild)**:
+  - `job` columns: `notification_id` (primary key), `id`, `session_id`, `child_session_id`,
+    `kind`, `title`, `status`, `output`, `error`, `recovery` (JSON text), `time_created`,
+    `time_updated`; indexes on `session_id`, `child_session_id` and `id`. Every row polled had
+    `status` `running`, and `output` and `error` null. A subagent's row goes when the child's own
+    work ends, not when its background shell ends.
+  - A subagent result comes each time the child goes idle, not once. While the child has work
+    (a shell job or a grandchild) the text has `state="running"` and a "Background work still
+    running:" list; the last has `state="completed"`. `metadata.state` is `completed` in every
+    one, so the state is read from the text's `state` attribute.
+  - The child is offered `subagent`; the grandchild is not.
+  - The parent's own rows (session, message, part) stop while a child writes: about 9 s in the
+    run, from the parent's `idle` to the child's first result. A session's `time_updated` stays
+    at its turn start, so the newest write is a message or `time_idle`.
+  - Not measured here: a second turn that follows a child up.
+  - End shapes (v2.6.6, 2026-12-25, hage #1100; the `state` attribute of the result text):
+    subagent `error` (model HTTP 400; body is the provider message), `cancelled` (body `Subagent
+    cancelled`; by `session.interrupt` on the child or `experimental.job.cancel`); a 5xx or
+    stream error is retried and sends no result. Shell `completed` with `metadata.signal`
+    `SIGTERM` or `SIGKILL` and no `exit` key when the shell was killed from outside (body ends
+    `Exit code: 143 (SIGTERM)`), `completed` with `exit` N, `cancelled` (body `Cancelled`; job
+    cancel), `error` (body `Shell.NotFoundError`; `DELETE /api/shell/{id}`). The job row is
+    deleted at every end. A server that stops leaves the child busy and its job row standing.
+    hage reads `completed` `done`, `error` `failed`, `cancelled` `stopped`; a signal `stopped`; else
+    `ended`. It does not read `idle_outcome`.
+  - hage (#1100): a top-level session reads live while it or any descendant has a busy row and a
+    server holds the store, so a working subagent and its jobs read `running` after the parent's
+    own turn ended. A standing `job` row alone does not count (`kill -9` leaves job rows).
 - **Skill uses [M]**: tool `skill`, input `{"id":"probe-skill"}`, result
   `<skill_content name="probe-skill">…Base directory for this skill: <folder>…`. The project
-  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`.
+  skill was in `<cwd>/.agents/skills/probe-skill/SKILL.md`. A person's pick sent with
+  `POST /api/session/{id}/prompt` and `skills:[{id, mention?}]` makes no separate row (the TUI's
+  pick sends the same list, from its client code; the TUI was not driven): the `user` message
+  holds `skills:[{id, name, text, mention?}]`. The experimental
+  `POST /api/experimental/session/{id}/skill` (`{id, resume}`) writes a `skill` message
+  `{time, skill, name, text}`. `opencode run "/probe-skill"` is plain text (measured
+  2026-12-25, hage #1093).
 - **Plan [M, first run]**: tool `todowrite`, input `{"todos":[{"content":"load skill","status":
   "in_progress"},{"content":"reply","status":"pending"}]}`, result "Todos updated: 0/2 completed,
   1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model
   was not offered `todowrite` (a Code Mode search for it found nothing); the tool has a flag
   (`flags.todo.enabled`, [S] `core/src/tool/plugin/todo.ts`).
-- **Schedules**: the store has an `automation` table and the TUI lists `/automation` ("create an
-  automation, or list, update, pause, resume and delete this project's automations") [M]; not
-  exercised.
+- **Schedules [M, v2.6.6, 2026-12-25, #1089]**: the TUI lists `/automation`. With a scripted OpenAI-compatible
+  model and the default config (Code Mode on), the model is offered Code Mode `execute`, not
+  `automation_*` tools; the cancel prompt needs `execute` (real-model ask-cancel: #1130 below); `tools.automation.create({name, trigger, action,
+  expires?})` makes a row in `automation` with the creator's `session_id`, `trigger` JSON
+  (`{"type":"at","at":<resolved time>}`, `{"type":"cron","cron"}`, `{"type":"every","every"}`),
+  `action` JSON (`{"type":"prompt","prompt","to":{"session":<creator>}}` or `{"type":"shell",
+  "command"}`), `status` `active`, `next_due_at`, `expires_at`. A prompt fire is a `synthetic`
+  `session_message` `msg_<automation id>_<run>` in the target session, with
+  `metadata.source` `automation`, and starts a model turn; the row gets `run_count`, `last_run_at`,
+  `last_message_id`, `last_outcome` `fired`. An `at` row is `done` after its fire; a shell fire
+  writes no message (`last_output` holds the output). `tools.automation.delete` returns
+  `{removed: true}` and the row is gone (no tombstone; old fire messages stay). A private `serve`
+  fired them with the creating `run` gone: any opencode on the store fires them (leader lease
+  `automation:leader`, TTL 60 s [S] `core/src/automation.ts`). Status values `active|paused|done`.
+  **[M, #1111]** `tools.automation.pause({id})` returns the row with `status` `paused`; the row
+  keeps its `next_due_at` (not cleared). `tools.automation.delete({id})` on the paused row returns
+  `{removed: true}` and the row is gone (a scripted pause and delete in a scratch
+  store on 2.6.6, 2026-12-25). hage reads a paused row as `paused`, not ended, with no next fire, and offers to
+  cancel it. A fire is a hage turn: the turn scan starts a `scheduled` turn at the `synthetic`
+  message, whose `recordId` is the message id, and the fire's `hageTurnId` links to it.
+  **[M, #1111, v2.6.6, 2026-12-25]** OpenCode sends hage no ACP update for a fire: the driven
+  session's journal has nothing from the three fires of the walk, though the store has their
+  `synthetic`, assistant and idle messages. hage tells the fire's `turn.started` and
+  `turn.ended` from the store scan, with the stored id (the `hageTurnId`), up to one sweep (60 s)
+  after the fire, because nothing else prompts a scan of an idle driven session. A fire in a
+  session hage drives is told by the scan only for a `scheduled` turn of a store-backed agent;
+  the driven prompts keep their own turns. A scan that otherwise tells nothing (a first read, or a driven turn's end scan, which read the fire in the walk) still tells a fire that started after the daemon did. The first driven prompt's turn id is the stored id
+  too: the leading `model-switched` and `agent-switched` messages of a new session are no turn,
+  so `next_turn_offset` gives the offset of the user message after them. The reader
+  also gives `every`, `at`, `tz` (the trigger's, else the row's `tz` column), `periodSeconds`
+  (`every` parsed) and `command`; an `every` or `cron` with a past `next_due_at` gets the next
+  fire computed (`nextFireApprox`). A row whose `trigger` or `action` is not JSON is skipped, and
+  a `synthetic` message that is not JSON hides no fire. Config `automations: false` is not read
+  (hage does not read OpenCode's layered config): such a session still lists its rows as
+  cancellable, and an ask then ends with the schedule still running (recorded decision).
+  hage reads them in `extensions/opencode/schedules.py`.
+  **[M, #1130, v2.6.6, 2026-12-25]** Ask-cancel with the `claude-agent` provider
+  (`claude-agent/haiku`): OpenCode ran each `execute` call (the store's tool parts show the
+  create and `{removed: true}`), but in both hage modes `auto` and `default` the provider's
+  `claude` transcript has the tool result "Permission to use mcp__opencode__execute has been
+  denied because Claude Code is running in don't ask mode". The provider hard-codes
+  `permissionMode: "dontAsk"` in its query options (strings of the 2.6.6 binary; the argv is in
+  [opencode-acp](opencode-acp.md) §1 and §4). In `auto` the model then refused the second
+  `execute` (the cancel) as a workaround of a denial: 3 of 3 runs kept the row. In `default` it
+  made the call and removed the row 2 of 2. In `default` hage turns on OpenCode's gate, so the two
+  modes take different paths; why the model acts differently is not measured. In `auto`, a cancel
+  prompt that said such a call runs did not help (3 of 3 refused), and hage does not use it. hage
+  reads the record, so such an ask ends "the turn ended and the schedule still runs".
+  A fire does not show in the conversation of a session hage drives: after a fire,
+  `hage watch <s> --no-follow` replays only the human turn (walk fact S3d). The page's
+  conversation reads the same `session.watch` stream (`web/__init__.py`), so it shows no fire
+  either (inferred, not looked at).
+  Not measured (inferred from the code in the review of #1111): a fire stored between a driven
+  prompt's `journal_position` read and OpenCode's user message could give both turns one id, and
+  be told twice; turns stored before #1111 keep their old provenance until a rescan; a journal
+  reset could tell a moved scheduled turn again; a driven store-backed turn with no `started_at`
+  is not told on the non-quiet scan path; a fire between the daemon start and the adoption of a
+  foreign session is history, not news; an `every` row's next fire is computed from
+  `next_due_at` and its period (`nextFireApprox`), not compared with OpenCode's own next run. An id with a backtick would end the cancel prompt's code
+  span: OpenCode makes the ids (`aut_` and base62), so an id has no backtick (`json.dumps` does
+  not escape one).
 
 ## 10. Title and branch
 
@@ -488,7 +586,7 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   plugins, hooks and the skill folders (#993).
 - Steering; automatic compaction; `edit` / `patch` records; `todowrite` with this run's model; an
   agent-, model- or location-switch message; a `skill` or `shell` message type; `!` shell mode;
-  automations (schedules); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
+  `event` triggers, `code` actions, `{subagent}` targets, and two opencode processes at once on one store (the leader choice); `--worktree`; the meaning of `time_viewed` and `doorbell` beyond one
   sight each.
 - Two writers on one session at once (a TUI in the service and an `acp` on the same id).
 - `OPENCODE_DB` and the channel rules (source only); the non-git `project_id` rule.

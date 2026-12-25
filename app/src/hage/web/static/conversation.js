@@ -10,7 +10,7 @@ const ConversationModel = (() => {
   // What the tab shows for a session row, its frame ({url} | {starting} | {error}), its drive
   // mode (DriveModel.mode) and a refused resume.
   const WHY = {
-    terminal: "It runs in a terminal now. Take it over, or write to a fork in hage:",
+    terminal: "It runs in a terminal now.",
     stopping: "It is stopping.",
     unready: "It has nothing to resume yet.",
     cannot: "hage cannot drive this agent.",
@@ -28,7 +28,8 @@ const ConversationModel = (() => {
           : "hage does not drive this session now. Resume it to see the conversation:"
             + " a new process continues it, and no prompt is sent."};
       }
-      const text = `hage does not drive this session now, so there is no conversation to show. ${WHY[mode] || ""}`.trim();
+      const why = mode === "unready" && x.notResumableReason ? `It ${x.notResumableReason}.` : WHY[mode] || "";
+      const text = `hage does not drive this session now, so there is no conversation to show. ${why}`.trim();
       return mode === "terminal" ? {text, handOver: true} : {text};
     }
     if (!ready(x)) return {text: "Resuming…", busy: true};
@@ -43,8 +44,9 @@ const ConversationModel = (() => {
   // A drag of (dx, dy) on an edge or a corner ("n", "se", …); `room` is what the window can
   // show. x and y move the panel, so that a west or north edge follows the pointer.
   function resized(from, dx, dy, edge, room) {
-    from = {w: clamp(from.w, LIMITS.w, room.w), h: clamp(from.h, LIMITS.h, room.h)};
-    const w = clamp(edge.includes("e") ? from.w + dx : edge.includes("w") ? from.w - dx : from.w, LIMITS.w, room.w);
+    const sideways = edge.includes("e") || edge.includes("w");
+    from = {w: sideways ? clamp(from.w, LIMITS.w, room.w) : from.w, h: clamp(from.h, LIMITS.h, room.h)};
+    const w = sideways ? clamp(edge.includes("e") ? from.w + dx : from.w - dx, LIMITS.w, room.w) : from.w;
     const h = clamp(edge.includes("s") ? from.h + dy : edge.includes("n") ? from.h - dy : from.h, LIMITS.h, room.h);
     return {w, h, x: edge.includes("w") ? from.w - w : 0, y: edge.includes("n") ? from.h - h : 0};
   }
@@ -799,12 +801,9 @@ if (typeof document !== "undefined") {
   const retryNow = (x) => start(rowNow(x), CONV.frames.get(x.sessionId)?.fullHistory);
   const historyNow = (x) => start(rowNow(x), ConversationModel.history(CONV.frames.get(x.sessionId))?.fullHistory);
 
-  function placeFrame() {
-    if (ui.keepFocusOn !== ui.picked) ui.keepFocusOn = null;
-    const x = ui.picked && rowOf(ui.picked);
-    for (const sid of [...CONV.frames.keys()]) if (!rowOf(sid)?.drives) endView(sid);
-    if (CONV.pin && CONV.pin.sid !== ui.picked) CONV.pin = null;
-    if (x && convOn(x) && ConversationModel.ready(x) && !CONV.frames.has(x.sessionId)) start(x);
+  // The picked session's panel takes its dragged size. drawCtx resets the panel's classes, so this
+  // runs before the panel is placed: a floating spot is kept in the window by the panel's height.
+  function sizePanel(x) {
     const panel = document.querySelector("#root .ctx-inline") || document.getElementById("ctx");
     const wide = Boolean(x && !panel.hidden && panel.dataset.key === x.sessionId);
     const conversation = wide && convOn(x);
@@ -815,11 +814,19 @@ if (typeof document !== "undefined") {
     } else {
       panel.querySelectorAll(":scope > .conv-grip").forEach((g) => g.remove());
     }
-    const changed = panel.classList.contains("panel-wide") !== wide;
     panel.classList.toggle("panel-wide", wide);
     panel.classList.toggle("conv-wide", conversation);
-    if (changed && panel.id === "ctx") placeCtxWithoutConversation();
     document.body.classList.toggle("conv-open", wide && panelPlace() === "docked");
+    return {panel, conversation};
+  }
+
+  function placeFrame() {
+    if (ui.keepFocusOn !== ui.picked) ui.keepFocusOn = null;
+    const x = ui.picked && rowOf(ui.picked);
+    for (const sid of [...CONV.frames.keys()]) if (!rowOf(sid)?.drives) endView(sid);
+    if (CONV.pin && CONV.pin.sid !== ui.picked) CONV.pin = null;
+    if (x && convOn(x) && ConversationModel.ready(x) && !CONV.frames.has(x.sessionId)) start(x);
+    const {panel, conversation} = sizePanel(x);
     const hole = conversation && panel.querySelector(".conv-slot:not(.conv-said)");
     const shown = hole ? x.sessionId : null;
     const wasShown = CONV.shown;
@@ -879,6 +886,7 @@ if (typeof document !== "undefined") {
   // A wider panel moves; placeCtx runs on scroll, resize and drag, and at the end of drawCtx.
   const placeCtxWithoutConversation = placeCtx;
   placeCtx = function () {
+    sizePanel(ui.picked && rowOf(ui.picked));
     placeCtxWithoutConversation();
     placePinned();
     placeFrame();

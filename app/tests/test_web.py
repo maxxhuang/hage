@@ -113,6 +113,7 @@ async def browser(paths: Paths, base_url: str = ORIGIN, herdr=None, ttys=no_ttys
         find_toad=lambda: toad,
     )
     client = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=base_url)
+    client.pane_starts = app.state.pane_starts
     try:
         yield client
     finally:
@@ -923,6 +924,76 @@ async def test_no_layout_hides_a_needs_you_heading(paths):
     assert hidden == [], "the headings of Needs you follow one rule in every layout"
 
 
+async def test_the_narrow_session_sheet_stops_at_the_assistant_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    [sheet] = [dict(decls) for sel, decls in css_blocks(css) if sel == ".ctx:not(.ctx-inline)"]
+    assert sheet.get("right") == "var(--xside-w,0px)", (
+        "the sheet stops at the rail, so its controls stay clickable"
+    )
+    assert sheet.get("max-width") == "none", (
+        "the base max-width cap leaves a 16 px gap between the narrow sheet and the rail"
+    )
+
+
+PANES_DOCKED = ':root[data-layout="panes"] .ctx-docked'
+PANES_WIDE = ':root[data-layout="panes"] .ctx-docked.panel-wide'
+
+
+def panes_inspector_blocks(css: str, selector: str) -> list[dict[str, str]]:
+    return [dict(decls) for sel, decls in css_blocks(css) if sel == selector]
+
+
+async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    [root] = panes_inspector_blocks(css, ':root[data-layout="panes"]')
+    assert "var(--xside-w,0px)" in root.get("--panel-room", ""), (
+        "the panel room subtracts the rail, so the list keeps 320 px beside it"
+    )
+    for name, selector in (("docked", PANES_DOCKED), ("wide", PANES_WIDE)):
+        [base, *_] = panes_inspector_blocks(css, selector)
+        assert base["width"].startswith("max(320px,"), (
+            f"the {name} inspector keeps a 320 px floor and covers the list below that"
+        )
+
+
+async def test_the_narrow_three_panes_inspector_is_a_sheet_across_the_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    for name, selector in (("docked", PANES_DOCKED), ("wide", PANES_WIDE)):
+        blocks = panes_inspector_blocks(css, selector)
+        assert len(blocks) == 2 and blocks[-1].get("width") == "auto", (
+            f"at 900 px or less the {name} inspector is a sheet with width:auto, so it spans to the rail"
+        )
+
+
+async def test_three_panes_list_stops_at_the_panel_and_the_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    roots = panes_inspector_blocks(css, ':root[data-layout="panes"] #root')
+    assert roots[0].get("margin-right") == "calc(var(--ctx-room,0px) + var(--xside-w,0px))", (
+        "the list's right margin takes the panel and the rail, so its rows never run under either"
+    )
+    assert roots[-1].get("margin-right") == "0", (
+        "at 900 px or less the panel is a sheet, so it takes no width"
+    )
+
+
+async def test_the_panel_header_fits_a_320_px_panel(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+        conv = (await b.get("/static/conversation.css")).text
+    [tabs] = [dict(decls) for sel, decls in css_blocks(conv) if sel == ".ctx .bar .ctabs"]
+    assert tabs.get("flex") != "none" and tabs.get("flex-wrap") == "wrap", (
+        "the tab strip shrinks and wraps, so locate and the close button stay on the bar"
+    )
+    [head] = [dict(decls) for sel, decls in css_blocks(css) if sel == ".ctx .ch"]
+    assert head.get("flex-wrap") == "wrap", (
+        "the conversation head wraps, so Full history stays under the rail"
+    )
+
+
 DEFAULT_SETTINGS = {
     "layout": "glass",
     "placement": "anchored",
@@ -1527,12 +1598,10 @@ async def spawn_in_pane(b, **params) -> httpx2.Response:
     )
 
 
-async def settled(herdr: FakeHerdr) -> None:
-    for _ in range(100):
-        if herdr.started:
-            break
-        await asyncio.sleep(0.01)
-    await asyncio.sleep(0.05)
+async def settled(b: httpx2.AsyncClient) -> None:
+    """The pane start runs on after the spawn reply; wait for it to end."""
+    async with asyncio.timeout(10):
+        await asyncio.gather(*list(b.pane_starts))
 
 
 async def session_rows(paths: Paths) -> list[dict]:
@@ -1546,7 +1615,7 @@ async def test_a_pane_spawn_opens_a_pane_and_starts_the_agent_there(paths, adapt
         reply = await spawn_in_pane(b, prompt="hello")
         assert reply.status_code == 200, reply.text
         made = reply.json()["result"]
-        await settled(herdr)
+        await settled(b)
     assert made["paneId"] == "w9:p2"
     assert herdr.made == [("/work/repo", "repo")]
     assert herdr.started == [("w9:p2", "fake", ["fake", "--mode", "bypassPermissions", "hello"])]
@@ -1561,7 +1630,7 @@ async def test_a_pane_spawn_gives_the_panes_shell_its_hage_session_id(
     herdr = FakeHerdr({})
     async with browser(paths, herdr=herdr) as b:
         made = (await spawn_in_pane(b, prompt="hello")).json()["result"]
-        await settled(herdr)
+        await settled(b)
     assert herdr.envs == [{"HAGE_SESSION_ID": made["sessionId"], "HAGE_HOME": str(paths.home)}]
 
 
@@ -1580,7 +1649,7 @@ async def test_an_agent_that_did_not_start_in_its_pane_stays_as_an_exited_sessio
     )
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b)).status_code == 200
-        await settled(herdr)
+        await settled(b)
     (row,) = await session_rows(paths)
     assert row["exitedAt"] is not None
     assert row["livenessReason"] == (
@@ -1595,7 +1664,7 @@ async def test_a_first_prompt_with_a_line_break_is_typed_in_once_the_agent_is_re
     herdr = FakeHerdr({})
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.started == [
         ("w9:p2", "fake", ["fake", "--session-id", "pane-1", "--mode", "bypassPermissions"])
     ]
@@ -1611,7 +1680,7 @@ async def test_a_first_prompt_held_back_by_a_dialog_is_typed_in_once_the_human_a
     herdr.start_reply = HerdrError("agent is not ready", "agent_not_ready")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.waited == ["w9:p2"]
     assert herdr.prompted == [("w9:p2", "fix it\nthen test")]
 
@@ -1625,7 +1694,7 @@ async def test_a_typed_first_prompt_waits_for_the_pane_to_name_its_chat(
     herdr = FakeHerdr({})
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.named == ["w9:p2"]
     assert herdr.order == ["named", "prompt"]
     assert herdr.prompted == [("w9:p2", "fix it\nthen test")]
@@ -1640,7 +1709,7 @@ async def test_a_typed_first_prompt_is_not_typed_into_a_dialog_that_names_no_cha
     herdr.name_error = HerdrError("the agent named no session", "timeout")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.prompted == []
     (row,) = await session_rows(paths)
     assert row["unsentPrompt"]["text"] == "fix it\nthen test"
@@ -1657,7 +1726,7 @@ async def test_a_typed_first_prompt_after_a_pending_start_waits_for_the_chat_nam
     herdr.name_error = HerdrError("the agent named no session", "timeout")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.waited == ["w9:p2"]
     assert herdr.prompted == []
 
@@ -1670,7 +1739,7 @@ async def test_a_typed_first_prompt_is_not_typed_when_herdr_names_no_session(
     herdr = FakeHerdr({})
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert (herdr.waited, herdr.named, herdr.prompted) == ([], [], [])
     (row,) = await session_rows(paths)
     assert row["unsentPrompt"]["text"] == "fix it\nthen test"
@@ -1683,7 +1752,7 @@ async def test_a_typed_first_prompt_of_an_agent_without_the_flag_does_not_wait_f
     herdr = FakeHerdr({})
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.named == []
 
 
@@ -1701,7 +1770,7 @@ async def test_an_agent_still_starting_in_its_pane_is_kept(paths, daemon, refusa
     herdr.start_reply = refusal
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b)).status_code == 200
-        await settled(herdr)
+        await settled(b)
     (row,) = await session_rows(paths)
     assert row["runsIn"] == "pane"
 
@@ -1714,7 +1783,7 @@ async def test_a_first_prompt_is_sent_once_an_agent_busy_past_the_start_wait_is_
     herdr.start_reply = HerdrError("timed out waiting for agent startup", "timeout")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.prompted == [("w9:p2", "fix it\nthen test")]
 
 
@@ -1726,7 +1795,7 @@ async def test_a_one_line_first_prompt_stays_on_argv_when_the_start_times_out(
     herdr.start_reply = HerdrError("timed out waiting for agent startup", "timeout")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="hello")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     assert herdr.started == [("w9:p2", "fake", ["fake", "--mode", "bypassPermissions", "hello"])]
     assert herdr.prompted == []
 
@@ -1739,7 +1808,7 @@ async def test_a_first_prompt_still_not_sent_after_the_wait_is_kept_on_the_row(
     herdr.wait_error = HerdrError("timed out waiting for agent status", "timeout")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     (row,) = await session_rows(paths)
     assert row["unsentPrompt"]["text"] == "fix it\nthen test"
     assert "timed out waiting for agent status" in row["unsentPrompt"]["reason"]
@@ -1752,7 +1821,7 @@ async def test_a_first_prompt_herdr_refuses_after_the_start_is_kept_on_the_row(
     herdr.prompt_error = HerdrError("pane w9:p2 is gone", "pane_not_found")
     async with browser(paths, herdr=herdr) as b:
         assert (await spawn_in_pane(b, prompt="fix it\nthen test")).status_code == 200
-        await settled(herdr)
+        await settled(b)
     (row,) = await session_rows(paths)
     assert row["unsentPrompt"]["text"] == "fix it\nthen test"
     assert row["unsentPrompt"]["reason"] == "pane w9:p2 is gone"
@@ -1764,7 +1833,7 @@ async def test_an_unsent_first_prompt_is_dismissed_from_the_page(paths, adapter,
     herdr.wait_error = HerdrError("timed out waiting for agent status", "timeout")
     async with browser(paths, herdr=herdr) as b:
         made = (await spawn_in_pane(b, prompt="fix it\nthen test")).json()["result"]
-        await settled(herdr)
+        await settled(b)
         reply = await b.post(
             "/api/rpc",
             json={
@@ -1788,7 +1857,7 @@ async def test_move_to_herdr_opens_a_pane_that_resumes_the_conversation(paths, a
             json={"method": "session.moveToHerdr", "params": {"sessionId": made["sessionId"]}},
         )
         assert reply.status_code == 200, reply.text
-        await settled(herdr)
+        await settled(b)
     assert reply.json()["result"]["paneId"] == "w9:p2"
     assert adapter.created[0].stopped
     assert herdr.started == [("w9:p2", "fake", ["fake", "--resume", "agent-1", "--mode", "plan"])]

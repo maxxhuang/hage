@@ -6,9 +6,12 @@ It starts `$OC acp` (default `opencode`) in the caller's environment, makes one 
 the model and sends each prompt in turn. Ask n (`session/request_permission`, from 1) is answered
 only when `<control-dir>/answer.<n>` holds an option id. An ask OpenCode withdraws
 (`$/cancel_request`) stays unanswered unless `HV_ANSWER_AFTER_CANCEL` is set. With
+`HV_ELICIT=1`, the client declares form elicitation and OpenCode sends a Question as
+`elicitation/create`: form n (from 1) is answered when `<control-dir>/form.<n>` holds `accept=<value>`
+(the value of the first field), `decline` or `cancel`. With
 `HV_HOLD=<seconds>`, it waits up to that long after the last prompt for `<control-dir>/release`.
 
-Each step is one JSON line in `<control-dir>/acp.jsonl`: `pid`, `ready`, `ask`, `answered`,
+Each step is one JSON line in `<control-dir>/acp.jsonl`: `pid`, `ready`, `ask`, `answered`, `form`, `form-answered`,
 `cancel`, `update`, `notification`, `holding`, `prompt-done`, `exit`. Every line OpenCode sends is
 in `<control-dir>/raw.jsonl`.
 """
@@ -27,6 +30,7 @@ lock = threading.Lock()
 pending = {}
 asks = {}
 count = [0]
+forms = [0]
 next_id = [0]
 
 
@@ -62,13 +66,22 @@ def call(method, params, wait=600):
     return pending[i][1]
 
 
+def read_control(path):
+    """An empty file may be read between its create and its write: poll again."""
+    try:
+        return open(path).read().strip()
+    except OSError:
+        return ""
+
+
 def answer_when_told(number, message):
     path = os.path.join(control, f"answer.{number}")
-    while not os.path.exists(path):
+    option = ""
+    while not option:
         if asks[number]["cancelled"] and not os.environ.get("HV_ANSWER_AFTER_CANCEL"):
             return
         time.sleep(0.1)
-    option = open(path).read().strip()
+        option = read_control(path)
     send(
         {
             "jsonrpc": "2.0",
@@ -77,6 +90,21 @@ def answer_when_told(number, message):
         }
     )
     note("answered", n=number, option=option)
+
+
+def answer_form(number, message):
+    path = os.path.join(control, f"form.{number}")
+    text = ""
+    while not text:
+        time.sleep(0.1)
+        text = read_control(path)
+    if text.startswith("accept="):
+        keys = list((message["params"].get("requestedSchema") or {}).get("properties", {}))
+        result = {"action": "accept", "content": {keys[0] if keys else "q0": text[7:]}}
+    else:
+        result = {"action": text}
+    send({"jsonrpc": "2.0", "id": message["id"], "result": result})
+    note("form-answered", n=number, reply=text)
 
 
 def reader():
@@ -103,6 +131,17 @@ def reader():
                 title=tool.get("title"),
             )
             threading.Thread(target=answer_when_told, args=(n, message), daemon=True).start()
+        elif message.get("method") == "elicitation/create":
+            forms[0] += 1
+            params = message.get("params") or {}
+            note(
+                "form",
+                n=forms[0],
+                mode=params.get("mode"),
+                text=params.get("message"),
+                fields=list((params.get("requestedSchema") or {}).get("properties", {})),
+            )
+            threading.Thread(target=answer_form, args=(forms[0], message), daemon=True).start()
         elif message.get("method") == "$/cancel_request":
             params = message.get("params") or {}
             target = params.get("requestId", params.get("id"))
@@ -131,7 +170,10 @@ call(
     "initialize",
     {
         "protocolVersion": 1,
-        "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}},
+        "clientCapabilities": {
+            "fs": {"readTextFile": False, "writeTextFile": False},
+            **({"elicitation": {"form": {}}} if os.environ.get("HV_ELICIT") else {}),
+        },
     },
 )
 made = call("session/new", {"cwd": cwd, "mcpServers": []})

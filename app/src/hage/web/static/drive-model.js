@@ -55,7 +55,8 @@ const DriveModel = (() => {
   function stateLine(x, m) {
     return {
       cannot: `hage cannot drive ${x.agent} sessions`,
-      unready: "not resumable yet: it has no conversation on disk",
+      unready: x.notResumableReason ? `not resumable · it ${x.notResumableReason}`
+        : "not resumable yet: it has no conversation on disk",
       terminal: noKnownTerminal(x) ? `live with no known terminal: a shared ${x.agent} process writes it`
         : `live ${where(x)}: one writer at a time`,
       resuming: "resuming…",
@@ -67,17 +68,20 @@ const DriveModel = (() => {
     }[m];
   }
 
-  // Hand over (#156): what the adapter's facts allow for this row. Take over and Move to Herdr
+  // Hand over (#156): what the adapter's facts and the row allow. Take over and Move to Herdr
   // for a session live in a terminal (Move not where it runs in a pane already); Move to Herdr
-  // also for a session hage drives, between turns. Fork into hage always, for a terminal.
+  // also for a session hage drives, between turns. Fork into hage for a terminal, unless the row
+  // says a fork would be refused.
   function handOvers(x, cap, herdr) {
     const inAPane = x.runsIn === "pane" || Boolean(x.terminal?.pane);
     const move = Boolean(herdr && cap?.moveToHerdr);
     if (x.drives) return {takeOver: false, moveToHerdr: move && !inAPane, fork: false};
     if (!inTerminal(x)) return {takeOver: false, moveToHerdr: false, fork: false};
     // hage never ends a shared writer (#385): only a fork leaves it running.
-    if (x.sharedWriter) return {takeOver: false, moveToHerdr: false, fork: true};
-    return {takeOver: Boolean(cap?.takeOver), moveToHerdr: move && !inAPane, fork: true};
+    // Unless the agent's pane only views it: then a move ends nothing.
+    const fork = x.fork !== false;
+    if (x.sharedWriter) return {takeOver: false, moveToHerdr: move && Boolean(cap?.paneViewsSharedWriter) && !inAPane, fork};
+    return {takeOver: Boolean(cap?.takeOver) && x.takeOver !== false, moveToHerdr: move && !inAPane, fork};
   }
 
   function handOverLine(x, can) {
@@ -99,6 +103,23 @@ const DriveModel = (() => {
 
   // The dialog's lines: what ends, where the conversation goes, the mode, and an open turn.
   function handOverSays(x, to, plan) {
+    const mode = (to === "pane" && plan.paneMode) || plan.mode;
+    const modeLine = `Mode: ${mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`;
+    if (plan.refused) {
+      return [`It cannot be handed over: it ${plan.refused}.`, x.fork === false ? null : "Fork into hage leaves it running."]
+        .filter(Boolean);
+    }
+    if (to === "pane" && plan.paneRefused) {
+      return [`It cannot move to a Herdr pane: ${plan.paneRefused}.`, "Nothing ends: it keeps running where it is."];
+    }
+    if (plan.endsNothing) {
+      return [
+        `hage ends nothing: the shared ${x.agent} process keeps writing the conversation.`,
+        "A new Herdr tab opens it as a second view; the process stays its one writer, and hage never drives it.",
+        modeLine,
+        "Its origin, task and lineage stay.",
+      ];
+    }
     const proc = plan.pid ? `process ${plan.pid}${x.terminal?.tty ? ` on ${x.terminal.tty}` : ""}` : "process";
     const ends = plan.drives ? `hage ends its own ${x.agent} process.`
       : `hage ends its ${x.agent} ${proc} (SIGTERM) and waits up to 10 s for the exit.`
@@ -108,10 +129,14 @@ const DriveModel = (() => {
       ends,
       to === "hage" ? "Then hage resumes the conversation and drives it: you write to it here."
         : "Then a new Herdr tab resumes the conversation. That tab is its one writer; hage stops driving it.",
-      `Mode: ${plan.mode || "the agent's default"} (${MODE_FROM[plan.modeFrom] || plan.modeFrom}).`,
+      modeLine,
       plan.turnRunning && !plan.drives ? "A turn seems to be running. It will be stopped." : null,
       "Its origin, task and lineage stay.",
     ].filter(Boolean);
+  }
+
+  function canHandOver(plan, to) {
+    return Boolean(plan) && !plan.refused && !(to === "pane" && plan.paneRefused);
   }
 
   // The button while the request runs: the pid on the row goes when the exit is seen.
@@ -121,7 +146,7 @@ const DriveModel = (() => {
   }
 
   return {mode, sends, duringTurn, outcome, backToBox, stateLine, handOvers, handOverLine, handOverSays,
-    handOverPhase};
+    canHandOver, handOverPhase};
 })();
 
 if (typeof module !== "undefined") module.exports = DriveModel;

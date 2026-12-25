@@ -36,11 +36,14 @@ def load(host: ExtensionHost, given: dict[str, AgentAdapter]) -> dict[str, Agent
 
 
 def registry(paths: Paths) -> tuple[dict[str, AgentAdapter], dict[str, str]]:
-    """Outside the daemon: the agents, and the extension that registered each."""
+    """Outside the daemon: the agents, each in the home of `paths` as the daemon puts it, and
+    the extension that registered each."""
     from .extension_host import ExtensionHost
 
     host = ExtensionHost(paths)
     adapters = load(host, {})
+    for adapter in adapters.values():
+        adapter.hage_home = paths.home
     return adapters, {name: a.ext for name, a in host.agents().items()}
 
 

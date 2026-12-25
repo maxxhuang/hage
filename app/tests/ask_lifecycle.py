@@ -70,9 +70,13 @@ DRIVERS: dict[tuple[str, str], str] = {
     " no automated row yet",
     ("codex", "G"): "codex app-server through the test daemon, mode default; rows S36, S37, S39"
     " are in test_codex_session.py (fake) and test_real_agents.py (real)",
+    (
+        "opencode",
+        "A",
+    ): "opencode acp through the test home (gate: allow once), in test_real_agents.py",
     ("opencode", "H"): "opencode acp through the test daemon with hage's plugin in a scratch"
     " config folder; the row is the done check opencode_plugin.sh, no automated row",
-    ("opencode", "N"): "opencode TUI in tmux, no hage plugin; no automated row (#1013)",
+    ("opencode", "N"): "opencode TUI in tmux, no hage plugin; no automated row",
 }
 
 
@@ -280,6 +284,7 @@ def daemon_log(paths: Paths) -> Iterator[None]:
 @contextlib.asynccontextmanager
 async def daemon(rig: Rig, adapters: dict[str, Any], scan: Any = None) -> AsyncIterator[Daemon]:
     """One daemon lifetime over the rig's store; leaving the block stops it."""
+    AGENTS_RUN.update(adapters)
     d = Daemon(rig.paths, Store.open(rig.paths.db), adapters, scan=scan)
     task = asyncio.create_task(d.serve())
     for _ in range(500):
@@ -376,15 +381,32 @@ def agent_versions() -> dict[str, str]:
 # -- the live daemon --------------------------------------------------------------
 
 
-# The work folders this run made. The live daemon adopts the test agents' sessions as
-# foreign rows (they write to the real ~/.claude, ~/.omp, ~/.pi); those rows are forgotten.
+# The work folders this run made. The live daemon adopts the test sessions of the agents not in
+# ISOLATED_AGENTS as foreign rows (they write to the real ~/.claude, ~/.omp, ~/.pi); those rows
+# are forgotten.
 WORKDIRS: list[Path] = []
+# The agents this run started, from `daemon()`.
+AGENTS_RUN: set[str] = set()
+# The live daemon never adopts these agents' test sessions: their test homes are scratch folders.
+ISOLATED_AGENTS = frozenset({"codex", "opencode"})
+
+
+async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
+    rows = (await client.call("session.list", {"tempCwd": "show"}))["sessions"]
+    prefixes = [str(root) for root in roots]
+    forgotten = []
+    for r in rows:
+        cwd = r.get("cwd") or ""
+        if r.get("agent") not in ISOLATED_AGENTS and any(cwd.startswith(p) for p in prefixes):
+            await client.call("session.forget", {"sessionId": r["sessionId"]})
+            forgotten.append(r["sessionId"])
+    return forgotten
 
 
 async def forget_in_live_daemon() -> list[str]:
     """`session.forget` is undone by `session.unforget`; nothing else is touched."""
     live = Paths(default_home())
-    if not live.socket.exists() or not WORKDIRS:
+    if not live.socket.exists() or not WORKDIRS or not AGENTS_RUN - ISOLATED_AGENTS:
         return []
     from hage.cli import Client
 
@@ -392,17 +414,10 @@ async def forget_in_live_daemon() -> list[str]:
         client = await Client.connect(live)
     except OSError:
         return []
-    forgotten = []
     try:
-        rows = (await client.call("session.list", {"tempCwd": "show"}))["sessions"]
-        roots = [str(w) for w in WORKDIRS]
-        for r in rows:
-            if any((r.get("cwd") or "").startswith(root) for root in roots):
-                await client.call("session.forget", {"sessionId": r["sessionId"]})
-                forgotten.append(r["sessionId"])
+        return await forget_test_rows(client, WORKDIRS)
     finally:
         await client.close()
-    return forgotten
 
 
 def new_workdir(name: str) -> Path:

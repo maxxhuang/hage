@@ -15,13 +15,13 @@ import shutil
 import signal
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import call, running_daemon
+from conftest import call, path_with_failing_ps, running_daemon
 
 from hage.adapters.base import OperationUnavailable
 from hage.extensions.cursor import processes
@@ -175,17 +175,6 @@ async def test_a_resumed_session_after_a_stop_ends_its_own_worker(fake, tmp_path
     assert not alive(again["child"][-1])
 
 
-async def test_a_process_under_another_start_time_is_not_ended(tmp_path) -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        await processes.end([replace(me, started="Mon Jan  1 00:00:00 2001")], "test")
-        assert sleeper.poll() is None
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
 @pytest.mark.parametrize(
     ("argv", "agent", "worker"),
     [
@@ -196,17 +185,8 @@ async def test_a_process_under_another_start_time_is_not_ended(tmp_path) -> None
 )
 def test_a_process_is_an_agent_or_a_worker_by_its_argv(argv, agent, worker) -> None:
     proc = processes.Proc(1, 0, "Sun Dec  6 20:19:00 2026", argv)
-    assert proc.is_agent is agent
-    assert proc.is_worker is worker
-
-
-def test_descendants_come_parents_first() -> None:
-    def proc(pid: int, ppid: int) -> processes.Proc:
-        return processes.Proc(pid, ppid, "t", ())
-
-    procs = [proc(2, 1), proc(3, 2), proc(4, 3), proc(5, 2), proc(9, 1)]
-    assert [p.pid for p in processes.descendants(procs, 2)] == [3, 5, 4]
-    assert processes.descendants(procs, 99) == []
+    assert processes.is_agent(proc) is agent
+    assert processes.is_worker(proc) is worker
 
 
 async def until_dead(pid: int) -> None:
@@ -279,14 +259,6 @@ def path_with_ps_that_drops_then_fails(directory: Path, missing_pid: int) -> str
     return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
 
 
-def path_with_failing_ps(directory: Path) -> str:
-    script = directory / "failing" / "ps"
-    script.parent.mkdir()
-    script.write_text("#!/bin/sh\nexit 1\n")
-    script.chmod(0o755)
-    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
-
-
 async def test_a_stop_ends_the_worker_when_the_process_read_at_the_start_failed(
     fake, tmp_path, folder, monkeypatch
 ) -> None:
@@ -319,23 +291,6 @@ async def test_a_sweep_records_the_worker_when_the_process_read_at_the_start_fai
     await session.stop()
 
 
-@pytest.fixture
-async def foreign_process_and_child() -> AsyncIterator[tuple[int, int]]:
-    other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
-    try:
-        for _ in range(100):
-            children = [proc for proc in processes.table() if proc.ppid == other.pid]
-            if children:
-                break
-            await asyncio.sleep(0.05)
-        assert children
-        yield other.pid, children[0].pid
-    finally:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(other.pid, signal.SIGKILL)
-        other.wait()
-
-
 async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
     tmp_path, folder, monkeypatch, foreign_process_and_child
 ) -> None:
@@ -345,7 +300,7 @@ async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
         tree = processes.Tree(reaper, stack, folder)
         acp = SimpleNamespace(pid=pid, returncode=None)
         with monkeypatch.context() as broken:
-            broken.setattr(processes, "table", lambda: None)
+            broken.setattr(processes, "table", lambda: [])
             await tree.spawned(acp)
         acp.returncode = 0
     assert alive(child)
@@ -364,7 +319,7 @@ async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_s
 
         def read_while_the_acp_spawns() -> list[processes.Proc]:
             with monkeypatch.context() as broken:
-                broken.setattr(processes, "table", lambda: None)
+                broken.setattr(processes, "table", lambda: [])
                 asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
             return before
 
@@ -456,33 +411,6 @@ def test_a_process_folder_is_its_working_folder() -> None:
     assert processes.folder_of(os.getpid()) == os.path.realpath(os.getcwd())
 
 
-async def test_a_process_ended_is_logged_with_its_command_and_why(caplog) -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        with caplog.at_level("INFO", logger="hage.extensions.cursor.processes"):
-            await processes.end([me], "a test reason")
-        assert f"ending pid {sleeper.pid} (sleep 30): a test reason" in caplog.text
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
-async def test_a_process_is_not_signalled_once_it_is_no_longer_free() -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-
-    async def shared() -> bool:
-        return False
-
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        await processes.end([me], "test", still_free=shared)
-        assert sleeper.poll() is None
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
 async def test_a_record_that_cannot_be_written_is_logged_and_does_not_fail(tmp_path, caplog):
     blocked = tmp_path / "blocked"
     blocked.write_text("a file where the record's folder should be")
@@ -493,21 +421,6 @@ async def test_a_record_that_cannot_be_written_is_logged_and_does_not_fail(tmp_p
         with caplog.at_level("WARNING", logger="hage.extensions.cursor.processes"):
             await reaper.record_worker(me, str(tmp_path))
         assert any(record.levelname == "WARNING" for record in caplog.records)
-    finally:
-        sleeper.kill()
-        sleeper.wait()
-
-
-async def test_a_process_whose_command_changed_is_not_signalled(monkeypatch) -> None:
-    sleeper = subprocess.Popen(["sleep", "30"])
-    try:
-        me = next(proc for proc in processes.table() if proc.pid == sleeper.pid)
-        reused = replace(me, argv=("cursor-agent", "acp"))
-        monkeypatch.setattr(processes, "table", lambda: [reused])
-        signalled: list[int] = []
-        monkeypatch.setattr(processes.os, "kill", lambda pid, sig: signalled.append(pid))
-        await processes.end([me], "test")
-        assert signalled == []
     finally:
         sleeper.kill()
         sleeper.wait()
@@ -526,45 +439,19 @@ async def test_a_recorded_pid_that_is_no_longer_a_worker_is_not_ended(tmp_path, 
         sleeper.wait()
 
 
-def test_the_start_time_is_read_in_the_c_locale(monkeypatch) -> None:
-    seen: dict[str, str] = {}
-    real = subprocess.run
-
-    def spy(argv, **kwargs):
-        seen.update(kwargs.get("env") or {})
-        return real(argv, **kwargs)
-
-    monkeypatch.setattr(processes.subprocess, "run", spy)
-    assert processes.table()
-    assert seen["LC_ALL"] == "C"
-
-
-def test_a_process_listing_that_times_out_is_no_table(monkeypatch) -> None:
-    def broken(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, 20)
-
-    monkeypatch.setattr(processes.subprocess, "run", broken)
-    assert processes.table() is None
-
-
-def test_a_process_listing_that_fails_after_its_rows_is_no_table(monkeypatch, tmp_path) -> None:
-    monkeypatch.setenv("PATH", path_with_ps_that_drops_then_fails(tmp_path, os.getpid()))
-    assert processes.table() is None
-
-
 def test_a_client_whose_folder_cannot_be_read_may_use_it_when_the_process_read_fails(
     monkeypatch, tmp_path
 ) -> None:
     client = processes.Proc(7, 1, "Sun Dec  6 20:19:00 2026", ACP_ARGV)
     monkeypatch.setattr(processes, "folder_of", lambda pid: None)
-    monkeypatch.setattr(processes, "table", lambda: None)
+    monkeypatch.setattr(processes, "table", lambda: [])
     assert processes._used_elsewhere([client], str(tmp_path))
 
 
 async def test_a_folder_is_not_free_when_the_process_read_fails(
     monkeypatch, tmp_path, folder
 ) -> None:
-    monkeypatch.setattr(processes, "table", lambda: None)
+    monkeypatch.setattr(processes, "table", lambda: [])
     reaper = processes.Reaper(lambda: tmp_path / "processes.json")
     assert not await reaper._free(folder, set())
 

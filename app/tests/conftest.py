@@ -3,11 +3,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import fcntl
-import functools
 import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -17,6 +17,9 @@ from typing import Any
 
 import pytest
 import tested_with
+import tested_with_plugin
+from opencode_rig import Rig, make_rig
+from tested_with import every_adapter
 
 from hage.adapters import elicitation
 from hage.adapters.base import (
@@ -38,6 +41,7 @@ from hage.adapters.base import (
     read_only,
 )
 from hage.adapters.transcripts import read_records
+from hage.agent_api import process_table
 from hage.client import AUTOSTART_ENV, SUPERVISOR_ENV
 from hage.daemon import Daemon
 from hage.discovery import stop_process
@@ -134,41 +138,14 @@ def pytest_collection_modifyitems(config, items):
             items[:] = [item for item in items if not item.get_closest_marker(marker)]
 
 
-# -- the tested-with versions (tests/tested_with.py) --------------------------------
+# -- the tested-with hooks (tests/tested_with_plugin.py) ------------------------
 
 
-def pytest_deselected(items):
-    tested_with.DESELECTED.update(i.nodeid for i in items if i.get_closest_marker("real_agent"))
-
-
-def pytest_collectreport(report):
-    tested_with.note_collect(report)
-
-
-def pytest_collection_finish(session):
-    tested_with.SELECTED.update(
-        i.nodeid for i in session.items if i.get_closest_marker("real_agent")
-    )
-
-
-def pytest_runtest_logreport(report):
-    if "real_agent" in report.keywords:
-        tested_with.note(report)
+def pytest_configure(config):
+    config.pluginmanager.register(tested_with_plugin, "tested-with-hooks")
 
 
 # -- the ask-lifecycle results file (tests/ask_lifecycle.py) -------------------
-
-
-@functools.cache
-def every_adapter() -> dict[str, Any]:
-    """Every agent hage knows, in order: core's and the built-in adapter extensions'."""
-    from hage.agents import registry
-
-    root = tempfile.mkdtemp(prefix="hage-r", dir="/tmp")
-    try:
-        return registry(Paths.resolve(root, ledger=Path(root) / "ledger"))[0]
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
 
 
 def builtin(id_: str) -> Any:
@@ -348,6 +325,8 @@ class FakeAdapter(AgentAdapter):
     modes = ("bypassPermissions", "default", "plan")
 
     def terminal_mode(self, argv) -> str | None:
+        if self.terminal_says:
+            return self.terminal_says
         return next((argv[i + 1] for i, w in enumerate(argv[:-1]) if w == "--mode"), None)
 
     def pane_start(
@@ -361,7 +340,9 @@ class FakeAdapter(AgentAdapter):
     ) -> PaneStart | None:
         if not self.pane:
             return None
-        mode = mode or "bypassPermissions"
+        mode_given = mode
+        mode = mode or self.pane_default or "bypassPermissions"
+        self.pane_modes.append(mode_given)
         known = resume or ("pane-1" if self.pane_known_id else None)
         head = (
             ["fake", "--resume", resume]
@@ -376,6 +357,7 @@ class FakeAdapter(AgentAdapter):
             argv=[*head, "--mode", mode, *added, *flags, *([prompt] if prompt else [])],
             agent_session_id=known,
             mode=mode,
+            env=self.pane_env,
         )
 
     def __init__(self, unavailable: str | None = None, gate: Gate | None = None) -> None:
@@ -402,6 +384,12 @@ class FakeAdapter(AgentAdapter):
         # Like omp: a parent that is mid-turn cannot be cut at a complete turn.
         self.refuses_busy = False
         self.pane = True
+        # What a pane start with no mode runs in, the env it asks for, and the modes it was given.
+        self.pane_default: str | None = None
+        self.pane_env: dict[str, str] | None = None
+        self.pane_modes: list[str | None] = []
+        # A `terminal_mode` that states a mode even for an empty argv.
+        self.terminal_says: str | None = None
         # claude chooses its id at start; agy and omp make theirs and hage learns it.
         self.pane_known_id = True
         # The first turn of the next created session stays open until this gets a stop reason.
@@ -1015,7 +1003,11 @@ def no_real_cursor_roots(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_opencode_store(tmp_path_factory, monkeypatch):
-    monkeypatch.setenv("OPENCODE_DB", str(tmp_path_factory.mktemp("opencode") / "opencode.db"))
+    """The user's store, and hage's own OpenCode folders under the default home, are scratch."""
+    scratch = tmp_path_factory.mktemp("opencode")
+    monkeypatch.setenv("OPENCODE_DB", str(scratch / "opencode.db"))
+    monkeypatch.delenv("OPENCODE_CONFIG_CONTENT", raising=False)
+    monkeypatch.setattr("hage.extensions.opencode.home.default_home", lambda: scratch / "hage")
 
 
 # The claude channel reads claude's registry to find sockets; a test never reaches a real one.
@@ -1037,6 +1029,28 @@ def no_real_herdr(request, monkeypatch):
 
     if not any(request.node.get_closest_marker(m) for m in OPT_IN):
         monkeypatch.setattr("hage.herdr.pane_agents", no_herdr)
+
+
+# A pane start asks `herdr integration status`; only a test of that answer fakes it itself.
+@pytest.fixture(autouse=True)
+def no_real_herdr_integration(request, monkeypatch):
+    from hage.extensions.cursor.adapter import CursorAdapter
+    from hage.extensions.opencode.adapter import OpencodeAdapter
+
+    if (
+        any(request.node.get_closest_marker(m) for m in OPT_IN)
+        or "herdr" in request.fixturenames
+        or request.module.__name__.endswith("test_cursor_herdr")
+    ):
+        return
+    for adapter in (CursorAdapter, OpencodeAdapter):
+        monkeypatch.setattr(adapter, "herdr_names_sessions", lambda self: True)
+
+
+# The opencode doctor row reads XDG_CONFIG_HOME from the user's login shell; a test never starts it.
+@pytest.fixture(autouse=True)
+def no_login_shell(monkeypatch):
+    monkeypatch.setattr("hage.extensions.opencode.adapter.login_shell_config_home", lambda: None)
 
 
 @pytest.fixture
@@ -1120,6 +1134,74 @@ async def live_pid():
     with contextlib.suppress(ProcessLookupError):
         process.kill()
     await process.wait()
+
+
+class PsAnswer:
+    """What `ps` answers the process table: its stdout and exit code, or None when it does not run."""
+
+    def __init__(self) -> None:
+        self.answer: tuple[str, int] | None = None
+
+    def set(self, stdout: str | None, code: int = 0) -> None:
+        self.answer = None if stdout is None else (stdout, code)
+
+    def run(self, argv: list[str], timeout: float) -> subprocess.CompletedProcess[str] | None:
+        if argv[0] != "ps":
+            return subprocess.CompletedProcess(argv, 0, "")
+        if self.answer is None:
+            return None
+        stdout, code = self.answer
+        return subprocess.CompletedProcess(argv, code, stdout)
+
+
+@pytest.fixture
+def ps_answer(monkeypatch):
+    """The answer `ps` gives the process table, set by the test."""
+    from hage import discovery
+
+    answer = PsAnswer()
+    monkeypatch.setattr(discovery, "_run", answer.run)
+    return answer
+
+
+@pytest.fixture
+async def opencode_rigs(tmp_path):
+    """Makes rigs of the fake `opencode acp`. Each rig stops its sessions at the end of the test,
+    and the test fails when a fake process of the rig is left."""
+    async with contextlib.AsyncExitStack() as stack:
+
+        def build(*options: str, root: Path | None = None, seen=None) -> Rig:
+            made = make_rig(root or tmp_path, *options, seen=seen)
+            stack.push_async_callback(made.close)
+            return made
+
+        yield build
+
+
+def path_with_failing_ps(directory: Path) -> str:
+    script = directory / "failing" / "ps"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 1\n")
+    script.chmod(0o755)
+    return f"{script.parent}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.fixture
+async def foreign_process_and_child():
+    """A process that is no acp, and its child: a PID the process-record tests can wrongly claim."""
+    other = subprocess.Popen(["sh", "-c", "sleep 30 & wait"], start_new_session=True)
+    try:
+        for _ in range(100):
+            children = [proc for proc in process_table() if proc.ppid == other.pid]
+            if children:
+                break
+            await asyncio.sleep(0.05)
+        assert children
+        yield other.pid, children[0].pid
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(other.pid, signal.SIGKILL)
+        other.wait()
 
 
 @pytest.fixture

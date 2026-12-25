@@ -34,7 +34,7 @@ hage is a daemon that owns your coding-agent sessions, a CLI that talks to it, a
 | agy (Antigravity CLI) | `agy` stream-json, no ACP | yes; a cancel restarts the process | a hook that decides first, for its sessions and your own |
 | codex (OpenAI Codex CLI) | `codex app-server` | yes, and fork | its sessions: the app-server gate in `default` mode; your own sessions: a hook |
 | cursor (Cursor CLI, `cursor-agent`) | hage reads its chats and creates, prompts, cancels and resumes its own sessions over `cursor-agent acp` | yes (`session/load`); no fork | its sessions: the ACP gate (Allow or Deny) in `default`, and the plan's Question (Approve or Reject); your own sessions: a hook that reports tool events and the standing text, and asks nothing (`hage hook install --agent cursor`) |
-| opencode | hage reads its sessions from its store, and creates, prompts and resumes none yet | no, yet | your own sessions: hage's optional plugin, beside OpenCode's own dialog; its sessions: none, yet |
+| opencode | hage reads its sessions from its store, and creates, prompts, cancels and resumes its own sessions over `opencode acp`, in hage's own OpenCode folders | yes, and fork, for its own sessions | its sessions: the ACP gate (Allow or Deny) in `default` and `plan`, and its question tool as a Question; your own sessions: hage's optional plugin, beside OpenCode's own dialog (`hage hook install --agent opencode`) |
 
 hage installs no agent. `hage doctor` lists the agents and tools that are missing, what you lose
 without each, and the command that installs it. The full matrix is in

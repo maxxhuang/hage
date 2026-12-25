@@ -449,6 +449,8 @@ class PaneStart:
     agent_session_id: str | None
     # The mode the argv states, recorded on the row.
     mode: str | None
+    # Variables the pane's shell gets, over `terminal_env`'s: the agent's own data home, say.
+    env: Mapping[str, str] | None = None
 
 
 @runtime_checkable
@@ -672,6 +674,16 @@ class AgentAdapter:
     # Herdr can call a pane's agent ready while its start dialog is open, and the agent names
     # its session only after the dialog: a first prompt hage types waits for that name.
     pane_prompt_waits_for_session: bool = False
+    # The agent's CLI takes a first prompt on argv, as the pane's one writer. False: the bridge
+    # types it once the pane is ready.
+    pane_prompt_on_argv: bool = True
+    # A pane's agent only views a session that a shared writer runs: a move to a pane ends no
+    # process and leaves that writer in place. False: such a move is refused.
+    pane_views_shared_writer: bool = False
+    # A process that is the session's own terminal beats a shared writer that holds the session
+    # too: that shared process is the terminal's private server. False: the session keeps no
+    # known terminal while a shared writer holds it.
+    own_terminal_beats_shared: bool = False
     # The agent has no steering mark: a message after a tool result, before the turn's end,
     # is a steer (`turns.TurnScan`).
     steers_by_position: bool = False
@@ -706,6 +718,11 @@ class AgentAdapter:
     # `read_path_for(agent_session_id)`: the file `session.read` reads when the row has no
     # transcript path (cursor's ACP store). It has no byte offsets, so no turn scan or replay reads it.
     read_path_for: Callable[[str], str | None] | None = None
+    # `member_written_at(path)`: when the session at a member path (`<store file>/<key>`) last
+    # wrote, in seconds; None when the store has no record of it. A write to any session of the
+    # store moves the store's mtime, so the check for a conversation written after a daemon stop
+    # asks for the session's own time. `None` here: the mtime of the file and its WAL.
+    member_written_at: Callable[[str], float | None] | None = None
     # `conversation_ids()`: every agent session id with a conversation file, in one walk of
     # the agent's records: `has_conversation` for many rows (#543). Only for an agent whose
     # `has_conversation` is `conversation_on_disk`, with the same file-name rule.
@@ -732,6 +749,10 @@ class AgentAdapter:
     # daemon walks a pane or foreign session's records from the end with it (`newest_reported`)
     # at the turn end and at the sweep. `None`: hage reads no model from this agent's records.
     reported_model: Callable[[dict[str, Any]], ReportedModel | None] | None = None
+    # `records_backwards(path)` (level 134): the records `reported_model` reads, newest first, for an agent
+    # whose read path is not a JSONL file (a member path of a store). It runs off the loop and
+    # never raises on a store it cannot read. `None`: the path's JSONL lines, from the end.
+    records_backwards: Callable[[str], Iterable[dict[str, Any]]] | None = None
     # The keys of a shell call's `rawInput` that hold its command line and its folder, first
     # found first: what a view shows on the card and the artifacts finder reads.
     command_keys: tuple[str, ...] = ("command",)
@@ -740,6 +761,9 @@ class AgentAdapter:
     reported_title: Callable[[str], str | None] | None = None
     # `refuse_prompt(text)`: why the agent cannot take this prompt, else None.
     refuse_prompt: Callable[[str], str | None] | None = None
+    # `refuse_resume(agent_session_id, transcript_path, origin)`: why hage cannot resume this one
+    # session of an agent it resumes, else None. The daemon asks on its loop: no store is opened.
+    refuse_resume: Callable[[str, str | None, Origin], str | None] | None = None
     # `subagents(transcript_path, agent_session_id)`, `background_jobs(...)` and `skills(...)`:
     # a list, or None when there is no transcript yet. `None` here: the agent has no reader.
     subagents: Callable[[str | None, str | None], list[dict[str, Any]] | None] | None = None
@@ -831,6 +855,11 @@ class AgentAdapter:
     def session_id_env(self, hage_session_id: str | None) -> dict[str, str]:
         """`own_session_env` for the agent process hage starts for one session."""
         return own_session_env(hage_session_id, self.hage_home)
+
+    def pane_views_writer(self, handle: ProcessHandle) -> bool:
+        """With `pane_views_shared_writer`: whether a pane's agent only views what this process
+        writes. A process the pane's agent would not join returns False."""
+        return True
 
     def terminal_env(self, hage_session_id: str, hage_home: Path) -> dict[str, str] | None:
         """`own_session_env` for a terminal hage opens for one session; `None` for an agent

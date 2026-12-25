@@ -61,10 +61,18 @@ test("a session hage cannot resume says why, with no button", () => {
   }
 });
 
+test("a session hage cannot resume gives the daemon's reason on the tab", () => {
+  const reason = "is not in hage's OpenCode store, so hage cannot resume it";
+  const said = Conversation.says({drives: false, notResumableReason: reason}, null, "unready");
+  assert.match(said.text, /It is not in hage's OpenCode store, so hage cannot resume it\.$/);
+  assert.match(Conversation.says({drives: false}, null, "unready").text, /nothing to resume yet/);
+});
+
 test("a session live in a terminal offers its hand-over buttons on the tab, not below it", () => {
   const said = Conversation.says({drives: false}, null, "terminal");
   assert.equal(said.handOver, true);
-  assert.match(said.text, /Take it over/);
+  // The buttons say what the row offers: the text offers nothing a row may not have.
+  assert.doesNotMatch(said.text, /Take it over|fork/i);
   assert.doesNotMatch(said.text, /below/);
 });
 
@@ -83,6 +91,15 @@ test("a drag on an edge or a corner changes only its sides, kept inside the limi
   // At a limit the edge stops, and so does the move.
   assert.deepEqual(r(-2000, 2000, "se"), {w: 400, h: 900, x: 0, y: 0});
   assert.deepEqual(r(2000, 2000, "nw"), {w: 400, h: 200, x: 580, y: 440});
+});
+
+test("a height-only drag keeps the saved width when the room is narrower; an e or w drag clamps it", () => {
+  const from = {w: 980, h: 640}, room = {w: 934, h: 900};
+  const r = (dx, dy, edge) => Conversation.resized(from, dx, dy, edge, room);
+  assert.deepEqual(r(0, -50, "n"), {w: 980, h: 690, x: 0, y: -50});
+  assert.deepEqual(r(0, 50, "s"), {w: 980, h: 690, x: 0, y: 0});
+  assert.deepEqual(r(20, 0, "e"), {w: 934, h: 640, x: 0, y: 0});
+  assert.deepEqual(r(-20, 0, "w"), {w: 934, h: 640, x: 0, y: 0});
 });
 
 test("a size kept by this browser wins over the setting; a bad one falls back to it", () => {

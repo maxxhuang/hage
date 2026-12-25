@@ -58,11 +58,14 @@ def test_the_sweep_asks_lsof_only_about_agents_that_hold_a_live_file(monkeypatch
     )
     monkeypatch.setattr(
         discovery,
-        "table",
-        lambda: [
-            discovery.Process(7, 1, 5.0, ("bun", "/x/omp")),
-            discovery.Process(8, 1, 5.0, ("agyx",)),
-        ],
+        "_listing",
+        lambda: (
+            [
+                discovery.Process(7, 1, 5.0, ("bun", "/x/omp")),
+                discovery.Process(8, 1, 5.0, ("agyx",)),
+            ],
+            0,
+        ),
     )
     # `lsof` exits 1 when one `-c` command has no process.
     monkeypatch.setattr(
@@ -775,25 +778,22 @@ def test_a_ps_that_fails_after_printing_its_rows_is_not_read(monkeypatch, tmp_pa
     assert discovery.table() is None
 
 
-def test_the_sweep_and_the_process_maps_are_none_when_ps_fails_after_its_rows(monkeypatch):
+@pytest.mark.parametrize("code", [None, 1], ids=["ps-does-not-run", "ps-cut-short"])
+def test_the_sweep_and_the_process_map_read_nothing_when_ps_does_not_answer(monkeypatch, code):
+    """A process missing from a failed `ps` is unknown, not gone (#1063)."""
     import subprocess
 
     from hage import discovery
 
-    out = {"ps": "  7     1 00:10 /usr/bin/claude\n  8     7 00:05 node\n", "lsof": ""}
+    out = "  7     1 00:10 /usr/bin/claude\n  8     7 00:05 node\n"
     monkeypatch.setattr(
-        discovery, "_run", lambda argv, timeout: subprocess.CompletedProcess(argv, 1, out[argv[0]])
+        discovery,
+        "_run",
+        lambda argv, timeout: (
+            None if code is None else subprocess.CompletedProcess(argv, code, out)
+        ),
     )
     assert discovery.table() is None
-    assert discovery.sweep([]) is None
-    assert discovery.processes() is None
-    assert discovery.parents() is None
-
-
-def test_the_sweep_and_the_process_maps_are_none_when_ps_does_not_run(monkeypatch):
-    from hage import discovery
-
-    monkeypatch.setattr(discovery, "_run", lambda argv, timeout: None)
     assert discovery.sweep([]) is None
     assert discovery.processes() is None
     assert discovery.parents() is None

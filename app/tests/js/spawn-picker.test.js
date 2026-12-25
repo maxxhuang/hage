@@ -22,7 +22,7 @@ const CLAUDE = {agent: "claude", source: null, refreshedAt: null, refreshing: fa
   efforts: [], models: []};
 
 // The page over a daemon that answers agent.models from `catalogs` and records every call.
-function page(catalogs = {codex: CODEX, claude: CLAUDE}) {
+function page(catalogs = {codex: CODEX, claude: CLAUDE}, made = {}) {
   const calls = [];
   const timers = [];
   const agents = {defaultAgent: "codex", agents: [
@@ -31,7 +31,7 @@ function page(catalogs = {codex: CODEX, claude: CLAUDE}) {
   const answer = (method, params) => {
     if (method === "agent.list") return agents;
     if (method === "agent.models") return typeof catalogs[params.agent] === "function" ? catalogs[params.agent]() : catalogs[params.agent];
-    if (method === "session.new") return {sessionId: "s_new1234567", runsIn: params.runsIn, start: null, prompted: false};
+    if (method === "session.new") return {sessionId: "s_new1234567", runsIn: params.runsIn, start: null, prompted: false, ...made};
     if (method === "session.list") return {sessions: [], tasks: [], herdr: true};
     if (method === "ask.pending") return {asks: []};
     return {};
@@ -87,6 +87,13 @@ test("a pane run passes the pick too", async () => {
   p.run(`pickEffort(spawning, "high");`);
   await p.run("submitSpawn()").catch(() => {});
   assert.deepEqual([sent(p)[0].runsIn, sent(p)[0].config], ["pane", {effort: "high"}]);
+});
+
+test("a pane start's note goes into the notice", async () => {
+  const p = page(undefined, {paneNote: "Herdr names no session"});
+  await opened(p, "pane");
+  await p.run("submitSpawn()");
+  assert.match(p.run("ui.notice"), /in Herdr pane .*Herdr names no session/);
 });
 
 test("a typed id is sent as typed", async () => {
@@ -151,7 +158,7 @@ test("↻ asks for a refresh", async () => {
   assert.deepEqual(p.calls.filter(([m]) => m === "agent.models").at(-1)[1], {agent: "codex", refresh: true});
 });
 
-test("a fork's Agent default names the parent's shown model, and sends nothing", async () => {
+test("a fork's Default option names the parent's shown model, and sends nothing", async () => {
   const p = page();
   const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
     config: {model: "gpt-6"}, reported: {model: "gpt-6-astra", effort: "high", at: 50}};
@@ -159,7 +166,42 @@ test("a fork's Agent default names the parent's shown model, and sends nothing",
   p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
   await p.settle();
   assert.equal(p.run("spawning.start"), "fork");
-  assert.equal(p.run("ModelPick.defaultOption(catOf(spawning), parentModel(spawning))"), "Agent default (parent's model: GPT-6 Astra)");
+  assert.equal(p.run("ModelPick.defaultOption(catOf(spawning), parentModel(spawning))"), "Default (parent: GPT-6 Astra)");
   await p.run("submitSpawn()");
   assert.equal("config" in sent(p)[0], false);
+});
+
+test("a fork's model select titles itself with the full Default text while Default is picked", async () => {
+  const p = page();
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    config: {model: "gpt-6"}, reported: {model: "gpt-6-astra", effort: "high", at: 50}};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  p.run(`document.createElement = (tag) => ({tag, attrs: {}, append() {}, addEventListener() {}, setAttribute(k, v) { this.attrs[k] = v; }});`);
+  assert.equal(p.run("modelSelect(spawning, 'pick mp-msel').attrs.title"), "Agent default (parent's model: GPT-6 Astra)");
+  p.run(`pickModel(spawning, "gpt-6");`);
+  assert.equal(p.run("modelSelect(spawning, 'pick mp-msel').attrs.title"), undefined);
+});
+
+test("a parent whose fork the daemon would refuse does not start the form on Fork", async () => {
+  const p = page();
+  // A row whose session hage cannot fork (an OpenCode session of the user's own store), though its agent forks.
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    fork: false};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  assert.notEqual(p.run("spawning.start"), "fork");
+});
+
+test("a parent whose fork the daemon would refuse cannot be switched to Fork by hand", async () => {
+  const p = page();
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    fork: false};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  assert.match(p.run(`startBar(spawnParent(spawning), "fork")`) || "", /cannot fork/);
+  assert.equal(p.run(`startBar({...spawnParent(spawning), fork: true}, "fork")`), null);
 });

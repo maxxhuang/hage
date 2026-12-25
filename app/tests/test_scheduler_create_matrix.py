@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import itertools
 import tempfile
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +24,7 @@ from scheduler_fakes import (
     FAKE_AGENT,
     ID,
     NOW,
+    THREAD_ERRORS_FAIL,
     FakeAgents,
     FakeSessions,
     build_world,
@@ -33,6 +33,8 @@ from scheduler_fakes import (
 
 from hage.extension_api import TurnEnded
 from hage.extensions.scheduler.verbs import Refused
+
+pytestmark = THREAD_ERRORS_FAIL
 
 NAME = "nightly"
 TEXT = "build it"
@@ -474,7 +476,6 @@ def assert_fate(w: SimpleNamespace, sid: str, fate: str) -> None:
 
 def run_case(case: Case, home: Path, monkeypatch, outcome: str = "succeeds") -> None:
     monkeypatch.setenv("SHELL", "/bin/sh")
-    threads_before = set(threading.enumerate())
     w = world_for(home)
     try:
         ctx = Ctx(home, case.choice)
@@ -512,10 +513,6 @@ def run_case(case: Case, home: Path, monkeypatch, outcome: str = "succeeds") -> 
             if fate := fate_of(case, False, outcome):
                 assert_fate(w, again["sessionId"], fate)
     finally:
-        w.runners.stop()
-        for thread in set(threading.enumerate()) - threads_before:
-            if thread is not threading.current_thread():
-                thread.join(timeout=20)
         w.close()
 
 

@@ -43,6 +43,8 @@ from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.codex.adapter import CodexAdapter
 from hage.extensions.cursor.adapter import CursorAdapter
 from hage.extensions.omp.adapter import OmpAdapter
+from hage.extensions.opencode.adapter import OpencodeAdapter
+from hage.extensions.opencode.home import OpencodeHome, process_env
 from hage.extensions.pi.adapter import PiAdapter
 from hage.paths import Paths, default_ledger
 
@@ -51,6 +53,10 @@ TURN_LIMIT = 240.0
 # cursor-agent 2026.12.04 refuses `auto-smart` in print mode, and over ACP its default
 # (`auto-smart`) answered "Upgrade your plan to continue" on this account (2026-12-05).
 CURSOR_TEST_MODEL = os.environ.get("HAGE_CURSOR_TEST_MODEL", "composer-2.5")
+# OpenCode's `claude-agent` provider signs in with the Claude Code login: no secret is copied.
+OPENCODE_TEST_MODEL = os.environ.get("HAGE_OPENCODE_TEST_MODEL", "claude-agent/haiku")
+OPENCODE_LOGIN_LIMIT = 120.0
+OPENCODE_MODELS_LIMIT = 90.0
 ASK_LIMIT = 180.0
 EXIT_LIMIT = 15.0
 
@@ -98,6 +104,11 @@ AGENTS = {
         "cursor",
         lambda: CursorAdapter(command=os.environ.get("HAGE_CURSOR", "cursor-agent")),
         {"model": CURSOR_TEST_MODEL},
+    ),
+    "opencode": Agent(
+        "opencode",
+        lambda: OpencodeAdapter(command=os.environ.get("HAGE_OPENCODE", "opencode")),
+        {"model": OPENCODE_TEST_MODEL},
     ),
 }
 
@@ -214,6 +225,86 @@ def codex_home(monkeypatch) -> Path:
     shutil.rmtree(home, ignore_errors=True)
 
 
+def _opencode_models_saved(store: Path) -> bool:
+    """OpenCode saves the `claude-agent` model list in its store's `kv` table, once its first server
+    for a folder has probed `claude`. Until then it refuses `claude-agent/haiku` as unknown."""
+    try:
+        with contextlib.closing(
+            sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=5)
+        ) as db:
+            keys = [key for (key,) in db.execute("select key from kv")]
+    except sqlite3.Error:
+        return False
+    return any(key.startswith("plugin:") and key.endswith(":models") for key in keys)
+
+
+def _opencode_warm_up(command: str, home: OpencodeHome, cwd: Path, reaper: Reaper) -> bool:
+    acp = subprocess.Popen(
+        [command, "acp"],
+        cwd=cwd,
+        env=process_env(os.environ, home, "{}"),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        for request_id, (method, params) in enumerate(
+            (
+                ("initialize", {"protocolVersion": 1, "clientCapabilities": {}}),
+                ("session/new", {"cwd": str(cwd), "mcpServers": []}),
+            ),
+            1,
+        ):
+            frame = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+            acp.stdin.write(json.dumps(frame) + "\n")
+            acp.stdin.flush()
+        deadline = time.monotonic() + OPENCODE_MODELS_LIMIT
+        saved = False
+        while not saved and time.monotonic() < deadline and acp.poll() is None:
+            saved = _opencode_models_saved(home.store)
+            if not saved:
+                time.sleep(1)
+        reaper.track_tree(acp.pid)
+        return saved
+    finally:
+        acp.stdin.close()
+        try:
+            acp.wait(timeout=EXIT_LIMIT)
+        except subprocess.TimeoutExpired:
+            acp.kill()
+            acp.wait()
+
+
+@pytest.fixture
+def opencode_home(isolated: Paths, workdir: Path, reaper: Reaper) -> OpencodeHome:
+    """hage's OpenCode folders under the test home, signed in with the Claude Code login and warm.
+    Every command runs with these folders and no `OPENCODE_*` variable, so the user's own
+    OpenCode store and service are never touched."""
+    command = os.environ.get("HAGE_OPENCODE", "opencode")
+    if shutil.which(command) is None:
+        pytest.skip(f"opencode: {command} not found on PATH (set HAGE_OPENCODE)")
+    home = OpencodeHome.under(isolated.home)
+    home.make()
+    done = subprocess.run(
+        [command, "auth", "login", "claude-agent", "--method", "claude-login", "--standalone"],
+        env=process_env(os.environ, home, "{}"),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=OPENCODE_LOGIN_LIMIT,
+        check=False,
+    )
+    if done.returncode != 0:
+        said = (done.stderr or done.stdout).strip()[-300:]
+        pytest.skip(f"opencode: no sign-in in the test home ({said!r}); is Claude Code signed in?")
+    warm = workdir / "warm-up"
+    warm.mkdir()
+    if not _opencode_warm_up(command, home, warm, reaper):
+        pytest.skip(f"opencode: no claude-agent model list after {OPENCODE_MODELS_LIMIT:g} s")
+    return home
+
+
 # -- the client side ----------------------------------------------------------
 
 
@@ -258,6 +349,14 @@ async def new_session(paths: Paths, agent: Agent, cwd: Path, mode: str) -> dict:
     )
 
 
+def use_agent_home(request: pytest.FixtureRequest, name: str) -> None:
+    fixture = {"codex": "codex_home", "cursor": "cursor_home", "opencode": "opencode_home"}.get(
+        name
+    )
+    if fixture:
+        request.getfixturevalue(fixture)
+
+
 async def the_ask(paths: Paths, agent: Agent, turn: asyncio.Task) -> dict:
     async def first() -> dict:
         while True:
@@ -280,10 +379,7 @@ async def the_ask(paths: Paths, agent: Agent, turn: asyncio.Task) -> dict:
 async def test_a_word_is_recalled_after_the_agent_is_killed_and_resumed(
     name, isolated, workdir, reaper, request
 ) -> None:
-    if name == "codex":
-        request.getfixturevalue("codex_home")
-    if name == "cursor":
-        request.getfixturevalue("cursor_home")
+    use_agent_home(request, name)
     agent = AGENTS[name]
     adapter = agent.adapter()
 
@@ -451,9 +547,12 @@ def test_a_claude_final_message_is_one_end_turn_record_per_content_block(isolate
 
 
 @pytest.mark.real_agent
-@pytest.mark.parametrize("name", ["claude", "omp"])
-async def test_a_fork_remembers_what_its_parent_was_told(name, isolated, workdir, reaper) -> None:
+@pytest.mark.parametrize("name", ["claude", "omp", "opencode"])
+async def test_a_fork_remembers_what_its_parent_was_told(
+    name, isolated, workdir, reaper, request
+) -> None:
     """The fork is a copy with no model turn, and hage drives it at once (#142, #146)."""
+    use_agent_home(request, name)
     agent = AGENTS[name]
     adapter = agent.adapter()
 
@@ -782,10 +881,11 @@ async def test_a_created_claude_asks_with_ask_user_question_and_reads_the_answer
 
 
 @pytest.mark.real_agent
-@pytest.mark.parametrize("name", ["omp", "pi"])
-async def test_a_bash_ask_denied_is_not_run(name, isolated, workdir, reaper) -> None:
+@pytest.mark.parametrize("name", ["omp", "pi", "opencode"])
+async def test_a_bash_ask_denied_is_not_run(name, isolated, workdir, reaper, request) -> None:
     """omp never gates a file write, so its gated ask is a shell command. pi's gate is
     hage's extension, through pi-acp."""
+    use_agent_home(request, name)
     agent = AGENTS[name]
     adapter = agent.adapter()
     marker = workdir / "hage-denied.txt"
@@ -1608,6 +1708,78 @@ async def test_claude_steers_a_running_turn(isolated, workdir, reaper) -> None:
             and STEER in str((u["update"].get("content") or {}).get("text"))
         ]
         assert len(shown) == 1, f"the steer is shown {len(shown)} times: {shown}"
+
+
+@pytest.mark.real_agent
+async def test_opencode_steers_a_running_turn(isolated, workdir, reaper, opencode_home) -> None:
+    agent = AGENTS["opencode"]
+    adapter = agent.adapter()
+    async with running_daemon(isolated, None, adapters={"opencode": adapter}) as d:
+        sid = (await new_session(isolated, agent, workdir, agent.ungated_mode))["sessionId"]
+        reaper.track_tree(d.live[sid].agent._proc.pid)
+        row = next(
+            s for s in (await call(isolated, "session.list"))["sessions"] if s["sessionId"] == sid
+        )
+        assert row["duringTurn"] == "steer", row
+
+        sent = await _steer_a_running_turn(d, isolated, agent, sid)
+
+        assert sent["sent"] == "steered", sent
+        answer = await said(isolated, sid)
+        assert "PINEAPPLE" in answer.upper(), f"{agent.binary} answered {answer!r}"
+
+
+def _opencode_automation_names(store: Path) -> list[str]:
+    with contextlib.closing(sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=5)) as db:
+        return [name for (name,) in db.execute("select name from automation")]
+
+
+async def _prompt_allowing_asks(isolated: Paths, agent: Agent, sid: str, text: str) -> None:
+    """One turn in which every ask of the session is allowed once (OpenCode gates `execute`)."""
+    turn = asyncio.create_task(prompt(isolated, agent, sid, text))
+    while not turn.done():
+        for ask in (await call(isolated, "ask.pending"))["asks"]:
+            if ask["sessionId"] == sid:
+                await call(isolated, "ask.answer", {"askId": ask["askId"], "kind": "allow_once"})
+        await asyncio.sleep(0.5)
+    await turn
+
+
+@pytest.mark.real_agent
+async def test_opencode_automation_is_made_listed_and_cancelled_by_a_real_model(
+    isolated, workdir, reaper, opencode_home
+) -> None:
+    """#1111: a real model makes an automation through Code Mode (`execute` with
+    `tools.automation.create`), hage lists it, and the cancel prompt (the text `hage schedule
+    ask-cancel` sends) makes the model call `tools.automation.delete`: the row leaves the store and
+    the list."""
+    agent = AGENTS["opencode"]
+    adapter = agent.adapter()
+    async with running_daemon(isolated, None, adapters={"opencode": adapter}) as d:
+        sid = (await new_session(isolated, agent, workdir, "default"))["sessionId"]
+        reaper.track_tree(d.live[sid].agent._proc.pid)
+        await _prompt_allowing_asks(
+            isolated,
+            agent,
+            sid,
+            "Call the execute tool once with this code, and then reply OK: return await"
+            " tools.automation.create({name: 'real-cron', trigger: {type: 'cron', cron: '0 3 1 1"
+            " *'}, action: {type: 'prompt', prompt: 'Reply with the single word PING.'}});",
+        )
+        [row] = await schedules_of(isolated, sid)
+        assert (row["source"], row["cron"], row["state"]) == (
+            "opencode-automation",
+            "0 3 1 1 *",
+            "active",
+        )
+        assert row["cancellable"] is True, row
+        assert _opencode_automation_names(opencode_home.store) == ["real-cron"]
+
+        await _prompt_allowing_asks(isolated, agent, sid, adapter.cancel_schedule_prompt(row))
+
+        assert await schedules_of(isolated, sid) == []
+        assert _opencode_automation_names(opencode_home.store) == []
+        await call(isolated, "session.stop", {"sessionId": sid})
 
 
 def pi_with_only_hages_extension(workdir: Path, paths: Paths) -> PiAdapter:

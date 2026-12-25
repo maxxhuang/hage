@@ -894,6 +894,26 @@ Add the point to the host first, in its own commit, then build the extension on 
   (the held connection's process runs many sessions, so hage never ends it), and on
   `ExtensionHook` the parameter `template` (the file it renders) and a `folder` that may be a
   function, read at each use. The built-in `opencode` uses them for its plugin (#1014).
+  Level 133 adds the process helpers to `hage.agent_api`: `Proc` and `ProcessKey` (a process by its
+  PID and its start time), `process_table` (None when `ps` failed), `descendants_of`, `still_running`, `end_processes`,
+  `PROCESS_LIST_TIMEOUT` (the seconds a `ps` read may take), and `read_process_record` /
+  `write_process_record` for a record of the processes an agent started. It also adds the optional
+  `AgentAdapter.member_written_at(path)`: when the session at a member path last wrote. The check
+  for a conversation written after a daemon stop asks it for a member path, so a write by another
+  session of the store does not clear the mark; without it, the file's and its WAL's mtime count.
+  And it adds the optional `AgentAdapter.refuse_resume(agent_session_id, transcript_path, origin)`:
+  why hage cannot resume one session of an agent it resumes, else None. The daemon asks it on its
+  loop, so it opens no store.
+  An agent that starts child processes records them while its own process lives and ends what is
+  left after it exits, each only while its PID, start time and command still match (concern 43).
+  Level 134 adds to `hage.agent_api`: `newest_reported_in(records, reader)` (`newest_reported` over
+  records given newest first) and the optional `AgentAdapter.records_backwards(path)`: the records
+  `reported_model` reads, for an agent whose read path is a member of a store, not a JSONL file.
+  Level 135 adds `AgentAdapter.pane_prompt_on_argv` (`False`: the first prompt of a Herdr pane is
+  typed by the bridge, never put on argv). The built-in `opencode` sets it (#1021).
+  Level 136 adds `PaneStart.env` (variables for the pane's shell), `AgentAdapter.pane_views_shared_writer`
+  and `AgentAdapter.pane_views_writer(handle)`: a move of a shared writer's session to a pane ends
+  nothing when the pane only views it, and `AgentAdapter.own_terminal_beats_shared` (#1021).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

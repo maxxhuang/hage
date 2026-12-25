@@ -850,7 +850,7 @@ def codex_daemon_found(
     home: str, processes: dict[int, tuple[int, tuple[str, ...]]] | None
 ) -> Found:
     """Whether codex's shared daemon of this home runs. hage only suggests; it never writes
-    codex's config (#385). `processes` is None when `ps` failed."""
+    codex's config (#385)."""
     looked_for = "no codex shared daemon running"
     if processes is None:
         return Found("unknown", looked_for, reason="`ps` did not answer")

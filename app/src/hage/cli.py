@@ -2973,10 +2973,14 @@ def _print_ask(ask: dict[str, Any]) -> None:
             print(f"  {n}. {q.get('question')}{many}")
             for choice in q.get("choices") or []:
                 print(f"       - {choice}")
-    print("\noptions the agent offered:")
+    if ask["options"]:
+        print("\noptions the agent offered:")
     for option in ask["options"]:
         print(f"  {option.get('kind'):<14} {option.get('name', '')}")
-    if questions is not None:
+    if not ask["options"]:
+        if ask["state"] == "pending":
+            print("\nhage only observes this ask: answer it at the agent's own dialog")
+    elif questions is not None:
         print(
             f"\nanswer with:  hage answer {ask['askId']} 1=<choice> ..."
             f"   |   hage deny {ask['askId']}"

@@ -107,9 +107,14 @@ test("the Agent default option names the default model when the catalog knows it
   assert.equal(ModelPick.defaultOption(null), "Agent default");
 });
 
-test("a fork's Agent default names the parent's model", () => {
-  assert.equal(ModelPick.defaultOption(codex, "gpt-6-astra"), "Agent default (parent's model: GPT-6 Astra)");
-  assert.equal(ModelPick.defaultOption(codex, "openai/gpt-7"), "Agent default (parent's model: gpt-7)");
+test("a fork's Default option names the parent's model in a short label", () => {
+  assert.equal(ModelPick.defaultOption(codex, "gpt-6-astra"), "Default (parent: GPT-6 Astra)");
+  assert.equal(ModelPick.defaultOption(codex, "openai/gpt-7"), "Default (parent: gpt-7)");
+});
+
+test("a fork's Default option keeps the full text as its hover title", () => {
+  assert.equal(ModelPick.forkDefaultTitle(codex, "gpt-6-astra"), "Agent default (parent's model: GPT-6 Astra)");
+  assert.equal(ModelPick.forkDefaultTitle(codex, null), null);
 });
 
 // #615: the name the agent gives the model, or the short id when it gives none. Never the id after the name.

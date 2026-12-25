@@ -54,10 +54,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Dev flow
 
-The owner's tasks and bug fixes follow the pstack project playbook
-`.agents/playbooks/agree-then-automate.md`: agree on the work first, then agents build, prove and
-prepare one pull request per spec. After a pstack upgrade, run pstack's
-`skills/poteto-mode/scripts/check-playbooks.mjs` from the repo root.
+Merge `origin/main` into your branch when it falls behind; never rebase a pushed branch.
 
 ### README
 
@@ -100,7 +97,7 @@ happen.
 | A built-in extension imports only `extension_api`, `agent_api`, the stdlib and pydantic | `test_extension_load.py` |
 | No live `~/.hage` in a test, no blocking call in an `async def`, no new Herdr call in core | `test_concern_lint.py` (whole tree) |
 | A test waits with `waits.until`, not a fixed sleep | `test_fixed_sleeps.py` (counts may only go down) |
-| A failed full-table `ps` read is `None`, never empty; only the owner modules spawn `ps` | `test_process_reads.py` |
+| A failed full-table `ps` read is `None`, never empty; core reads it through `discovery.table()`, an extension through `agent_api.process_table()` | `test_process_reads.py` |
 | Each CI check command also runs in `just check` | `test_ci_matches_check.py` |
 | No private data in tracked files | `scripts/check-private-paths.sh` |
 | Each per-agent place in `adding-a-coding-agent.md` | `test_agent_guards.py` |

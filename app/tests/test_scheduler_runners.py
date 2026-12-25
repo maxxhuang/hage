@@ -3,20 +3,23 @@ clock, and real command processes for the command action."""
 
 from __future__ import annotations
 
+import signal
 import time
 from types import SimpleNamespace
 
 import pytest
-from scheduler_fakes import ID, NOW, Clock, FakeHage
+from scheduler_fakes import ID, NOW, THREAD_ERRORS_FAIL, Clock, FakeHage, stop_and_close
 
 from hage.extension_api import AskClosed, AskOpened, SessionEnded, TurnEnded, TurnStarted
 from hage.extension_host import StateStore, _StateView
-from hage.extensions.scheduler.command import KILL_AFTER, Output
+from hage.extensions.scheduler.command import KILL_AFTER, CommandRun, Output
 from hage.extensions.scheduler.runners import EXCERPT_BYTES, MESSAGE_STATE_LIMIT, Runners
 from hage.extensions.scheduler.store import Store
 from hage.extensions.scheduler.timer import Timer
 
 ID = "scheduler"
+pytestmark = THREAD_ERRORS_FAIL
+
 NOW = 1_800_000_000.0
 HOUR = 3600
 
@@ -32,7 +35,7 @@ def build(tmp_path, command_timeout: float = 60, agent_timeout: float = 3600, **
     timer = Timer(store, runners, clock=clock)
     runners.attach(timer)
     world = SimpleNamespace(clock=clock, store=store, hage=hage, runners=runners, timer=timer)
-    world.close = lambda: (runners.stop(), db.close())
+    world.close = lambda: stop_and_close(runners, db)
     return world
 
 
@@ -785,6 +788,31 @@ def test_stopping_the_daemon_kills_a_running_command(w, tmp_path):
     w.runners.stop()
     assert wait_for(lambda: runs(w, s)[0]["state"] != "running", 10)
     assert runs(w, s)[0]["state"] == "interrupted"
+
+
+def test_a_command_that_cannot_start_fails_its_run_and_leaves_no_command_entry(w, tmp_path):
+    s = add(w, command(tmp_path / "gone", "true"))
+    w.timer.tick()
+    (run,) = runs(w, s)
+    assert run["state"] == "failed" and "cannot start the command" in run["error"]
+    assert w.runners._commands == set()
+
+
+@pytest.mark.parametrize("end", ["cancel", "stop"])
+def test_a_command_ended_before_it_starts_is_killed_when_it_starts(tmp_path, end):
+    ended: list[CommandRun] = []
+    cmd = CommandRun(
+        argv=["/bin/sh", "-c", "sleep 30"],
+        cwd=str(tmp_path),
+        env={},
+        output=tmp_path / "out.log",
+        timeout=60,
+        on_end=ended.append,
+    )
+    getattr(cmd, end)()
+    cmd.start()
+    assert cmd.wait(10)
+    assert (ended, cmd.exit_code) == ([cmd], -signal.SIGTERM)
 
 
 def test_the_output_keeps_the_first_and_the_last_bytes_and_says_what_it_left_out(tmp_path):

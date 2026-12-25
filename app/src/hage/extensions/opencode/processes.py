@@ -13,7 +13,6 @@ NAMES = ("opencode", "opencode-cli")
 STORE_FILES = "*/opencode*.db"
 DESKTOP = "opencode-cli"
 SESSION_CLIENTS = ("tui", "run")
-CLIENTS = (*SESSION_CLIENTS, "acp")
 # `opencode --help` (2.6.6). Any other first word is the TUI's `[<directory>]`.
 SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp", "mini": "tui"}
 OTHER_SUBCOMMANDS = frozenset(
@@ -25,7 +24,9 @@ VALUE_FLAGS = frozenset(
 )
 SESSION_FLAGS = ("-s", "--session")
 FORK_FLAG = "--fork"
-# `ps` joins argv with spaces, so the desktop's `…/Application Support/…/opencode-cli` comes in pieces.
+STANDALONE_FLAG = "--standalone"
+SERVICE_FLAG = "--service"
+# `ps` joins argv with spaces, so a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
 SPLIT_PATH_PIECES = 4
 
 
@@ -35,6 +36,8 @@ class Invocation:
 
     kind: Kind
     session: str | None = None
+    # `--standalone`: the TUI runs its own private server and never joins the shared service.
+    standalone: bool = False
 
 
 def invocation(argv: Sequence[str]) -> Invocation | None:
@@ -43,7 +46,11 @@ def invocation(argv: Sequence[str]) -> Invocation | None:
         return None
     args = argv[start + 1 :]
     kind = _kind(args)
-    return Invocation(kind, _session(args) if kind in SESSION_CLIENTS else None)
+    return Invocation(
+        kind,
+        _session(args) if kind in SESSION_CLIENTS else None,
+        STANDALONE_FLAG in _flags(args),
+    )
 
 
 def _program(argv: Sequence[str]) -> int | None:
@@ -57,6 +64,11 @@ def _program(argv: Sequence[str]) -> int | None:
         if token.startswith(("-", "/")):
             return None
         if token.endswith("/" + DESKTOP):
+            return i
+        # A relative `…/opencode` argument is common: the piece counts only when the joined path is
+        # the program.
+        path = " ".join(argv[: i + 1])
+        if token.endswith("/opencode") and os.path.isfile(path) and os.access(path, os.X_OK):
             return i
     return None
 
@@ -77,6 +89,19 @@ def _kind(args: Sequence[str]) -> Kind:
                 return SUBCOMMANDS[token]
             return "other" if token in OTHER_SUBCOMMANDS else "tui"
     return "tui"
+
+
+def _flags(args: Sequence[str]) -> set[str]:
+    """The flags of argv, not a word that is the value of a `VALUE_FLAGS` flag."""
+    flags: set[str] = set()
+    skip = False
+    for token in args:
+        if skip:
+            skip = False
+        elif token.startswith("-"):
+            flags.add(token)
+            skip = token in VALUE_FLAGS
+    return flags
 
 
 def _session(args: Sequence[str]) -> str | None:
@@ -104,8 +129,9 @@ class OpencodeSignature(ProcessSignature):
     store: str | None = None
 
     def matches(self, handle: ProcessHandle) -> bool:
+        """A client with no `-s` writes nothing; its server claims the busy row."""
         found = invocation(handle.argv)
-        return found is not None and found.kind in CLIENTS
+        return found is not None and (found.kind == "acp" or found.session is not None)
 
     def holds(self, path: str) -> bool:
         return super().holds(path) or (self.store is not None and same_file(path, self.store))

@@ -327,7 +327,7 @@ turns and damage its record, so a session that is live in a terminal is not driv
 **hands it over** instead: **Take over** ends the terminal's process, waits for its exit and continues
 the same conversation in hage; **Fork into hage** leaves the terminal alone and drives a new child
 session (see **Lineage**). **Move to a terminal** ends the process (hage's own, or a terminal's) and
-continues the same conversation in a new pane of a terminal host, which is then the one writer. A hand-over asks
+continues the same conversation in a new pane of a terminal host, which is then the one writer; for a session that a shared service writes (OpenCode's), nothing ends and the pane is a second view of it. A hand-over asks
 before a **force end**. hage never resumes a conversation it sees running elsewhere.
 
 A session hage starts **runs in** hage (hage runs the agent and drives it) or in a **pane** of a terminal host (the
@@ -410,7 +410,7 @@ _Avoid_: current model, running model (they hide which source said it)
 The one model and effort that hage shows for a session, from its **config** and its **reported
 model** by one rule (`hage/shown_model.py`): the reported model when it is known, else the
 config, with a mark when they differ (`applying`, `next turn`, `stated`). `hage ls`, `hage config`
-and hage web all show it; a fork's "Agent default" names the parent's.
+and hage web all show it; a fork's "Default" names the parent's.
 _Avoid_: current model (it hides that the value can be stated, not yet run)
 
 ## Description
@@ -614,13 +614,16 @@ fires it by hand). A run is **waiting**, **running** (waiting on you while an as
 exits 0; hage does not judge what the agent replied. The fires of an agent schedule show next to
 runs, but they are not runs.
 
-An **agent schedule** is one an agent keeps itself (a loop, a cron task, a wakeup). hage shows it
-next to the schedules it keeps, but does not own it: it reads it from the session's own record and
-does not pause, run or delete it. It can ask the agent to cancel one, with a prompt to a live session
-hage drives (**cancel asked** until the agent's turn ends; the schedule ends when its record shows the
-cancel). An agent schedule is **active**, **asleep** (its session
-is not live, and the agent brings it back if the session is resumed) or **ended** (cancelled,
-expired, finished, or gone with its session).
+An **agent schedule** is one an agent keeps itself (a loop, a cron task, a wakeup, an
+automation). hage shows it next to the schedules it keeps, but does not own it: it reads it from
+the session's own record and does not pause, run or delete it. It can ask the agent to cancel one,
+with a prompt to a live session hage drives (**cancel asked** until the agent's turn ends; the
+schedule ends when its record shows the cancel). An agent schedule is **active**, **paused** (an
+OpenCode automation that was paused: it keeps its row and does not fire, and it can still be asked
+to cancel in a live session), **asleep** (its session is not live, and the agent brings it back if
+the session is resumed) or **ended** (cancelled, expired, finished, or gone with its session). An
+asleep OpenCode automation stays in OpenCode's store, where any OpenCode that uses the store fires
+it.
 
 A **scheduled prompt** is a prompt a clock fired, not the human: from a schedule or from an agent
 schedule.

@@ -26,12 +26,15 @@ load() {
 }
 
 # The only environment an instance process gets. Nothing of the caller's leaks in: no HAGE_*,
-# no CLAUDE*, no HERDR_*.
+# no CLAUDE*, no HERDR_*, no OPENCODE_*. The XDG folders set what OpenCode would take from HOME
+# anyway, so no OpenCode process of the instance can read or replace the user's service.json.
 inst_env() {
   local e=(env -i
     PATH="$HV_ROOT/bin:$PATH" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL="${SHELL:-/bin/zsh}"
     TMPDIR="$HV_ROOT/tmp" LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-xterm-256color}"
     HOME="$HV_ROOT/home" HAGE_HOME="$HAGE_HOME_DIR" HAGE_INFERENCE=off HAGE_NOTIFY=off HV_BUILD="$REPO"
+    XDG_CONFIG_HOME="$HV_ROOT/home/.config" XDG_DATA_HOME="$HV_ROOT/home/.local/share"
+    XDG_STATE_HOME="$HV_ROOT/home/.local/state" XDG_CACHE_HOME="$HV_ROOT/home/.cache"
     CODEX_HOME="$HV_ROOT/home/.codex" HAGE_CODEX_QUEUE_HOME="$HV_ROOT/home/.codex"
     CURSOR_CONFIG_DIR="$HV_ROOT/home/.cursor" CURSOR_DATA_DIR="$HV_ROOT/home/.cursor"
     HAGE_CLAUDE_SKILLS="$HV_ROOT/home/.claude/skills" HAGE_CURSOR_SKILLS="$HV_ROOT/home/.cursor/skills"
@@ -52,19 +55,27 @@ inst_env() {
 
 save() { echo "$1=$(printf %q "$2")" >> "$HV_ROOT/instance.env"; }
 
-free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+# The user's OpenCode service takes 49374, which is in the ephemeral range.
+free_port() {
+  local port
+  while port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])') && [[ "$port" == 49374 ]]; do :; done
+  [[ -n "$port" ]] || return 1
+  echo "$port"
+}
 
 alive() { kill -0 "$1" 2>/dev/null; }
 
-# The pid that hage wrote into this home's daemon.lock, when that process runs this home.
-lock_holder() {
-  local pid
-  pid=$(cat "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)
-  if alive "$pid" && ps eww -o command= -p "$pid" | tr ' ' '\n' | grep -qx "HAGE_HOME=$HAGE_HOME_DIR"; then
-    echo "$pid"
+# Prints $1 when that process is alive and runs this home.
+of_instance() {
+  # Not `grep -q`: its early exit gives `tr` a SIGPIPE, and pipefail fails a long env.
+  if alive "$1" && ps eww -o command= -p "$1" | tr ' ' '\n' | grep -x "HAGE_HOME=$HAGE_HOME_DIR" > /dev/null; then
+    echo "$1"
   fi
   return 0
 }
+
+# The pid that hage wrote into this home's daemon.lock, when that process runs this home.
+lock_holder() { of_instance "$(cat "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)"; }
 
 # Starts hage web on port $1 in this instance. Sets NEW_WEB_PID and NEW_TOKEN (empty when it did
 # not serve a token).
@@ -87,7 +98,10 @@ cmd_up() {
     case "$1" in
       --agents) agents="$2"; shift 2 ;;
       --ext) [[ -f "$2/extension.json" ]] || die "--ext $2: no extension.json"; exts+=("$(cd "$2" && pwd -P)"); shift 2 ;;
-      --env) [[ "$2" == [A-Z_]*=* ]] || die "--env takes NAME=VALUE"; envs+=("$2"); shift 2 ;;
+      --env)
+        [[ "$2" == [A-Z_]*=* ]] || die "--env takes NAME=VALUE"
+        [[ "$2" != XDG_* && "$2" != OPENCODE_* ]] || die "--env $2: the instance sets XDG_* itself and takes no OPENCODE_*"
+        envs+=("$2"); shift 2 ;;
       *) die "up: unknown option $1" ;;
     esac
   done
@@ -139,7 +153,7 @@ cmd_up() {
 
   local port token="" web_pid=""
   for i in 1 2 3; do
-    port=$(free_port)
+    port=$(free_port) || die "no free port: python3 could not bind one"
     start_web "$port"
     token=$NEW_TOKEN; web_pid=$NEW_WEB_PID
     [[ -n "$token" ]] && break
@@ -172,11 +186,12 @@ cmd_doctor() {
   check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; ok=0; fi; }
   check "daemon $DAEMON_PID is alive" 'alive "$DAEMON_PID"'
   check "daemon $DAEMON_PID holds this instance's lock" '[[ "$(lsof -t "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null)" == "$DAEMON_PID" ]]'
-  check "daemon runs this worktree's build" 'ps eww -o command= -p "$DAEMON_PID" | grep -qF -- "HV_BUILD=$REPO " && [[ "$("$PY" -c "import hage; print(hage.__file__)")" == "$REPO/app/src/"* ]]'
+  check "daemon runs this worktree's build" 'ps eww -o command= -p "$DAEMON_PID" | grep -F -- "HV_BUILD=$REPO " > /dev/null && [[ "$("$PY" -c "import hage; print(hage.__file__)")" == "$REPO/app/src/"* ]]'
   check "web $WEB_PID is alive" 'alive "$WEB_PID"'
   check "web $WEB_PID owns port $PORT" '[[ "$(lsof -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null)" == "$WEB_PID" ]]'
   check "web answers with this run's token" '[[ "$(raw_rpc session.list "{}" | head -c 10)" == "{\"result\":" ]]'
   check "instance is not the live daemon (live: ${live:-none})" '[[ "$DAEMON_PID" != "$live" ]]'
+  check "no process of this instance uses the user's OpenCode folders or service port" 'guard_processes'
   [[ $ok == 1 ]] && echo "doctor: instance $HV_ROOT is worth driving" || { echo "doctor: do not drive $HV_ROOT; run vh down and vh up again"; return 1; }
 }
 
@@ -184,6 +199,16 @@ raw_rpc() {
   curl -s -H "X-Hage-Token: $TOKEN" -H "Content-Type: application/json" \
     -d "{\"method\":\"$1\",\"params\":$2}" "http://127.0.0.1:$PORT/api/rpc"
 }
+
+# HV_DAEMON_PID is the lock holder: `hage daemon stop` and `start` make a daemon DAEMON_PID does
+# not name. The recorded DAEMON_PID stays a root of the process check while it runs this home: after
+# a stop, another process can take its pid.
+guard_env() {
+  HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="$(lock_holder)" HV_DAEMON_UP_PID="$(of_instance "${DAEMON_PID:-}")" \
+    HV_WEB_PID="${WEB_PID:-}" HV_ROOT="$HV_ROOT" "$@"
+}
+
+guard_processes() { guard_env python3 "$(dirname "$0")/vh_guard.py" processes; }
 
 guard() {
   # errexit exits the shell without running a RETURN trap, so the failure is caught here.
@@ -205,7 +230,7 @@ guard() {
       raw_rpc ask.pending '{}' > "$asks"; } || status=$?
   fi
   if [[ "$status" == 0 ]]; then
-    HV_HOME="$HV_ROOT/home" HV_DAEMON_PID="${DAEMON_PID:-}" python3 "$(dirname "$0")/vh_guard.py" "$1" "$sessions" "$asks" "${@:2}" || status=$?
+    guard_env python3 "$(dirname "$0")/vh_guard.py" "$1" "$sessions" "$asks" "${@:2}" || status=$?
   fi
   rm -f "$sessions" "$asks"
   return "$status"
@@ -246,7 +271,9 @@ cmd_record() {
 
 cmd_down() {
   load
-  local pid lock
+  local pid lock checked=0
+  # Checked before the stop, so a process that the last call started is seen; down goes on.
+  guard_processes || checked=$?
   lock=$(lock_holder)
   # The web first: it would start a new daemon if it found none. The lock holder last: `hage
   # daemon start` makes a daemon that DAEMON_PID does not name.
@@ -267,6 +294,7 @@ $left"
   echo "live daemon at up: ${LIVE_DAEMON_PID_AT_UP:-none}; at down: $(live_daemon_pid)" > "$EVIDENCE/logs/live-daemon.txt"
   rm -rf "$HV_ROOT"
   echo "vh: removed $HV_ROOT; evidence kept in $EVIDENCE"
+  [[ "$checked" == 0 ]] || die "the process check refused (see above); down stopped and cleaned the instance anyway"
 }
 
 case "${1:-}" in

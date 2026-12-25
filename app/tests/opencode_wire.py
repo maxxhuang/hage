@@ -180,6 +180,12 @@ class Wire:
     def hold(self, payload: dict[str, Any]) -> None:
         self._write("session.execution.started", payload)
 
+    async def half_close(self) -> None:
+        """End the writes and wait until the daemon closes its end."""
+        self._writer.write_eof()
+        await asyncio.wait({self._reading})
+        self._writer.close()
+
     async def close(self) -> None:
         self._writer.close()
         self._reading.cancel()
@@ -208,25 +214,34 @@ class Plugin:
         self.wires.append(opened)
         return opened
 
-    async def start_turn(self, session: str = SESSION) -> Wire:
+    async def start_turn(self, session: str = SESSION, **hello: Any) -> Wire:
         self.turn = await self.wire()
-        self.turn.hold(self.who(session))
+        self.turn.hold({**self.who(session), **hello})
         return self.turn
 
     def say(self, event: str, session: str = SESSION, **extra: Any) -> asyncio.Future:
         assert self.turn is not None, "start_turn first"
         return self.turn.send(event, {**self.who(session), **extra})
 
-    async def ask(self, command: str = "echo hvask1", session: str = SESSION) -> asyncio.Future:
+    async def ask(
+        self, command: str = "echo hvask1", session: str = SESSION, request: str = REQUEST
+    ) -> asyncio.Future:
         payload = {
             **self.who(session),
             "toolCallId": TOOL,
             "action": "shell",
             "resources": [command],
             "save": ["echo *"],
-            "callKey": REQUEST,
+            "callKey": request,
         }
         return (await self.wire()).send("permission.asked", payload)
+
+    async def question(self, session: str = SESSION) -> asyncio.Future:
+        payload = {**self.who(session), "callKey": FORM, "questions": [{"question": "Pick one"}]}
+        return (await self.wire()).send("form.created", payload)
+
+    async def cancel_question(self, session: str = SESSION) -> asyncio.Future:
+        return (await self.wire()).send("form.cancelled", {**self.who(session), "callKey": FORM})
 
     async def __aenter__(self) -> Plugin:
         return self

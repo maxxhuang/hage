@@ -298,7 +298,9 @@ class CursorAdapter(AgentAdapter):
     pane_prompt_waits_for_session = True
     default_mode = cursor_session.DEFAULT_MODE
     modes = tuple(cursor_session.MODES)
-    resume_linger = 0.0
+    # The acp exits 2.15 to 2.23 s after its stop and may write its store until then
+    # (measured, #1048).
+    resume_linger = 2.5
     glyph, brand, icon = "▲", "#000000", "icon.svg"
     ask_surfaces = (
         AskSurface(
@@ -525,7 +527,8 @@ class CursorAdapter(AgentAdapter):
         with. A failure ends the process."""
         self.probe()
         launch = cursor_session.launch(cwd, mode, config, hage_session_id)
-        await self._check_model(launch.config)
+        if new:  # a resume sends its model as typed; cursor refuses an unknown one at session/load
+            await self._check_model(launch.config)
         stack = AsyncExitStack()
         try:
             tree = cursor_processes.Tree(self._processes, stack, launch.cwd)

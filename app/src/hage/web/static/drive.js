@@ -72,7 +72,7 @@ function keyIn(e, sid) {
 
 const PLACEHOLDER = {
   cannot: "hage cannot drive this agent",
-  unready: "nothing to resume yet",
+  unready: "hage cannot resume it",
   exited: "write to bring it back: Resume and send",
   idle: "write to the agent…",
 };
@@ -160,9 +160,9 @@ function handOver(x, compact) {
       title: "end its terminal's process, then resume the conversation in hage and drive it",
       onclick: () => openHand(rowNow(x), "hage")}) : null,
     can.moveToHerdr ? moveButton(x) : null,
-    h("button", {class: "act", text: "Fork into hage…",
+    can.fork ? h("button", {class: "act", text: "Fork into hage…",
       title: "a new session spawned from this one, driven by hage; this one keeps running in its terminal",
-      onclick: (e) => openSpawn({kind: "session", parentId: x.sessionId, runIn: "hage"}, e)}),
+      onclick: (e) => openSpawn({kind: "session", parentId: x.sessionId, runIn: "hage"}, e)}) : null,
   ];
 }
 
@@ -196,7 +196,7 @@ function drawHand() {
     ? h("button", {class: "act stop", text: d.busy ? "Ending…" : "Force end", disabled: d.busy || null,
       title: "SIGKILL: the process ends at once, with no chance to save", onclick: () => doHand(true)})
     : h("button", {class: "act stop", text: d.busy ? DriveModel.handOverPhase(x, d.to, d.plan) : verb,
-      disabled: d.busy || !d.plan || null, onclick: () => doHand(false)});
+      disabled: d.busy || !DriveModel.canHandOver(d.plan, d.to) || null, onclick: () => doHand(false)});
   el.replaceChildren(h("div", {class: "dialog", role: "alertdialog", "aria-modal": "true",
     "aria-labelledby": "hand-title", "aria-describedby": "hand-says"},
   h("h2", {id: "hand-title"}, `${verb} `, agentIcon(x.agent, "agicon"), " ", h("span", {class: "mono", text: short(x)}), "?"),
@@ -208,7 +208,7 @@ function drawHand() {
   d.error ? h("div", {class: "warn sig", role: "alert", text: d.error}) : null,
   h("div", {class: "row"}, go, cancel)));
   el.onclick = (e) => { if (e.target === el) cancelHand(); };
-  if (!d.busy) (d.plan ? go : cancel).focus();
+  if (!d.busy) (DriveModel.canHandOver(d.plan, d.to) ? go : cancel).focus();
 }
 
 async function doHand(force) {

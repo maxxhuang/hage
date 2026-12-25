@@ -29,7 +29,7 @@ STOP_WAIT = 15.0
 
 def sweep(signatures: Iterable[ProcessSignature]) -> list[ProcessHandle] | None:
     """Every process, with the session files it holds open attached to it. None when `ps`
-    failed (see `table`): a caller that acts on a process being absent keeps its state.
+    did not answer: a process it left out may still run.
 
     Only processes whose agent declares `live_files` are asked about, and only files that
     match one are kept: `lsof` over everything is slow and most of it is shared libraries.
@@ -37,8 +37,8 @@ def sweep(signatures: Iterable[ProcessSignature]) -> list[ProcessHandle] | None:
     asked = [s for s in signatures if s.live_files]
     commands = sorted({c for s in asked for c in (*s.names, *s.interpreters)})
     listed = time.time()
-    rows = table()
-    if rows is None:
+    processes = table()
+    if processes is None:
         return None
     open_files, cwds = _lsof(commands, lambda name: any(s.holds(name) for s in asked))
     return [
@@ -51,20 +51,20 @@ def sweep(signatures: Iterable[ProcessSignature]) -> list[ProcessHandle] | None:
             # `etime` drops the fraction, and `ps` runs after `listed`.
             started_at=listed - p.age - 1,
         )
-        for p in rows
+        for p in processes
     ]
 
 
 def parents() -> dict[int, int] | None:
-    """Each process's parent pid, from one process listing. None when `ps` failed."""
-    rows = table()
-    return None if rows is None else {p.pid: p.ppid for p in rows}
+    """Each process's parent pid, from one process listing. None when `ps` did not answer."""
+    procs = _ps()
+    return None if procs is None else {pid: ppid for pid, (ppid, _) in procs.items()}
 
 
 def processes() -> dict[int, tuple[int, tuple[str, ...]]] | None:
-    """Each process's parent pid and argv, from one process listing. None when `ps` failed."""
-    rows = table()
-    return None if rows is None else {p.pid: (p.ppid, p.argv) for p in rows}
+    """Each process's parent pid and argv, from one process listing. None when `ps` did not
+    answer."""
+    return _ps()
 
 
 class Process(NamedTuple):
@@ -76,15 +76,22 @@ class Process(NamedTuple):
 
 
 def table() -> list[Process] | None:
-    """Every process, from one `ps`: the one full process table core reads. None when `ps`
-    does not run, times out or exits non-zero: a `ps` cut short prints some rows and then
-    fails (#1018)."""
+    """Every process, from one `ps`. None when `ps` does not answer, or exits non-zero: a `ps`
+    cut short prints some rows and then fails."""
+    rows, code = _listing()
+    if code != 0:
+        if code is not None:
+            log.warning("ps exited %s", code)
+        return None
+    return rows or None
+
+
+def _listing() -> tuple[list[Process], int | None]:
+    """The rows `ps` printed, and its exit code (None when it did not run). Callers that act
+    on a process being absent use `table()`, which refuses a cut-short read (#1018)."""
     ps = _run(["ps", "-ww", "-eo", "pid=,ppid=,etime=,args="], PS_TIMEOUT)
     if ps is None:
-        return None
-    if ps.returncode != 0:
-        log.warning("ps exited %s", ps.returncode)
-        return None
+        return [], None
     rows = []
     for line in ps.stdout.splitlines():
         fields = line.split(maxsplit=3)
@@ -98,7 +105,7 @@ def table() -> list[Process] | None:
             )
         except ValueError:
             continue
-    return rows or None
+    return rows, ps.returncode
 
 
 def _elapsed(text: str) -> float:
@@ -108,6 +115,11 @@ def _elapsed(text: str) -> float:
     for part in clock.split(":"):
         seconds = seconds * 60 + int(part)
     return int(days or 0) * 86400 + seconds
+
+
+def _ps() -> dict[int, tuple[int, tuple[str, ...]]] | None:
+    rows = table()
+    return None if rows is None else {p.pid: (p.ppid, p.argv) for p in rows}
 
 
 def command_is_hage(command: str, kind: str) -> bool:

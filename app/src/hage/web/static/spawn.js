@@ -257,7 +257,9 @@ function modelOptions(sp) {
 }
 
 function modelSelect(sp, cls) {
+  const cat = catOf(sp), ch = ModelPick.chosen(cat, pickOf(sp));
   return h("select", {class: cls, "aria-label": "model", disabled: pickOf(sp).typing || null,
+    title: ch.id ? null : ModelPick.forkDefaultTitle(cat, parentModel(sp)),
     onchange: (e) => pickModel(sp, e.target.value || null)}, modelOptions(sp));
 }
 
@@ -390,7 +392,7 @@ function runInField(sp) {
 const START = [["fork", "⑂ Fork"], ["seed", "Seed"], ["blank", "Blank"]];
 
 const isFork = (sp) => sp.start === "fork" && Boolean(spawnParent(sp));
-const canFork = (p) => Boolean(p && agentCap(p.agent)?.fork && p.readable);
+const canFork = (p) => Boolean(p && agentCap(p.agent)?.fork && p.readable && p.fork !== false);
 const canSeed = (p) => Boolean(p && agentCap(p.agent)?.seed && p.readable);
 const firstStart = (p) => (canFork(p) ? "fork" : canSeed(p) ? "seed" : "blank");
 
@@ -399,6 +401,7 @@ function startBar(p, start) {
   if (start === "blank") return null;
   if (!p.readable) return `${short(p)} has no conversation on disk yet`;
   if (start === "fork" && !agentCap(p.agent)?.fork) return `hage cannot fork a ${p.agent} session`;
+  if (start === "fork" && p.fork === false) return `hage cannot fork ${short(p)}: it could not resume it`;
   if (start === "seed" && !agentCap(p.agent)?.seed) {
     return agentCap(p.agent)?.seedReason || `hage cannot read a ${p.agent} session for a handoff`;
   }
@@ -620,7 +623,7 @@ async function submitSpawn() {
       prompt: sp.prompt.trim() || null, runsIn: sp.runIn, ...(config ? {config} : {})});
     closeSpawn();
     ui.notice = `spawned ${made.sessionId.slice(2, 10)}` + (p ? ` from ${short(p)}, ${{fork: "a fork", seed: "seeded", blank: "blank"}[made.start] || made.start}` : "")
-      + (made.runsIn === "pane" ? ` in Herdr pane ${made.paneId}: answer any dialog there`
+      + (made.runsIn === "pane" ? ` in Herdr pane ${made.paneId}: answer any dialog there` + (made.paneNote ? `. ${made.paneNote}` : "")
         : made.prompted ? "; its first prompt is running" : "; it waits for you");
     ui.picked = made.sessionId;
     await poll();

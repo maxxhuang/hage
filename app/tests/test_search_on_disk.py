@@ -7,6 +7,8 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -398,3 +400,136 @@ async def test_the_first_search_does_not_index_a_session_again(paths, tmp_path):
         await method(paths, "index", {"targets": ["fake/d-2"]})
         await until(lambda: indexed_at(paths, "fake/d-2"))
         assert await indexed_at(paths, "fake/d-1") == first
+
+
+SETTLE_LIMIT = 30.0  # a safety net: a healthy run settles in milliseconds
+
+
+class WatchedLock:
+    """Stands in for `OnDisk.lock`. `waiting` is set when a thread has to wait for the lock."""
+
+    def __init__(self, lock) -> None:
+        self.lock = lock
+        self.waiting = threading.Event()
+
+    def __enter__(self) -> WatchedLock:
+        if not self.lock.acquire(blocking=False):
+            self.waiting.set()
+            self.lock.acquire()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.lock.release()
+
+
+class Landing:
+    """Lands one unindex inside the reader thread's write of a pick's state, and holds that
+    write until the unindex has finished or is waiting for the lock. The fixed code writes
+    under the lock, so the unindex waits there; the unfixed code lets it run through first."""
+
+    def __init__(self, paths, real_put) -> None:
+        self.paths = paths
+        self.real_put = real_put
+        self.target: str | None = None
+        self.landing: threading.Thread | None = None
+        self.written = threading.Event()
+        self.error: BaseException | None = None
+
+    def arm(self, target: str) -> None:
+        self.target = target
+
+    def put(self, state, key: str, value, owner) -> None:
+        """`owner` is the `OnDisk` whose method made the write, when the write is one of its own."""
+        if self.target is None or threading.current_thread() is not getattr(owner, "reader", None):
+            self.real_put(state, key, value)
+            return
+        target, self.target = self.target, None
+        owner.lock = WatchedLock(owner.lock)
+        self.landing = threading.Thread(target=self._unindex, args=(target,), daemon=True)
+        self.landing.start()
+        try:
+            self._settle(owner.lock)
+            self.real_put(state, key, value)
+        except BaseException as exc:
+            self.error = exc
+            raise
+        finally:
+            self.written.set()
+
+    def _settle(self, lock: WatchedLock) -> None:
+        deadline = time.monotonic() + SETTLE_LIMIT
+        while not (lock.waiting.is_set() or not self.landing.is_alive()):
+            if time.monotonic() > deadline:
+                raise AssertionError("the unindex neither finished nor waited for the lock")
+            time.sleep(0.001)
+
+    def _unindex(self, target: str) -> None:
+        asyncio.run(call(self.paths, f"ext.{ID}.unindex", {"targets": [target]}))
+
+    async def done(self) -> None:
+        async def written() -> bool:
+            return self.written.is_set()
+
+        async def finished() -> bool:
+            return not self.landing.is_alive()
+
+        await until(written)
+        await until(finished)
+        assert self.error is None, f"the landing did not settle: {self.error!r}"
+
+
+def writer_of(frame):
+    """The nearest caller that is an `OnDisk`, found by its reader thread and its lock."""
+    while frame is not None:
+        owner = frame.f_locals.get("self")
+        if hasattr(owner, "reader") and hasattr(owner, "lock"):
+            return owner
+        frame = frame.f_back
+    return None
+
+
+@pytest.fixture
+def landing(paths, monkeypatch) -> Landing:
+    real_put = extension_host._StateView.put
+    landing = Landing(paths, real_put)
+
+    def put(state, key: str, value) -> None:
+        landing.put(state, key, value, owner=writer_of(sys._getframe(1)))
+
+    monkeypatch.setattr(extension_host._StateView, "put", put)
+    return landing
+
+
+async def test_an_unindex_that_lands_in_the_first_pass_of_a_new_index_keeps_the_pick_gone(
+    paths, tmp_path, landing
+):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await indexed_messages(paths, "ledger")
+        await until(lambda: indexed_at(paths, "fake/d-1"))
+    (paths.home / "search.db").unlink()
+    landing.arm("fake/d-1")
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        await landing.done()
+        view = await method(paths, "disk")
+    assert [e["key"] for e in view["indexSet"]] == []
+
+
+async def test_an_unindex_that_lands_at_the_end_of_a_read_keeps_the_pick_gone(
+    paths, tmp_path, landing
+):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    disk.add("d-1", said("the ledger totals are off"))
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        landing.arm("fake/d-1")
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        await landing.done()
+        view = await method(paths, "disk")
+    assert [e["key"] for e in view["indexSet"]] == []

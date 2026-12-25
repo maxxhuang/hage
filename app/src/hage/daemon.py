@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 import uuid
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
@@ -62,12 +62,19 @@ from .adapters.base import (
     HookCall,
     HookPart,
     OperationUnavailable,
+    PaneStart,
     ProcessHandle,
     ReadResult,
     UnsupportedOperation,
     sessions_held,
 )
-from .adapters.models import REPORTED_MODEL, ModelCatalog, newest_reported, reported_update
+from .adapters.models import (
+    REPORTED_MODEL,
+    ModelCatalog,
+    newest_reported,
+    newest_reported_in,
+    reported_update,
+)
 from .adapters.transcripts import DEFAULT_BUDGET, in_flight, summarized
 from .agent_skill import AgentSkill
 from .asks import Asks, NoSuchOption, StandingGrantTooWide
@@ -86,6 +93,7 @@ from .extension_api import (
     Call,
     Origin,
     _Model,
+    change_key,
     stat_with_wal,
     store_file,
 )
@@ -161,6 +169,7 @@ RECENTLY_RESOLVED = 30 * 60
 # sessions and 182 MB, while everything on disk is ~5,000.
 DEFAULT_SINCE = 7 * 24 * 3600
 SWEEP_INTERVAL = 60.0
+HEARTBEAT_INTERVAL = 15.0
 # Seconds after a daemon stop's mark in which the stopped agent may still write its
 # conversation. Measured: at most 0.19 s, three sessions mid-turn (#912).
 STOP_WRITE_GRACE = 3.0
@@ -193,6 +202,9 @@ ENDED_TURNS_KEPT = 4096
 TRAIL_STEPS = 3
 # omp's extension says hello during `session/new`, before hage has the agent's session id.
 BIND_WAIT = 15.0
+# How long a hold's drop waits for hook reads and hold registrations in flight; a busy
+# service may always have one in flight.
+SETTLE_WAIT = 1.0
 # A hand-over waits this long for the terminal's process to exit after a SIGTERM, then asks
 # the person before a SIGKILL (#156). Measured exits: claude 2.1 s, omp, pi and agy < 0.25 s.
 END_WAIT = 10.0
@@ -207,6 +219,10 @@ HERDR_ARGV_REFUSES = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 NOT_NAMED_REASON = (
     "Herdr names no session for this agent (its integration is not installed), so the first"
     " prompt was not typed"
+)
+PANE_NOT_NAMED = (
+    "Herdr names no session for this agent (`hage doctor` says why), so Focus in Herdr can lose"
+    " this pane when hage web restarts"
 )
 
 UNSUPPORTED = -32002
@@ -318,21 +334,18 @@ async def close_server(server: asyncio.Server, loop: asyncio.AbstractEventLoop) 
     server.close_clients()
 
 
-# A file's stat, and its WAL's when it has one: `_stat_key`.
 _StatKey = tuple[Any, ...]
 
 
-def _stat_key(path: str | None) -> _StatKey | None:
-    """What changes when a file is written: None when it is not there. A SQLite store writes
-    its WAL first, so the WAL counts too."""
-    if not path:
-        return None
-    try:
-        st, wal = stat_with_wal(path)
-    except OSError:
-        return None
-    wal_key = None if wal is None else (wal.st_size, wal.st_mtime_ns)
-    return (path, st.st_ino, st.st_size, st.st_mtime_ns, wal_key)
+def _file_and_wal(st: os.stat_result, wal: os.stat_result | None) -> list[float]:
+    """A SQLite store writes its WAL first, so the WAL counts too."""
+    wal_key = [] if wal is None else [wal.st_size, wal.st_mtime_ns]
+    return [st.st_ino, st.st_size, st.st_mtime_ns, *wal_key]
+
+
+def _stat_key(path: str | None, activity_at: float | None) -> _StatKey | None:
+    key = change_key(path, activity_at, _file_and_wal) if path else None
+    return None if key is None else (path, *key)
 
 
 def _task(t: Any) -> dict[str, Any]:
@@ -614,11 +627,6 @@ def _only_listed(cache: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
     """A per-session cache with the entries of the sessions `rows` lists."""
     listed = {r.session_id for r in rows}
     return {sid: v for sid, v in cache.items() if sid in listed}
-
-
-def _only_open_cancellable(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """An asleep or ended schedule has nothing for its agent to cancel (#873)."""
-    return [{**s, "cancellable": s["cancellable"] and s["state"] == "active"} for s in rows]
 
 
 def _lap(phases: dict[str, float], name: str, since: float) -> float:
@@ -983,6 +991,8 @@ def _ask_detail(a: Any) -> dict[str, Any]:
 
 
 PANE_STARTING = "starting in its Herdr pane: answer any dialog there"
+# Each caller words the hand-overs itself (`_hand_over_advice`).
+IN_TERMINAL = ("runs in a terminal", "")
 
 
 def _own_terminal(row: Any) -> bool:
@@ -1027,6 +1037,14 @@ def _writes(adapter: AgentAdapter, handle: Any, agent_session_id: str) -> Discov
 class Writer(NamedTuple):
     handle: ProcessHandle
     claim: Discovered | None
+    # The other processes that write the session too, read in the same scan.
+    beside: tuple[Writer, ...] = ()
+
+
+class HookWriter(NamedTuple):
+    pid: int
+    # When its hold dropped: a store write after it is another writer's.
+    gone_at: float | None = None
 
 
 class LiveSession:
@@ -1130,6 +1148,13 @@ class _ExtensionCore:
 
     def __init__(self, daemon: Daemon) -> None:
         self._d = daemon
+
+    async def warm_read_paths(self, ref: str) -> None:
+        try:
+            row = self._d.store.resolve(ref)
+        except UnknownSession, AmbiguousSessionPrefix:
+            return
+        await self._d._warm_read_paths([row])
 
     def sessions(self, session_id: str | None) -> list[dict[str, Any]]:
         return self._d.extension_sessions(session_id)
@@ -1366,20 +1391,19 @@ class _FeedCore:
             return self.store.get(session_id)
         return None
 
-    def transcript(self, session_id: str) -> tuple[Any, str] | None:
+    async def transcript(self, session_id: str) -> tuple[Any, str] | None:
         row = self.session(session_id)
         if row is None or row.agent_type not in self._d.adapters:
             return None
         adapter = self._d.adapters[row.agent_type]
-        path = _transcript_of(adapter, row)
-        if path and not row.transcript_path:
-            self.store.set_transcript(session_id, path)
-        path = path or _store_of(adapter, row)
+        transcript, path = await asyncio.to_thread(_locate_files, adapter, row)
+        if transcript and not row.transcript_path:
+            self.store.set_transcript(session_id, transcript)
         return (adapter, path) if path else None
 
     async def turn_starts(self, session_id: str) -> list[int]:
         """Scanned first, so a turn that just ended is there."""
-        adapter, path = self.transcript(session_id) or (None, None)
+        adapter, path = (await self.transcript(session_id)) or (None, None)
         if adapter is not None:
             with contextlib.suppress(FileNotFoundError):
                 live = session_id in self.live() or self._d.turns.holds_live(session_id)
@@ -1404,6 +1428,13 @@ def _store_of(adapter: Any, row: Any) -> str | None:
     if adapter is None or not row.agent_session_id or adapter.read_path_for is None:
         return None
     return adapter.read_path_for(row.agent_session_id)
+
+
+def _locate_files(adapter: Any, row: Any) -> tuple[str | None, str | None]:
+    """The row's transcript and its read path: the transcript, else the agent's store. Reads the
+    agent's files: runs off the loop."""
+    transcript = _transcript_of(adapter, row)
+    return transcript, transcript or _store_of(adapter, row)
 
 
 @contextlib.contextmanager
@@ -1444,6 +1475,15 @@ def _replay_size(adapter: Any, path: str, size: int) -> tuple[int, bool]:
     if not budgeted and adapter.journal_legacy is not None and adapter.journal_legacy(size):
         return sys.maxsize, False
     return size, budgeted
+
+
+def _resume_refused(adapter: Any, row: Any) -> str | None:
+    refuse = adapter.refuse_resume
+    if refuse is None or row.agent_session_id is None:
+        return None
+    # A pane's agent is the user's process, never hage's own session.
+    origin = "foreign" if row.runs_in == "pane" else row.origin
+    return refuse(row.agent_session_id, row.transcript_path, origin)
 
 
 def _has_conversation(adapter: Any, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
@@ -1528,6 +1568,9 @@ class Daemon:
         self._replies: set[asyncio.Task[None]] = set()
         self._stopped = False
         self._lock_file: Any = None
+        self._heartbeat: threading.Thread | None = None
+        self._heartbeat_stop = threading.Event()
+        self._last_heartbeat: float | None = None
         self._socket_id: tuple[int, int] | None = None
         # Set in serve() before the sweeper starts.
         self._stop_future: asyncio.Future[None]
@@ -1542,6 +1585,8 @@ class Daemon:
         # The pid an agent's extension named for its session, for as long as it holds
         # its connection: the only route from a pi process to its session (#69).
         self.held_pids: dict[str, int] = {}
+        # The pid a hook last named for a session's turn; outlives the hold while a shared writer claims it (#1073).
+        self.hook_writers: dict[str, HookWriter] = {}
         # pid → (when, the agent caller found above it): a command makes several calls.
         self._parents: tuple[float, dict[int, int]] | None = None
         # Live agent processes the sweep saw but could not attribute to a session.
@@ -1580,6 +1625,11 @@ class Daemon:
         # The extension connection each session holds, to send it a steer, and the replies
         # owed on those sends, by request id.
         self._held_sends: dict[str, Any] = {}
+        # Hook calls not read yet per agent type, and holds of a bound session not registered
+        # yet: either may be the next turn of a process whose hold just dropped.
+        self._unread_hooks: Counter[str] = Counter()
+        self._unregistered_holds: Counter[str] = Counter()
+        self._settle_waits: list[asyncio.Future[None]] = []
         # Live delivery through each held extension (#360).
         self._channels = Channels(store, self._transcript_size, self._turn_end)
         # Sessions with a channel send the agent has not answered yet: its turn has not started.
@@ -1605,6 +1655,7 @@ class Daemon:
         self.history = HistoryText(inference, store, read_bytes=self._history_read_bytes)
         self.turns.after_live_scan = self._history_on_sweep
         self.turns.on_turn = self._transcript_turn
+        self.turns.tells_quietly = self._store_wrote
         self.turns.before_tell = self._fresh_size
         self.inference = inference
         self.extensions = ExtensionHost(
@@ -1622,6 +1673,7 @@ class Daemon:
             driving=lambda session_id: session_id in self.live,
             session_for_hook=self._session_for_hook,
             agent_pid_seen=self._agent_pid_seen,
+            watch_asker=self._watch_asker,
             stream=self._ask_stream,
         )
         store.observe = self.extensions.notify
@@ -1643,11 +1695,18 @@ class Daemon:
         except OSError as exc:
             fd.close()
             raise DaemonAlreadyRunning(str(self.paths.lock)) from exc
+        # Read before the pid write below resets the mtime.
+        stat = os.fstat(fd.fileno())
+        self._last_heartbeat = stat.st_mtime if stat.st_size else None
         fd.seek(0)
         fd.truncate()
         fd.write(str(os.getpid()))
         fd.flush()
         self._lock_file = fd
+        self._heartbeat = threading.Thread(
+            target=self._heartbeat_forever, name="hage-heartbeat", daemon=True
+        )
+        self._heartbeat.start()
 
     @property
     def holds_lock(self) -> bool:
@@ -1658,6 +1717,9 @@ class Daemon:
         stops without exiting must hand it back or nothing can take its place."""
         if self._lock_file is None:
             return
+        self._heartbeat_stop.set()
+        if self._heartbeat is not None:
+            self._heartbeat.join(1.0)
         with contextlib.suppress(Exception):
             fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
         with contextlib.suppress(Exception):
@@ -1692,10 +1754,26 @@ class Daemon:
     def reconcile(self) -> list[str]:
         """Re-adopt what the last daemon left behind. The agents died with it, so a row
         still claiming `alive` is a session whose exit nobody watched."""
-        orphans = self.store.reconcile_orphans()
+        orphans = self.store.reconcile_orphans(crashed_by=self._crashed_by())
         if orphans:
             log.info("re-adopted %d session(s) left by a previous daemon", len(orphans))
         return [r.session_id for r in orphans]
+
+    def _crashed_by(self) -> float:
+        """A crash came before the next heartbeat, at most two intervals after the last one."""
+        now = time.time()
+        if self._last_heartbeat is None:
+            return now
+        return min(now, self._last_heartbeat + 2 * HEARTBEAT_INTERVAL)
+
+    def _touch_lock(self) -> None:
+        with contextlib.suppress(OSError):
+            os.utime(self.paths.lock)
+
+    def _heartbeat_forever(self) -> None:
+        while not self._heartbeat_stop.is_set():
+            self._touch_lock()
+            self._heartbeat_stop.wait(HEARTBEAT_INTERVAL)
 
     async def serve(self, on_locked: Callable[[], Any] | None = None) -> None:
         self.acquire_lock()
@@ -1914,16 +1992,16 @@ class Daemon:
                 if not path:
                     continue
                 st, wal = stat_with_wal(path)
-                mtime = st.st_mtime
+                mtime: float | None = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
+                if adapter.member_written_at is not None and store_file(path) != path:
+                    mtime = adapter.member_written_at(path)
                 linger = adapter.resume_linger
             except OSError:
                 continue
             except Exception as exc:  # noqa: BLE001 - one adapter must not stop a start or a sweep
                 log.warning("session %s: its conversation was not found: %r", row.session_id, exc)
                 continue
-            if wal is not None:
-                mtime = max(mtime, wal.st_mtime)
-            if mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
+            if mtime is not None and mtime > row.interrupted["at"] + linger + STOP_WRITE_GRACE:
                 written.append(row.session_id)
         return written
 
@@ -1935,7 +2013,13 @@ class Daemon:
                     continue
                 self._process_ended(session_id)
                 with contextlib.suppress(UnknownSession):
-                    self.asks.process_gone(session_id, self.store.get(session_id).agent_type)
+                    agent_type = self.store.get(session_id).agent_type
+                    self.asks.process_gone(session_id, agent_type, pid)
+        self.asks.asker_gone(pid)
+
+    def _watch_asker(self, pid: int) -> None:
+        if self.exits is not None:
+            self.exits.watch(pid)
 
     def _agent_pid_seen(self, session_id: str, pid: int) -> None:
         if session_id not in self.live_pids:
@@ -1996,63 +2080,23 @@ class Daemon:
             cutoff = None if since == 0 else now - (since if since is not None else DEFAULT_SINCE)
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
             adopted: list[str] = []
-            live: dict[str, int] = {}
             roots = self._matching_roots()
-            read = scanned["recognized"] is not None
-            if read:
-                second: dict[str, int] = {}
-                no_terminal: set[str] = set()
-                terminal_pids: dict[str, int] = {}
-                for agent_type, found, pid in scanned["recognized"]:
-                    row = self._adopt(agent_type, found, now, adopted, roots)
-                    if row is None:
-                        continue
-                    if found.terminal == "view":
-                        terminal_pids[row.session_id] = pid
-                    elif self._drives(row) and pid not in scanned["own"]:
-                        second[row.session_id] = pid
-                    else:
-                        live[row.session_id] = pid
-                        if found.terminal == "none":
-                            no_terminal.add(row.session_id)
-                self.second_writers = second
-                self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
-                self.pid_starts = scanned["starts"]
-            else:
-                log.warning("ps did not answer: the sweep keeps each session's process as it was")
-                live = dict(self.live_pids)
+            # Without a read of the process table no process is known to be gone, so the
+            # pid-based steps keep what the last read said.
+            read = scanned["read"]
+            live = self._recognize_running(scanned, now, adopted, roots) if read else {}
             for agent_type, found in scanned["enumerated"]:
                 self._adopt(agent_type, found, now, adopted, roots)
-
             if read:
-                for r in self.store.list():
-                    # A transcript is written only after the process started.
-                    gone = r.session_id in self.live_pids or r.transcript_path
-                    if gone and r.session_id not in live and r.session_id not in self.held_pids:
-                        if r.session_id in self.live_pids:
-                            self._process_ended(r.session_id)
-                        else:
-                            self._ended_elsewhere(r.session_id)
-                self.live_pids = {}
-                for session_id, pid in live.items():
-                    self._live(session_id, pid)
-            await self._continued_elsewhere()
-            if read:
-                # A process below the daemon is tracked, or a helper of one that is (#418).
-                known = set(self.held_pids.values()) | scanned["own"]
-                self.unattributed = {}
-                for agent_type, pid in scanned["unattributed"]:
-                    if pid not in known:
-                        self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
+                await self._reconcile_running(live, scanned)
+            else:
+                live = dict(self.live_pids)
             self.swept_at = now
             self.extensions.notify(
                 "sweep.done", {"adopted": adopted, "live": len(live), "sweptAt": now}
             )
             live_now = set(live) | set(self.live)
-            self.turns.sweep(
-                self._turn_targets(live_now),
-                live_now,
-            )
+            self.turns.sweep(self._turn_targets(live_now), live_now)
             self._read_reported_models()
             self.feed.tick(self.live_sessions())
             # Last: its await lets a pid exit land, and the steps above use this sweep's scan.
@@ -2061,20 +2105,90 @@ class Daemon:
                 log.info("adopted %d foreign session(s)", len(adopted))
             return {
                 "adopted": adopted,
+                "read": read,
                 "live": len(live),
                 "unattributed": self.unattributed,
                 "sweptAt": now,
                 "since": cutoff,
             }
 
+    def _recognize_running(
+        self, scanned: dict[str, Any], now: float, adopted: list[str], roots: dict[str, list[str]]
+    ) -> dict[str, int]:
+        """Adopts the sessions of the processes `ps` listed. Returns those that run and are
+        not a second writer; sets the other writers, and the terminal each one shows."""
+        live: dict[str, int] = {}
+        second: dict[str, int] = {}
+        no_terminal: set[str] = set()
+        terminal_pids: dict[str, int] = {}
+        shared_claims: set[str] = set()
+        own_claims: dict[str, int] = {}
+        for agent_type, found, pid in scanned["recognized"]:
+            row = self._adopt(agent_type, found, now, adopted, roots)
+            if row is None:
+                continue
+            shared = found.terminal == "none"
+            if shared:
+                shared_claims.add(row.session_id)
+            elif found.terminal == "own" and self.adapters[agent_type].own_terminal_beats_shared:
+                own_claims[row.session_id] = pid
+            if found.terminal == "view":
+                terminal_pids[row.session_id] = pid
+            elif self._drives(row) and pid not in scanned["own"]:
+                second[row.session_id] = pid
+            elif shared and self._named_elsewhere(row.session_id, pid, found.last_activity_at):
+                continue
+            else:
+                live[row.session_id] = pid
+                if shared:
+                    no_terminal.add(row.session_id)
+        for session_id, pid in own_claims.items():
+            if session_id in no_terminal:
+                live[session_id] = pid
+                no_terminal.discard(session_id)
+        self.hook_writers = {
+            s: p for s, p in self.hook_writers.items() if s in shared_claims or s in self.held_pids
+        }
+        self.second_writers = second
+        self.no_terminal, self.terminal_pids = no_terminal, terminal_pids
+        self.pid_starts = scanned["starts"]
+        return live
+
+    def _named_elsewhere(self, session_id: str, pid: int, activity_at: float) -> bool:
+        named = self.hook_writers.get(session_id)
+        return (
+            named is not None
+            and named.pid != pid
+            and (named.gone_at is None or activity_at <= named.gone_at)
+        )
+
+    async def _reconcile_running(self, live: dict[str, int], scanned: dict[str, Any]) -> None:
+        for r in self.store.list():
+            # A transcript is written only after the process started.
+            gone = r.session_id in self.live_pids or r.transcript_path
+            if gone and r.session_id not in live and r.session_id not in self.held_pids:
+                if r.session_id in self.live_pids:
+                    self._process_ended(r.session_id)
+                else:
+                    self._ended_elsewhere(r.session_id)
+        self.live_pids = {}
+        for session_id, pid in live.items():
+            self._live(session_id, pid)
+        await self._continued_elsewhere()
+        # A process below the daemon is tracked, or a helper of one that is (#418).
+        known = set(self.held_pids.values()) | scanned["own"]
+        self.unattributed = {}
+        for agent_type, pid in scanned["unattributed"]:
+            if pid not in known:
+                self.unattributed[agent_type] = self.unattributed.get(agent_type, 0) + 1
+
     def _scan(self, cutoff: float | None) -> dict[str, Any]:
-        """Everything that touches the world and nothing that touches the store. `recognized`
-        is None when the process table could not be read."""
+        """Everything that touches the world and nothing that touches the store."""
         recognized: list[tuple[str, Any, int]] = []
         unattributed: list[tuple[str, int]] = []
         starts: dict[int, float] = {}
-        scanned = self.scan()
-        handles = [] if scanned is None else list(scanned)
+        listed = self.scan()
+        handles = [] if listed is None else list(listed)
 
         for handle in handles:
             for agent_type, adapter in self.adapters.items():
@@ -2100,7 +2214,8 @@ class Daemon:
             except Exception:  # noqa: BLE001
                 log.exception("%s failed to enumerate sessions", agent_type)
         return {
-            "recognized": None if scanned is None else recognized,
+            "read": listed is not None,
+            "recognized": recognized,
             "enumerated": enumerated,
             "unattributed": unattributed,
             "starts": starts,
@@ -2841,12 +2956,17 @@ class Daemon:
         parent = params.get("parentPid")
         parent = parent if isinstance(parent, int) and parent > 1 else None
         # A part's read may read files and run `ps`.
-        hook = await asyncio.to_thread(part.read, params.get("event"), payload, parent)
+        self._unread_hooks[agent_type] += 1
+        try:
+            hook = await asyncio.to_thread(part.read, params.get("event"), payload, parent)
+        finally:
+            self._settle(self._unread_hooks, agent_type)
         if hook.model is not None and hook.agent_session_id:
             if (seen := self.store.find_binding(agent_type, hook.agent_session_id)) is not None:
                 self._store_reported(seen.session_id, reported_update(hook.model))
         if hook.turn_end:
             self._scan_on_turn_end(agent_type, hook)
+            self._forget_hook_writer(agent_type, hook, send)
         if hook.action == "ask" and hook.agent_pid is not None:
             await self.asks.see_call(agent_type, part, hook.agent_pid, hook)
         if hook.action == "bind":
@@ -2866,18 +2986,30 @@ class Daemon:
             return {"stdout": None}
 
         if hook.action == "hold":
-            await self._until_bound(agent_type, hook.agent_session_id)
+            bound = self.store.find_binding(agent_type, hook.agent_session_id or "")
+            if bound is not None:
+                self._unregistered_holds[bound.session_id] += 1
+            try:
+                await self._until_bound(agent_type, hook.agent_session_id)
+                row = await self._session_for_hook(
+                    agent_type, hook, params.get("herdrPane", UNSAID)
+                )
+            except OperationUnavailable as exc:
+                return {"stdout": None, "declined": exc.reason}
+            finally:
+                # No await until `_hold` registers: a drop woken here sees it registered.
+                if bound is not None:
+                    self._settle(self._unregistered_holds, bound.session_id)
+            await self._hold(
+                agent_type, row.session_id, hook.payload.get("pid"), send, hook.payload
+            )
+            return {"stdout": None}
         try:
             row = await self._session_for_hook(agent_type, hook, params.get("herdrPane", UNSAID))
         except OperationUnavailable as exc:
             # Never an error back to the shim: it would be printed as a decision-shaped
             # failure when what is true is that this app is not answering.
             return {"stdout": None, "declined": exc.reason}
-        if hook.action == "hold":
-            await self._hold(
-                agent_type, row.session_id, hook.payload.get("pid"), send, hook.payload
-            )
-            return {"stdout": None}
         if hook.hook_only and not self._drives(row):
             return {
                 "stdout": None,
@@ -2905,6 +3037,19 @@ class Daemon:
             parent=parent,
             deadline=self._ask_deadlines().get(agent_type),
         )
+
+    def _forget_hook_writer(self, agent_type: str, hook: HookCall, send: Any) -> None:
+        """A turn that ended names no writer for the next one; the next turn's hold, on
+        another connection, may have named it already."""
+        pid = hook.payload.get("pid")
+        if not hook.agent_session_id or pid is None:
+            return
+        row = self.store.find_binding(agent_type, hook.agent_session_id)
+        if row is None or self._held_sends.get(row.session_id, send) is not send:
+            return
+        named = self.hook_writers.get(row.session_id)
+        if named is not None and named.pid == pid:
+            del self.hook_writers[row.session_id]
 
     async def _rpc_hook_channels(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """Each held omp or pi extension and the frames it reads, for `hage doctor`: an agent
@@ -3116,6 +3261,8 @@ class Daemon:
         except Exception:  # noqa: BLE001 - no process table: no caller, not a failure
             log.exception("cannot read the process table for a command's caller")
             return []
+        if parents is None:
+            return []
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -3128,15 +3275,16 @@ class Daemon:
             pid = parents.get(pid)
         return []
 
-    async def _parents_of(self, pid: int) -> dict[int, int]:
-        """The process table, read again when it is old or does not have `pid` yet."""
+    async def _parents_of(self, pid: int) -> dict[int, int] | None:
+        """The process table, read again when it is old or does not have `pid` yet. None when
+        ps did not answer."""
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            table = await asyncio.to_thread(discovery.parents)
-            if table is None:
-                raise OSError("ps did not answer")
-            kept = self._parents = (now, table)
+            parents = await asyncio.to_thread(discovery.parents)
+            if parents is None:
+                return None
+            kept = self._parents = (now, parents)
         return kept[1]
 
     async def _rpc_session_caller(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
@@ -3200,8 +3348,12 @@ class Daemon:
     def _transcript_turn(
         self, session_id: str, event: str, at: float | None, turn: dict[str, Any] | None = None
     ) -> None:
-        """A turn read from a transcript; a session hage drives tells its own turns."""
-        if session_id not in self.live:
+        """A turn read from a transcript. A session hage drives tells its own turns, except a
+        fire its store-backed agent wrote: nothing else tells that one."""
+        foreign = session_id not in self.live
+        if not foreign and not (turn and self._store_wrote(session_id, turn)):
+            return
+        if foreign:
             self._channels.transcript_turn(
                 session_id,
                 event,
@@ -3211,19 +3363,36 @@ class Daemon:
                     self.store.get(session_id).agent_type
                 ).channel_match_prompt,
             )
-            payload: dict[str, Any] = {"sessionId": session_id, "source": "transcript", "at": at}
-            if turn is not None:
-                payload["turnId"] = turn_id(session_id, turn["start_offset"])
-                payload |= self._channel_starter(session_id, turn)
-            if event == "turn.ended" and turn is not None:
-                payload |= {
-                    "finalText": turn.get("final_text"),
-                    "priorText": turn.get("prior_text"),
-                    "ended": ENDED.get(turn.get("end_reason") or "", "unknown"),
-                    "stopReason": turn.get("stop_reason"),
-                    "late": bool(turn.get("late")),
-                }
-            self._tell_turn(event, payload)
+        payload: dict[str, Any] = {
+            "sessionId": session_id,
+            "source": "transcript" if foreign else "scheduled",
+            "at": at,
+        }
+        if turn is not None:
+            payload["turnId"] = turn_id(session_id, turn["start_offset"])
+            payload |= self._channel_starter(session_id, turn)
+        if event == "turn.ended" and turn is not None:
+            payload |= {
+                "finalText": turn.get("final_text"),
+                "priorText": turn.get("prior_text"),
+                "ended": ENDED.get(turn.get("end_reason") or "", "unknown"),
+                "stopReason": turn.get("stop_reason"),
+                "late": bool(turn.get("late")),
+            }
+        self._tell_turn(event, payload)
+
+    def _store_wrote(self, session_id: str, turn: dict[str, Any]) -> bool:
+        """A scheduled turn of a driven session whose agent keeps a store. Its stream is no
+        turn (#869) and hage sent no prompt, so only the scan sees it (#1111). A fork copies its
+        parent's fires, which started before the fork: those are history."""
+        if session_id not in self.live or turn.get("source") != "scheduled":
+            return False
+        row = self.store.get(session_id)
+        started = turn.get("started_at") or 0
+        return (
+            started >= row.created_at
+            and self._adapter_of(row.agent_type).journal_position is not None
+        )
 
     def _channel_starter(self, session_id: str, turn: dict[str, Any]) -> dict[str, Any]:
         """A turn a channel started is told as its starter's, as a driven one is."""
@@ -3645,6 +3814,10 @@ class Daemon:
         not at the sweep. hage sends a steer and a channel prompt down it."""
         if isinstance(pid, int) and pid > 0:
             self.held_pids[session_id] = pid
+            self.hook_writers[session_id] = HookWriter(pid)
+        else:
+            pid = None
+            self.held_pids.pop(session_id, None)
         self._held_sends[session_id] = send
         self._channels.hold(
             session_id,
@@ -3657,17 +3830,44 @@ class Daemon:
         try:
             await asyncio.get_running_loop().create_future()
         except asyncio.CancelledError:
+            if not self._stopped and self._held_sends.get(session_id) is send:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._until_settled(agent_type, session_id)
+            # The next turn of the same server holds on a new connection: that process lives.
+            current = self._held_sends.get(session_id)
+            if current is not send and pid is not None and self.held_pids.get(session_id) == pid:
+                raise
+            if current is send:
+                del self._held_sends[session_id]
             if session_id in self.held_pids and self.held_pids[session_id] == pid:
                 del self.held_pids[session_id]
-            if self._held_sends.get(session_id) is send:
-                del self._held_sends[session_id]
+            named = self.hook_writers.get(session_id)
+            if named is not None and named.pid == pid:
+                self.hook_writers[session_id] = named._replace(gone_at=time.time())
             self.live_pids.pop(session_id, None)
             if not self._stopped:
                 # At a daemon stop the agent's turn still runs: its next hello names it.
                 self._channels.drop(session_id, send)
-                self.asks.process_gone(session_id, agent_type)
+                self.asks.process_gone(session_id, agent_type, pid)
                 self._ended_elsewhere(session_id)
             raise
+
+    def _settle(self, counts: Counter[str], key: str) -> None:
+        counts[key] -= 1
+        if counts[key] <= 0:
+            del counts[key]
+        waits, self._settle_waits = self._settle_waits, []
+        for waiting in waits:
+            if not waiting.done():
+                waiting.set_result(None)
+
+    async def _until_settled(self, agent_type: str, session_id: str) -> None:
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(SETTLE_WAIT):
+                while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
+                    waiting = asyncio.get_running_loop().create_future()
+                    self._settle_waits.append(waiting)
+                    await waiting
 
     async def _until_bound(self, agent_type: str, agent_session_id: str | None) -> None:
         """Wait while hage starts a session whose agent id it does not know yet, so the hello
@@ -3748,8 +3948,13 @@ class Daemon:
         if reader is None:
             return
         try:
-            mtime = os.stat(store_file(path)).st_mtime
+            if adapter.member_written_at is not None and store_file(path) != path:
+                mtime = await asyncio.to_thread(adapter.member_written_at, path)
+            else:
+                mtime = os.stat(store_file(path)).st_mtime
         except OSError:
+            return
+        if mtime is None:
             return
         last = self._records_read_at.get(session_id)
         if (last is not None and mtime <= last) or (
@@ -3758,7 +3963,11 @@ class Daemon:
             return
         self._records_read_at[session_id] = mtime
         try:
-            found = await asyncio.to_thread(newest_reported, path, reader)
+            if adapter.records_backwards is None:
+                found = await asyncio.to_thread(newest_reported, path, reader)
+            else:
+                records = adapter.records_backwards
+                found = await asyncio.to_thread(lambda: newest_reported_in(records(path), reader))
         except Exception:
             log.exception("reported model of %s", session_id)
             return
@@ -4096,6 +4305,7 @@ class Daemon:
                     "setConfig": adapter.session_capabilities("created").set_config,
                     "takeOver": adapter.session_capabilities("created").resume,
                     "moveToHerdr": self._move_offer(adapter),
+                    "paneViewsSharedWriter": adapter.pane_views_shared_writer,
                     "form": agent_registry.form(
                         agent_type, adapter, self._agent_extensions.get(agent_type)
                     ),
@@ -5116,28 +5326,41 @@ class Daemon:
             first = seeded["prompt"] + (prompt or seeded["alone"])
             read_dirs = seeded["readDirs"]
         on_argv, later = first, None
-        if first is not None and HERDR_ARGV_REFUSES.search(first):
+        if first is not None and (
+            not adapter.pane_prompt_on_argv or HERDR_ARGV_REFUSES.search(first)
+        ):
             # The bridge sends it with `herdr agent prompt` once the agent is ready.
             on_argv, later = None, first
-        unsent = None
-        if later and adapter.pane_prompt_waits_for_session:
-            named = await asyncio.get_running_loop().run_in_executor(
-                None, adapter.herdr_names_sessions
-            )
-            if not named:
-                unsent, later = later, None
         try:
             pane = adapter.pane_start(mode=mode, prompt=on_argv, read_dirs=read_dirs, **configured)
             if pane is None:
                 raise UnsupportedOperation(f"{agent_type} cannot run in a Herdr pane")
             if fork is not None:
+                # Refused before the fork exists: a pane that cannot resume would leave it behind.
+                await asyncio.to_thread(
+                    adapter.pane_start, mode=mode, prompt=None, resume=fork.agent_session_id
+                )
                 forked_id, forked_mode = await self._fork_and_let_go(adapter, fork, mode)
-                pane = adapter.pane_start(
-                    mode=forked_mode, prompt=on_argv, resume=forked_id, **configured
+                pane = await asyncio.to_thread(
+                    adapter.pane_start,
+                    mode=forked_mode,
+                    prompt=on_argv,
+                    resume=forked_id,
+                    **configured,
                 )
         except Exception:
             self._drop_handoff(session_id)
             raise
+        # Asked only now: Herdr can take 10 s, and a refused start must not wait for it.
+        try:
+            named = await asyncio.to_thread(adapter.herdr_names_sessions)
+        except Exception:
+            # A fork may exist by now: a failed check must not lose its row.
+            log.warning("%s: the Herdr naming check failed", agent_type, exc_info=True)
+            named = False
+        unsent = None
+        if later and adapter.pane_prompt_waits_for_session and not named:
+            unsent, later = later, None
         self.store.create_session(
             session_id=session_id,
             agent_type=agent_type,
@@ -5180,7 +5403,7 @@ class Daemon:
                     if later and adapter.pane_prompt_waits_for_session
                     else {}
                 ),
-                **self._pane_env(adapter, session_id),
+                **self._pane_env(adapter, session_id, pane),
             },
             "task": task.name if task else None,
             "parentId": parent.session_id if parent else None,
@@ -5190,6 +5413,8 @@ class Daemon:
             "description": row.description,
             "name": row.name,
             "prompted": prompt is not None or start == "seed",
+            # The unsent prompt's note says the same cause, where its text can be copied.
+            **({} if named or unsent else {"paneNote": PANE_NOT_NAMED}),
         }
 
     async def _fork_and_let_go(
@@ -5316,11 +5541,11 @@ class Daemon:
             return {"sessionId": row.session_id, "removed": False}
         if params.get("error"):
             # The process may run though no sweep has seen it yet: look before removing.
-            await self.sweep()
+            swept = await self.sweep()
             row = self.store.get(row.session_id)
             if self._pid_of(row.session_id) is None:
                 # A conversation moved here (#191) has a transcript: it stays, exited.
-                if not row.transcript_path:
+                if not row.transcript_path and swept["read"]:
                     self._drop_handoff(row.session_id)
                     log.warning("%s: its pane did not start (%s)", row.session_id, params["error"])
                     if not params.get("afterReply"):
@@ -5458,7 +5683,7 @@ class Daemon:
             )
         if params.get("cwd") not in (None, parent.cwd):
             raise OperationUnavailable(f"a fork starts in its parent's directory, {parent.cwd}")
-        path = self._read_path(parent)
+        path = await asyncio.to_thread(self._read_path, parent)
         if not parent.agent_session_id or not path:
             raise OperationUnavailable(
                 f"nothing to fork yet: {parent.session_id} has no conversation on disk"
@@ -5520,7 +5745,7 @@ class Daemon:
         """`sent` says what the prompt did: `started` a turn, or, during a turn, `steered`
         it, `queued` behind it or `interrupted` it. Only a started turn is waited for, and
         only with `wait`."""
-        self._require_capability(row, "prompt")
+        await self._require_capability(row, "prompt")
         self._refuse_prompt(row.agent_type, text)
         if self.drain.active:
             self.store.hold_prompt(row.session_id, text, origin)
@@ -5889,7 +6114,7 @@ class Daemon:
             if not wake:
                 return not_driven
             try:
-                self._require_capability(row, "prompt")
+                await self._require_capability(row, "prompt")
                 live = await self._resume(row.session_id)
             except (OperationUnavailable, UnsupportedOperation) as exc:
                 log.info("%s: %s did not wake it: %s", session_id, extension, exc)
@@ -6100,7 +6325,7 @@ class Daemon:
     async def _rpc_session_cancel(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         row = self.store.resolve(params["sessionId"])
         await self._not_on_own_session(params, row, "cancel")
-        self._require_capability(row, "cancel")
+        await self._require_capability(row, "cancel")
         live = self._require_live(params)
         if live.own_turn and not live.turns:
             raise OperationUnavailable(
@@ -6203,7 +6428,7 @@ class Daemon:
 
     async def _rpc_session_setMode(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         row = self.store.resolve(params["sessionId"])
-        self._require_capability(row, "set_mode")
+        await self._require_capability(row, "set_mode")
         live = self._require_live(params)
         mode = _required_text(params, "mode")
         await live.agent.set_mode(mode)
@@ -6224,7 +6449,7 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         if row.runs_in == "pane" and not self._drives(row):
             raise OperationUnavailable(PANE_CONFIG_REFUSAL)
-        self._require_capability(row, "set_config")
+        await self._require_capability(row, "set_config")
         changes = _config_changes(params)
         # Before the agent is told: what it reports while it takes the change is newer.
         at = time.time()
@@ -6352,7 +6577,7 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         await self._not_on_own_session(params, row, "stop")
         # Stopping a session the app never started would kill someone else's terminal.
-        self._require_capability(row, "cancel")
+        await self._require_capability(row, "cancel")
         live = self.live.get(row.session_id)
         if live is None or live.agent is None:
             raise OperationUnavailable(
@@ -6541,7 +6766,7 @@ class Daemon:
     ) -> LiveSession:
         session_id = row.session_id
         self._refuse_not_resumable(row)
-        adapter = self._require_capability(row, "resume")
+        adapter = await self._require_capability(row, "resume")
         await self._one_writer(row, adapter)
         live = self.live.get(session_id) or LiveSession(session_id, self.journal)
         self.live[session_id] = live
@@ -6586,15 +6811,15 @@ class Daemon:
             self.store.set_interrupted(session_id, None)
         return live
 
-    def _refuse_not_resumable(self, row: Any) -> None:
+    def _refuse_not_resumable(self, row: Any, *, pane: bool = False) -> None:
         """The causes of `_not_resumable` but a terminal: each caller handles that itself."""
-        why = self._not_resumable(row, terminal=False)
+        why = self._not_resumable(row, terminal=False, pane=pane)
         if why is not None:
             reason, advice = why
             raise OperationUnavailable(f"session {row.session_id} {reason}{advice}")
 
-    def _pane_env(self, adapter: AgentAdapter, session_id: str) -> dict[str, Any]:
-        env = adapter.terminal_env(session_id, self.paths.home)
+    def _pane_env(self, adapter: AgentAdapter, session_id: str, pane: PaneStart) -> dict[str, Any]:
+        env = {**(adapter.terminal_env(session_id, self.paths.home) or {}), **(pane.env or {})}
         return {"env": env} if env else {}
 
     @staticmethod
@@ -6680,28 +6905,37 @@ class Daemon:
             and Path(home).expanduser().resolve() != self.paths.home.expanduser().resolve()
         )
 
-    async def _one_writer(self, row: Any, adapter: AgentAdapter) -> None:
+    async def _one_writer(self, row: Any, adapter: AgentAdapter, *, pane: bool = False) -> None:
         """Refuse a resume while any process runs the conversation: two writers never see
         each other's turns and damage its record. The sweep is a minute old at worst, so
-        the process table is read again. hage's own last process may still linger."""
+        the process table is read again. hage's own last process may still linger.
+
+        `pane`: a shared writer that the pane's agent only views (`pane_views_writer`) is the
+        pane's one writer, not a second one."""
         await asyncio.sleep(max(0.0, self._not_before(row) - time.time()))
         pid = self.held_pids.get(row.session_id)
         if pid is None:
             handles = await asyncio.get_running_loop().run_in_executor(None, self.scan)
             if handles is None:
                 raise UnsupportedOperation(
-                    f"resume: ps did not answer, so hage cannot tell whether a process runs"
-                    f" session {row.session_id}: try again"
+                    f"resume: session {row.session_id} cannot be checked: ps did not answer,"
+                    " so a terminal may still run it; try again"
                 )
-            pid = next(
-                (h.pid for h in handles if _writes(adapter, h, row.agent_session_id) is not None),
-                None,
-            )
+            viewed = pane and adapter.pane_views_shared_writer
+
+            def second(h: ProcessHandle) -> bool:
+                claim = _writes(adapter, h, row.agent_session_id)
+                if claim is None:
+                    return False
+                return not (viewed and claim.terminal == "none" and adapter.pane_views_writer(h))
+
+            pid = next((h.pid for h in handles if second(h)), None)
         if pid is not None:
             self._live(row.session_id, pid)
+            advice = await asyncio.to_thread(self._hand_over_advice, row)
             raise UnsupportedOperation(
-                f"resume: session {row.session_id} is running in a terminal (process {pid}):"
-                " Take over or Fork into hage"
+                f"resume: session {row.session_id} is running in a terminal (process {pid})"
+                + advice
             )
 
     def _not_before(self, row: Any) -> float:
@@ -6724,11 +6958,30 @@ class Daemon:
         drives = self._drives(row)
         writer = None if drives else await self._writer_process(row, adapter)
         mode, kept_from = self._kept_mode(row, adapter, writer.handle if writer else None)
+        views = self._pane_only_views(row, adapter, writer)
+        refused = None if views else self._never_ended(row, adapter, writer, pane=True)
+        pane_mode, pane_refused = mode, None
+        if row.agent_session_id is not None:
+            try:
+                pane = await self._move_pane(row, adapter, mode, kept_from)
+            except (OperationUnavailable, UnsupportedOperation) as exc:
+                pane_refused = str(exc)
+            else:
+                if pane is None:
+                    pane_refused = f"{row.agent_type} cannot run in a Herdr pane"
+                else:
+                    pane_mode = pane.mode or mode
         return {
             "sessionId": row.session_id,
             "drives": drives,
-            "pid": writer.handle.pid if writer else None,
+            "endsNothing": views,
+            # A hand-over that will be refused ends nothing: no pid is named for a signal.
+            "refused": refused,
+            # Only a Move starts a pane: Take over's dialog reads the same plan.
+            "paneRefused": pane_refused,
+            "pid": None if views or refused or not writer else writer.handle.pid,
             "mode": mode,
+            "paneMode": pane_mode,
             "modeFrom": kept_from,
             "turnRunning": await self._mid_turn(row),
         }
@@ -6748,6 +7001,11 @@ class Daemon:
         adapter.session_capabilities("created").require("resume")
         self._refuse_not_resumable(row)
         writer = await self._writer_process(row, adapter)
+        if writer is None and row.runs_in == "pane":
+            raise OperationUnavailable(
+                f"session {row.session_id} runs in a Herdr pane, and hage sees no process that"
+                " writes it yet: try again when its agent runs"
+            )
         ended, pid, mode = await self._end_terminal(row, adapter, writer, bool(params.get("force")))
         if not ended:
             return {"sessionId": row.session_id, "ended": False, "pid": pid}
@@ -6785,33 +7043,29 @@ class Daemon:
             )
         if row.agent_session_id is None:
             raise OperationUnavailable(f"session {row.session_id} has no conversation yet to move")
-        self._refuse_not_resumable(row)
+        self._refuse_not_resumable(row, pane=True)
         live = self.live.get(row.session_id)
         if drives and live.turns:
             raise OperationUnavailable(
                 f"busy: a turn runs in {row.session_id}; move it when the turn ends"
             )
         writer = None if drives else await self._writer_process(row, adapter)
-        mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
+        mode, source = self._kept_mode(row, adapter, writer.handle if writer else None)
+        views = self._pane_only_views(row, adapter, writer)
         # Refused before anything ends: the pane must be able to take the conversation.
-        pane = adapter.pane_start(
-            mode=mode,
-            prompt=None,
-            resume=row.agent_session_id,
-            read_dirs=self._read_dirs(row),
-            **({"config": row.config} if row.config else {}),
-        )
+        pane = await self._move_pane(row, adapter, mode, source)
         if pane is None:
             raise UnsupportedOperation(f"{row.agent_type} cannot run in a Herdr pane")
         if drives:
             await self._stop_live(row.session_id, live, "hage ended it to move it to Herdr")
-        else:
+        elif not views:
             ended, pid, _ = await self._end_terminal(
-                row, adapter, writer, bool(params.get("force"))
+                row, adapter, writer, bool(params.get("force")), pane=True
             )
             if not ended:
                 return {"sessionId": row.session_id, "ended": False, "pid": pid}
-        await self._one_writer(self.store.get(row.session_id), adapter)
+        if not views:
+            await self._one_writer(self.store.get(row.session_id), adapter, pane=True)
         self.store.set_runs_in(row.session_id, "pane")
         if pane.mode:
             self.store.set_mode(row.session_id, pane.mode)
@@ -6835,10 +7089,24 @@ class Daemon:
                 "argv": pane.argv,
                 "kind": row.agent_type,
                 "cwd": row.cwd,
-                **self._pane_env(adapter, row.session_id),
+                **self._pane_env(adapter, row.session_id, pane),
             },
             "task": task.name if task else None,
         }
+
+    async def _move_pane(
+        self, row: Any, adapter: AgentAdapter, mode: str | None, source: str
+    ) -> PaneStart | None:
+        """Off the loop: opencode's may open hage's store to learn where the session lives."""
+        return await asyncio.to_thread(
+            adapter.pane_start,
+            # The agent's pane default applies when nothing states the mode.
+            mode=None if source == "default" else mode,
+            prompt=None,
+            resume=row.agent_session_id,
+            read_dirs=self._read_dirs(row),
+            **({"config": row.config} if row.config else {}),
+        )
 
     async def _writer_process(self, row: Any, adapter: AgentAdapter) -> Writer | None:
         """The process that writes the conversation now, read from the process table at
@@ -6849,16 +7117,36 @@ class Daemon:
             handles = self.scan()
             if handles is None:
                 if held is None:
-                    raise UnsupportedOperation(
-                        f"ps did not answer, so hage cannot tell which process writes session"
-                        f" {row.session_id}: try again"
+                    raise OperationUnavailable(
+                        f"ps did not answer: no process is known to write session {row.session_id}"
                     )
                 return None
+            found: list[Writer] = []
             for h in handles:
                 claim = _writes(adapter, h, row.agent_session_id) if row.agent_session_id else None
                 if h.pid == held or claim is not None:
-                    return Writer(h, claim)
-            return None
+                    found.append(Writer(h, claim))
+            own = next((w for w in found if w.claim and w.claim.terminal == "own"), None)
+            if own and adapter.own_terminal_beats_shared:
+                return own._replace(beside=tuple(w for w in found if w is not own and w.claim))
+            # A shared writer that a pane cannot view decides, else the pane views one writer
+            # while that one goes on writing beside it.
+            unviewed = next(
+                (
+                    w
+                    for w in found
+                    if adapter.pane_views_shared_writer
+                    and w.claim
+                    and w.claim.terminal == "none"
+                    and not adapter.pane_views_writer(w.handle)
+                ),
+                None,
+            )
+            chosen = unviewed or next(iter(found), None)
+            if chosen is None:
+                return None
+            beside = tuple(w for w in found if w is not chosen and w.claim is not None)
+            return chosen._replace(beside=beside)
 
         found = await asyncio.get_running_loop().run_in_executor(None, find)
         if found is None and held is not None:
@@ -6872,30 +7160,95 @@ class Daemon:
         agent's default."""
         if self._drives(row) and row.mode:
             return row.mode, "hage"
-        mode = adapter.terminal_mode(handle.argv if handle else ())
+        mode = adapter.terminal_mode(handle.argv) if handle else None
         if mode:
             return mode, "terminal"
         return adapter.default_mode, "default"
 
-    async def _end_terminal(
-        self, row: Any, adapter: AgentAdapter, writer: Writer | None, force: bool
-    ) -> tuple[bool, int | None, str | None]:
-        """SIGTERM (SIGKILL with `force`) the process that writes the conversation, and
-        wait for its exit. Returns whether it ended, its pid, and the mode it ran in."""
-        mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
+    def _pane_only_views(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
+        """A move to a pane ends nothing: a shared writer keeps the session, and the pane's
+        agent is a second view of it."""
+        return (
+            adapter.pane_views_shared_writer
+            and writer is not None
+            and self._writer_is_shared(row, adapter, writer)
+            and adapter.pane_views_writer(writer.handle)
+        )
+
+    def _never_ended(
+        self, row: Any, adapter: AgentAdapter, writer: Writer | None, *, pane: bool = False
+    ) -> str | None:
+        """Why a hand-over refuses to end this writer; `None` when it may."""
         if writer is None:
-            return True, None, mode
+            return None
+        if self._writer_is_shared(row, adapter, writer):
+            if (
+                pane
+                and adapter.pane_views_shared_writer
+                and not adapter.pane_views_writer(writer.handle)
+            ):
+                return (
+                    f"is live with no known terminal: process {writer.handle.pid} is a server"
+                    " that a Herdr pane cannot view (it holds the session's store), and hage"
+                    " never ends it"
+                )
+            return (
+                f"is live with no known terminal: process {writer.handle.pid} writes many"
+                " sessions, and hage never ends it"
+            )
+        other = self._beside(adapter, writer, pane=pane)
+        if other is not None:
+            return (
+                f"is also written by process {other}: ending process {writer.handle.pid}"
+                " would leave the session to it"
+            )
+        return None
+
+    def _beside(self, adapter: AgentAdapter, writer: Writer, *, pane: bool) -> int | None:
+        """A second writer that outlives the end of this one: not its child, and not a shared
+        writer the pane only views (`_one_writer`)."""
+        viewed = pane and adapter.pane_views_shared_writer
+        for w in writer.beside:
+            if w.handle.ppid == writer.handle.pid:
+                continue
+            if (
+                viewed
+                and w.claim
+                and w.claim.terminal == "none"
+                and adapter.pane_views_writer(w.handle)
+            ):
+                continue
+            return w.handle.pid
+        return None
+
+    def _writer_is_shared(self, row: Any, adapter: AgentAdapter, writer: Writer | None) -> bool:
+        """The process writes many sessions or has no terminal of its own: hage never ends it."""
+        if writer is None:
+            return False
         part = adapter.hook
         held_server = (
             part is not None
             and part.held_process_writes_many
             and writer.handle.pid == self.held_pids.get(row.session_id)
         )
-        if held_server or (writer.claim is not None and writer.claim.terminal == "none"):
-            raise OperationUnavailable(
-                f"session {row.session_id} is live with no known terminal: process"
-                f" {writer.handle.pid} writes many sessions, and hage never ends it"
-            )
+        return held_server or (writer.claim is not None and writer.claim.terminal == "none")
+
+    async def _end_terminal(
+        self,
+        row: Any,
+        adapter: AgentAdapter,
+        writer: Writer | None,
+        force: bool,
+        *,
+        pane: bool = False,
+    ) -> tuple[bool, int | None, str | None]:
+        """SIGTERM (SIGKILL with `force`) the process that writes the conversation, and
+        wait for its exit. Returns whether it ended, its pid, and the mode it ran in."""
+        mode, _ = self._kept_mode(row, adapter, writer.handle if writer else None)
+        if writer is None:
+            return True, None, mode
+        if refusal := self._never_ended(row, adapter, writer, pane=pane):
+            raise OperationUnavailable(f"session {row.session_id} {refusal}")
         pid = writer.handle.pid
         self._live(row.session_id, pid)
         try:
@@ -7297,23 +7650,48 @@ class Daemon:
         again after a while. `look=False` reads only what is found already (#780 concern 30)."""
         if row.transcript_path:
             return row.transcript_path
-        key = (row.agent_type, row.agent_session_id)
-        now = time.monotonic()
-        held = self._read_paths.get(key)
-        if held is not None:
-            path, at = held
-            if path is not None and os.path.exists(store_file(path)):
-                return path
-            if path is None and now - at < READ_PATH_MISS_SECONDS:
-                return None
+        held, path = self._held_read_path(row)
+        if held:
+            return path
         if not look:
             return None
+        at = time.monotonic()
+        return self._remember_read_path(row, self._look_for(row), at)
+
+    def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
+        """Whether a read path is held for the row, and it: a found path while its file is there,
+        or a miss (None) for `READ_PATH_MISS_SECONDS`."""
+        held = self._read_paths.get((row.agent_type, row.agent_session_id))
+        if held is None:
+            return False, None
+        path, at = held
+        if path is not None and os.path.exists(store_file(path)):
+            return True, path
+        if path is None and time.monotonic() - at < READ_PATH_MISS_SECONDS:
+            return True, None
+        return False, None
+
+    def _look_for(self, row: Any) -> str | None:
+        """The file the agent names for the row. Reads the agent's files: runs off the loop."""
         adapter = self.adapters.get(row.agent_type)
-        path = _transcript_of(adapter, row) or _store_of(adapter, row)
+        return _transcript_of(adapter, row) or _store_of(adapter, row)
+
+    def _remember_read_path(self, row: Any, path: str | None, at: float) -> str | None:
         if len(self._read_paths) >= READ_PATHS_KEPT:
             self._read_paths.clear()
-        self._read_paths[key] = (path, now)
+        self._read_paths[(row.agent_type, row.agent_session_id)] = (path, at)
         return path
+
+    async def _warm_read_paths(self, rows: list[Any]) -> None:
+        """Looks for the files of the rows whose read path is not known yet, in a thread, so
+        the loop's `_read_path` finds them held (#1062, concern 30)."""
+        todo = [r for r in rows if not r.transcript_path and not self._held_read_path(r)[0]]
+        if not todo:
+            return
+        at = time.monotonic()
+        found = await asyncio.to_thread(lambda: [self._look_for(r) for r in todo])
+        for row, path in zip(todo, found, strict=True):
+            self._remember_read_path(row, path, at)
 
     def _read_path_fresh(self, row: Any) -> str | None:
         """`_read_path` that looks again instead of holding a miss: a store written since is found
@@ -7640,6 +8018,9 @@ class Daemon:
         read_paths = await asyncio.to_thread(
             lambda: {r.session_id: self._read_path(r) for r in rows}
         )
+        hand_overs = await asyncio.to_thread(
+            lambda: {r.session_id: self._hand_overs(r, on_disk) for r in rows}
+        )
         sessions = [
             {
                 "sessionId": r.session_id,
@@ -7667,8 +8048,10 @@ class Daemon:
                 "lastActivityAt": r.last_activity_at,
                 "transcript": read_paths[r.session_id],
                 "readable": bool(read_paths[r.session_id]),
-                "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
+                "resumable": (why := hand_overs[r.session_id][0]) is None,
                 "notResumableReason": why and why[0],
+                "takeOver": hand_overs[r.session_id][1],
+                "fork": hand_overs[r.session_id][2],
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
@@ -7704,16 +8087,14 @@ class Daemon:
                 **({"skills": skills.get(r.session_id, [])} if skills is not None else {}),
                 **(
                     {
-                        "schedules": _only_open_cancellable(
-                            agent_schedules.view(
-                                schedules.get(r.session_id, []),
-                                alive=self._liveness(r)[0] == "alive",
-                                now=now,
-                                turns=self._stored_turn_links(
-                                    r.session_id, schedules.get(r.session_id)
-                                ),
-                                process_started=self._process_started(r.session_id),
-                            )
+                        "schedules": agent_schedules.view(
+                            schedules.get(r.session_id, []),
+                            alive=self._liveness(r)[0] == "alive",
+                            now=now,
+                            turns=self._stored_turn_links(
+                                r.session_id, schedules.get(r.session_id)
+                            ),
+                            process_started=self._process_started(r.session_id),
                         )
                     }
                     if schedules is not None
@@ -7792,7 +8173,7 @@ class Daemon:
         seen: dict[str, tuple[_StatKey, str | None]] = {}
         for r in rows:
             read = self._adapter_of(r.agent_type).branch
-            key = _stat_key(self._read_path(r))
+            key = _stat_key(self._read_path(r), r.last_activity_at)
             if not read or key is None or r.archived_at:
                 continue
             kept = self._branches_seen.get(r.session_id)
@@ -7848,7 +8229,7 @@ class Daemon:
                 self._pid_of(r.session_id),
                 self.terminal_pids.get(r.session_id),
                 self._shared_writer(r.session_id),
-                self._not_resumable(r, on_disk=on_disk),
+                *self._hand_overs(r, on_disk),
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
@@ -7889,7 +8270,7 @@ class Daemon:
             if not read or r.archived_at:
                 plans[r.session_id] = None
                 continue
-            key = _stat_key(self._read_path(r))
+            key = _stat_key(self._read_path(r), r.last_activity_at)
             kept = self._plans_seen.get(r.session_id)
             if key is not None and kept and kept[0] == key:
                 plans[r.session_id] = kept[1]
@@ -7944,7 +8325,7 @@ class Daemon:
             if r.session_id not in state:
                 return []
             ended = state[r.session_id] not in ("alive", "unknown")
-            key = _stat_key(self._read_path(r)) if ended else None
+            key = _stat_key(self._read_path(r), r.last_activity_at) if ended else None
             with self._skills_lock:
                 kept = self._skills_seen.get(r.session_id)
             if key is not None and kept and kept[0] == key:
@@ -8024,9 +8405,9 @@ class Daemon:
         if live is None and row.runs_in == "pane":
             raise OperationUnavailable(f"session {row.session_id} runs in a Herdr pane: Focus it")
         if self._in_terminal(row):
+            advice = await asyncio.to_thread(self._hand_over_advice, row)
             raise OperationUnavailable(
-                f"session {row.session_id} runs in a terminal hage does not drive: Take over"
-                " to watch it"
+                f"session {row.session_id} runs in a terminal hage does not drive" + advice
             )
         if live is None and not self.journal.exists(row.session_id):
             raise OperationUnavailable(f"session {row.session_id} is not live")
@@ -8190,7 +8571,12 @@ class Daemon:
         return updates
 
     def _not_resumable(
-        self, row: Any, *, terminal: bool = True, on_disk: dict[str, set[str]] | None = None
+        self,
+        row: Any,
+        *,
+        terminal: bool = True,
+        pane: bool = False,
+        on_disk: dict[str, set[str]] | None = None,
     ) -> tuple[str, str] | None:
         """Why the session cannot be resumed, and what the refusal adds; `None` when it can.
         Derived, never stored: a stored answer would rot the moment an adapter or a binding
@@ -8198,17 +8584,21 @@ class Daemon:
 
         A session live in a terminal is not: a resume would be a second writer. `on_disk`
         is one call's index of `conversation_ids` for each agent, filled as rows need it.
+        `pane`: a Herdr pane's own agent will take the conversation, so the adapter's refusal of
+        hage's own resume (`refuse_resume`) does not apply.
         """
         cannot = ". It cannot be resumed."
         adapter = self.adapters.get(row.agent_type)
         if adapter is None:
             return f"is {row.agent_type}, which no adapter here runs", cannot
         if terminal and self._in_terminal(row):
-            return "runs in a terminal", ": Take over or Fork into hage."
+            return IN_TERMINAL
         if not adapter.static_capabilities.resume:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
             return "never bound an agent session", cannot
+        if not pane and (why := _resume_refused(adapter, row)):
+            return why, cannot
         if not row.cwd:
             return "has no directory on record", cannot
         if not self.is_directory(row.cwd):
@@ -8303,7 +8693,7 @@ class Daemon:
             return "unknown", row.liveness_reason or "nobody watched this session end"
         return row.liveness, row.liveness_reason
 
-    def _require_capability(self, row: Any, name: str) -> AgentAdapter:
+    async def _require_capability(self, row: Any, name: str) -> AgentAdapter:
         """A session live in a terminal is read-only, whatever its origin: its terminal
         is the one writer. Any other session hage drives or may resume."""
         adapter = self._adapter_for(row.agent_type)
@@ -8311,11 +8701,13 @@ class Daemon:
             try:
                 adapter.session_capabilities("foreign").require(name)
             except UnsupportedOperation:
+                advice = await asyncio.to_thread(self._hand_over_advice, row)
                 raise UnsupportedOperation(
-                    f"{name}: session {row.session_id} is running in a terminal:"
-                    " Take over or Fork into hage"
+                    f"{name}: session {row.session_id} is running in a terminal" + advice
                 ) from None
         adapter.session_capabilities("created").require(name)
+        if not self._drives(row) and (why := _resume_refused(adapter, row)):
+            raise OperationUnavailable(f"session {row.session_id} {why}")
         return adapter
 
     def _drives(self, row: Any) -> bool:
@@ -8329,6 +8721,40 @@ class Daemon:
             return live.agent.process_started_at if live.agent is not None else None
         pid = self._pid_of(session_id)
         return self.pid_starts.get(pid) if pid is not None else None
+
+    def _hand_overs(
+        self, row: Any, on_disk: dict[str, set[str]]
+    ) -> tuple[tuple[str, str] | None, bool, bool]:
+        """`_not_resumable`, `_takes_over` and `_forks`, from one full check: a row in a
+        terminal stops the first at once, and any other row answers all three alike."""
+        why = self._not_resumable(row, on_disk=on_disk)
+        free = (
+            self._not_resumable(row, terminal=False, on_disk=on_disk) if why == IN_TERMINAL else why
+        )
+        return why, self._takes_over(row, free), self._forks(row, free)
+
+    def _takes_over(self, row: Any, free: tuple[str, str] | None) -> bool:
+        """Live in a terminal whose process hage sees, and resumable but for that (`free`, the
+        `_not_resumable` answer with no terminal check): Take over passes its checks. A pane
+        whose agent hage has not seen run yet is refused."""
+        return not self._drives(row) and self._pid_of(row.session_id) is not None and free is None
+
+    def _forks(self, row: Any, free: tuple[str, str] | None) -> bool:
+        """Fork into hage passes the checks a row can make: the agent forks, and hage could
+        resume the session but for a terminal (`free`). OpenCode refuses a fork of a session
+        outside hage's store, as it refuses a resume."""
+        adapter = self.adapters.get(row.agent_type)
+        return adapter is not None and adapter.static_capabilities.fork and free is None
+
+    def _hand_over_advice(self, row: Any) -> str:
+        """What a write to a session live in a terminal is told to do instead."""
+        free = self._not_resumable(row, terminal=False)
+        offers = [
+            said
+            for said, passes in (("Take over", self._takes_over), ("Fork into hage", self._forks))
+            if passes(row, free)
+        ]
+        return f": {' or '.join(offers)}" if offers else ": use its terminal"
 
     def _in_terminal(self, row: Any) -> bool:
         """Another process is, or may be, the writer now. A pane is, until hage sees its

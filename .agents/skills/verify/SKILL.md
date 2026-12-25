@@ -26,11 +26,13 @@ VH="$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/vh"
   started. Never set `HV_ROOT` to a folder you did not get from your own `$VH up`.
 - **Only sessions you created.** A daemon recognizes only agent processes whose files are under
   its own `HOME`. A foreign row can still appear, and it can be a real conversation. So `$VH hage`
-  and `$VH rpc` refuse any argument that names a session whose `origin` is not `created`. They
-  also refuse `session.takeOver`, and `session.moveToHerdr` unless the session's process runs with
-  this instance's `HOME`: its `pid` row, or the instance daemon for a chat hage drives. An ask verb
-  (`allow`, `deny`, `answer`, `handback`, `show`; `ask.answer`, `ask.handBack`, `ask.show`) on an ask of a
-  session that is not `created` follows the same rule: allowed only when that session's `pid` runs
+  and `$VH rpc` refuse any argument that names a session whose `origin` is not `created`, except
+  in the read-only verbs `hage plan` and `hage skills`, which add no writer. Those verbs can
+  copy a real conversation's plan or skill names into evidence, so name only sessions the walk
+  started. They also refuse `session.takeOver`, and `session.moveToHerdr` unless the session's
+  process runs with this instance's `HOME`: its `pid` row, or the instance daemon for a chat
+  hage drives. An ask verb (`allow`, `deny`, `answer`, `handback`, `show`; `ask.answer`,
+  `ask.handBack`, `ask.show`) on an ask of a session that is not `created` follows the same rule: allowed only when that session's `pid` runs
   with this instance's `HOME`, so a walk can answer the asks of a foreign agent it started itself. Do not work around a refusal.
 - **Never copy `~/.hage/hage.db`** or any file from `~/.hage` into an instance.
 - **Kill only the PIDs `$VH up` recorded**, through `$VH down`. Never `pkill`, `killall` or
@@ -73,6 +75,8 @@ Read-only. Every line must say `ok`:
 - The web PID is alive and owns its port.
 - The web answers with this run's token.
 - The daemon is not the live daemon.
+- No process of this instance uses the user's OpenCode folders or service port (`vh_guard.py
+  processes`).
 
 On any `FAIL`, run `$VH down`, then `$VH up` again. After `"$VH" hage daemon stop` and
 `"$VH" hage daemon start`, the doctor fails on the daemon lines for good, because the daemon PID
@@ -160,10 +164,21 @@ failed attempt too.
   name; it creates neither.
 - Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
   `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
-- `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call. You do not call it
-  yourself. A `hage` call reads the sessions and asks from the daemon through the CLI
-  (`hage ls --json`, `hage pending --json`), so it works with hage web stopped. An `rpc` call
-  reads them through hage web, as it must.
+- `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call, in the doctor, and at
+  `down`. You do not call it yourself. A `hage` call reads the sessions and asks from the daemon
+  through the CLI (`hage ls --json`, `hage pending --json`), so it works with hage web stopped. An
+  `rpc` call reads them through hage web, as it must. It also refuses every call, and fails the
+  doctor, when a process of the instance has an OpenCode folder (`XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, or its default under `HOME`) outside the
+  instance, or a TCP port of the user's OpenCode service (49374, or a port of a `serve --service`
+  process outside the instance). A connection to 49374 counts only when a process outside the
+  instance listens on it, because 49374 is in the ephemeral range. A process of the instance has
+  an instance path in `HOME`, `HAGE_HOME` or an `XDG_*` folder, or its program is OpenCode
+  (`opencode` or `opencode-cli`, read as hage reads it, and also a relative `…/opencode` argument
+  after an absolute program) and it runs under the instance web, the daemon that `up` started
+  (while that pid runs the instance home), or the daemon that holds the lock of the instance home. `down` runs
+  the process check before it stops anything; on a refusal it still stops and cleans, then
+  exits 1.
 
 ## Gotchas
 
@@ -183,6 +198,10 @@ failed attempt too.
   runs the real `pi --list-models` and `cursor-agent --list-models` from `PATH` with the scratch
   `HOME`. Both fail sign-in there. There is no fake cursor or pi. Do not report the
   sign-in failures as a bug.
+- **OpenCode isolation:** `vh` sets the four `XDG_*` folders to their defaults under the
+  instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses a
+  name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a
+  free port itself: never use 49374.
 - **`$HV_ROOT/extra.env`:** each `$VH` call reads it. It holds the `--env` values of `vh up`, and
   a recipe that acts as an agent appends `CODEX_THREAD_ID=<agentSessionId>` to it. To act as the
   human again, delete only your `CODEX_THREAD_ID` line. Do not empty the file: that drops the
