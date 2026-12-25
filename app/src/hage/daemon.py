@@ -1069,8 +1069,10 @@ class LiveSession:
         self.starters: dict[asyncio.Future[str], dict[str, Any]] = {}
         # Where each turn in flight started in the transcript (its position, or bytes).
         self.starts: dict[asyncio.Future[str], int | None] = {}
-        # Prompts held until the agent's own turn ends (#231).
+        # Prompts held until the agent's own turn ends (#231), and the last one's send: each
+        # waits for the one before it.
         self.held_prompts = 0
+        self.held_send: asyncio.Future[None] | None = None
         self._subscribers: set[asyncio.Queue[dict[str, Any] | None]] = set()
         # The agent's latest slash commands. claude-agent-acp sends them at session setup,
         # before the journal starts, and again only when they change.
@@ -5951,10 +5953,11 @@ class Daemon:
         try:
             while self.live.get(live.session_id) is live and live.own_turn is not None:
                 await asyncio.sleep(OWN_TURN_POLL)
-                with contextlib.suppress(FileNotFoundError):
-                    await self.turns.scan(live.session_id, adapter, path, live=True)
+                await self.turns.scan(live.session_id, adapter, path, live=True)
                 if self._running_fire(live) != start:
                     break
+        except FileNotFoundError:
+            pass
         except Exception:
             log.exception("following the fire of %s", live.session_id)
         finally:
@@ -5982,7 +5985,7 @@ class Daemon:
         steered: bool | None = None
         if live.fire is None and getattr(live.agent, "can_steer", False):
             steered = await live.agent.steer(text)
-        elif live.fire is None and adapter.steers_through_extension:
+        elif adapter.steers_through_extension:
             steered = await self._steer_through_extension(row.session_id, text)
         if not steered:
             if live.cycle == "steered":
@@ -6007,7 +6010,9 @@ class Daemon:
             # A prompt into omp's own turn fails, and a cancel does not stop it (#231). OpenCode
             # folds a prompt or a steer into a running fire (#1163).
             live.held_prompts += 1
-            asyncio.ensure_future(self._send_after_own_turn(live, row, text, origin))
+            live.held_send = asyncio.ensure_future(
+                self._send_after_own_turn(live, row, text, origin, live.held_send)
+            )
             return "queued"
         await self._fresh_size(live.session_id)
         if steered is False:
@@ -6032,10 +6037,17 @@ class Daemon:
         return "queued"
 
     async def _send_after_own_turn(
-        self, live: LiveSession, row: Any, text: str, origin: dict[str, str]
+        self,
+        live: LiveSession,
+        row: Any,
+        text: str,
+        origin: dict[str, str],
+        previous: asyncio.Future[None] | None,
     ) -> None:
         try:
             await live.own_turn_over.wait()
+            if previous is not None:
+                await asyncio.wait([previous])
         finally:
             live.held_prompts -= 1
         if self.live.get(live.session_id) is not live or live.agent is None:

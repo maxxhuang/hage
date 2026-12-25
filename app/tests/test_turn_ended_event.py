@@ -1065,7 +1065,7 @@ async def test_a_prompt_sent_while_a_fire_runs_waits_for_the_fire_to_end(paths, 
     """OpenCode tells no fire over ACP, so hage sees the session idle, and OpenCode folds a
     prompt or a steer into the running fire (#1163). The prompt waits for the fire's end, as
     for any turn the agent started by itself, so the journal keeps the store's order."""
-    entries, replies, prompts_during, steers = [], [], [], []
+    entries, replies, prompts_during, steers, flags = [], [], [], [], []
 
     async def steer(text):
         steers.append(text)
@@ -1079,6 +1079,7 @@ async def test_a_prompt_sent_while_a_fire_runs_waits_for_the_fire_to_end(paths, 
         write(store, fire("again", "msg_aut_2"), chunk("working"))
         replies.append(await _prompt_from(how.removesuffix("-steering"), paths, d, sid, "next"))
         prompts_during.append(list(agent.prompts))
+        flags.append(d._turn_flags(d.store.get(sid)))
         write(store, chunk("again done"), ends())
         if how != "extension":
             await until(lambda: agent.prompts == ["go", "next"], "the held prompt")
@@ -1091,6 +1092,7 @@ async def test_a_prompt_sent_while_a_fire_runs_waits_for_the_fire_to_end(paths, 
         paths, tmp_path, StoreBacked(None), then=prompt_while_the_fire_runs
     )
     assert (prompts_during, steers) == ([["go"]], [])
+    assert flags == [{"turn": "running", "duringTurn": "queue", "ownTurn": True}]
     starts = [e for e in entries if e["update"].get("sessionUpdate") == "turn_started"]
     if how != "extension":
         assert replies[0]["sent"] == "queued"
@@ -1100,6 +1102,48 @@ async def test_a_prompt_sent_while_a_fire_runs_waits_for_the_fire_to_end(paths, 
     else:
         assert replies[0]["refused"] == "busy"
         assert [s["update"]["prompt"] for s in starts] == ["go", "tick", "again"]
+
+
+class GateAfterHold(StoreBacked):
+    """Reads after `gate_when()` turns true wait on `release`, once."""
+
+    def __init__(self, store) -> None:
+        super().__init__(store)
+        self.gate_when = lambda: False
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def read_session(self, path, cursor, budget=None):
+        if not self.entered.is_set() and self.gate_when():
+            self.entered.set()
+            self.release.wait(10)
+        return super().read_session(path, cursor, budget)
+
+
+@pytest.mark.parametrize("slow_scan", [True, False])
+async def test_two_prompts_held_by_a_fire_keep_their_order(paths, tmp_path, slow_scan):
+    adapter = GateAfterHold(None)
+    order = []
+
+    async def two_prompts(d, sid, store):
+        await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
+        agent = d.live[sid].agent
+        write(store, fire("again", "msg_aut_2"), chunk("working"))
+        a = await call(paths, "session.prompt", {"sessionId": sid, "text": "A", "wait": False})
+        b = await call(paths, "session.prompt", {"sessionId": sid, "text": "B", "wait": False})
+        assert (a["sent"], b["sent"]) == ("queued", "queued")
+        live = d.live[sid]
+        if slow_scan:
+            adapter.gate_when = lambda: live.own_turn is None
+        write(store, chunk("again done"), ends())
+        if slow_scan:
+            assert await asyncio.to_thread(adapter.entered.wait, 10)
+            await asyncio.sleep(1.0)
+            adapter.release.set()
+        await until(lambda: len(agent.prompts) >= 3, "both held prompts")
+        order.extend(agent.prompts)
+
+    await _fired_after_a_driven_turn(paths, tmp_path, adapter, then=two_prompts)
+    assert order == ["go", "A", "B"]
 
 
 class FiresOnResume(StoreBacked):

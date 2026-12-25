@@ -4090,13 +4090,15 @@ the prompt as a `▶ (scheduled)` line. The page's conversation reads the same s
 (read in the code; the card was closed in the measured run). Before a prompt or an agent message
 starts a turn, hage reads the store and writes each fire that ended before it. Thus the fire
 shows before that turn (#1157). A fire that starts while a turn runs shows after that turn ends.
-A fire that still runs when you send a prompt is a turn the agent started by itself: OpenCode would
-fold the prompt into the fire, and the fire would get no reply of its own (measured on 2.6.6,
-#1163). So the prompt waits until hage reads the fire's end in the store (`queued`), and then
-starts its turn after the fire. An agent message sent only to an idle session is refused (`busy`).
-hage holds such a prompt in the daemon only: a daemon stop drops it (read in the code). A fire left
-open by an earlier OpenCode process holds no prompt. Two fires show in their store order. hage writes a fire to the journal only while the daemon runs and the session
-stays live. A fire not yet written at a
+A fire that still runs when you send a prompt is a turn the agent started by
+itself: OpenCode would fold the prompt into the fire, and the fire would get no reply of its own
+(measured on 2.6.6, #1163). So the prompt waits until hage reads the fire's end in the store
+(`queued`), and then starts its turn after the fire. Prompts held this way start in the order you
+sent them. An agent message sent only to an idle session is refused (`busy`). Interrupt is refused
+during the wait: a cancel does not stop a fire (measured). hage holds such a prompt in the daemon
+only: a session stop or a daemon stop drops it. A fire left open by an earlier OpenCode process
+holds no prompt. Two fires show in their store order. hage writes a fire to the journal only
+while the daemon runs and the session stays live. A fire not yet written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity
 panel and the Schedules row. The Schedules row lists the fire and links its turn. A paused
 automation reads `paused`, with no next fire. It can be cancelled in a live session. A pause
