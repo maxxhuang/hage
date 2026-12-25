@@ -555,6 +555,45 @@ def test_a_read_only_verb_may_name_a_foreign_session_and_a_drive_verb_may_not(tm
     assert found.returncode == code, found.stderr
 
 
+def test_cli_read_allowed_for_foreign_session_whose_store_is_in_the_instance_home(
+    tmp_path, instance_home
+) -> None:
+    row = _row("s_store", None, transcript=f"{instance_home}/opencode.db/ses_store")
+    result = _guard_cli(
+        tmp_path, {"sessions": [row]}, {"asks": []}, "read", "s_store", home=instance_home
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_cli_read_refused_for_foreign_session_whose_store_is_another_home(
+    tmp_path, instance_home
+) -> None:
+    row = _row("s_real", None, transcript=f"{tmp_path / 'real-home'}/opencode.db/ses_real")
+    result = _guard_cli(
+        tmp_path, {"sessions": [row]}, {"asks": []}, "read", "s_real", home=instance_home
+    )
+    assert result.returncode == 3
+    assert "a session this instance did not create" in result.stderr
+
+
+def test_cli_drive_verb_refused_for_foreign_session_whose_store_is_in_the_instance_home(
+    tmp_path, instance_home
+) -> None:
+    row = _row("s_store", None, transcript=f"{instance_home}/opencode.db/ses_store")
+    result = _guard_cli(
+        tmp_path, {"sessions": [row]}, {"asks": []}, "prompt", "s_store", home=instance_home
+    )
+    assert result.returncode == 3
+
+
+def test_rpc_read_allowed_for_foreign_session_whose_store_is_in_the_instance_home(
+    tmp_path, instance_home
+) -> None:
+    sessions = [_row("s_store", None, transcript=f"{instance_home}/opencode.db/ses_store")]
+    found = _guard_rpc(tmp_path, sessions, "session.read", {"sessionId": "s_store"}, instance_home)
+    assert found.returncode == 0, found.stderr
+
+
 def _guard_processes(root: Path, **env: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-I", str(GUARD), "processes"],
@@ -1235,6 +1274,46 @@ def test_down_runs_the_process_check_and_still_stops_and_cleans(tmp_path) -> Non
     assert web_ended
     assert not root.exists()
     assert (evidence / "logs" / "live-daemon.txt").exists()
+
+
+def test_down_names_a_left_over_process_without_its_environment(tmp_path) -> None:
+    root = tmp_path / "hv"
+    (root / "home").mkdir(parents=True)
+    (root / "h").mkdir()
+    left = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(root / "home"),
+            "HAGE_HOME": str(root / "h"),
+            "VH_TEST_SECRET": "leaked-secret-value",
+        },
+    )
+    (root / "instance.env").write_text(
+        f"REPO={quote(str(REPO))}\n"
+        f"HAGE_HOME_DIR={quote(str(root / 'h'))}\n"
+        f"EVIDENCE={quote(str(tmp_path / 'evidence'))}\n"
+        "WEB_PID=\n"
+        "DAEMON_PID=\n"
+    )
+    try:
+        result = subprocess.run(
+            [str(VH), "down"],
+            cwd=REPO,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "HV_ROOT": str(root)},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    finally:
+        _stop(left)
+    assert result.returncode != 0
+    assert "still running" in result.stderr
+    listed = [
+        line for line in result.stderr.splitlines() if line.strip().startswith(f"{left.pid} ")
+    ]
+    assert listed and listed[0].endswith("time.sleep(60)"), result.stderr
+    assert "leaked-secret-value" not in result.stderr + result.stdout
 
 
 def test_free_port_never_gives_the_default_service_port(tmp_path) -> None:

@@ -374,6 +374,8 @@ class OpencodeAdapter(AgentAdapter):
         path = row.get("transcript")
         if path and split_member(path)[0] == str(self.home.store):
             return None
+        if not path and row.get("origin") == "created":
+            return None
         return ["opencode", "-s", row["agentSessionId"]]
 
     def pane_start(
@@ -631,7 +633,7 @@ class OpencodeAdapter(AgentAdapter):
             session.learn(reply, new=how == "create")
             await self._state_the_settings(session, launch, reply)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -712,7 +714,10 @@ class OpencodeAdapter(AgentAdapter):
             self._where[agent_session_id] = own
             return own
         user = self.store
-        return user if user and os.path.isfile(user) else None
+        if user and os.path.isfile(user) and holds_session(user, agent_session_id):
+            self._where[agent_session_id] = user
+            return user
+        return None
 
     def read_path_for(self, agent_session_id: str) -> str | None:
         path = self._store_of(agent_session_id)
@@ -780,6 +785,13 @@ class OpencodeAdapter(AgentAdapter):
     def member_written_at(self, path: str) -> float | None:
         row = self._quietly(path, lambda store, session_id, _: store.session(session_id))
         return None if row is None else row.activity_ms / 1000
+
+    def member_busy(self, path: str) -> bool:
+        def busy(store: Store, session_id: str, _: Any) -> bool:
+            top = store.top_level_session(session_id)
+            return top is not None and any(r.id == top.id for r in store.busy_sessions())
+
+        return bool(self._quietly(path, busy))
 
     def enumerate_sessions(self, since: float | None) -> Iterable[Discovered]:
         return self._listed(None if since is None else int(since * 1000), SESSION_LIMIT)

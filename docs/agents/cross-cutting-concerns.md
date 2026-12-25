@@ -695,11 +695,14 @@ do). Some concerns have their own checklist or map; the action then points to it
   cache or an index that keys a session on a member path uses `change_key`: the store's inode
   and the session's own `lastActivityAt`, so a write to another session of the store changes no
   key. A key on the store's stat makes every session of the store stale at each write. The On
-  disk "writer" check stats the store file on purpose: a write by another session of the store
-  reads as "being written", which is safe, until hage has a fresh per-session written time. A
-  read's `activity_at` is the same value as the listing's activity, so `lastActivityAt` does not
-  flip between reads and sweeps (#1067). The check for a conversation written after a daemon stop
-  (`Daemon._written_after_stop`) asks `AgentAdapter.member_written_at` for a member path, the
+  disk "writer" check asks `hage.transcripts.written` (`Daemon._written_of`) for the session's
+  own written time (`member_written_at` for a member path, else the file's and its WAL's mtime),
+  and refuses a busy session (`member_busy`: an OpenCode turn that runs, a tool call of minutes
+  moves no activity). A read's `activity_at` is the same value as the listing's activity, so
+  `lastActivityAt` does not flip between reads and sweeps (#1067). A hook's stamp of a member
+  (`_session_for_hook`: hold, ask, observe) is newer than the store until it writes, so a sweep
+  keeps the newer of the two (`Daemon._adopt`). The check for a conversation written after a daemon
+  stop (`Daemon._written_after_stop`) asks `AgentAdapter.member_written_at` for a member path, the
   session's own last write (#1013).
 - **Enforced by**: `app/tests/test_cursor_adapter.py`, `app/tests/test_member_read_path.py`,
   `app/tests/test_opencode_adapter.py`, `app/tests/test_opencode_activity.py`,

@@ -25,7 +25,9 @@ from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
+import ask_lifecycle_home as lifecycle_home
 import pytest
 from conftest import call
 
@@ -42,6 +44,19 @@ SHUTDOWN_LIMIT = 10.0
 QUOTA = re.compile(
     r"^.*(usage limit|rate limit|quota|credit balance).*$", re.IGNORECASE | re.MULTILINE
 )
+# An agent whose sign-in is absent or expired: the test is NOT RUN, naming the line and the fix.
+SIGN_IN_REFUSED = re.compile(
+    r"^.*(Please run /login|Invalid API key|Not logged in|authentication_error"
+    r"|Failed to authenticate|OAuth token has expired).*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+SIGN_IN_HINT = "Run `just ask-lifecycle-home` for the sign-in steps."
+
+
+def sign_in_refused(screen: str) -> str | None:
+    found = SIGN_IN_REFUSED.search(screen)
+    return found.group(0).strip() if found else None
+
 
 # (agent, surface) → the driver that runs it. An adapter that declares a surface with no
 # entry here fails `test_ask_surfaces.py` in the default run.
@@ -192,9 +207,13 @@ class Tmux:
         )
 
     def skip_on_quota(self) -> None:
-        found = QUOTA.search(self.screen())
+        screen = self.screen()
+        found = QUOTA.search(screen)
         if found:
             pytest.skip(f"the agent's model refused: {found.group(0).strip()}")
+        refused = sign_in_refused(screen)
+        if refused:
+            pytest.skip(f"the agent's sign-in is absent or expired: {refused}. {SIGN_IN_HINT}")
 
     def stop(self) -> None:
         self.track()
@@ -326,7 +345,9 @@ def results_path() -> Path:
     return Path(__file__).resolve().parents[2] / "docs" / "testing" / "results" / f"run-{stamp}.md"
 
 
-def write_results(path: Path, rows: list[dict[str, Any]], versions: dict[str, str]) -> None:
+def write_results(
+    path: Path, rows: list[dict[str, Any]], versions: dict[str, str], isolation: str = ""
+) -> None:
     lines = [
         "# Ask-lifecycle run",
         "",
@@ -334,6 +355,10 @@ def write_results(path: Path, rows: list[dict[str, Any]], versions: dict[str, st
         + ", ".join(f"{k} {v}" for k, v in sorted(versions.items()))
         + ".",
         "Written by `pytest -m ask_lifecycle` (`tests/ask_lifecycle.py`). T = 5 s.",
+    ]
+    if isolation:
+        lines.append(isolation + ".")
+    lines += [
         "",
         "| Test | Verdict | Delay | Ask | Notes |",
         "|---|---|---|---|---|",
@@ -381,14 +406,66 @@ def agent_versions() -> dict[str, str]:
 # -- the live daemon --------------------------------------------------------------
 
 
-# The work folders this run made. The live daemon adopts the test sessions of the agents not in
-# ISOLATED_AGENTS as foreign rows (they write to the real ~/.claude, ~/.omp, ~/.pi); those rows
-# are forgotten.
+# The work folders this run made. The live daemon adopts the test sessions of the agents that are
+# not isolated as foreign rows (they write to the real ~/.claude, ~/.omp, ~/.pi); those rows are
+# forgotten.
 WORKDIRS: list[Path] = []
 # The agents this run started, from `daemon()`.
 AGENTS_RUN: set[str] = set()
 # The live daemon never adopts these agents' test sessions: their test homes are scratch folders.
 ISOLATED_AGENTS = frozenset({"codex", "opencode"})
+# The agents this run started under the ask-lifecycle home (`agent_home`).
+ISOLATED_RUN: set[str] = set()
+# Why an agent ran on the real home, for an agent that has no sign-in in the home.
+NOT_ISOLATED: dict[str, str] = {}
+AGENT_IN_NAME = re.compile(r"(?:^|_)(" + "|".join(lifecycle_home.AGENTS) + r")(?=_|$)")
+
+
+def isolated_agents() -> frozenset[str]:
+    return ISOLATED_AGENTS | frozenset(ISOLATED_RUN)
+
+
+def agent_of(item: Any) -> str | None:
+    """The agent a lifecycle test runs: its `name` parameter, else the agent named in its name."""
+    params = getattr(getattr(item, "callspec", None), "params", {})
+    if params.get("name") in lifecycle_home.AGENTS:
+        return params["name"]
+    found = AGENT_IN_NAME.search(item.name)
+    return found.group(1) if found else None
+
+
+@contextlib.contextmanager
+def agent_home(agent: str | None) -> Iterator[bool]:
+    """Run the block with `agent` under the ask-lifecycle home when its sign-in is marked there.
+    Otherwise the block runs on the real home, and the reason is kept for the results file."""
+    if agent not in lifecycle_home.AGENTS:
+        yield False
+        return
+    home = lifecycle_home.home_root()
+    if not lifecycle_home.signed_in(agent, home):
+        NOT_ISOLATED[agent] = lifecycle_home.not_isolated_reason(agent, home)
+        yield False
+        return
+    env, unset = lifecycle_home.agent_env(agent, home)
+    with mock.patch.dict(os.environ):
+        for name in unset:
+            os.environ.pop(name, None)
+        os.environ.update(env)
+        ISOLATED_RUN.add(agent)
+        yield True
+
+
+def isolation_summary() -> str:
+    """One line for the terminal and the results file: which agents ran isolated, which did not."""
+    parts = []
+    if ISOLATED_RUN:
+        parts.append(f"isolated in {lifecycle_home.home_root()}: {', '.join(sorted(ISOLATED_RUN))}")
+    for agent in sorted(NOT_ISOLATED):
+        if agent not in ISOLATED_RUN:
+            parts.append(
+                f"not isolated: {agent} ({NOT_ISOLATED[agent]}; run just ask-lifecycle-home)"
+            )
+    return "ask-lifecycle home: " + "; ".join(parts) if parts else ""
 
 
 async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
@@ -397,7 +474,7 @@ async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
     forgotten = []
     for r in rows:
         cwd = r.get("cwd") or ""
-        if r.get("agent") not in ISOLATED_AGENTS and any(cwd.startswith(p) for p in prefixes):
+        if r.get("agent") not in isolated_agents() and any(cwd.startswith(p) for p in prefixes):
             await client.call("session.forget", {"sessionId": r["sessionId"]})
             forgotten.append(r["sessionId"])
     return forgotten
@@ -406,7 +483,7 @@ async def forget_test_rows(client: Any, roots: list[Path]) -> list[str]:
 async def forget_in_live_daemon() -> list[str]:
     """`session.forget` is undone by `session.unforget`; nothing else is touched."""
     live = Paths(default_home())
-    if not live.socket.exists() or not WORKDIRS or not AGENTS_RUN - ISOLATED_AGENTS:
+    if not live.socket.exists() or not WORKDIRS or not AGENTS_RUN - isolated_agents():
         return []
     from hage.cli import Client
 

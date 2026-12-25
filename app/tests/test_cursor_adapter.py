@@ -1044,6 +1044,17 @@ def test_resume_argv_needs_a_conversation_on_disk(adapter, roots):
     assert adapter.resume_argv({"agentSessionId": CHAT}) == ["cursor-agent", f"--resume={CHAT}"]
 
 
+def test_resume_argv_reads_the_transcript_a_row_carries(adapter, roots, tmp_path, monkeypatch):
+    transcript = tmp_path / "chat.jsonl"
+    transcript.write_text("{}")
+    monkeypatch.setattr(adapter, "_acp_store", lambda chat: None)
+    looked_up: list[str] = []
+    monkeypatch.setattr(adapter, "_conversation", lambda chat: looked_up.append(chat))
+    row = {"agentSessionId": CHAT, "transcript": str(transcript)}
+    assert adapter.resume_argv(row) == ["cursor-agent", f"--resume={CHAT}"]
+    assert looked_up == []
+
+
 def test_the_store_check_is_ok_for_a_readable_store_and_broken_for_one_it_cannot_read(
     adapter, roots
 ):

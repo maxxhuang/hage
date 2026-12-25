@@ -72,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 136
+API_LEVEL = 137
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -118,6 +118,9 @@ CHANGE_KEY_LEVEL = 131
 # From this level `hage.agent_api` exports the process helpers: `Proc`, `ProcessKey`,
 # `process_table`, `descendants_of`, `end_processes` and the process record readers (concern 43).
 PROCESS_HELPERS_LEVEL = 132
+# From this level `hage.transcripts.written` gives a read path's last write and whether a turn
+# runs in it now: the writer check of a session in a store the other sessions share (concern 34).
+WRITTEN_LEVEL = 137
 # A prompt that counts as the human's (`hage.sessions.prompt(origin=)`, API level 41): a
 # prepared reply is the human's own turn; an act under an acting rule is sent for the human.
 Origin = Literal["prepared reply", "acting rule"]
@@ -958,6 +961,12 @@ class _Transcripts:
     ) -> dict[str, Any]:
         """Updates since `cursor` (opaque; from the last read). `reset`: read from the start."""
         return self._b.transcript(session_id, cursor, budget, tail=False)
+
+    def written(self, agent: str, path: str) -> dict[str, Any]:
+        """When the session at a read path last wrote (`writtenAt`, seconds; None when its
+        store has no row for it), and whether a turn runs in it now (`busy`). A member path
+        gives the session's own time, not the store's (API level 137). Plain handler only."""
+        return self._b.written(agent, path)
 
     def records(self, session_id: str) -> dict[str, Any]:
         """The whole file in the agent's own format: `{agent, records}`, each record as

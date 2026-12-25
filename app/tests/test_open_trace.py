@@ -431,13 +431,15 @@ def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
         "XDG_STATE_HOME": str(tmp_path / "state"),
         "HAGE_TRACE_DIR": str(directory),
         "HAGE_TRACE_OPEN": "0123456789ab",
+        # A loaded machine can take more than the script's default 30 s for one wait.
+        "TOAD_CARDS_WAIT": "120",
     }
     out = subprocess.run(
         [toads_python(), str(HERE / "toad_cards.py"), "replay", str(fixture), str(work)],
         env=env,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
     assert out.returncode == 0, out.stderr[-3000:]
     lines = [
@@ -445,7 +447,7 @@ def test_a_real_toad_marks_its_paints_and_its_ready(tmp_path):
     ]
     at = {x["mark"]: x["at"] for x in lines}
     # The replay script types a prompt once the replay is drawn.
-    assert set(at) == {*APP, "keyTaken"}
+    assert set(at) == {*APP, "keyTaken"}, out.stdout[-1000:]
     assert at["appStart"] <= at["appImports"] <= at["appPaint"] <= at["firstPainted"]
     assert at["firstPainted"] <= at["told"] <= at["lastPainted"]
     assert at["told"] <= at["keyTaken"]

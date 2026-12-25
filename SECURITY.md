@@ -209,9 +209,10 @@ access. The points below say what hage protects, and what it stores, opens and r
   `<hage home>/opencode/processes.json`, each by pid and start time as `ps` showed them. After the
   acp exits, hage ends those that still run, by SIGTERM, then SIGKILL after 2 s, each only while
   its pid, start time and command still match. The daemon's 30 s sweep, and a later daemon, end
-  what a dead acp left. The file holds pids, start times and command lines; no session text. A
-  `ps` read that fails ends nothing and drops nothing from the file. hage never signals a process
-  group.
+  what a dead acp left. The file holds pids, start times and command lines, and a command line can
+  hold text the model wrote. A process that started after the file was last written is in no
+  record: if the acp dies before the next sweep, hage does not end that process. A `ps` read that
+  fails ends nothing and drops nothing from the file. hage never signals a process group.
 - **OpenCode plugin.** `hage hook install --agent opencode` writes one TypeScript file, `hage.ts`
   (`hage-<8 hex>.ts` for another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else
   `~/.config/opencode/plugins`; `HAGE_OPENCODE_PLUGINS` names another folder). It touches no other

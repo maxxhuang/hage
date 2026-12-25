@@ -287,9 +287,10 @@ cmd_down() {
   for pid in "$WEB_PID" "$DAEMON_PID" "$lock"; do stop_own "$pid"; done
   local holders; holders=$(lsof -t "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)
   [[ -z "$holders" ]] || die "pid(s) $holders still hold $HAGE_HOME_DIR/daemon.lock; inspect them, do not kill by name"
-  local left; left=$(ps eww -A -o pid=,command= | grep -F "HAGE_HOME=$HAGE_HOME_DIR " | grep -v grep || true)
+  # `ps eww` shows each environment: match on it, print only pid and argv.
+  local left; left=$(ps eww -A -o pid=,command= | grep -F "HAGE_HOME=$HAGE_HOME_DIR " | grep -v grep | awk '{print $1}' | paste -sd , - || true)
   [[ -z "$left" ]] || die "processes of this instance are still running; stop each by its exact pid after you read it:
-$left"
+$(ps -ww -o pid=,command= -p "$left")"
   mkdir -p "$EVIDENCE/logs"
   cp "$HAGE_HOME_DIR/daemon.log" "$HV_ROOT"/{daemon,web}.out "$EVIDENCE/logs/" 2>/dev/null || true
   cp "$HV_ROOT"/fake-*.jsonl "$EVIDENCE/logs/" 2>/dev/null || true

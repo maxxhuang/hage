@@ -160,6 +160,8 @@ class Core(Protocol):
         self, agent: str, agent_session_id: str, cursor: dict[str, Any] | None, budget: int
     ) -> dict[str, Any]: ...
 
+    async def written(self, agent: str, path: str) -> dict[str, Any]: ...
+
     async def resume(
         self,
         session_id: str,
@@ -969,6 +971,10 @@ class Backend:
         return self.host.on_core_async(
             lambda core: core.disk_read(agent, agent_session_id, cursor, budget)
         )
+
+    def written(self, agent: str, path: str) -> dict[str, Any]:
+        self._blocking("transcripts.written")
+        return self.host.on_core_async(lambda core: core.written(agent, path))
 
     def fold_name(self, text: str, session_id: str | None) -> str | None:
         self._serving()

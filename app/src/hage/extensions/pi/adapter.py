@@ -714,7 +714,7 @@ class PiAdapter(AgentAdapter):
             )
             await _state_the_config(session, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -766,7 +766,7 @@ class PiAdapter(AgentAdapter):
             )
             await _state_the_config(session, config)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 

@@ -9,7 +9,7 @@ tool result it answers `done: <output head>`; `PLAN:` answers a `todowrite` call
 `return await tools.automation.<verb>(...)` (hage's cancel prompt, with or without backticks) answers one
 `execute` call with it; `SUB:` answers a `subagent` call (agent `general`, prompt `CHILD: ...`), then a `shell` call with
 `background: true` (`sleep 30; echo parent-bg`), then the text `sub done`. A `CHILD:` request (the
-subagent's turn) answers a background `shell` (`sleep 8; echo child-bg`), a `skill` call (`probe-skill`), three foreground `shell`
+subagent's turn) answers a background `shell` (`sleep 20; echo child-bg`), a `skill` call (`probe-skill`), three foreground `shell`
 calls (`sleep 6; echo child-fg<n>`: the child works 18 s while the parent is silent), a nested
 `subagent` call (`CHILD2: ...`) when the tool is offered, then the text `child done`. `CHILD2:`
 answers the text `grandchild done`. Any other request gets the text `ok`. Each log line lists, in
@@ -85,7 +85,7 @@ def sub_step(msgs, body):
         return ("text", "grandchild done")
     if "CHILD:" in said:
         steps = [
-            ("tool", "shell", {"command": "sleep 8; echo child-bg", "description": "child background", "background": True}),
+            ("tool", "shell", {"command": "sleep 20; echo child-bg", "description": "child background", "background": True}),
             ("tool", "skill", {"id": "probe-skill"}),
             *[
                 ("tool", "shell", {"command": f"sleep 6; echo child-fg{n}", "description": f"child foreground {n}"})
