@@ -295,13 +295,15 @@ class Runners:
         live = _Live(rid, "command", self._clock(), command.timeout, command=command)
         self._add(live)
         self._store.update_run(rid, outputPath=str(output))
+        with self._lock:
+            self._commands.add(command)
         try:
             command.start()
         except Exception:
             self._drop(rid)
+            with self._lock:
+                self._commands.discard(command)
             raise
-        with self._lock:
-            self._commands.add(command)
 
     def _outputs(self) -> Path:
         return self._output_dir or Path(self._hage.home) / "scheduler" / "output"
