@@ -835,9 +835,10 @@ A cursor-agent session that hage stops ends the `worker-server` that its `cursor
 started for its folder, and the language server that the worker started. A worker that another
 cursor-agent in the same folder still uses is left running, and ends when the last of them stops.
 A driven session whose `cursor-agent acp` dies without a stop (a crash, a kill) leaves its worker
-running. The daemon ends it within 30 seconds once no cursor-agent in its folder is left, and a
-daemon that starts after the crash does the same. On Linux the folder is read from `/proc`, and
-Linux is not measured for this.
+running. The daemon ends the recorded workers within 30 seconds once no cursor-agent in its folder
+is left, and a daemon that starts after the crash does the same. A worker that the acp started
+after the last record (written at each 30-second sweep) is in no record, so hage does not end it.
+On Linux the folder is read from `/proc`, and Linux is not measured for this.
 
 An opencode session that hage stops first cancels a running turn and waits up to 10 seconds
 for its end, so the store row is left idle. Then it ends the processes that the session's
@@ -2073,6 +2074,9 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   a session in the last inventory, read without adopting it: `messages` in the feed's shape with
   no turn number, `path`, `cwd`, `cursor`, `reset` and `truncated`; read on from `cursor` while
   `truncated`; a plain handler only),
+  `hage.transcripts.written(agent, path)` (level 137: `writtenAt`, when the session at that read
+  path last wrote, its own time for a member path, None when its store has no row for it; `busy`,
+  whether a turn runs in it now; a plain handler only),
   `hage.model` (`None` when model summaries are off, or when this copy was reloaded or
   switched off: long work checks it and stops; `complete(system, user, model=None)`, where
   `model` names a model for this call, level 45), `hage.state` (`get`, `put`, `delete`,
@@ -2692,8 +2696,9 @@ daemon halves changed, the page does not reload.
   s; only a writer killed while the daemon was down stays unknown. Without the plugin, while any
   server holds the store, every busy row reads live, also one whose own private server was killed;
   only the next service start continues such a turn. `hage web` offers `opencode -s <id>` to
-  reopen a session (Focus, Open in Herdr). That command has no `--standalone`, so it opens the
-  session in the user's shared service. hage itself also creates, prompts, cancels, resumes and
+  reopen a session (Focus, Open in Herdr); a session hage created whose row has no transcript path
+  gets no such command. That command has no `--standalone`, so it opens the session in the user's
+  shared service. hage itself also creates, prompts, cancels, resumes and
   forks its own opencode sessions, each in its own `opencode acp` process (`HAGE_OPENCODE`). Such
   a process runs in hage's own OpenCode folders, `<hage home>/opencode/{data,config,state,cache}`
   (its four XDG folders), with every `OPENCODE_*` variable of the daemon removed, so its store,

@@ -1025,6 +1025,16 @@ def _descendants(root: int, parents: dict[int, int | None]) -> set[int]:
     return found
 
 
+def _written_at(adapter: AgentAdapter, path: str) -> float | None:
+    """When the session at a read path last wrote: the session's own time for a member path,
+    else the newer of the file and its WAL. Raises OSError when the file is gone."""
+    st, wal = stat_with_wal(path)
+    mtime = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
+    if adapter.member_written_at is not None and store_file(path) != path:
+        return adapter.member_written_at(path)
+    return mtime
+
+
 def _written_of(adapter: AgentAdapter, path: str) -> dict[str, Any]:
     """When the session at a read path last wrote (None: its store has no row for it), and
     whether a turn runs in it now."""
@@ -1032,13 +1042,9 @@ def _written_of(adapter: AgentAdapter, path: str) -> dict[str, Any]:
         busy = adapter.member_busy is not None and adapter.member_busy(path)
         return {"writtenAt": adapter.member_written_at(path), "busy": busy}
     try:
-        st, wal = stat_with_wal(path)
+        return {"writtenAt": _written_at(adapter, path), "busy": False}
     except OSError:
         return {"writtenAt": None, "busy": False}
-    return {
-        "writtenAt": st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime),
-        "busy": False,
-    }
 
 
 def _writes(adapter: AgentAdapter, handle: Any, agent_session_id: str) -> Discovered | None:
@@ -2022,10 +2028,7 @@ class Daemon:
                 path = self._read_path(row) if adapter is not None else None
                 if not path:
                     continue
-                st, wal = stat_with_wal(path)
-                mtime: float | None = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
-                if adapter.member_written_at is not None and store_file(path) != path:
-                    mtime = adapter.member_written_at(path)
+                mtime = _written_at(adapter, path)
                 linger = adapter.resume_linger
             except OSError:
                 continue
@@ -5963,12 +5966,13 @@ class Daemon:
             asyncio.ensure_future(self._send_after_own_turn(live, row, text, origin))
             return "queued"
         await self._fresh_size(live.session_id)
+        behind_turn = steered is False and live.in_turn
         if steered is False:
             # The agent runs no turn: an unprompted one still open missed its end.
             self._end_unprompted_turn(live, outcome="unknown")
         if steered is False or not live.in_turn:
             self._start_turn(live, text, origin)
-            return "started"
+            return "queued" if behind_turn and adapter.send_during_turn == "queue" else "started"
         if adapter.send_during_turn == "interrupt":
             running = list(live.turns)
             self.asks.cancel_session(

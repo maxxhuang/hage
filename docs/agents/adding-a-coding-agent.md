@@ -362,6 +362,9 @@ that explains the member.
   agent's `$/cancel_request` (`permission_withdrawn`), which end open asks (#63). A control
   surface without ACP (agy) sends `session_exit` itself, and its `prompt` returns or raises
   when the turn ends.
+- An `_open` (create, resume, fork) closes its `AsyncExitStack` on `BaseException`, not only
+  `Exception`, and re-raises. A cancelled open then ends its process
+  (`test_cursor_session.py::test_a_cancelled_open_ends_the_process_it_started`, #1086).
 - `has_conversation(agent_session_id, transcript_path)` (#407): whether the agent has a
   conversation on disk that a resume can load. Measure when the file appears (at create, the
   first prompt or the first reply) and what a resume does before then: claude-agent-acp says
