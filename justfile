@@ -60,6 +60,10 @@ release version:
 ask-accuracy *args:
     uv run --directory app python ../scripts/session-ask-accuracy.py "$@"
 
+# Prepare the ask-lifecycle scratch home and print the one-time sign-in steps (app/tests/REAL_AGENTS.md).
+ask-lifecycle-home *args:
+    python3 app/tests/ask_lifecycle_home.py "$@"
+
 # Rewrite app/src/hage/toad_themes.json from the Toad that hage pins (`hage.toad.PACKAGE`).
 toad-themes:
     uvx --from "$(uv run --directory app python -c 'from hage.toad import PACKAGE; print(PACKAGE)')" python scripts/toad-themes.py

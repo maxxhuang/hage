@@ -5,13 +5,18 @@ Unit checks of the live-daemon forget step. No agent runs and no socket is opene
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import ask_lifecycle
+import ask_lifecycle_home as lifecycle_home
+import pytest
+import test_ask_lifecycle
 from ask_lifecycle import forget_test_rows
 from conftest import short_root
 
 from hage.cli import Client
+from hage.paths import Paths
 
 
 class FakeClient:
@@ -97,3 +102,146 @@ async def test_the_live_daemon_is_connected_when_a_non_isolated_agent_ran(
 
     assert await ask_lifecycle.forget_in_live_daemon() == []
     assert len(spy.paths) == 1
+
+
+@pytest.fixture
+def scratch_home(tmp_path: Path, monkeypatch) -> Path:
+    """The ask-lifecycle home for this test, and a fake real home that the agents must not see."""
+    home = tmp_path / "scratch"
+    lifecycle_home.prepare(home)
+    real = tmp_path / "real-home"
+    real.mkdir()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv(lifecycle_home.HOME_ENV, str(home))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(real / ".pi" / "agent"))
+    monkeypatch.setattr(ask_lifecycle, "ISOLATED_RUN", set())
+    monkeypatch.setattr(ask_lifecycle, "NOT_ISOLATED", {})
+    return home
+
+
+def sign_in(home: Path, agent: str) -> None:
+    if agent == "pi":
+        (home / ".pi" / "agent").mkdir(parents=True)
+        (home / ".pi" / "agent" / "auth.json").write_text("{}")  # a fake login file
+    lifecycle_home.mark_signed_in(agent, home)
+
+
+def test_an_agent_signed_in_in_the_home_runs_with_that_home_and_is_isolated(
+    scratch_home: Path, monkeypatch
+) -> None:
+    sign_in(scratch_home, "pi")
+    real = Path(os.environ["HOME"])
+
+    with ask_lifecycle.agent_home("pi"):
+        assert os.environ["HOME"] == str(scratch_home)
+        assert "PI_CODING_AGENT_DIR" not in os.environ
+
+    assert os.environ["HOME"] == str(real)
+    assert os.environ["PI_CODING_AGENT_DIR"] == str(real / ".pi" / "agent")
+    assert ask_lifecycle.ISOLATED_RUN == {"pi"}
+
+
+def test_an_agent_with_no_sign_in_runs_on_the_real_home_and_is_reported(scratch_home: Path) -> None:
+    real = os.environ["HOME"]
+
+    with ask_lifecycle.agent_home("omp"):
+        assert os.environ["HOME"] == real
+
+    assert ask_lifecycle.ISOLATED_RUN == set()
+    assert "not isolated: omp (no sign-in in" in ask_lifecycle.isolation_summary()
+
+
+def test_a_missing_home_is_reported_as_missing(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv(lifecycle_home.HOME_ENV, str(tmp_path / "absent"))
+    monkeypatch.setattr(ask_lifecycle, "ISOLATED_RUN", set())
+    monkeypatch.setattr(ask_lifecycle, "NOT_ISOLATED", {})
+
+    with ask_lifecycle.agent_home("claude"):
+        pass
+
+    assert "the home" in ask_lifecycle.isolation_summary()
+    assert "does not exist" in ask_lifecycle.isolation_summary()
+
+
+async def test_the_live_daemon_is_not_connected_when_every_agent_that_ran_is_isolated(
+    scratch_home: Path, tmp_path: Path, monkeypatch
+) -> None:
+    spy = live_daemon_here(tmp_path, monkeypatch, {"claude"})
+    sign_in(scratch_home, "claude")
+
+    with ask_lifecycle.agent_home("claude"):
+        pass
+
+    assert await ask_lifecycle.forget_in_live_daemon() == []
+    assert spy.paths == []
+
+
+def test_a_sign_in_refused_on_the_screen_skips_the_test_with_the_fix(monkeypatch) -> None:
+    tmux = ask_lifecycle.Tmux("refused")
+    monkeypatch.setattr(tmux, "screen", lambda: "Welcome\nPlease run /login · API Error (401)")
+
+    with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
+        tmux.skip_on_quota()
+
+
+def test_an_ordinary_agent_screen_is_not_a_sign_in_refusal() -> None:
+    assert ask_lifecycle.sign_in_refused("Do you want to proceed?\n> 1. Yes") is None
+
+
+async def test_agy_starts_under_the_home_only_when_its_sign_in_is_marked(
+    scratch_home: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """A fake agy records the HOME and token-storage variables it starts with."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "agy"
+    fake.write_text(
+        '#!/bin/sh\nprintf "HOME=%s STORE=%s\\n" "$HOME" '
+        '"$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" > "$FAKE_OUT"\n'
+    )
+    fake.chmod(0o755)
+    out = tmp_path / "out.txt"
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_OUT", str(out))
+    real = os.environ["HOME"]
+    work = tmp_path / "work"
+    work.mkdir()
+    rig = ask_lifecycle.Rig(Paths.resolve(tmp_path / "hage-home", ledger=tmp_path / "ledger"), work)
+
+    async def run_agy() -> str:
+        async with test_ask_lifecycle.agy_run(rig, "hi") as run:
+            await run.done()
+        return out.read_text()
+
+    with ask_lifecycle.agent_home("agy"):
+        assert await run_agy() == "HOME=" + real + " STORE=\n"
+
+    lifecycle_home.mark_signed_in("agy", scratch_home)
+    with ask_lifecycle.agent_home("agy"):
+        assert await run_agy() == f"HOME={scratch_home} STORE=1\n"
+
+
+class FakeItem:
+    def __init__(self, name: str, params: dict | None = None) -> None:
+        self.name = name
+        self.callspec = (
+            type("CallSpec", (), {"params": params or {}})() if params is not None else None
+        )
+
+
+def test_a_lifecycle_test_names_the_agent_it_runs() -> None:
+    assert ask_lifecycle.agent_of(FakeItem("test_S42_H_claude_auto_accept")) == "claude"
+    assert ask_lifecycle.agent_of(FakeItem("test_S28_P_agy_allow")) == "agy"
+    assert ask_lifecycle.agent_of(FakeItem("test_S22_N_pi")) == "pi"
+    assert ask_lifecycle.agent_of(FakeItem("test_S26_O_omp_question")) == "omp"
+
+
+def test_a_parametrized_lifecycle_test_names_the_agent_by_its_name_parameter() -> None:
+    item = FakeItem("test_A_allow[S1-A-pi]", {"name": "pi"})
+
+    assert ask_lifecycle.agent_of(item) == "pi"
+
+
+def test_a_lifecycle_test_with_no_agent_names_none() -> None:
+    assert ask_lifecycle.agent_of(FakeItem("test_A_policy_allows")) is None
+    assert ask_lifecycle.agent_of(FakeItem("test_pistol_cleanup")) is None
