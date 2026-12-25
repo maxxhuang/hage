@@ -11,6 +11,7 @@ CHROME_APP = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 # A session node's face is NODE_W (fleet.js) scaled by 12.5 / 11.
 NODE_W = f"{304 * 12.5 / 11:.2f}"
+NODE_CARD_PX = 371.45
 
 
 def find_chrome() -> str | None:
@@ -52,6 +53,7 @@ document.getElementById('out').textContent = JSON.stringify({
   bare: width('.tgrp[data-group="bare"]'),
   nodeCard: width('.tgrp[data-group="node"] .lcard'),
   bareCard: width('.tgrp[data-group="bare"] .lcard'),
+  bareCards: [...document.querySelectorAll('.tgrp[data-group="bare"] .lcard')].map((el) => el.getBoundingClientRect().width),
 });
 """
 
@@ -103,3 +105,11 @@ def test_swimlanes_group_of_node_less_cards_keeps_a_node_card_width(tmp_path):
         f"a Swimlanes group of only node-less cards is {m['bare']:.1f} px wide, "
         f"a group with a node card is {m['node']:.1f} px (cards {m['bareCard']:.1f} and {m['nodeCard']:.1f} px)"
     )
+    assert abs(m["nodeCard"] - NODE_CARD_PX) <= 2, (
+        f"a node card is {m['nodeCard']:.1f} px wide at 1440x900, expected {NODE_CARD_PX} px"
+    )
+    assert len(m["bareCards"]) == 2
+    for width in m["bareCards"]:
+        assert abs(width - m["nodeCard"]) <= 2, (
+            f"a node-less card is {width:.1f} px wide, a node card is {m['nodeCard']:.1f} px"
+        )

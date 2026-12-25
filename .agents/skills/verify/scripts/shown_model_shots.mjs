@@ -1,5 +1,6 @@
 // The shown model in hage web (#600): the panel header's agent icon label (plain, applying,
-// next turn), the node icon's tooltip, the live popover's head, and a fork's Agent default.
+// next turn), the node icon's tooltip, the live popover's head, and a fork's Default (parent: X)
+// (the full text, "Agent default (parent's model: X)", is the select's hover title).
 // Facts as JSON, shots in <out>.
 // node shown_model_shots.mjs <port> <chrome profile dir> <out dir> <light|dark> <plain id> <applying id> <held id>
 import {launchChrome} from "./chrome.mjs";
