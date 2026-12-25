@@ -1035,7 +1035,7 @@ def _stop_tree(parent: subprocess.Popen, pids: list[int]) -> None:
 OPENCODE = "/opt/opencode-ai/bin/opencode"
 OPENCODE_PROGRAMS = [
     OPENCODE,
-    "/Users/u/Library/Application Support/ai.opencode.desktop/opencode-cli",
+    "/opt/u/Library/Application Support/ai.opencode.desktop/opencode-cli",
 ]
 
 
