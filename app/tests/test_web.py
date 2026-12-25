@@ -958,12 +958,17 @@ async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
     assert "var(--xside-w,0px)" in root.get("--panel-space", ""), (
         "the panel space subtracts the rail, so the list keeps 320 px beside it"
     )
-    assert root.get("--panel-room") == "calc(var(--panel-space) - 320px)", (
+    assert root.get("--panes-list") == "320px" and root.get("--panes-panel") == "320px", (
+        "the list's and the inspector's 320 px are the one place the Three panes room is set"
+    )
+    assert root.get("--panel-room") == "calc(var(--panel-space) - var(--panes-list))", (
         "the panel room is the space less the list's 320 px"
     )
     for name, selector in (("docked", PANES_DOCKED), ("wide", PANES_WIDE)):
         [base, *_] = panes_inspector_blocks(css, selector)
-        assert "max(320px," in base["width"] and "var(--panel-space)" in base["width"], (
+        assert (
+            "max(var(--panes-panel)," in base["width"] and "var(--panel-space)" in base["width"]
+        ), (
             f"the {name} inspector keeps a 320 px floor, and never runs past the sidebar and the rail"
         )
 

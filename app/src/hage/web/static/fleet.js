@@ -863,6 +863,13 @@ function setSide(px) {
   placeSoon();
 }
 const pageRight = () => innerWidth - sideW;
+// The room the page keeps beside its side column: in Three panes the sidebar, the list and the inspector's floor.
+function sideRoom() {
+  const root = document.documentElement;
+  if (root.dataset.layout !== "panes") return 0;
+  const css = getComputedStyle(root);
+  return ["--side", "--panes-list", "--panes-panel"].reduce((sum, name) => sum + (parseFloat(css.getPropertyValue(name)) || 0), 0);
+}
 
 function callout(all, items) {
   const needs = NeedsYou.ofKind(items, "ask");

@@ -2543,6 +2543,24 @@ test("a side column mounts once on the body at boot, sets the page's room for it
   assert.deepEqual(seen, [2, 2]);
 });
 
+test("a side column's ctx gives reserved(): the room core keeps beside it, read again at each update (level 138)", async () => {
+  const seen = [];
+  let room = 916;
+  const {host} = page({rows: [row("a")], modules: {"/ext/a/page.js": mod((hage) => {
+    hage.side({key: "rail", mount: (el, ctx) => {
+      seen.push(ctx.reserved());
+      return {update: (c) => seen.push(c.reserved())};
+    }});
+  })}});
+  host.deps.side = () => {};
+  host.deps.core.sideRoom = () => room;
+  await host.boot();
+  room = 524;
+  host.sweep();
+  assert.deepEqual(seen, [916, 524]);
+  assert.equal(ExtHost.API_LEVEL, 138);
+});
+
 test("only one side column: a second extension's is a fault, and a mount that throws gives no room", async () => {
   const widths = [];
   const {host, body} = page({rows: [row("a"), row("b")], modules: {
