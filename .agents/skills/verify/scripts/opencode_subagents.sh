@@ -179,9 +179,9 @@ say "parent session $SID"
 # it, and then hage's lastActivityAt for the parent, so hage could have seen each write the sample
 # names. The own write is read again after lastActivityAt and left empty when it moved, so a parent
 # write never counts as a silent sample. One line per sample in samples.tsv:
-#   ms  own_write  below_write  lastActivityAt(ms)
+#   ms  own_write  below_write  lastActivityAt(s)
 newest_own() {
-  sql "select max(m) from (select time_updated m from session_v2 where id = '$1' union all select max(time_updated) from session_message where session_id = '$1' union all select max(time_updated) from session_part where session_id = '$1')"
+  sql "select max(m) from (select time_updated m from session_v2 where id = '$1' union all select time_idle from session_v2 where id = '$1' union all select max(time_updated) from session_message where session_id = '$1' union all select max(time_updated) from session_part where session_id = '$1')"
 }
 # Counted as hage's ACTIVITY counts a write (store.py): a row's time_updated or time_idle, or a
 # message's time_created; a part's own update is not one.
