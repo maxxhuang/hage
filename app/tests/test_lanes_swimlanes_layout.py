@@ -171,7 +171,7 @@ def class_names_written(js: str) -> set[str]:
     names = set()
     for line in js.splitlines():
         for key in re.finditer(r"\bclass:", line):
-            value = re.split(r",\s*[\w$]+:", line[key.end():], maxsplit=1)[0]
+            value = re.split(r",\s*[\w$]+:", line[key.end() :], maxsplit=1)[0]
             for quoted, template in re.findall(r'"([^"]*)"|`([^`]*)`', value):
                 names.update(re.sub(r"\$\{[^}]*\}", " ", quoted or template).split())
     return names
