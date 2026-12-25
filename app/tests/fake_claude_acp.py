@@ -28,6 +28,7 @@ Options:
                   sends a `config_option_update`
   --effort-id=ID  the effort option's id (default `effort`; omp `thinking`, pi `thought_level`)
   --env-log=PATH  write its `HAGE_SESSION_ID` and `HAGE_HOME`, as JSON, to PATH at start
+  --steer-refused  answer a steer into a running turn `refused`, not `injected`
   --steering      offer `_session/steering`. The prompt `hold` sends its run's end (the
                   `usage_update` with a cost) and is never answered, as claude-agent-acp 0.89.1
                   holds a prompt while a background subagent runs (#923). A steer into it is
@@ -328,6 +329,8 @@ async def handle(request: dict) -> dict | None:
         session_id = params["sessionId"]
         if session_id not in holding:
             return {"outcome": "idle"}
+        if "steer-refused" in options:
+            return {"outcome": "refused"}
         said = "".join(b.get("text", "") for b in params["prompt"])
         asyncio.get_running_loop().call_soon(steered_cycle, session_id, said)
         return {"outcome": "injected"}

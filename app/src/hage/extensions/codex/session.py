@@ -21,7 +21,7 @@ import os
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from hage.agent_api import (
     Capabilities,
@@ -175,27 +175,27 @@ class CodexSession(SpawnedProcess):
             self.config[key] = value
         self._applied = None
 
-    async def steer(self, text: str) -> bool:
-        """Into the running turn, once codex names it; False when none runs or it gets no id.
-        Raises when the session stops or dies before the id comes."""
+    async def steer(self, text: str) -> Literal["injected", "refused", "idle"]:
+        """Into the running turn, once codex names it. Raises when the session stops or dies
+        before the id comes."""
         self._caps.require("prompt")
         turn = self._running
         if turn is None:
-            return False
+            return "idle"
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(turn.named.wait(), TURN_ID_WAIT)
         if turn.id is None:
             if self._ending or self._dead:
                 raise OperationUnavailable(self._dead or "the session was stopped")
-            return False
+            return "refused"
         try:
             await self._request(
                 "turn/steer",
                 {"threadId": self._id, "expectedTurnId": turn.id, "input": _input(text)},
             )
         except OperationUnavailable:
-            return False
-        return True
+            return "refused"
+        return "injected"
 
     async def cancel(self) -> list[str]:
         """Interrupts the running turn. The prompts queued behind it never ran: they end

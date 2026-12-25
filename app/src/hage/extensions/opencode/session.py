@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from hage.agent_api import (
     AcpClient,
@@ -285,10 +285,10 @@ class OpencodeSession(SpawnedProcess):
             self._current = None
             self._start_next()
 
-    async def steer(self, text: str) -> bool:
+    async def steer(self, text: str) -> Literal["injected", "refused", "idle"]:
         self._caps.require("prompt")
         if self._current is None:
-            return False
+            return "idle"
         try:
             reply = await self._conn.ext_method(
                 STEER_METHOD,
@@ -300,8 +300,11 @@ class OpencodeSession(SpawnedProcess):
             )
         except Exception as exc:
             log.warning("opencode: the steer was refused, the prompt waits its turn: %s", exc)
-            return False
-        return (reply or {}).get("outcome") == "injected"
+            return "refused"
+        outcome = (reply or {}).get("outcome")
+        if outcome == "injected":
+            return "injected"
+        return "idle" if outcome in ("idle", "promptRequired") else "refused"
 
     async def cancel(self) -> list[str]:
         self._caps.require("cancel")

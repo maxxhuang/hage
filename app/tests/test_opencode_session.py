@@ -165,7 +165,7 @@ async def test_prompts_run_one_at_a_time_in_order(rig: Rig) -> None:
     third = asyncio.ensure_future(session.prompt("b"))
     await until(lambda: session.in_turn, "a turn")
     assert rig.prompts() == ["hold"]
-    assert await session.steer("go") is True
+    assert await session.steer("go") == "injected"
     assert await first == "end_turn"
     assert [await second, await third] == ["end_turn", "end_turn"]
     assert rig.prompts() == ["hold", "a", "b"]
@@ -176,7 +176,7 @@ async def test_a_steer_goes_into_the_running_turn(rig: Rig) -> None:
     held = asyncio.ensure_future(session.prompt("hold"))
     await until(lambda: rig.prompts() == ["hold"], "the prompt")
     assert session.can_steer
-    assert await session.steer("turn left") is True
+    assert await session.steer("turn left") == "injected"
     assert await held == "end_turn"
     assert "steered turn left" in rig.said()
     [steering] = rig.sent("_session/steering")
@@ -185,7 +185,7 @@ async def test_a_steer_goes_into_the_running_turn(rig: Rig) -> None:
 
 async def test_a_steer_with_no_turn_sends_nothing(rig: Rig) -> None:
     session = await rig.create(mode="auto")
-    assert await session.steer("hello") is False
+    assert await session.steer("hello") == "idle"
     assert rig.sent("_session/steering") == []
 
 
@@ -246,7 +246,7 @@ async def test_a_stop_still_ends_the_process_after_a_queued_caller_was_cancelled
 async def test_a_queued_text_whose_caller_was_cancelled_is_never_sent(rig: Rig) -> None:
     session = await rig.create(mode="auto")
     held, kept = await prompt_two_and_drop_the_first_caller(session, rig)
-    assert await session.steer("go") is True
+    assert await session.steer("go") == "injected"
     assert await held == "end_turn"
     assert await kept == "end_turn"
     assert rig.prompts() == ["hold", "kept"]
@@ -566,7 +566,7 @@ async def test_a_steer_the_agent_refuses_is_not_sent_and_the_turn_goes_on(openco
     session = await rig.create(mode="auto")
     held = asyncio.ensure_future(session.prompt("hold"))
     await until(lambda: rig.prompts() == ["hold"], "the prompt")
-    assert await session.steer("turn left") is False
+    assert await session.steer("turn left") == "refused"
     assert session.in_turn
     await session.cancel()
     assert await held == "cancelled"

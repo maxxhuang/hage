@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
@@ -403,9 +403,9 @@ class ClaudeSession(SpawnedProcess):
         self._caps.require("cancel")
         await self._conn.cancel(session_id=self._agent_session_id)
 
-    async def steer(self, text: str) -> bool:
-        """Into the running turn; False when no turn runs. A plain `session/prompt` during a
-        turn would queue or fold into it (#145)."""
+    async def steer(self, text: str) -> Literal["injected", "refused", "idle"]:
+        """Into the running turn. A plain `session/prompt` during a turn would queue or fold
+        into it (#145)."""
         self._caps.require("prompt")
         reply = await self._conn.ext_method(
             STEER_METHOD,
@@ -415,7 +415,10 @@ class ClaudeSession(SpawnedProcess):
                 "_meta": {"steering": {"idleBehavior": "promptRequired"}},
             },
         )
-        return (reply or {}).get("outcome") == "injected"
+        outcome = (reply or {}).get("outcome")
+        if outcome == "injected":
+            return "injected"
+        return "idle" if outcome in ("idle", "promptRequired") else "refused"
 
     async def set_mode(self, mode: str) -> None:
         """State the mode. A refusal is surfaced, never swallowed: a session whose
