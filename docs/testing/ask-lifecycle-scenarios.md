@@ -50,6 +50,12 @@ the ask, so S4 and S5 end as `ended-elsewhere` / `dialog`, and an answer in hage
 dialog (`$/cancel_request`). The dialog's end can reach the daemon before the ask opens: the daemon keeps it (`end_may_precede_ask`) and the ask ends as it opens, so S4 and S5 hold in both orders. A question form is an observed ask (S9): hage cannot answer it. The
 row is walked by `.agents/skills/verify/scripts/opencode_plugin.sh`, not by the harness.
 
+**opencode on A, a fire (#1183).** `opencode acp` listens for its server's events only while a
+`session/prompt` is open, so an automation fire's ask never reaches the ACP gate. hage writes its
+plugin into the config home of the servers it drives, and the plugin sends only such asks (S61).
+The row is covered by `app/tests/test_opencode_daemon.py`,
+not by the harness.
+
 ## Scenarios
 
 `T` is the detection bound: **T = 5 s** after the agent's own record of the outcome (transcript
@@ -119,6 +125,7 @@ records the measured delay.
 | S58 | codex `--no-daemon` killed while hage holds the ask | P | within T: `unreachable` / `nobody` / `not-run`, "the codex process that ran the hook exited"; no shim left (the shim leaves when its parent changes; walked, < 4 s) |
 | S59 | codex on its shared daemon: the TUI quits or is killed while hage holds the ask | P | the ask stays `pending` and answerable (the hook lives in the daemon, #385); `codex resume <id>` shows the same request after a no-decision; the ask ends when the daemon exits. Walked 0.164.0 (#384): the hook's parent is the daemon; TUI SIGKILLed while held → still `pending`, Allow in hage web → `answered` / `ran`. The end at the daemon's exit: not walked (the Deadline came first) |
 | S60 | codex: hage's entry is untrusted or modified (another group added before it, a changed timeout) | P, N | codex skips the hook: no ask; `hage hook status` says NOT TRUSTED naming the entry, `hage doctor` `codex-hook` is broken, Needs you shows the problem. Unit test |
+| S61 | An OpenCode automation fire in a gated session hage drives (`default`) runs a tool call while no hage prompt is open | A | ACP carries no frame for it; hage's plugin in the session's server sends the ask (#1183). `pending` on the driven row, no row adopted; Allow → `answered` / `ran` and the fire ends; Deny → `answered` / `not-run`; `hage handback` refused; the server exits → not `pending`. While a hage prompt is open the plugin's copy is declined and the ACP gate is the one ask |
 
 Rows S28–S41 are from #73 (`docs/research/codex-agy-ask-surfaces.md`, branch
 `research/codex-agy-ask-surfaces`).

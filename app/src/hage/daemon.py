@@ -3023,6 +3023,8 @@ class Daemon:
         if hook.action == "end" and hook.endings:
             self.asks.end_calls(agent_type, hook)
             return {"stdout": None}
+        if hook.driven and hook.action == "ask":
+            return await self._driven_hook_ask(agent_type, part, hook, parent)
         if hook.action == "pass" or (
             hook.action == "ask" and not self._asks_about(agent_type, hook.tool_name)
         ):
@@ -3085,6 +3087,21 @@ class Daemon:
             parent=parent,
             deadline=self._ask_deadlines().get(agent_type),
         )
+
+    async def _driven_hook_ask(
+        self, agent_type: str, part: HookPart, hook: HookCall, parent: int | None
+    ) -> dict[str, Any]:
+        row = self.store.find_binding(agent_type, hook.agent_session_id or "")
+        if row is None or not self._drives(row):
+            return {"stdout": None, "declined": "hage drives no session of this id"}
+        if self.live[row.session_id].turns:
+            log.info("hook ask on %s declined: a hage prompt carries it", row.session_id)
+            return {
+                "stdout": None,
+                "sessionId": row.session_id,
+                "declined": "a hage prompt is open: the agent asks on its control channel",
+            }
+        return await self.asks.from_hook(agent_type, part, row, hook, parent=parent, deadline=None)
 
     def _forget_hook_writer(self, agent_type: str, hook: HookCall, send: Any) -> None:
         """A turn that ended names no writer for the next one; the next turn's hold, on

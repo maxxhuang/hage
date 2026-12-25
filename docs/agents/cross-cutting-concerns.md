@@ -907,7 +907,10 @@ do). Some concerns have their own checklist or map; the action then points to it
   Acting rules on their narrower paths (20, 24), and keep asks above notices (16). Follow the
   [ask lifecycle scenarios](../testing/ask-lifecycle-scenarios.md) and
   [real-agent test guide](../../app/tests/REAL_AGENTS.md) when agent behavior is at issue.
-- **Enforced by**: `app/tests/test_agent_approval_ban.py`, `app/tests/test_asks.py`; partly manual
+  Check that a driven agent's control channel carries the asks of turns that hage did not prompt.
+  `opencode acp` carries none for an automation fire, so hage's plugin in the driven server sends
+  them (`HookCall.driven`), and the daemon takes one only while `live.turns` is empty (#1183).
+- **Enforced by**: `app/tests/test_agent_approval_ban.py`, `app/tests/test_asks.py`, `app/tests/test_opencode_daemon.py`; partly manual
 - **Paths**: `app/src/hage/asks.py`, `app/src/hage/adapters/elicitation.py`, `app/src/hage/hook_shim.py`, `app/src/hage/extensions/*/hook.py`, `app/src/hage/extensions/*/policy.py`, `app/src/hage/extensions/*/dialog.py`, `app/src/hage/web/static/ask-steps.js`
 
 ### 43. Descendant processes an agent starts

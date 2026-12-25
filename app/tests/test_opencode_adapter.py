@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -13,6 +14,7 @@ from hage.adapters.base import Discovered, ProcessHandle
 from hage.agent_api import Cursor, OperationUnavailable
 from hage.extensions.opencode.adapter import OpencodeAdapter
 from hage.extensions.opencode.home import OpencodeHome
+from hage.extensions.opencode.hook import HOOK
 from hage.extensions.opencode.store import (
     SESSIONS_SQL,
     TESTED_MARKER,
@@ -21,6 +23,7 @@ from hage.extensions.opencode.store import (
     StoreFormatError,
     store_path,
 )
+from hage.paths import Paths
 
 FIXTURE = Path(__file__).parent / "fixtures/opencode/home/.local/share/opencode/opencode.sql"
 SCHEMA = FIXTURE.read_text().split("INSERT INTO migration")[0]
@@ -1304,3 +1307,21 @@ def test_a_created_session_with_no_transcript_has_no_terminal_command(stores):
     assert adapter.resume_argv(created) is None
     foreign = {"agentSessionId": "ses_new", "origin": "foreign", "transcript": None}
     assert adapter.resume_argv(foreign) == ["opencode", "-s", "ses_new"]
+
+
+async def test_a_created_session_loads_hages_plugin_from_its_own_config_home(
+    opencode_rigs, paths
+) -> None:
+    rig = opencode_rigs(root=paths.home / "rig")
+    config = rig.root / "hage" / "opencode" / "config"
+    plugin = config / "opencode" / "plugins" / "hage.ts"
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text("// an older hage's plugin\n")
+    await rig.create(mode="default")
+    assert plugin.read_text() == HOOK.render(Paths.resolve(rig.root / "hage").socket)
+    [env] = rig.fact("env")
+    assert (env["XDG_CONFIG_HOME"], env["HAGE_STARTED"]) == (str(config), "1")
+
+    os.utime(plugin, (1, 1))
+    await rig.create(mode="default")
+    assert plugin.stat().st_mtime == 1
