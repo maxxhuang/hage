@@ -710,9 +710,12 @@ def create_app(
     async def report(session_id: str, **said: Any) -> None:
         try:
             await call_daemon("session.paneStarted", {"sessionId": session_id, **said})
-        except Refused:
+        except Refused as r:
             log.warning(
-                "could not tell the daemon how the pane of %s started: %s", session_id, said
+                "could not tell the daemon how the pane of %s started: %s (%s)",
+                session_id,
+                said,
+                r.response.body.decode(),
             )
 
     @app.post("/api/focus", dependencies=[Depends(authorized)])
