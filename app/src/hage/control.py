@@ -44,7 +44,7 @@ STILL_THERE = {
 def mark_stopped(paths: Paths, supervisor: update.Supervisor | None) -> None:
     """Left by `hage daemon stop`: no command starts the daemon until `hage daemon start`."""
     found = supervisor.to_json() if supervisor else None
-    paths.stopped_marker.write_text(json.dumps({"supervisor": found}))
+    paths.ensure().stopped_marker.write_text(json.dumps({"supervisor": found}))
 
 
 def clear_stopped(paths: Paths) -> None:
@@ -533,7 +533,7 @@ def _web_stop(paths: Paths) -> int:
     if failed := uninstall.stop_web_processes(paths.home):
         print(f"hage web stop: hage web (pid {failed[0]}) did not stop.", file=sys.stderr)
         return 1
-    paths.web_stopped_marker.write_text("{}")
+    paths.ensure().web_stopped_marker.write_text("{}")
     print(
         "hage web stop: hage web stopped." if found else "hage web stop: hage web was not running."
     )
