@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+import tempfile
 from pathlib import Path
 
 import ask_lifecycle
 import ask_lifecycle_home as lifecycle_home
 import pytest
 import test_ask_lifecycle
-from ask_lifecycle import forget_test_rows
+from ask_lifecycle import forget_test_rows, skip_on_refusal
 from conftest import short_root
 
 from hage.cli import Client
@@ -183,7 +184,7 @@ def test_a_sign_in_refused_on_the_screen_skips_the_test_with_the_fix(monkeypatch
     monkeypatch.setattr(tmux, "screen", lambda: "Welcome\nPlease run /login · API Error (401)")
 
     with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
-        tmux.skip_on_quota()
+        skip_on_refusal(tmux.screen())
 
 
 def test_an_ordinary_agent_screen_is_not_a_sign_in_refusal() -> None:
@@ -354,3 +355,31 @@ async def test_an_acp_sign_in_refusal_skips_the_ask_wait_without_an_ask(
 
     with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
         await acp.ask("touch a1.txt")
+
+
+async def test_a_refused_daemon_session_turn_skips_an_ask_that_never_arrives(
+    idle_rig, monkeypatch
+) -> None:
+    async def rpc(method: str, params: dict | None = None) -> dict:
+        if method == "session.prompt":
+            raise RemoteError(-32013, "Failed to authenticate. API Error: 401")
+        raise RemoteError(-32000, "no transcript yet")
+
+    monkeypatch.setattr(idle_rig, "rpc", rpc)
+    turn = asyncio.create_task(idle_rig.rpc("session.prompt", {"sessionId": "s49", "text": "hi"}))
+    await asyncio.wait({turn})
+
+    with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
+        await idle_rig.the_ask(
+            limit=0.2,
+            reply=lambda: test_ask_lifecycle.session_reply(idle_rig, "s49", [turn]),
+        )
+
+
+def test_a_failed_agy_start_leaves_no_output_file(idle_rig, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    with pytest.raises(OSError):
+        test_ask_lifecycle.AgyRun(idle_rig, "hi")
+    assert list(tmp_path.glob("hgat-agy-*")) == []
