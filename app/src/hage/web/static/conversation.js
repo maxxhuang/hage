@@ -883,7 +883,7 @@ if (typeof document !== "undefined") {
     el.style.top = `${clamp(p.top, 8, Math.max(8, innerHeight - el.offsetHeight - 8))}px`;
   }
 
-  // Sizes the panel before it is placed: a wider panel needs its new size to be placed.
+  // Size first: the placement reads the new size.
   const placeCtxWithoutConversation = placeCtx;
   placeCtx = function () {
     const sized = sizePanel(ui.picked && rowOf(ui.picked));
