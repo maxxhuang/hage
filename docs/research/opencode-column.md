@@ -439,7 +439,9 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   holds `skills:[{id, name, text, mention?}]`. The experimental
   `POST /api/experimental/session/{id}/skill` (`{id, resume}`) writes a `skill` message
   `{time, skill, name, text}`. `opencode run "/probe-skill"` is plain text (measured
-  2026-12-25, hage #1093).
+  2026-12-25, hage #1093). A `subagent` tool call whose prompt names `/probe-skill` writes the
+  child's `user` message with the mention in `text` and no `skills` key, and no `skill` message
+  (measured 2026-12-25, hage #1175).
 - **Plan [M, first run]**: tool `todowrite`, input `{"todos":[{"content":"load skill","status":
   "in_progress"},{"content":"reply","status":"pending"}]}`, result "Todos updated: 0/2 completed,
   1 in progress, 1 pending…"; each call sends the full list. With `claude-agent/haiku` the model

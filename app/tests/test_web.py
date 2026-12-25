@@ -102,6 +102,14 @@ async def no_ttys(pids):
     return {}
 
 
+class Browser(httpx2.AsyncClient):
+    """A client of one hage web app, with the app's running pane starts."""
+
+    def __init__(self, app, base_url: str):
+        super().__init__(transport=httpx2.ASGITransport(app=app), base_url=base_url)
+        self.pane_starts: set[asyncio.Task[None]] = app.state.pane_starts
+
+
 @contextlib.asynccontextmanager
 async def browser(paths: Paths, base_url: str = ORIGIN, herdr=None, ttys=no_ttys, toad=None):
     app = web.create_app(
@@ -112,8 +120,7 @@ async def browser(paths: Paths, base_url: str = ORIGIN, herdr=None, ttys=no_ttys
         ttys=ttys,
         find_toad=lambda: toad,
     )
-    client = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=base_url)
-    client.pane_starts = app.state.pane_starts
+    client = Browser(app, base_url)
     try:
         yield client
     finally:
@@ -1598,7 +1605,7 @@ async def spawn_in_pane(b, **params) -> httpx2.Response:
     )
 
 
-async def settled(b: httpx2.AsyncClient) -> None:
+async def settled(b: Browser) -> None:
     """The pane start runs on after the spawn reply; wait for it to end."""
     async with asyncio.timeout(10):
         await asyncio.gather(*list(b.pane_starts))
