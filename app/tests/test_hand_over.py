@@ -584,6 +584,17 @@ async def test_a_row_offers_take_over_only_when_hage_could_resume_it_but_for_its
         assert (await _row(paths))["takeOver"] is False
 
 
+async def test_a_pane_row_offers_take_over_only_once_hage_sees_its_writer(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w", "runsIn": "pane"})
+        assert (await _row(paths, made["sessionId"]))["takeOver"] is False
+        adapter.processes[live_pid] = _found(live_pid, session_id="pane-1", cwd="/w")
+        table.handles.append(ProcessHandle(pid=live_pid, argv=("fake",)))
+        await call(paths, "session.discover")
+        assert (await _row(paths, made["sessionId"]))["takeOver"] is True
+
+
 async def test_a_rows_take_over_check_never_reads_the_disk_on_the_daemon_loop(paths, live_pid):
     adapter, table = FakeAdapter(), Table()
     async with running_daemon(paths, adapter, scan=table) as daemon:
