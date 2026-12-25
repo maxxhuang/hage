@@ -16,6 +16,9 @@ from hage.extension_host import command_access, read_manifest
 from hage.extensions.scheduler.cli import duration, run_command
 from hage.extensions.scheduler.verbs import METHODS
 
+# A command run that ends after the test closed its store raises in its watch thread.
+pytestmark = pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
+
 BUILTIN = Path(__file__).resolve().parents[1] / "src" / "hage" / "extensions" / "scheduler"
 
 

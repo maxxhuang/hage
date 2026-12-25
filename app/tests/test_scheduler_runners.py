@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from scheduler_fakes import ID, NOW, Clock, FakeHage
+from scheduler_fakes import ID, NOW, Clock, FakeHage, stop_and_close
 
 from hage.extension_api import AskClosed, AskOpened, SessionEnded, TurnEnded, TurnStarted
 from hage.extension_host import StateStore, _StateView
@@ -32,7 +32,7 @@ def build(tmp_path, command_timeout: float = 60, agent_timeout: float = 3600, **
     timer = Timer(store, runners, clock=clock)
     runners.attach(timer)
     world = SimpleNamespace(clock=clock, store=store, hage=hage, runners=runners, timer=timer)
-    world.close = lambda: (runners.stop(), db.close())
+    world.close = lambda: stop_and_close(runners, db)
     return world
 
 
