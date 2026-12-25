@@ -448,6 +448,20 @@ def test_two_callers_at_once_start_one_login_shell(login_shell):
     assert len(runs_of(runs)) == 1
 
 
+def test_two_callers_at_once_share_one_login_shell_that_did_not_answer(login_shell, monkeypatch):
+    monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 0.5)
+    runs = login_shell("sleep 5")
+    both = threading.Barrier(2)
+
+    def ask(_):
+        both.wait()
+        return login_shell_config_home()
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(ask, range(2))) == [None, None]
+    assert len(runs_of(runs)) == 1
+
+
 def test_a_login_shell_that_did_not_answer_is_asked_again(login_shell, tmp_path):
     once = tmp_path / "once"
     runs = login_shell(

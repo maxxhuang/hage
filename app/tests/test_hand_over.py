@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import re
 import subprocess
 import sys
@@ -14,7 +15,7 @@ import time
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 
-from hage.adapters.base import Discovered, ProcessHandle
+from hage.adapters.base import Capabilities, Discovered, ProcessHandle
 from hage.agent_api import OperationUnavailable
 from hage.cli import RemoteError, _main
 from hage.extensions.agy.adapter import AgyAdapter
@@ -363,8 +364,18 @@ async def test_a_session_live_in_a_terminal_has_no_journal_to_watch(paths, live_
     adapter, table = FakeAdapter(), Table()
     async with running_daemon(paths, adapter, scan=table):
         row = await _terminal(paths, adapter, table, live_pid)
-        with pytest.raises(RemoteError, match="runs in a terminal hage does not drive: Take over"):
-            await call(paths, "session.watch", {"sessionId": row["sessionId"], "follow": False})
+        watch = {"sessionId": row["sessionId"], "follow": False}
+        with pytest.raises(
+            RemoteError,
+            match="runs in a terminal hage does not drive: Take over or Fork into hage$",
+        ):
+            await call(paths, "session.watch", watch)
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        with pytest.raises(RemoteError) as refused:
+            await call(paths, "session.watch", watch)
+    said = str(refused.value)
+    assert "Take over" not in said and "Fork" not in said
+    assert said.endswith("hage does not drive: use its terminal")
 
 
 async def test_move_to_herdr_restates_the_stored_config_on_the_panes_argv(paths):
@@ -595,6 +606,47 @@ async def test_a_row_offers_fork_only_when_the_agent_forks_and_could_resume_it(p
         # OpenCode refuses a fork of a session outside hage's store, as it refuses a resume.
         adapter.refuse_resume = lambda *_: "is not in hage's store"
         assert (await _row(paths))["fork"] is False
+
+
+class NoResume(FakeAdapter):
+    @property
+    def static_capabilities(self) -> Capabilities:
+        return dataclasses.replace(super().static_capabilities, resume=False)
+
+
+async def test_an_agent_hage_cannot_resume_offers_no_hand_over(paths, live_pid):
+    adapter, table = NoResume(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        (fake,) = (await call(paths, "agent.list"))["agents"]
+        with pytest.raises(RemoteError) as refused:
+            await call(paths, "session.prompt", {"sessionId": row["sessionId"], "text": "hi"})
+    assert fake["takeOver"] is False
+    assert row["takeOver"] is False and row["fork"] is False
+    assert str(refused.value).endswith("use its terminal")
+
+
+@pytest.mark.parametrize("in_terminal", [True, False], ids=["terminal", "stopped"])
+async def test_a_rows_resume_and_hand_over_facts_check_its_directory_once(
+    paths, live_pid, in_terminal
+):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table) as daemon:
+        row = await _terminal(paths, adapter, table, live_pid)
+        if not in_terminal:
+            table.handles.clear()
+            await call(paths, "session.discover")
+        listed = await _row(paths, row["sessionId"])
+        # Other readers of the row (an extension's session list) run on other threads.
+        here, checked = threading.get_ident(), []
+        daemon.is_directory = lambda path: threading.get_ident() != here or not checked.append(path)
+        daemon._world_of([daemon.store.resolve(row["sessionId"])])
+    assert (listed["resumable"], listed["takeOver"], listed["fork"]) == (
+        not in_terminal,
+        in_terminal,
+        True,
+    )
+    assert checked == ["/work"]
 
 
 async def test_a_write_to_a_terminal_row_offers_only_the_hand_overs_that_pass(paths, live_pid):
