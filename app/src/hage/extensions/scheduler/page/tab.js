@@ -2,6 +2,7 @@
 // agent schedules. Its title counts the rows; the view's Done filter applies here too.
 
 import {h} from "./dom.js";
+import {agentState, label} from "./detail.js";
 import * as form from "./form/index.js";
 import {resumeLineOf, rowsOf, sectionsOf, summaryOf, titleOf} from "./tab-rows.js";
 import {clock, rel} from "./time.js";
@@ -33,9 +34,9 @@ export function mount(el, ctx, base) {
 
   function agentRow(a) {
     return h("li", {class: "sc-tab-row sc-agent"},
-      h("span", {class: "sc-name", text: a.prompt || a.id}),
+      h("span", {class: "sc-name", text: label(a)}),
       h("span", {class: "sc-note", text: `${a.source} · agent`}),
-      h("span", {class: "flag sc-st st-faint", text: a.state}),
+      h("span", {class: `flag sc-st st-${agentState(a).tone}`, text: agentState(a).text}),
       h("span", {class: "sc-tab-acts"},
         h("button", {class: "act", type: "button", text: "Open turn",
           onclick: () => base.openSession(sid, "conversation")})));

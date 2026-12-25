@@ -18,7 +18,7 @@
 import {h} from "./dom.js";
 
 export const LOOKS = [["table", "Table"], ["agenda", "Agenda"], ["cards", "Cards"]];
-export const AGENT_STATES = [["active", "Active"], ["asleep", "Asleep"], ["ended", "Ended"]];
+export const AGENT_STATES = [["active", "Active"], ["paused", "Paused"], ["asleep", "Asleep"], ["ended", "Ended"]];
 const LOOK_KEY = "hage.schedules.look";
 const FRESH_MS = 3000;
 // A host poll redraws every 2 s. A paint that builds its rows again replaces the element under the
@@ -50,7 +50,7 @@ export function create(hage) {
     data: "",
     version: 0,
   };
-  const filter = {done: false, tabDone: false, agentStates: ["active"]};
+  const filter = {done: false, tabDone: false, agentStates: ["active", "paused"]};
 
   const base = {
     hage,

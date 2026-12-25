@@ -74,6 +74,7 @@ async def test_only_an_open_schedule_is_cancellable(paths: Paths) -> None:
         cron(),
         cron(id="gone", endState="cancelled", endedAt=time.time() - 5),
         cron(id="old", createdAt=time.time() - 8 * 24 * 3600),
+        cron(id="held", paused=True),
     ]
     async with running_daemon(paths, adapter):
         await new_session(paths)
@@ -84,6 +85,7 @@ async def test_only_an_open_schedule_is_cancellable(paths: Paths) -> None:
         "t1": ("active", True),
         "gone": ("ended", False),
         "old": ("ended", False),
+        "held": ("paused", True),
     }
 
 

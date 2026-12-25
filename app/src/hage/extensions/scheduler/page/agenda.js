@@ -67,7 +67,7 @@ export function mount(body, ctx, base) {
       groups.get(g).map((it) => h("button", {class: `sc-ag-item${it.key === picked ? " on" : ""}`, type: "button",
         onclick: () => { open(it, model); paint(model); }},
         h("span", {class: "sc-ag-when", text: `${clock(it.next * 1000, it.zone)} · ${rel(it.next * 1000, model.now * 1000)}`}),
-        h("span", {class: "sc-ag-name", text: it.kind === "hage" ? it.x.name : it.x.prompt || it.x.sessionName || it.key}),
+        h("span", {class: "sc-ag-name", text: it.kind === "hage" ? it.x.name : it.x.prompt || it.x.command || it.x.name || it.x.sessionName || it.key}),
         h("span", {class: "sc-note", text: it.kind === "hage" ? it.x.actionWords : `${it.x.agent} · agent`}),
         it.kind === "hage" ? runStrip(it.x.recentRuns) : null))));
     list.replaceChildren(...(sections.length ? sections : [h("p", {class: "sc-note", text: model.loaded ? "Nothing is scheduled." : "Reading schedules…"})]));
