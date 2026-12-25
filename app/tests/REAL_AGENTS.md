@@ -183,6 +183,8 @@ HGAT_DEBUG=1 uv run pytest -q -s -m ask_lifecycle -k S6_H   # print the agent's 
   FAIL (known) (a strict xfail naming its ticket). A known row that passes fails the run: remove
   its mark.
 - A model that refuses (usage limit, quota) makes the test NOT RUN with the agent's line.
+  The ACP (`A`) and `agy -p` (`P`) paths also skip on a quota or sign-in reply, as the TUI
+  screens do.
 - A failed test keeps its test home and its work folder; its results row ends with
   `kept: home /tmp/hage-t…, workdir /tmp/hgat-…`. A passed, known or NOT RUN test removes both.
   To find the cause of a FAIL, look in this order:
