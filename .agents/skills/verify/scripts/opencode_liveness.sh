@@ -151,7 +151,8 @@ for p in discovery.table() or []:
     if not signature.matches(ProcessHandle(pid=p.pid, argv=p.argv)):
         continue
     env = subprocess.run(["ps", "eww", "-ww", "-o", "command=", "-p", str(p.pid)], capture_output=True, text=True).stdout
-    count += f" HOME={sys.argv[1]}/" not in env
+    # An empty read: the process exited after table().
+    count += bool(env.strip()) and f" HOME={sys.argv[1]}/" not in env
 print(count)
 PY
 }
