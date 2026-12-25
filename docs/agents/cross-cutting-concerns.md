@@ -373,12 +373,17 @@ do). Some concerns have their own checklist or map; the action then points to it
   of the same pid: the next turn of one OpenCode server holds on a new connection (#1095). The
   drop first waits, at most `SETTLE_WAIT` (1 s, #1127), until no hook call of its agent is still
   unread and no hold of its session is still registering, so a next turn that is on its way
-  counts as newer; a hold that names no pid clears the session's held pid (#1113). The drop or
+  counts as newer; a hold that names no pid clears the session's held pid (#1113). When that wait
+  times out, the drop of a hold that names a pid keeps every ask of the session: the asking
+  pid's exit or a later settled drop ends them, so a hold agent must send its pid with each ask
+  (#1142). The drop or
   exit of a process ends only the asks of its pid and the asks whose pid is unknown
   (`process_gone`, the asking pid per ask in `asks.py`, #1113). The daemon also watches each
   asking pid, so its exit ends its open asks when no session names that pid (a standalone TUI's
   `serve --stdio` child); an ask's own end drops its pid, and any pid left goes at its exit
-  (`asker_gone`, #1127). The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
+  (`asker_gone`, #1127). So a held process's exit ends its asks at the exit, settled or not,
+  and an ask of a TUI's child ends at the child's exit, 0.07-0.17 s after the TUI's (OpenCode
+  2.6.6, #1142). The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
   held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
   #1014) is never ended or signalled, whatever its claim says.
 - **Action** (a per-session value in a process's environment, such as `HAGE_SESSION_ID`,
