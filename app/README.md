@@ -204,7 +204,8 @@ the channel of a live delivery into an omp or pi session that hage does not driv
 (`agent_end`) tell the daemon when a foreign session's turn ends, so `turn.ended` comes at
 once and not at the next sweep. When the omp, pi or OpenCode process that holds a session ends,
 the asks it made end; another process that holds the same session (omp resumed in two terminals)
-keeps its own asks open. An omp or
+keeps its own asks open. An ask also ends when the process that asked ends, also when no
+session names that process (the private server of a standalone OpenCode TUI). An omp or
 pi process keeps the extension it loaded at its start: after an upgrade, restart it to get the
 new one. While the file is old, `hage doctor` says "hage extension out of date; reinstall" on
 the check `omp-channel` or `pi-channel`; while a running process has the old one loaded, that
@@ -1398,7 +1399,8 @@ one writer: two processes on it never see each other's turns and damage its reco
 
 - **Before every resume or load** (also `hage prompt` on a session that is not live), hage reads
   the process table again, after the agent's `resume_linger`, and refuses while any process runs
-  the conversation: *"running in a terminal: Take over or Fork into hage"*. The sweep is up to a
+  the conversation: *"running in a terminal"*, with the hand-overs that pass (*"Take over or Fork
+  into hage"*), or *"use its terminal"* when none does. The sweep is up to a
   minute old, so it is not enough alone. The same refusal comes at once for a session whose
   process the sweep already saw, and `resumable` is false for it.
 - When the process list cannot be read (`ps` does not answer), a resume, a prompt on a session
@@ -1434,8 +1436,13 @@ one writer: two processes on it never see each other's turns and damage its reco
   pane fails after the end, there is no retry: the session is exited with the reason, and
   Resume and send stays. `agent.list` says per agent `takeOver`, `moveToHerdr` and
   `paneViewsSharedWriter` (a move of a shared writer's session opens a second view). Each
-  `session.list` row says `takeOver`: it is live in a terminal, and hage could resume it but for
-  that terminal. It is false for an OpenCode session of your own store: hage cannot resume it.
+  `session.list` row says `takeOver`: it is live in a terminal whose process hage sees, and hage
+  could resume it but for that terminal. It is false for an OpenCode session of your own store
+  (hage cannot resume it), and for a pane row until hage sees its agent's process. Each row also
+  says `fork`: the agent can fork, and hage could resume the session but for a terminal. It is
+  false for an OpenCode session of your own store, and hage web then offers no **Fork into
+  hage**. A prompt to a session in a terminal is refused with the hand-overs that pass, or
+  *"use its terminal"* when none does.
 - A session hage drives that a process **outside hage's own process tree** also runs is
   **flagged, not stopped**: `secondWriter` on its row names that process, and the panel says
   *"hage drives this session; do not resume it in a terminal"*. hage tells its own agent
@@ -2645,47 +2652,48 @@ daemon halves changed, the page does not reload.
   activity follows the newest write of any of its subagents. A background job is read while its
   `job` row stands, and after it from the result message (exit code, output). A subagent's
   result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result
-  `cancelled` reads `stopped`, `error` `failed`, and `completed` reads `stopped` when a signal
-  killed it (no exit code), `failed` on a non-zero exit code, else `done`. Any other value reads
-  `ended`. Limits: a session hage did not create reads live while its own row or any subagent's
-  row is busy, so a working subagent and its jobs read `running` while a row of the session's tree
-  is busy, also after the session's own turn ended (the daemon reads `running` only for a live
-  session). A background job that runs after every row of the tree went idle reads `ended` until
-  its result arrives: a standing `job` row does not make the session live. A writer killed with
-  `kill -9` leaves a row busy, so while a server holds the store that session and its child read
-  live and `running`. hage opens the store read-only, in place. hage shows a session as live while
-  the store marks a turn running in it or in one of its subagents and a process that holds the
-  store runs: the shared service (`opencode serve --service`, also
-  the desktop app's `opencode-cli`) or a private server (`serve --stdio`). That writer has no
-  terminal of its own, so the row reads `live, no terminal`,
-  and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or `opencode run -s <id>`
-  terminal is the session's terminal (Focus); with `--fork` it makes a new session and names
-  none. A bare `opencode`, `mini` or `run` with no `-s`, or with `--fork -s <id>`, writes nothing
-  (its server does), so `hage discover` does not count it as a live process it could not match.
-  The store names no writer. With the plugin (below), the writer of a turn is the server that the plugin names, so
-  the row of a killed private server reads not live, also while the service holds the store,
-  until the store shows a write made after that server stopped: the session goes on in another
-  server (also one with no plugin), or the service continues it at its next start. A
-  daemon restart forgets it, but a running turn's plugin connects again within 5 s; only a writer
-  killed while the daemon was down stays unknown. Without the plugin, while any server holds the
-  store, every busy row reads live, also one whose own private server was killed; only the next
-  service start continues such a turn. `hage web` offers `opencode -s <id>` to reopen a session
-  (Focus, Open in Herdr). That
-  command has no `--standalone`, so it opens the session in the user's shared service. hage itself
-  also creates, prompts, cancels, resumes and forks its own opencode sessions, each in its own
-  `opencode acp` process (`HAGE_OPENCODE`). Such a process runs in hage's own OpenCode folders,
-  `<hage home>/opencode/{data,config,state,cache}` (its four XDG folders), with every
-  `OPENCODE_*` variable of the daemon removed, so its store, config, saved "always" rows and
-  sign-in are hage's and your OpenCode folders stay unwritten. Sign in there once, for example
-  `XDG_DATA_HOME=<hage home>/opencode/data XDG_CONFIG_HOME=<hage home>/opencode/config
-  XDG_STATE_HOME=<hage home>/opencode/state XDG_CACHE_HOME=<hage home>/opencode/cache opencode auth
-  login claude-agent --method claude-login --standalone`: `claude-agent` runs your local `claude`
-  with your Claude Code sign-in and copies no secret. Pass `--standalone` to every OpenCode
-  command you run there, or it starts OpenCode's shared service. Modes: `auto` (the default; no
-  gate), `default` (every tool asks, as Allow or Deny; hage offers no "always") and `plan`
-  (OpenCode's `plan` agent, gated). The gate is a policy that hage puts in
-  `OPENCODE_CONFIG_CONTENT` when the process starts, so a change between `auto` and a gated
-  mode on a live session is refused; `default` and `plan` switch live. A Deny ends the
+  `cancelled` or `error` (a removed shell) reads `stopped`, and `completed` reads `stopped` when a
+  signal killed it (no exit code), `failed` on a non-zero exit code, else `done`. Any other value
+  reads `ended`. Limits: a session hage did not create reads live while its own row or any
+  subagent's row is busy, so a working subagent and its jobs read `running` while a row of the
+  session's tree is busy, also after the session's own turn ended (the daemon reads `running` only
+  for a live session). A background job that runs after every row of the tree went idle reads
+  `ended` until its result arrives: a standing `job` row does not make the session live. A
+  finished job can read `ended` for a moment: its `job` row is gone and its result is not written
+  yet. The session's live flag follows the rows, so it can read not live between two results of a
+  subagent that goes idle and works again, as a claude session can. A writer killed with `kill -9`
+  leaves a row busy, so while a server holds the store that session and its child read live and
+  `running`. hage opens the store read-only, in place. hage shows a session as live while the
+  store marks a turn running in it or in one of its subagents and a process that holds the store
+  runs: the shared service (`opencode serve --service`, also the desktop app's `opencode-cli`) or
+  a private server (`serve --stdio`). That writer has no terminal of its own, so the row reads
+  `live, no terminal`, and hage never ends it. An `opencode -s <id>`, `opencode mini -s <id>` or
+  `opencode run -s <id>` terminal is the session's terminal (Focus); with `--fork` it makes a new
+  session and names none. A bare `opencode`, `mini` or `run` with no `-s`, or with `--fork -s
+  <id>`, writes nothing (its server does), so `hage discover` does not count it as a live process
+  it could not match. The store names no writer. With the plugin (below), the writer of a turn is
+  the server that the plugin names, so the row of a killed private server reads not live, also
+  while the service holds the store, until the store shows a write made after that server stopped:
+  the session goes on in another server (also one with no plugin), or the service continues it at
+  its next start. A daemon restart forgets it, but a running turn's plugin connects again within 5
+  s; only a writer killed while the daemon was down stays unknown. Without the plugin, while any
+  server holds the store, every busy row reads live, also one whose own private server was killed;
+  only the next service start continues such a turn. `hage web` offers `opencode -s <id>` to
+  reopen a session (Focus, Open in Herdr). That command has no `--standalone`, so it opens the
+  session in the user's shared service. hage itself also creates, prompts, cancels, resumes and
+  forks its own opencode sessions, each in its own `opencode acp` process (`HAGE_OPENCODE`). Such
+  a process runs in hage's own OpenCode folders, `<hage home>/opencode/{data,config,state,cache}`
+  (its four XDG folders), with every `OPENCODE_*` variable of the daemon removed, so its store,
+  config, saved "always" rows and sign-in are hage's and your OpenCode folders stay unwritten.
+  Sign in there once, for example `XDG_DATA_HOME=<hage home>/opencode/data
+  XDG_CONFIG_HOME=<hage home>/opencode/config XDG_STATE_HOME=<hage home>/opencode/state
+  XDG_CACHE_HOME=<hage home>/opencode/cache opencode auth login claude-agent --method claude-login
+  --standalone`: `claude-agent` runs your local `claude` with your Claude Code sign-in and copies
+  no secret. Pass `--standalone` to every OpenCode command you run there, or it starts OpenCode's
+  shared service. Modes: `auto` (the default; no gate), `default` (every tool asks, as Allow or
+  Deny; hage offers no "always") and `plan` (OpenCode's `plan` agent, gated). The gate is a policy
+  that hage puts in `OPENCODE_CONFIG_CONTENT` when the process starts, so a change between `auto`
+  and a gated mode on a live session is refused; `default` and `plan` switch live. A Deny ends the
   whole OpenCode turn, not only the call. OpenCode's `question` tool reaches you as a Question
   ask. A prompt during a turn is a steer, or waits in hage's queue; `hage cancel` gives the
   queued texts back. `--model provider/model`, `--set effort=<level>` and `session.setConfig`
@@ -2695,20 +2703,21 @@ daemon halves changed, the page does not reload.
   session, then set the model. The standing text of the hage extensions reaches the model
   through a file, `<hage home>/opencode/standing/<hage session id>.md` (mode 0600), that hage
   writes at each process start and removes at its exit; a resume adds nothing to the
-  transcript. A fork of a session hage created works when its parent is idle; its first prompt
-  brings OpenCode's `<system-update>` note that the instruction file changed, since a fork has
-  its own file. hage does not drive a session it did not create: hage's folders cannot see your
-  store, so its row is not resumable (hage web says why), and hage refuses a resume, a prompt, a
-  model or effort change, a fork and a take-over of it before any process starts or ends. A stop cancels a running turn first, so the row is left idle, and ends the processes
-  under the `opencode acp` (its server, the provider's process and a pty daemon) by pid and start
-  time; the daemon's 30 s sweep and a later daemon end what a dead `opencode acp` left. The optional
-  plugin (`hage hook install --agent opencode`) writes one file, `hage.ts` (`hage-<8 hex>.ts` for
-  another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else `~/.config/opencode/plugins`;
-  `HAGE_OPENCODE_PLUGINS` names another folder) and keeps every other entry. OpenCode loads it in
-  each server that reads your config folder; an `opencode acp` that hage starts reads hage's. A
-  server that already runs loads it only at its next start, so restart the shared service after
-  the install (`opencode service stop`, then `opencode service start`). For a session that hage
-  did not start, it holds a connection while a turn runs
+  transcript. A fork of a session hage created works when its parent and its subagents are idle;
+  its first prompt brings OpenCode's `<system-update>` note that the instruction file changed,
+  since a fork has its own file. hage does not drive a session it did not create: hage's folders
+  cannot see your store, so its row is not resumable (hage web says why), and hage refuses a
+  resume, a prompt, a model or effort change, a fork and a take-over of it before any process
+  starts or ends. A stop cancels a running turn first, so the row is left idle, and ends the
+  processes under the `opencode acp` (its server, the provider's process and a pty daemon) by pid
+  and start time; the daemon's 30 s sweep and a later daemon end what a dead `opencode acp` left.
+  The optional plugin (`hage hook install --agent opencode`) writes one file, `hage.ts` (`hage-<8
+  hex>.ts` for another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else
+  `~/.config/opencode/plugins`; `HAGE_OPENCODE_PLUGINS` names another folder) and keeps every
+  other entry. OpenCode loads it in each server that reads your config folder; an `opencode acp`
+  that hage starts reads hage's. A server that already runs loads it only at its next start, so
+  restart the shared service after the install (`opencode service stop`, then `opencode service
+  start`). For a session that hage did not start, it holds a connection while a turn runs
   (the row is live, and the connection's drop ends it, even by `kill -9`), shows each tool-permission
   ask in `hage pending`, and adds hage's standing text to the model's system text. `hage allow` and
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
@@ -3878,7 +3887,7 @@ on the right (facts, run history, the live run and its output, and the verbs: ru
 run, pause, resume, edit, duplicate, delete). Run now also runs a paused or done schedule. A
 command's environment values show in the inspector, in each run and in `hage schedule show`, which
 also prints the schedule's problem, if it has one (its code and text; `--json` gives `problem`). The
-Agenda and Cards looks show the same schedules grouped by when and by owner (a session owner by its
+Agenda and Cards looks show the same schedules grouped by when and by owner (the Agenda look leaves out a schedule with no next fire) (a session owner by its
 name, its id on hover), each with a strip of its last runs as dots; a row there opens the same
 inspector. The header has the Schedules switch (hage schedules only), the run and schedule session
 caps and the filters (Done, and the agent states: active and paused show by default).
@@ -4059,12 +4068,15 @@ when its session is not running: any OpenCode that uses the store fires it. Its 
 shows as one fire with the time of its last run. A fork lists none, and a deleted automation leaves
 the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. OpenCode sends hage no
 update for a fire, so hage reads the turn from the store: the extensions get its `turn.started`
-and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. A paused automation reads
+and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. The
+replay of a session hage drives (`hage watch`) has no fire's prompt or reply (measured #1130), and
+the page's conversation reads the same stream; the Schedules row lists the fire and links its turn. A paused automation reads
 `paused`, with no next fire, and can be cancelled in a live session (a pause keeps the row; measured on 2.6.6). The
 reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the
 period of an `every`, and one row that cannot be read does not hide the others. hage does not read
 OpenCode's config: with `automations: false` a session still lists its rows as cancellable, and an
-ask then ends with the schedule still running.
+ask then ends with the schedule still running. The Agenda look of the Schedules page does not show
+a paused automation, because it has no next fire. The Table and Cards looks list it. In the Agenda look of a session's Schedules tab, it shows under "Not scheduled".
 
 hage never pauses, runs or edits one, and the Schedules switch and the caps do not apply to them.
 It can ask the agent to cancel one: see **Ask to cancel** below. The Schedules view lists them
@@ -4078,6 +4090,10 @@ OK."; for an OpenCode automation, "Call the execute tool once with the code `ret
 tools.automation.delete({id: "…"})`, then reply OK." (this needs OpenCode's Code Mode `execute` tool, on by default). The session's own agent then calls its cancel tool; hage does not cancel the cron itself. The
 same action is `hage schedule ask-cancel <session> <schedule>` and the `ext.scheduler.ask-cancel`
 socket method. An agent caller needs Drive, and an agent may not ask its own session.
+OpenCode's `claude-agent` provider tells the model after each tool call that the call was denied
+("don't ask" mode), although OpenCode ran it. In mode `auto` (the default) the model then did not make the
+cancel call (3 of 3 runs, #1130), and the ask ended with the schedule still running. In mode
+`default` it made the call (2 of 2 runs).
 
 - **Which session.** Only a session hage drives, live and idle. A session that a terminal or a pane
   holds is never prompted (ADR 0002). A busy, asleep or foreign session is refused with its reason,
@@ -4251,11 +4267,17 @@ in** hage.
   **Focus in Herdr** finds a pane hage opened by its pane id, until `hage web` restarts. Herdr's
   opencode plugin (`herdr integration install opencode`, doctor row `herdr-opencode-integration`)
   is needed after a restart and for a pane hage did not open. When that row (or cursor's) is not
-  `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the plugin
+  `ok`, the notice of a new pane says so: Herdr names no session for the agent. When the first
+  prompt stays unsent for this reason (cursor), the panel's unsent-prompt note says so in place of
+  the notice. When the plugin
   is missing or outdated and `XDG_CONFIG_HOME` is not `~/.config`, the row warns in place of the
   reinstall advice: OpenCode then does not read the plugin Herdr installs. A broken plugin keeps
-  Herdr's own reason. hage reads that value from your login shell (`$SHELL -lic`, at most 5 s, the one
-  variable only) and keeps it until hage restarts. When the shell gives no answer, hage uses its
+  Herdr's own reason. hage reads that value as a login shell sees it (`$SHELL -lic`, at most 5 s,
+  the one variable only) and keeps it until hage restarts. The shell starts with hage's
+  environment, so the value can be hage's own. To read it, hage runs your login shell's rc files
+  once, with `HAGE_SHELL_PROBE=1` set. An rc file can test it to skip slow work, after the line
+  that sets `XDG_CONFIG_HOME`: `[ -n "$HAGE_SHELL_PROBE" ] && return`. When the shell gives no
+  answer, hage uses its
   own environment and asks the shell again at the next check; the row says which. The same
   variable moves where the `herdr` CLI looks for its server's socket: when hage and your Herdr
   server see a different `XDG_CONFIG_HOME`, the `herdr` row says `broken (its server is not
@@ -4302,8 +4324,9 @@ in** hage.
   waits the agent's `resume_linger`, and the pane resumes the fork (`--resume <fork id>`), so only
   one process writes at any time.
 - **The panel** says **Runs in a Herdr pane**, with the agent's limits there. While the pane runs
-  the agent, the prompt box shows **Take over…** and **Fork into hage…**, and so does the
-  Conversation tab, beside the line that says hage does not drive it; once its process ends,
+  the agent, the prompt box shows **Take over…** once hage sees the agent's process, and **Fork
+  into hage…**; neither shows for an OpenCode session of your own store. The Conversation tab
+  shows the same buttons, beside the line that says hage does not drive it; once its process ends,
   **Resume and send**.
 - **The pane hage runs in is not lent.** `hage daemon` and `hage web` drop `HERDR_ENV`,
   `HERDR_PANE_ID`, `HERDR_TAB_ID` and `HERDR_WORKSPACE_ID` when they start, so no agent they start

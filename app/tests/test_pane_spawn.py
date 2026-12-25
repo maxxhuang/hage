@@ -242,6 +242,21 @@ async def test_a_fork_into_a_pane_is_made_by_hage_then_resumed_in_the_pane(
         await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hi"})
 
 
+async def test_a_failed_herdr_check_after_a_fork_still_records_the_fork(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
+):
+    def fails() -> bool:
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    monkeypatch.setattr(adapter, "herdr_names_sessions", fails)
+    parent = await on_disk(paths, adapter, "terminal-1")
+    made = await in_pane(paths, parent=parent["sessionId"], cwd=None)
+    assert made["forked"] is True
+    assert "hage doctor" in made["paneNote"]
+    row = await listed(paths, made["sessionId"])
+    assert (row["runsIn"], row["agentSessionId"]) == ("pane", "fork-of-terminal-1")
+
+
 async def test_the_pane_start_of_a_fork_never_runs_on_the_daemon_loop(
     daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
 ):
@@ -545,3 +560,29 @@ async def test_a_pane_spawn_with_a_refused_config_leaves_no_row(daemon: Daemon, 
     with pytest.raises(RemoteError, match="fast"):
         await in_pane(paths, config={"fast": "true"})
     assert await rows(paths) == []
+
+
+async def test_a_refused_pane_start_comes_before_herdr_is_asked(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
+):
+    # `herdr integration status` can take 10 s: a refusal must not wait for it.
+    asked: list[bool] = []
+    monkeypatch.setattr(adapter, "herdr_names_sessions", lambda: asked.append(True) or True)
+    with pytest.raises(RemoteError, match="fast"):
+        await in_pane(paths, config={"fast": "true"})
+    assert asked == []
+    await in_pane(paths)
+    assert asked == [True]
+
+
+async def test_a_pane_whose_first_prompt_was_not_typed_gets_one_note(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter, monkeypatch
+):
+    monkeypatch.setattr(adapter, "pane_prompt_waits_for_session", True)
+    monkeypatch.setattr(adapter, "herdr_names_sessions", lambda: False)
+    made = await in_pane(paths, prompt="fix it\nthen test")
+    row = await listed(paths, made["sessionId"])
+    assert "integration" in row["unsentPrompt"]["reason"]
+    assert "paneNote" not in made
+    adapter.pane_known_id = False
+    assert "hage doctor" in (await in_pane(paths))["paneNote"]

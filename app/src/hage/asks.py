@@ -207,6 +207,7 @@ class Asks:
         driving: Callable[[str], bool],
         session_for_hook: Callable[[str, HookCall], Awaitable[Any]],
         agent_pid_seen: Callable[[str, int], None],
+        watch_asker: Callable[[int], None] = lambda _: None,
         stream: Callable[[str], Callable[[dict[str, Any]], None] | None] = lambda _: None,
     ) -> None:
         self.store = store
@@ -216,6 +217,7 @@ class Asks:
         self._driving = driving
         self._session_for_hook = session_for_hook
         self._agent_pid_seen = agent_pid_seen
+        self._watch_asker = watch_asker
         self._stream = stream
         # ask_id -> who waits on it; only that waiter removes it. No timeout is ever attached
         # to a gate: a timeout is itself an answer.
@@ -537,18 +539,31 @@ class Asks:
             asker = self._asker_pids.get(ask.ask_id)
             if pid is not None and asker is not None and asker != pid:
                 continue
-            waiter = self._waiters.get(ask.ask_id)
-            if waiter is not None and waiter.route == "hook":
-                self._unreachable(ask.ask_id, agent_alive=False)
-                if not waiter.future.done():
-                    waiter.future.set_result(None)
-            elif _observed(ask) and self.held(ask.ask_id) is None:
-                self._end_wait(
-                    ask,
-                    "nobody",
-                    "not-run",
-                    f"the {agent_type} process ended with this question open",
-                )
+            self._gone(ask, agent_type)
+
+    def asker_gone(self, pid: int) -> None:
+        """The process that asked is gone, also one no session names as its process (a
+        standalone OpenCode TUI's `serve --stdio` child)."""
+        for ask_id in [a for a, asker in self._asker_pids.items() if asker == pid]:
+            with contextlib.suppress(UnknownAsk, UnknownSession):
+                ask = self.store.get_ask(ask_id)
+                if ask.state == "pending":
+                    self._gone(ask, self.store.get(ask.session_id).agent_type)
+            self._asker_pids.pop(ask_id, None)
+
+    def _gone(self, ask: AskRow, agent_type: str) -> None:
+        waiter = self._waiters.get(ask.ask_id)
+        if waiter is not None and waiter.route == "hook":
+            self._unreachable(ask.ask_id, agent_alive=False)
+            if not waiter.future.done():
+                waiter.future.set_result(None)
+        elif _observed(ask) and self.held(ask.ask_id) is None:
+            self._end_wait(
+                ask,
+                "nobody",
+                "not-run",
+                f"the {agent_type} process ended with this question open",
+            )
 
     def close_all(self, note: str) -> None:
         """Every open ask, hook, gate or observed, loses its route: the daemon stops."""
@@ -605,6 +620,7 @@ class Asks:
         asker = hook.agent_pid if hook.agent_pid is not None else hook.payload.get("pid")
         if isinstance(asker, int) and not isinstance(asker, bool) and asker > 0:
             self._asker_pids[ask_id] = asker
+            self._watch_asker(asker)
         if (early := self._early_end(agent_type, hook)) is not None:
             self._end_wait(self.store.get_ask(ask_id), early.ended_by, early.result, early.note)
             log.info("ask %s ended elsewhere before it opened: %s", ask_id, early.note)
@@ -897,6 +913,7 @@ class Asks:
             if ask.state != "pending":
                 self.store.learn_result(ask.ask_id, ending.result)
                 continue
+            self._asker_pids.pop(ask.ask_id, None)
             self.store.end_elsewhere(
                 ask.ask_id,
                 answered_at=time.time(),

@@ -353,10 +353,9 @@ def test_a_shell_result_whose_description_differs_from_the_command_cuts_at_the_f
     db,
 ):
     family(db, grandchild=False)
-    shell_result(
-        db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "real output", description="Run the build"
-    )
-    assert by_id(jobs(db))[SH_P]["output"] == "real output"
+    command = 'echo "a > b"'
+    shell_result(db, P, "p-r", T0 + 7000, SH_P, "completed", 0, "a > b", command, "Run the build")
+    assert by_id(jobs(db))[SH_P]["output"] == 'b"">\na > b'
 
 
 def test_an_output_that_holds_the_closing_tag_keeps_all_of_it(db):
@@ -492,11 +491,15 @@ def test_a_cancelled_job_is_stopped_with_its_output(db):
     assert (own["state"], own["exitCode"], own["output"]) == ("stopped", None, "Cancelled")
 
 
-def test_a_job_whose_result_is_error_is_failed_with_its_output(db):
+def test_a_job_whose_result_is_error_was_removed_and_is_stopped_with_its_output(db):
     family(db, grandchild=False)
     shell_result(db, P, "p-r", T0 + 7000, SH_P, "error", None, "Shell.NotFoundError")
     own = by_id(jobs(db))[SH_P]
-    assert (own["state"], own["exitCode"], own["output"]) == ("failed", None, "Shell.NotFoundError")
+    assert (own["state"], own["exitCode"], own["output"]) == (
+        "stopped",
+        None,
+        "Shell.NotFoundError",
+    )
 
 
 def test_the_idle_time_of_a_child_counts_as_activity_of_its_parent(db):

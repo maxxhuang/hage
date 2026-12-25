@@ -202,6 +202,9 @@ ENDED_TURNS_KEPT = 4096
 TRAIL_STEPS = 3
 # omp's extension says hello during `session/new`, before hage has the agent's session id.
 BIND_WAIT = 15.0
+# How long a hold's drop waits for hook reads and hold registrations in flight; a busy
+# service may always have one in flight.
+SETTLE_WAIT = 1.0
 # A hand-over waits this long for the terminal's process to exit after a SIGTERM, then asks
 # the person before a SIGKILL (#156). Measured exits: claude 2.1 s, omp, pi and agy < 0.25 s.
 END_WAIT = 10.0
@@ -1668,6 +1671,7 @@ class Daemon:
             driving=lambda session_id: session_id in self.live,
             session_for_hook=self._session_for_hook,
             agent_pid_seen=self._agent_pid_seen,
+            watch_asker=self._watch_asker,
             stream=self._ask_stream,
         )
         store.observe = self.extensions.notify
@@ -2009,6 +2013,11 @@ class Daemon:
                 with contextlib.suppress(UnknownSession):
                     agent_type = self.store.get(session_id).agent_type
                     self.asks.process_gone(session_id, agent_type, pid)
+        self.asks.asker_gone(pid)
+
+    def _watch_asker(self, pid: int) -> None:
+        if self.exits is not None:
+            self.exits.watch(pid)
 
     def _agent_pid_seen(self, session_id: str, pid: int) -> None:
         if session_id not in self.live_pids:
@@ -3851,10 +3860,12 @@ class Daemon:
                 waiting.set_result(None)
 
     async def _until_settled(self, agent_type: str, session_id: str) -> None:
-        while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
-            waiting = asyncio.get_running_loop().create_future()
-            self._settle_waits.append(waiting)
-            await waiting
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(SETTLE_WAIT):
+                while self._unread_hooks[agent_type] or self._unregistered_holds[session_id]:
+                    waiting = asyncio.get_running_loop().create_future()
+                    self._settle_waits.append(waiting)
+                    await waiting
 
     async def _until_bound(self, agent_type: str, agent_session_id: str | None) -> None:
         """Wait while hage starts a session whose agent id it does not know yet, so the hello
@@ -5318,10 +5329,6 @@ class Daemon:
         ):
             # The bridge sends it with `herdr agent prompt` once the agent is ready.
             on_argv, later = None, first
-        named = await asyncio.to_thread(adapter.herdr_names_sessions)
-        unsent = None
-        if later and adapter.pane_prompt_waits_for_session and not named:
-            unsent, later = later, None
         try:
             pane = adapter.pane_start(mode=mode, prompt=on_argv, read_dirs=read_dirs, **configured)
             if pane is None:
@@ -5342,6 +5349,16 @@ class Daemon:
         except Exception:
             self._drop_handoff(session_id)
             raise
+        # Asked only now: Herdr can take 10 s, and a refused start must not wait for it.
+        try:
+            named = await asyncio.to_thread(adapter.herdr_names_sessions)
+        except Exception:
+            # A fork may exist by now: a failed check must not lose its row.
+            log.warning("%s: the Herdr naming check failed", agent_type, exc_info=True)
+            named = False
+        unsent = None
+        if later and adapter.pane_prompt_waits_for_session and not named:
+            unsent, later = later, None
         self.store.create_session(
             session_id=session_id,
             agent_type=agent_type,
@@ -5394,7 +5411,8 @@ class Daemon:
             "description": row.description,
             "name": row.name,
             "prompted": prompt is not None or start == "seed",
-            **({} if named else {"paneNote": PANE_NOT_NAMED}),
+            # The unsent prompt's note says the same cause, where its text can be copied.
+            **({} if named or unsent else {"paneNote": PANE_NOT_NAMED}),
         }
 
     async def _fork_and_let_go(
@@ -5725,7 +5743,7 @@ class Daemon:
         """`sent` says what the prompt did: `started` a turn, or, during a turn, `steered`
         it, `queued` behind it or `interrupted` it. Only a started turn is waited for, and
         only with `wait`."""
-        self._require_capability(row, "prompt")
+        await self._require_capability(row, "prompt")
         self._refuse_prompt(row.agent_type, text)
         if self.drain.active:
             self.store.hold_prompt(row.session_id, text, origin)
@@ -6094,7 +6112,7 @@ class Daemon:
             if not wake:
                 return not_driven
             try:
-                self._require_capability(row, "prompt")
+                await self._require_capability(row, "prompt")
                 live = await self._resume(row.session_id)
             except (OperationUnavailable, UnsupportedOperation) as exc:
                 log.info("%s: %s did not wake it: %s", session_id, extension, exc)
@@ -6305,7 +6323,7 @@ class Daemon:
     async def _rpc_session_cancel(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         row = self.store.resolve(params["sessionId"])
         await self._not_on_own_session(params, row, "cancel")
-        self._require_capability(row, "cancel")
+        await self._require_capability(row, "cancel")
         live = self._require_live(params)
         if live.own_turn and not live.turns:
             raise OperationUnavailable(
@@ -6408,7 +6426,7 @@ class Daemon:
 
     async def _rpc_session_setMode(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         row = self.store.resolve(params["sessionId"])
-        self._require_capability(row, "set_mode")
+        await self._require_capability(row, "set_mode")
         live = self._require_live(params)
         mode = _required_text(params, "mode")
         await live.agent.set_mode(mode)
@@ -6429,7 +6447,7 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         if row.runs_in == "pane" and not self._drives(row):
             raise OperationUnavailable(PANE_CONFIG_REFUSAL)
-        self._require_capability(row, "set_config")
+        await self._require_capability(row, "set_config")
         changes = _config_changes(params)
         # Before the agent is told: what it reports while it takes the change is newer.
         at = time.time()
@@ -6557,7 +6575,7 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         await self._not_on_own_session(params, row, "stop")
         # Stopping a session the app never started would kill someone else's terminal.
-        self._require_capability(row, "cancel")
+        await self._require_capability(row, "cancel")
         live = self.live.get(row.session_id)
         if live is None or live.agent is None:
             raise OperationUnavailable(
@@ -6746,7 +6764,7 @@ class Daemon:
     ) -> LiveSession:
         session_id = row.session_id
         self._refuse_not_resumable(row)
-        adapter = self._require_capability(row, "resume")
+        adapter = await self._require_capability(row, "resume")
         await self._one_writer(row, adapter)
         live = self.live.get(session_id) or LiveSession(session_id, self.journal)
         self.live[session_id] = live
@@ -6912,9 +6930,10 @@ class Daemon:
             pid = next((h.pid for h in handles if second(h)), None)
         if pid is not None:
             self._live(row.session_id, pid)
+            advice = await asyncio.to_thread(self._hand_over_advice, row)
             raise UnsupportedOperation(
-                f"resume: session {row.session_id} is running in a terminal (process {pid}):"
-                " Take over or Fork into hage"
+                f"resume: session {row.session_id} is running in a terminal (process {pid})"
+                + advice
             )
 
     def _not_before(self, row: Any) -> float:
@@ -7997,8 +8016,10 @@ class Daemon:
         read_paths = await asyncio.to_thread(
             lambda: {r.session_id: self._read_path(r) for r in rows}
         )
-        take_over = await asyncio.to_thread(
-            lambda: {r.session_id: self._takes_over(r, on_disk) for r in rows}
+        hand_overs = await asyncio.to_thread(
+            lambda: {
+                r.session_id: (self._takes_over(r, on_disk), self._forks(r, on_disk)) for r in rows
+            }
         )
         sessions = [
             {
@@ -8029,7 +8050,8 @@ class Daemon:
                 "readable": bool(read_paths[r.session_id]),
                 "resumable": (why := self._not_resumable(r, on_disk=on_disk)) is None,
                 "notResumableReason": why and why[0],
-                "takeOver": take_over[r.session_id],
+                "takeOver": hand_overs[r.session_id][0],
+                "fork": hand_overs[r.session_id][1],
                 "drives": (drives := self._drives(r)),
                 "secondWriter": self.second_writers.get(r.session_id) if drives else None,
                 "attention": self._attention(r, waiting),
@@ -8209,6 +8231,7 @@ class Daemon:
                 self._shared_writer(r.session_id),
                 self._not_resumable(r, on_disk=on_disk),
                 self._takes_over(r, on_disk),
+                self._forks(r, on_disk),
                 branches.get(r.session_id),
                 fidelities.get(r.session_id),
                 self._read_path(r),
@@ -8571,7 +8594,8 @@ class Daemon:
         if adapter is None:
             return f"is {row.agent_type}, which no adapter here runs", cannot
         if terminal and self._in_terminal(row):
-            return "runs in a terminal", ": Take over or Fork into hage."
+            # Each caller words the hand-overs itself (`_hand_over_advice`).
+            return "runs in a terminal", ""
         if not adapter.static_capabilities.resume:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
@@ -8672,7 +8696,7 @@ class Daemon:
             return "unknown", row.liveness_reason or "nobody watched this session end"
         return row.liveness, row.liveness_reason
 
-    def _require_capability(self, row: Any, name: str) -> AgentAdapter:
+    async def _require_capability(self, row: Any, name: str) -> AgentAdapter:
         """A session live in a terminal is read-only, whatever its origin: its terminal
         is the one writer. Any other session hage drives or may resume."""
         adapter = self._adapter_for(row.agent_type)
@@ -8680,9 +8704,9 @@ class Daemon:
             try:
                 adapter.session_capabilities("foreign").require(name)
             except UnsupportedOperation:
+                advice = await asyncio.to_thread(self._hand_over_advice, row)
                 raise UnsupportedOperation(
-                    f"{name}: session {row.session_id} is running in a terminal:"
-                    " Take over or Fork into hage"
+                    f"{name}: session {row.session_id} is running in a terminal" + advice
                 ) from None
         adapter.session_capabilities("created").require(name)
         if not self._drives(row) and (why := _resume_refused(adapter, row)):
@@ -8701,12 +8725,34 @@ class Daemon:
         pid = self._pid_of(session_id)
         return self.pid_starts.get(pid) if pid is not None else None
 
-    def _takes_over(self, row: Any, on_disk: dict[str, set[str]]) -> bool:
-        """Live in a terminal, and resumable but for that: Take over passes its checks."""
+    def _takes_over(self, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
+        """Live in a terminal whose process hage sees, and resumable but for that: Take over
+        passes its checks. A pane whose agent hage has not seen run yet is refused."""
         return (
-            self._in_terminal(row)
+            not self._drives(row)
+            and self._pid_of(row.session_id) is not None
             and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
         )
+
+    def _forks(self, row: Any, on_disk: dict[str, set[str]] | None) -> bool:
+        """Fork into hage passes the checks a row can make: the agent forks, and hage could
+        resume the session but for a terminal. OpenCode refuses a fork of a session outside
+        hage's store, as it refuses a resume."""
+        adapter = self.adapters.get(row.agent_type)
+        return (
+            adapter is not None
+            and adapter.static_capabilities.fork
+            and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
+        )
+
+    def _hand_over_advice(self, row: Any) -> str:
+        """What a write to a session live in a terminal is told to do instead."""
+        offers = [
+            said
+            for said, passes in (("Take over", self._takes_over), ("Fork into hage", self._forks))
+            if passes(row, None)
+        ]
+        return f": {' or '.join(offers)}" if offers else ": use its terminal"
 
     def _in_terminal(self, row: Any) -> bool:
         """Another process is, or may be, the writer now. A pane is, until hage sees its

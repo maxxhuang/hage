@@ -392,7 +392,7 @@ function runInField(sp) {
 const START = [["fork", "⑂ Fork"], ["seed", "Seed"], ["blank", "Blank"]];
 
 const isFork = (sp) => sp.start === "fork" && Boolean(spawnParent(sp));
-const canFork = (p) => Boolean(p && agentCap(p.agent)?.fork && p.readable);
+const canFork = (p) => Boolean(p && agentCap(p.agent)?.fork && p.readable && p.fork !== false);
 const canSeed = (p) => Boolean(p && agentCap(p.agent)?.seed && p.readable);
 const firstStart = (p) => (canFork(p) ? "fork" : canSeed(p) ? "seed" : "blank");
 

@@ -183,3 +183,14 @@ test("a fork's model select titles itself with the full Default text while Defau
   p.run(`pickModel(spawning, "gpt-6");`);
   assert.equal(p.run("modelSelect(spawning, 'pick mp-msel').attrs.title"), undefined);
 });
+
+test("a parent whose fork the daemon would refuse does not start the form on Fork", async () => {
+  const p = page();
+  // A row whose session hage cannot fork (an OpenCode session of the user's own store), though its agent forks.
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    fork: false};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  assert.notEqual(p.run("spawning.start"), "fork");
+});

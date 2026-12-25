@@ -833,6 +833,14 @@ def test_a_session_is_written_while_its_grandchild_works(db):
     assert written(db) == ["ses_top"]
 
 
+def test_a_session_with_two_working_subagents_is_written_once(db):
+    db.session("ses_top", busy=T0 + 10, idle=T0 + 20)
+    db.session("ses_kid", parent="ses_top", busy=T0 + 30)
+    db.session("ses_kid2", parent="ses_top", busy=T0 + 30)
+    db.session("ses_grand", parent="ses_kid", busy=T0 + 30)
+    assert written(db) == ["ses_top"]
+
+
 def test_a_session_whose_subagents_all_ended_is_not_written_for_a_standing_job_row(db):
     db.job_table()
     db.session("ses_top", busy=T0 + 10, idle=T0 + 20)

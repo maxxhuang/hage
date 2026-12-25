@@ -7,8 +7,8 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OC_WAIT (s, default 40) for every condition. Exit 0 only on "DONE CHECK:
-#   PASS"; 1 on a failed check; 2 when the walk could not be set up, when no sweep fell into the H5
-#   window ("DONE CHECK: INCONCLUSIVE"), or when a process of the instance is left over at the end.
+#   PASS"; 1 on a failed check; 2 when the walk could not be set up, when no H5 sample was taken
+#   ("DONE CHECK: INCONCLUSIVE"), or when a process of the instance is left over at the end.
 #
 # One foreign turn, `opencode run --standalone --auto "SUB: delegate"` (a private server, no
 # service, so no port of the user's) with the instance HOME and XDG folders (env -i). The scripted
@@ -238,13 +238,17 @@ PY
   mv "$OUT/mid-run-jobs.tmp" "$OUT/mid-run-jobs.txt"
   MID_ROW="$live"
   MID_SAMPLES=$((MID_SAMPLES + 1))
+  cp "$OUT/mid-run-subagents.txt" "$OUT/mid-run-$MID_SAMPLES-subagents.txt"
+  cp "$OUT/mid-run-jobs.txt" "$OUT/mid-run-$MID_SAMPLES-jobs.txt"
   CHILD_ID=$(sql "select id from session_v2 where parent_id = '$SID' limit 1")
-  if [[ "$(mid_eval | cut -c1)" == 1 ]]; then MID_DONE=1; fi
+  local check
+  check=$(mid_eval)
+  if [[ "$check" == 1* ]]; then MID_DONE=1; else MID_FAILS=$((MID_FAILS + 1)); MID_FAILED+="${MID_FAILED:+ | }sample $MID_SAMPLES: ${check#* }"; fi
   say "mid-run sample $MID_SAMPLES taken in the window (row: $live; passes: $MID_DONE)"
 }
 : > "$OUT/samples.tsv"
 : > "$OUT/jobs-polled.txt"
-HID="" MID_DONE=0 MID_ROW="" MID_SAMPLES=0 CHILD_ID=""
+HID="" MID_DONE=0 MID_ROW="" MID_SAMPLES=0 CHILD_ID="" WINDOW_SWEEPS=0 ADOPTED_AT="" MID_FAILS=0 MID_FAILED=""
 n=0
 while alive "$RUN_PID"; do
   n=$((n + 1))
@@ -253,7 +257,8 @@ while alive "$RUN_PID"; do
   "$VH" hage discover > "$OUT/live-discover-$n.txt" 2>&1
   "$VH" hage ls --all --temp --json > "$OUT/live-ls.json" 2>/dev/null
   read -r sid la <<< "$(la_of)"
-  [[ -n "$sid" && -z "$HID" ]] && { HID="$sid"; say "adopted $SID as $HID during the run (sweep $n)"; }
+  [[ -n "$sid" && -z "$HID" ]] && { HID="$sid"; ADOPTED_AT=$n; say "adopted $SID as $HID during the run (sweep $n)"; }
+  [[ -n "$HID" && "$IN_WINDOW" == 1 ]] && WINDOW_SWEEPS=$((WINDOW_SWEEPS + 1))
   [[ -n "$HID" && "$MID_DONE" == 0 && "$IN_WINDOW" == 1 ]] && mid_run_sample
   printf '%s\t%s\t%s\t%s\n' "$(now_ms)" "$(newest_own "$SID")" "$(newest_below "$SID")" "${la:-}" >> "$OUT/samples.tsv"
 done
@@ -389,17 +394,25 @@ PY
 )
 verdict H4 "$([[ "$skill_check" == 1* ]] && echo 1)" "hage skills $HID --json: ${skill_check#* } (expect probe-skill with subagentId = the child $CHILD); text: $(tr '\n' '|' < "$OUT/skills.txt")"
 
-# H5 (#1100): while the child worked and the parent's own turn had ended, hage read the parent live,
-# its subagent `running` and its shell job `running`. Judged on the last sample taken while that
-# window stood (it keeps sampling until one passes). With no such sample the walk is inconclusive:
-# not a pass, and not a failure of hage.
+# H5 (#1100): judged on the last sample taken while the child worked and the parent's own turn had
+# ended. Earlier failing samples are only listed: the shell job can end while the child still works.
+# No sample is inconclusive, not a failure of hage.
 INCONCLUSIVE=0
 if (( MID_SAMPLES == 0 )); then
-  echo "INCONCLUSIVE H5 no sample was taken while the child worked and the parent's own turn had ended ($n sweeps); rerun on a less loaded host"
+  if [[ -z "$ADOPTED_AT" ]]; then
+    why="hage did not adopt the session during the run"
+  elif (( WINDOW_SWEEPS == 0 )); then
+    why="no sweep after the adoption (sweep $ADOPTED_AT) fell in the window"
+  else
+    why="the window closed during the reads of each of $WINDOW_SWEEPS sweep(s) in it"
+  fi
+  echo "INCONCLUSIVE H5 no sample was taken while the child worked and the parent's own turn had ended: $why ($n sweeps); rerun on a less loaded host"
   INCONCLUSIVE=1
 else
   mid_check=$(mid_eval)
-  verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "in the window (child busy, parent's own row idle), last of $MID_SAMPLES sample(s) taken: ${mid_check#* } (expect live true, the child running, a job running; files: mid-run-subagents.txt, mid-run-jobs.txt)"
+  failed="none"
+  (( MID_FAILS )) && failed="$MID_FAILS ($MID_FAILED)"
+  verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "in the window (child busy, parent's own row idle), last of $MID_SAMPLES sample(s) taken: ${mid_check#* } (expect live true, the child running, a job running; files: mid-run-subagents.txt, mid-run-jobs.txt, mid-run-<n>-*.txt); failing samples: $failed"
 fi
 
 echo "TALLY: $PASSES passed, $FAILS failed, $INCONCLUSIVE inconclusive"
