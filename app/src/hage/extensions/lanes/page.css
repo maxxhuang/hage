@@ -135,6 +135,8 @@
 .ext-lanes .swimlanes .lane h2{flex-direction:column;align-items:flex-start;gap:2px;font-size:17px}
 .ext-lanes .swimlanes .row{display:flex;gap:12px;overflow-x:auto;align-items:flex-start;padding-bottom:4px}
 .ext-lanes .swimlanes .tgrp{flex:none;margin:0}
+/* The width of a card with a session node (fleet.js NODE_W), so a group of node-less cards keeps it. */
+.ext-lanes .swimlanes .lcard:not(:has(svg.view-node)){min-width:calc(304px * var(--node-sc) + 2 * var(--pad-x))}
 .ext-lanes .swimlanes .tgrp.strip{width:44px;min-height:150px;padding:8px 0;cursor:pointer;box-sizing:border-box}
 .ext-lanes .swimlanes .tgrp.strip h3{writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto;padding:0;border:0;gap:6px}
 .ext-lanes .swimlanes .tgrp.strip h3 .cnt{margin:0 0 auto}

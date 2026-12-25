@@ -109,6 +109,8 @@ class CommandRun:
         self._reader.start()
         self._watcher = threading.Thread(target=self._watch, daemon=True)
         self._watcher.start()
+        if self.cancelled or self.stopped:
+            self._terminate()
 
     def written(self) -> int:
         return self._out.total if self._out is not None else 0
@@ -148,7 +150,9 @@ class CommandRun:
         self._on_end(self)
 
     def _terminate(self) -> None:
-        assert self._proc is not None
+        # Before `start`, which terminates the process once it has started.
+        if self._proc is None:
+            return
         self._signal(signal.SIGTERM)
         timer = threading.Timer(self._kill_after, self._kill)
         timer.daemon = True
