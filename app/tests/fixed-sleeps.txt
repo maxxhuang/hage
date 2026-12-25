@@ -52,7 +52,7 @@
 2 test_extension_web.py
 2 test_floating_panel_drag.py
 1 test_hand_over.py
-7 test_hook_shim.py
+6 test_hook_shim.py
 3 test_inferred_rows.py
 4 test_interrupted.py
 16 test_journal_watch.py
