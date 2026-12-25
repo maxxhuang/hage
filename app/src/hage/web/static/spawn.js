@@ -257,7 +257,9 @@ function modelOptions(sp) {
 }
 
 function modelSelect(sp, cls) {
+  const cat = catOf(sp), ch = ModelPick.chosen(cat, pickOf(sp));
   return h("select", {class: cls, "aria-label": "model", disabled: pickOf(sp).typing || null,
+    title: ch.id ? null : ModelPick.forkDefaultTitle(cat, parentModel(sp)),
     onchange: (e) => pickModel(sp, e.target.value || null)}, modelOptions(sp));
 }
 
