@@ -3556,7 +3556,8 @@ daemon halves changed, the page does not reload.
   `<task key>-assistant`, its name on its lines); each turn end of an Assistant session is the Assistant's line (with
   `scope` and `name`) (`ext.assistant.chatLog`, the last 60;
   the event `assistant.chat`); the newest 200 lines are kept in `hage.state`. What you write there is a prompt to that session, so it goes to its agent's model (`claude` or `codex`, the setting `agent`). There is no CLI chat: an agent, or you from your own shell, reaches the Assistant with `hage message send assistant`. Drag the Rail's
-  left edge to resize it (280 px to 60 % of the window, and the fleet keeps 400 px; past the
+  left edge to resize it (280 px to 60 % of the window, and the fleet keeps 400 px; in Three panes the
+  sidebar and the list's 320 px stay in view too; past the
   minimum the edge resists, and a release 40 px under it collapses the Rail); a double-click
   gives 490 px back; with the edge focused, ← and → change it by 24 px, and Home and End go to
   the limits. The toggle at its top right, or `\` (not while typing), collapses it to a
@@ -5089,8 +5090,9 @@ or folded. Three panes has no tab: its controls are in the sidebar.
   the inspector shows them, and a selected row is filled with the accent. The inspector is a
   full-height panel on the right: it slides in from the right and leaves to the right, and the list
   narrows and widens with it on the same frame. Its Conversation resizes from its left edge, up to
-  the width that leaves the list 320 px. The Constellation field takes the height the window has
-  left, so the page does not scroll.
+  the width that leaves the list 320 px, and it never covers the sidebar. At 900 px or less the
+  inspector is a bottom sheet that stops at the Rail, and the list stops there too. The Constellation
+  field takes the height the window has left, so the page does not scroll.
 - **Focus + sheet**: a large title on one line with the counts; the sessions waiting on you are
   cards, the first thing under it, when you unfold the strip; then the controls, in one row where the window allows. Each
   Ledger row has two lines: the name and what it said, then where it runs and its state, in a

@@ -29,7 +29,7 @@ export const FOUND_BY = {
   report: "the turn's report",
 };
 
-export const WIDTH = {default: 490, min: 280, strip: 52, fleet: 400, gap: 24, snap: 40, step: 24};
+export const WIDTH = {default: 490, min: 280, strip: 52, fleet: 400, gap: 24, snap: 40, step: 24, list: 320};
 
 // A session's title is its line as its node shows it: the folder's last two parts when the line
 // has no source. The name is a handle, not the title.
@@ -154,16 +154,18 @@ export function stripGroups(items) {
   return groups;
 }
 
-// The widest the rail may be: 60 % of the window, and the fleet keeps its 400 px.
-export const maxWidth = (viewport) => Math.max(WIDTH.min, Math.min(viewport * 0.6, viewport - WIDTH.fleet - WIDTH.gap));
-export const clampWidth = (w, viewport) => Math.round(Math.max(WIDTH.min, Math.min(maxWidth(viewport), w)));
+// The widest the rail may be: 60 % of the window, the fleet keeps its 400 px, and `reserved` (the sidebar and
+// the list, in Three panes) stays in view.
+export const maxWidth = (viewport, reserved = 0) =>
+  Math.max(WIDTH.min, Math.min(viewport * 0.6, viewport - WIDTH.fleet - WIDTH.gap, viewport - reserved));
+export const clampWidth = (w, viewport, reserved = 0) => Math.round(Math.max(WIDTH.min, Math.min(maxWidth(viewport, reserved), w)));
 
 // Past the minimum the edge resists more the further you pull (a rubber band).
 export const rubber = (over, dim = WIDTH.min, c = 0.55) => (over * dim * c) / (dim + c * Math.abs(over));
 
 // A drag's width on screen and, at release, what it becomes: a width, or the strip.
-export function dragged(raw, viewport) {
-  if (raw >= WIDTH.min) return {shown: clampWidth(raw, viewport), collapse: false};
+export function dragged(raw, viewport, reserved = 0) {
+  if (raw >= WIDTH.min) return {shown: clampWidth(raw, viewport, reserved), collapse: false};
   return {shown: Math.max(WIDTH.strip, WIDTH.min - rubber(WIDTH.min - raw)), collapse: raw < WIDTH.min - WIDTH.snap};
 }
 

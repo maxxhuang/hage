@@ -26,6 +26,11 @@ export function mountRail(el, ctx, hage, store, parts) {
   const mark = (kind, size = 18, title = null) => h("span", {class: "ai-mark", "aria-hidden": title ? null : "true"}, icon(kind, size, title));
   const reduced = () => Boolean(globalMatch("(prefers-reduced-motion: reduce)"));
   const viewport = () => el.ownerDocument?.defaultView?.innerWidth || 1440;
+  // Three panes: the sidebar and the list's 320 px stay in view beside the rail.
+  const reserved = () => {
+    const root = el.ownerDocument.documentElement;
+    return root.dataset.layout === "panes" ? (parseFloat(getComputedStyle(root).getPropertyValue("--side")) || 0) + WIDTH.list : 0;
+  };
   let give = ctx.width;
 
   const ui = {
@@ -33,7 +38,7 @@ export function mountRail(el, ctx, hage, store, parts) {
     drafts: store.drafts || new Map(),
     shut: read(STORE_SHUT) === "1",
     chatOpen: read(STORE_CHAT) === "1",
-    width: clampWidth(Number(read(STORE_W)) || WIDTH.default, viewport()),
+    width: clampWidth(Number(read(STORE_W)) || WIDTH.default, viewport(), reserved()),
     shown: 0,
     known: null,
     pulse: 0,
@@ -128,10 +133,10 @@ export function mountRail(el, ctx, hage, store, parts) {
     if (then) then();
   }
   function setWidth(w, keep = true) {
-    ui.width = clampWidth(w, viewport());
+    ui.width = clampWidth(w, viewport(), reserved());
     if (keep) write(STORE_W, String(ui.width));
     grip.setAttribute("aria-valuenow", String(ui.width));
-    grip.setAttribute("aria-valuemax", String(clampWidth(Infinity, viewport())));
+    grip.setAttribute("aria-valuemax", String(clampWidth(Infinity, viewport(), reserved())));
     if (!ui.shut) { sp.run++; show(ui.width); }
   }
 
@@ -151,7 +156,7 @@ export function mountRail(el, ctx, hage, store, parts) {
       grab.moved = true;
       if (ui.shut) { ui.shut = false; root.classList.remove("shut"); drawStrip(); }
     }
-    const d = dragged(raw, viewport());
+    const d = dragged(raw, viewport(), reserved());
     if (raw >= WIDTH.min) ui.width = d.shown;
     show(d.shown);
   });
@@ -161,7 +166,7 @@ export function mountRail(el, ctx, hage, store, parts) {
     grab = null;
     grip.classList.remove("drag");
     if (!moved) return;
-    if (dragged(raw, viewport()).collapse || (shut && raw < WIDTH.strip + 60)) {
+    if (dragged(raw, viewport(), reserved()).collapse || (shut && raw < WIDTH.strip + 60)) {
       ui.width = startW;
       setShut(true);
       return;

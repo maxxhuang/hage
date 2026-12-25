@@ -2093,7 +2093,7 @@ const panelPart = (el) => el.nodeType === 1 && !el.classList.contains("xmount")
 
 function panelBody(x, inline) {
   const place = inline ? "inline" : panelPlace();
-  const where = {floating: "drag here to move", sheet: "drag the bar up or down"}[place] || "";
+  const where = {floating: narrow() ? "" : "drag here to move", sheet: "drag the bar up or down"}[place] || "";
   const bar = h("div", {class: "bar"},
     h("span", {class: "where", text: where}),
     inline ? null : h("button", {class: "act plain locate", text: "locate", title: "scroll the session into view",
@@ -3053,7 +3053,7 @@ const taskPlace = () => TaskPanel.place(panelPlace(), Boolean(document.querySele
 
 function taskPanelBody(place) {
   const fresh = TaskPanel.isNew(taskView);
-  const where = {floating: "task · drag here to move", sheet: "task · drag the bar up or down"}[place] || "task";
+  const where = {floating: narrow() ? "task" : "task · drag here to move", sheet: "task · drag the bar up or down"}[place] || "task";
   const bar = h("div", {class: "bar"},
     h("span", {class: "where", text: where}),
     place === "inline" || fresh ? null : h("button", {class: "act plain locate", text: "locate",

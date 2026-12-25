@@ -955,13 +955,16 @@ async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
     async with browser(paths) as b:
         css = (await b.get("/static/style.css")).text
     [root] = panes_inspector_blocks(css, ':root[data-layout="panes"]')
-    assert "var(--xside-w,0px)" in root.get("--panel-room", ""), (
-        "the panel room subtracts the rail, so the list keeps 320 px beside it"
+    assert "var(--xside-w,0px)" in root.get("--panel-space", ""), (
+        "the panel space subtracts the rail, so the list keeps 320 px beside it"
+    )
+    assert root.get("--panel-room") == "calc(var(--panel-space) - 320px)", (
+        "the panel room is the space less the list's 320 px"
     )
     for name, selector in (("docked", PANES_DOCKED), ("wide", PANES_WIDE)):
         [base, *_] = panes_inspector_blocks(css, selector)
-        assert base["width"].startswith("max(320px,"), (
-            f"the {name} inspector keeps a 320 px floor and covers the list below that"
+        assert "max(320px," in base["width"] and "var(--panel-space)" in base["width"], (
+            f"the {name} inspector keeps a 320 px floor, and never runs past the sidebar and the rail"
         )
 
 
@@ -982,8 +985,8 @@ async def test_three_panes_list_stops_at_the_panel_and_the_rail(paths):
     assert roots[0].get("margin-right") == "calc(var(--ctx-room,0px) + var(--xside-w,0px))", (
         "the list's right margin takes the panel and the rail, so its rows never run under either"
     )
-    assert roots[-1].get("margin-right") == "0", (
-        "at 900 px or less the panel is a sheet, so it takes no width"
+    assert roots[-1].get("margin-right") == "var(--xside-w,0px)", (
+        "at 900 px or less the panel is a sheet, so the list stops at the rail only"
     )
 
 
