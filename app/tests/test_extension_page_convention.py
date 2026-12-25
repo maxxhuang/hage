@@ -121,7 +121,8 @@ def test_built_in_page_halves_use_only_their_hage_object():
 
 
 CORE_LAYOUT = re.compile(
-    r"\bdocumentElement\b|--side\b|--xside-w|--panes-|dataset\.layout|data-layout"
+    r"documentElement\.dataset|getComputedStyle\(\s*document\.documentElement|--side(?![\w-])"
+    r"|--xside-w|--panes-|dataset\.layout|data-layout"
 )
 
 

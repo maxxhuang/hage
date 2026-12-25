@@ -3557,7 +3557,7 @@ daemon halves changed, the page does not reload.
   `scope` and `name`) (`ext.assistant.chatLog`, the last 60;
   the event `assistant.chat`); the newest 200 lines are kept in `hage.state`. What you write there is a prompt to that session, so it goes to its agent's model (`claude` or `codex`, the setting `agent`). There is no CLI chat: an agent, or you from your own shell, reaches the Assistant with `hage message send assistant`. Drag the Rail's
   left edge to resize it (280 px to 60 % of the window, and the fleet keeps 400 px; in Three panes the
-  sidebar, the list's 320 px and the inspector's 320 px stay in view too; past the
+  sidebar, the list's 320 px and the inspector's 320 px stay in view too, while the Rail is wider than 280 px; past the
   minimum the edge resists, and a release 40 px under it collapses the Rail); a double-click
   gives 490 px back; with the edge focused, ← and → change it by 24 px, and Home and End go to
   the limits. The toggle at its top right, or `\` (not while typing), collapses it to a

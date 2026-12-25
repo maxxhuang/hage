@@ -2,7 +2,7 @@
   "id": "assistant",
   "name": "Assistant",
   "description": "The Assistant: one ranked queue of what sessions wait on you for (open asks and loose ends), what you have seen, and a record of each item",
-  "api": 128,
+  "api": 138,
   "daemon": "daemon.py",
   "page": "page.js",
   "style": "page.css",
