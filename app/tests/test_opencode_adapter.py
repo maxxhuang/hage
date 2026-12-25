@@ -94,6 +94,9 @@ class Db:
     def settle(self, sid: str, at: int) -> None:
         self.db.execute("update session_v2 set time_idle = ? where id = ?", (at, sid))
 
+    def busy(self, sid: str, at: int) -> None:
+        self.db.execute("update session_v2 set time_busy = ? where id = ?", (at, sid))
+
     def message(self, sid: str, mid: str, kind: str, data: dict[str, Any], at: int) -> None:
         seq = self.seq[sid] = self.seq.get(sid, 0) + 1
         self.db.execute(

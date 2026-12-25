@@ -201,26 +201,35 @@ parent_idle() {
   [[ "$(sql "select count(*) from session_v2 where id = '$SID' and not (time_busy is not null and time_busy > coalesce(time_idle, -1))")" -ge 1 ]]
 }
 window() { child_busy && parent_idle; }
-# The H5 check on the mid-run files: the row live, the child `running`, a job `running`.
+# The H5 check on the mid-run files: the row live, the child `running`, and each shell job whose
+# store row stood before and after hage's reads `running`.
 mid_eval() {
-  python3 - "$MID_ROW" "$OUT/mid-run-subagents.txt" "$OUT/mid-run-jobs.txt" "$CHILD_ID" <<'PY'
+  python3 - "$MID_ROW" "$OUT/mid-run-subagents.txt" "$OUT/mid-run-jobs.json" "$CHILD_ID" "$MID_STANDING" <<'PY'
 import json, sys
-row, subs_file, jobs_file, child = sys.argv[1:5]
+row, subs_file, jobs_file, child, standing = sys.argv[1:6]
 row = json.loads(row) if row else {}
+standing = standing.split()
 try:
     subs = json.loads(open(subs_file).read().split("--json\n", 1)[1]).get("subagents") or []
 except Exception:
     subs = []
 state = next((s.get("state") for s in subs if s.get("id") == child), None)
-jobs = [l.split()[0] for l in open(jobs_file).read().splitlines()[2:] if l.strip()]
-ok = row.get("live") is True and state == "running" and "running" in jobs
-print(int(ok), f"row {json.dumps(row)}; child subagent state {state}; job states {jobs}")
+try:
+    raw = json.loads(open(jobs_file).read().split("--json\n", 1)[1])
+    jobs = {j.get("id"): j.get("state") for j in (raw.get("result") or raw).get("backgroundJobs") or []}
+except Exception:
+    jobs = {}
+seen = {j: jobs.get(j) for j in standing}
+ok = row.get("live") is True and state == "running" and bool(standing) and all(v == "running" for v in seen.values())
+print(int(ok), f"row {json.dumps(row)}; child subagent state {state}; standing shell jobs {json.dumps(seen)}")
 PY
 }
+standing_shells() { sql "select id from job where kind = 'shell' order by id" | tr '\n' ' '; }
 # One H5 sample: hage's row, subagents and jobs, kept only when the window (the child's row busy,
-# the parent's own row idle) stood before and after the three reads.
+# the parent's own row idle) stood before and after the reads. A sample in which no shell job row
+# stood both before and after the reads cannot judge the jobs, so it is only counted.
 mid_run_sample() {
-  local live
+  local live before after standing
   live=$(python3 - "$OUT/live-ls.json" "$HID" <<'PY'
 import json, sys
 try:
@@ -231,15 +240,28 @@ r = rows[0] if rows else {}
 print(json.dumps({k: r.get(k) for k in ("live", "liveness", "lastActivityAt")}))
 PY
 )
+  before=$(standing_shells)
   { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage subagents $HID --json"; "$VH" hage subagents "$HID" --json; } > "$OUT/mid-run-subagents.tmp" 2>&1
   { echo "at $(now_ms) ms, child busy; row: $live"; echo "-- hage jobs $HID"; "$VH" hage jobs "$HID"; } > "$OUT/mid-run-jobs.tmp" 2>&1
+  { echo "at $(now_ms) ms, shell job rows before the reads: $before"; echo "-- rpc session.backgroundJobs --json"; "$VH" rpc session.backgroundJobs "{\"sessionId\": \"$HID\"}"; } > "$OUT/mid-run-jobs.json.tmp" 2>&1
+  after=$(standing_shells)
   window || return 0
+  MID_SAMPLES=$((MID_SAMPLES + 1))
+  standing=$(comm -12 <(tr ' ' '\n' <<< "$before" | sort) <(tr ' ' '\n' <<< "$after" | sort) | grep . | tr '\n' ' ')
+  cp "$OUT/mid-run-subagents.tmp" "$OUT/mid-run-$MID_SAMPLES-subagents.txt"
+  cp "$OUT/mid-run-jobs.tmp" "$OUT/mid-run-$MID_SAMPLES-jobs.txt"
+  cp "$OUT/mid-run-jobs.json.tmp" "$OUT/mid-run-$MID_SAMPLES-jobs.json"
+  if [[ -z "$standing" ]]; then
+    MID_NO_JOB=$((MID_NO_JOB + 1))
+    say "mid-run sample $MID_SAMPLES taken in the window, no shell job row stood through it (before: ${before:-none}; after: ${after:-none})"
+    return 0
+  fi
   mv "$OUT/mid-run-subagents.tmp" "$OUT/mid-run-subagents.txt"
   mv "$OUT/mid-run-jobs.tmp" "$OUT/mid-run-jobs.txt"
+  mv "$OUT/mid-run-jobs.json.tmp" "$OUT/mid-run-jobs.json"
   MID_ROW="$live"
-  MID_SAMPLES=$((MID_SAMPLES + 1))
-  cp "$OUT/mid-run-subagents.txt" "$OUT/mid-run-$MID_SAMPLES-subagents.txt"
-  cp "$OUT/mid-run-jobs.txt" "$OUT/mid-run-$MID_SAMPLES-jobs.txt"
+  MID_STANDING="$standing"
+  MID_JUDGED=$((MID_JUDGED + 1))
   CHILD_ID=$(sql "select id from session_v2 where parent_id = '$SID' limit 1")
   local check
   check=$(mid_eval)
@@ -248,7 +270,7 @@ PY
 }
 : > "$OUT/samples.tsv"
 : > "$OUT/jobs-polled.txt"
-HID="" MID_DONE=0 MID_ROW="" MID_SAMPLES=0 CHILD_ID="" WINDOW_SWEEPS=0 ADOPTED_AT="" MID_FAILS=0 MID_FAILED=""
+HID="" MID_DONE=0 MID_ROW="" MID_SAMPLES=0 MID_JUDGED=0 MID_NO_JOB=0 MID_STANDING="" CHILD_ID="" WINDOW_SWEEPS=0 ADOPTED_AT="" MID_FAILS=0 MID_FAILED=""
 n=0
 while alive "$RUN_PID"; do
   n=$((n + 1))
@@ -394,11 +416,14 @@ PY
 )
 verdict H4 "$([[ "$skill_check" == 1* ]] && echo 1)" "hage skills $HID --json: ${skill_check#* } (expect probe-skill with subagentId = the child $CHILD); text: $(tr '\n' '|' < "$OUT/skills.txt")"
 
-# H5 (#1100): judged on the last sample taken while the child worked and the parent's own turn had
-# ended. Earlier failing samples are only listed: the shell job can end while the child still works.
-# No sample is inconclusive, not a failure of hage.
+# H5 (#1100, #1136): judged on the last sample taken while the child worked, the parent's own turn
+# had ended and a shell job row stood before and after hage's reads. Earlier failing samples are
+# only listed. No such sample is inconclusive, not a failure of hage.
 INCONCLUSIVE=0
-if (( MID_SAMPLES == 0 )); then
+if (( MID_SAMPLES > 0 && MID_JUDGED == 0 )); then
+  echo "INCONCLUSIVE H5 no shell job row stood through any of $MID_SAMPLES sample(s) taken in the window; rerun on a less loaded host"
+  INCONCLUSIVE=1
+elif (( MID_SAMPLES == 0 )); then
   if [[ -z "$ADOPTED_AT" ]]; then
     why="hage did not adopt the session during the run"
   elif (( WINDOW_SWEEPS == 0 )); then
@@ -412,7 +437,7 @@ else
   mid_check=$(mid_eval)
   failed="none"
   (( MID_FAILS )) && failed="$MID_FAILS ($MID_FAILED)"
-  verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "in the window (child busy, parent's own row idle), last of $MID_SAMPLES sample(s) taken: ${mid_check#* } (expect live true, the child running, a job running; files: mid-run-subagents.txt, mid-run-jobs.txt, mid-run-<n>-*.txt); failing samples: $failed"
+  verdict H5 "$([[ "$mid_check" == 1* ]] && echo 1)" "in the window (child busy, parent's own row idle), last of $MID_JUDGED judged sample(s) ($MID_NO_JOB more with no standing shell job row): ${mid_check#* } (expect live true, the child running, each standing shell job running; files: mid-run-subagents.txt, mid-run-jobs.json, mid-run-<n>-*); failing samples: $failed"
 fi
 
 echo "TALLY: $PASSES passed, $FAILS failed, $INCONCLUSIVE inconclusive"

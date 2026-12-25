@@ -2663,7 +2663,9 @@ daemon halves changed, the page does not reload.
   yet. The session's live flag follows the rows, so it can read not live between two results of a
   subagent that goes idle and works again, as a claude session can. A writer killed with `kill -9`
   leaves a row busy, so while a server holds the store that session and its child read live and
-  `running`. hage opens the store read-only, in place. hage shows a session as live while the
+  `running`. A job's output can start with the tail of its command when the command holds `>`
+  and the result does not name the command (OpenCode named it in every measured result). hage
+  opens the store read-only, in place. hage shows a session as live while the
   store marks a turn running in it or in one of its subagents and a process that holds the store
   runs: the shared service (`opencode serve --service`, also the desktop app's `opencode-cli`) or
   a private server (`serve --stdio`). That writer has no terminal of its own, so the row reads
