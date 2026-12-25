@@ -170,3 +170,28 @@ async def test_a_warm_forgets_a_held_path_whose_file_is_gone(paths, tmp_path):
         store.unlink()
         await d._warm_read_paths([row])
         assert d._read_path(row, look=False) is None
+
+
+async def test_a_sweep_drops_a_held_path_whose_file_is_gone(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store) if store.exists() else None
+    async with running_daemon(paths, adapter) as d:
+        d.store.adopt(
+            session_id="s_chat",
+            agent_type="fake",
+            agent_session_id="chat-1",
+            cwd="/w",
+            transcript_path=None,
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        row = d.store.get("s_chat")
+        await d._warm_read_paths([row])
+        assert d._held_read_path(row) == (True, str(store))
+        store.unlink()
+        await d.sweep()
+        assert d._held_read_path(row) == (True, None), (
+            "the sweep dropped the path and the look missed"
+        )

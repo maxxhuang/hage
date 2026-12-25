@@ -2115,6 +2115,7 @@ class Daemon:
         """
         async with self._sweeping:
             now = time.time()
+            await self._forget_gone_read_paths(list(self._read_paths))
             await self._settle_panes(now)
             cutoff = None if since == 0 else now - (since if since is not None else DEFAULT_SINCE)
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
@@ -7846,8 +7847,8 @@ class Daemon:
         return self._remember_read_path(row, self._look_for(row), at)
 
     def _held_read_path(self, row: Any) -> tuple[bool, str | None]:
-        """Whether a read path is held for the row, and it: a found path (`_warm_read_paths` drops
-        it once its file is gone), or a miss (None) for `READ_PATH_MISS_SECONDS`."""
+        """Whether a read path is held for the row, and it: a found path (dropped by the sweep or
+        the warm once its file is gone), or a miss (None) for `READ_PATH_MISS_SECONDS`."""
         held = self._read_paths.get((row.agent_type, row.agent_session_id))
         if held is None:
             return False, None
@@ -7869,22 +7870,26 @@ class Daemon:
         self._read_paths[(row.agent_type, row.agent_session_id)] = (path, at)
         return path
 
-    async def _warm_read_paths(self, rows: list[Any]) -> None:
-        """Checks that the found files of the rows still exist, and looks for the files of the rows
-        whose read path is not known yet, all in a thread, so the loop's `_read_path` finds them
-        held (#1062, #1099, concern 30)."""
+    async def _forget_gone_read_paths(self, keys: list[tuple[str, str | None]]) -> None:
+        """Drops the held found paths of `keys` whose file is gone, so the next read looks again.
+        The stats run in a thread (#1099, concern 30)."""
         found = [
-            (row, held[0])
-            for row in rows
-            if (held := self._read_paths.get((row.agent_type, row.agent_session_id)))
-            and held[0] is not None
+            (key, path)
+            for key in keys
+            if (held := self._read_paths.get(key)) and (path := held[0]) is not None
         ]
-        if found:
-            gone = await asyncio.to_thread(
-                lambda: [row for row, path in found if not os.path.exists(store_file(path))]
-            )
-            for row in gone:
-                self._read_paths.pop((row.agent_type, row.agent_session_id), None)
+        if not found:
+            return
+        gone = await asyncio.to_thread(
+            lambda: [key for key, path in found if not os.path.exists(store_file(path))]
+        )
+        for key in gone:
+            self._read_paths.pop(key, None)
+
+    async def _warm_read_paths(self, rows: list[Any]) -> None:
+        """Looks for the files of the rows whose read path is not known yet, in a thread, so
+        the loop's `_read_path` finds them held (#1062, concern 30)."""
+        await self._forget_gone_read_paths([(r.agent_type, r.agent_session_id) for r in rows])
         todo = [r for r in rows if not r.transcript_path and not self._held_read_path(r)[0]]
         if not todo:
             return
