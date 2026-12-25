@@ -1894,6 +1894,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 134 adds to `hage.agent_api`: `newest_reported_in(records, reader)` (`newest_reported` over
   records given newest first) and the optional `AgentAdapter.records_backwards(path)`: the records
   `reported_model` reads, for an agent whose read path is a member of a store, not a JSONL file.
+  Level 138 adds `ctx.reserved()` to the `hage.side` column's ctx: the room the page keeps for its
+  own parts beside the column (see the `hage.side` row).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
