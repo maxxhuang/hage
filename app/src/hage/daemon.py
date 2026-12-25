@@ -240,6 +240,7 @@ SESSION_NAME_TAKEN = -32011
 AGENT_NOT_GRANTED = -32012
 # How long the process table read for a command's caller is kept: one command makes several calls.
 CALLER_CACHE = 10.0
+CALLER_UNREAD = "ps did not answer, so hage cannot tell who is calling: try again"
 
 
 def rename_warning(old: str | None, new: str | None) -> str | None:
@@ -3241,7 +3242,8 @@ class Daemon:
         """The session row and what picked it, from the first agent process above `pid` (#583).
         A shared process's sessions are told apart by `SESSION_ID_ENV` or the agent's own
         variable. With no agent process above (a foreign agent whose process hage does not
-        know, #275), the agent's own variable alone. More than one match is an error."""
+        know, #275), the agent's own variable alone. More than one match is an error. When ps
+        did not answer, only the agent's own variable names a session: never the human."""
         rows = await self._nearest_sessions(pid)
         own_var = {
             row.session_id: (row, var)
@@ -3257,7 +3259,11 @@ class Daemon:
                     + ", ".join(sorted(own_var))
                     + "): name the session"
                 )
-            return next(iter(own_var.values()), None)
+            if own_var:
+                return next(iter(own_var.values()))
+            if rows is None:
+                raise OperationUnavailable(CALLER_UNREAD)
+            return None
         if len(rows) == 1:
             return rows[0], "process"
         by_id = {r.session_id: r for r in rows}
@@ -3291,18 +3297,19 @@ class Daemon:
             by_pid.setdefault(pid, set()).add(session_id)
         return by_pid
 
-    async def _nearest_sessions(self, pid: int | None) -> list[Any]:
-        """The session rows of the first agent process at or above `pid`; empty for none."""
+    async def _nearest_sessions(self, pid: int | None) -> list[Any] | None:
+        """The session rows of the first agent process at or above `pid`; empty for none, None
+        when the process table could not be read."""
         if pid is None:
             return []
         agents = self._session_pids()
         try:
             parents = await self._parents_of(pid)
-        except Exception:  # noqa: BLE001 - no process table: no caller, not a failure
+        except Exception:  # noqa: BLE001 - an unread table is an unknown caller
             log.exception("cannot read the process table for a command's caller")
-            return []
+            return None
         if parents is None:
-            return []
+            return None
         seen: set[int] = set()
         while pid is not None and pid > 1 and pid not in seen:
             rows = []
@@ -3317,12 +3324,14 @@ class Daemon:
 
     async def _parents_of(self, pid: int) -> dict[int, int] | None:
         """The process table, read again when it is old or does not have `pid` yet. None when
-        ps did not answer."""
+        ps did not answer twice: a cut-short read is most often a one-off."""
         now = time.monotonic()
         kept = self._parents
         if kept is None or now - kept[0] >= CALLER_CACHE or pid not in kept[1]:
-            parents = await asyncio.to_thread(discovery.parents)
-            if parents is None:
+            for _ in range(2):
+                if (parents := await asyncio.to_thread(discovery.parents)) is not None:
+                    break
+            else:
                 return None
             kept = self._parents = (now, parents)
         return kept[1]
