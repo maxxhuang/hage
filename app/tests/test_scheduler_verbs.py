@@ -539,6 +539,19 @@ def test_an_empty_session_field_on_edit_of_an_existing_session_is_not_set(w):
     assert (changed["action"]["model"], changed["action"]["mode"]) == (None, None)
 
 
+def test_an_empty_end_on_edit_of_an_existing_session_is_not_set(w):
+    w.verbs.add(None, prompt_spec())
+    changed = w.verbs.edit(None, "nightly", {"end": ""})
+    assert changed["action"]["sessionId"] == "s-alpha"
+
+
+@pytest.mark.parametrize("target", ["new", "kept"])
+def test_an_empty_end_on_edit_is_forget_for_a_new_or_kept_session(w, target):
+    w.verbs.add(None, spawn_spec(target=target, end="archive"))
+    changed = w.verbs.edit(None, "helper", {"end": ""})
+    assert changed["action"]["end"] == "forget"
+
+
 def test_a_new_session_prompt_stores_its_agent_folder_end_and_no_session(w):
     made = w.verbs.add(None, spawn_spec(end="archive"))
     action = made["action"]

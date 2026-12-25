@@ -78,7 +78,7 @@ SESSION_ONLY = (
     "only a prompt to a schedule session has --agent, --model, --effort, --mode, --fork and --end"
 )
 # An empty value of these is not set: add and edit both store None for it.
-NOT_SET_IF_EMPTY = ("agent", "model", "effort", "mode", "sessionName", "forkOf", "fork")
+NOT_SET_IF_EMPTY = ("agent", "model", "effort", "mode", "sessionName", "forkOf", "fork", "end")
 
 
 def _unset_if_empty(fields: dict[str, Any]) -> dict[str, Any]:
@@ -476,11 +476,11 @@ class Verbs:
             if "cwd" in changes:
                 _folder(changes["cwd"])
                 out["cwd"] = changes["cwd"]
-        session = {k: changes[k] for k in SESSION_FIELDS if k in changes}
-        if session and target_of(action) not in ("new", "kept"):
-            if any(v is not None for v in session.values()):
+        set_fields = {k for k in SESSION_FIELDS if changes.get(k) is not None}
+        if target_of(action) not in ("new", "kept"):
+            if set_fields:
                 raise Refused(SESSION_ONLY)
-        elif session:
+        elif any(k in changes for k in SESSION_FIELDS):
             started = target_of(action) == "kept" and action.get("sessionId")
             if started and any(k in changes for k in STARTED_FIELDS):
                 raise Refused(
@@ -488,9 +488,11 @@ class Verbs:
                 )
             if "mode" in changes:
                 self._bypass(caller, changes["mode"])
-            for key in ("agent", "model", "effort", "mode", "end"):
+            for key in ("agent", "model", "effort", "mode"):
                 if key in changes:
-                    out[key] = changes[key] or None
+                    out[key] = changes[key]
+            if "end" in changes:
+                out["end"] = changes["end"] or "forget"
             self._mode(out["agent"], out["mode"])
             if "fork" in changes:
                 out["forkOf"] = self._session(changes["fork"])["id"] if changes["fork"] else None

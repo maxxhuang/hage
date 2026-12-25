@@ -547,7 +547,7 @@ async def test_an_unindex_and_reindex_between_pages_keeps_the_new_pick_whole(
     paused: list[bool] = []
 
     def page(self, agent, agent_session_id, cursor=None, budget=0):
-        if cursor is not None and not paused:
+        if cursor is not None and agent_session_id == "d-1" and not paused:
             paused.append(True)
             asyncio.run(call(paths, f"ext.{ID}.unindex", {"targets": ["fake/d-1"]}))
             asyncio.run(call(paths, f"ext.{ID}.index", {"targets": ["fake/d-1"]}))
