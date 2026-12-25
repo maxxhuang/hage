@@ -784,7 +784,8 @@ when the agent's record shows how it ended. Used where the agent shows its own d
 hage lets go (a claude subagent, any codex ask), or where hage cannot read the Agent policy (agy: "Let agy
 decide"), or where agy's own dialog opens for a call its policy gates (seen in agy's log,
 #175). Where the dialog may not open at all (agy), hage shows a hand-back only when it sees
-the dialog open.
+the dialog open. Never for a hook ask on a session hage drives, which shows no dialog of its own
+(an OpenCode fire's ask, #1183).
 
 **Agent policy** — the agent's own setting that decides whether a call needs the agent's own
 dialog (agy's Tool Execution Policy, claude's `ask` rules), or who decides in its place (codex's
