@@ -142,7 +142,7 @@ supervisor() {
 
 reply_is() {
   local text=$1
-  timeout 10 hage watch "$SESSION" >"$SMOKE_DIR/watch.txt" 2>&1 || true
+  hage watch "$SESSION" --no-follow >"$SMOKE_DIR/watch.txt" 2>&1 || true
   grep -Fxq "$text" "$SMOKE_DIR/watch.txt"
 }
 
@@ -180,7 +180,7 @@ update() {
   local busy=$!
   sleep 5
   local status=0
-  timeout 300 hage update --yes 2>&1 | tee "$out" | tee -a "$LOG" || status=$?
+  hage update --yes 2>&1 | tee "$out" | tee -a "$LOG" || status=$?
   wait "$busy" || true
   [ "$status" = 0 ] || fail "hage update --yes exited $status"
   grep -Fq "Waiting for 1 session" "$out" || fail "hage update did not wait for the busy session"
@@ -189,7 +189,7 @@ update() {
   after="$(hage --version)"
   log "version: $before -> $after"
   [ "$before" != "$after" ] || fail "the version did not change"
-  install_check
+  SMOKE_EXPECT_VERSION='' install_check
   [ "$(pid_of daemon)" != "$old_daemon" ] || fail "the daemon PID did not change ($old_daemon)"
   hage daemon status 2>&1 | tee -a "$LOG" | grep -F "matches the installed hage" >/dev/null || fail "the daemon does not run the installed code"
   if [ "$OS" = Darwin ]; then
