@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import signal
 import sys
+from types import SimpleNamespace
 
+import pytest
+
+from hage import exitwatch
 from hage.exitwatch import ExitWatch
 
 
@@ -88,3 +93,45 @@ async def test_close_ends_every_wait() -> None:
     await asyncio.sleep(0.01)
     watch.close()
     assert not await asyncio.wait_for(waiting, 0.5)
+
+
+@pytest.fixture
+def pidfd_branch(monkeypatch):
+    """Take the Linux branch: no kqueue, and a pidfd_open the test controls."""
+    monkeypatch.setattr(exitwatch, "select", SimpleNamespace())
+
+    def use(fake) -> None:
+        monkeypatch.setattr(os, "pidfd_open", fake, raising=False)
+
+    return use
+
+
+@pytest.mark.parametrize("err", [errno.ESRCH, errno.ENOENT])
+async def test_a_pid_the_pidfd_cannot_open_is_an_exit_on_linux(pidfd_branch, err) -> None:
+    """A pid that is gone before the watch opens it is an exit, not an error (#1121)."""
+
+    def gone(pid: int) -> int:
+        raise OSError(err, os.strerror(err))
+
+    pidfd_branch(gone)
+    seen: list[int] = []
+    watch = ExitWatch(seen.append)
+    try:
+        watch.watch(424242)
+        assert await watch.wait(424242, timeout=0.5)
+        assert seen == [424242]
+    finally:
+        watch.close()
+
+
+async def test_a_pidfd_error_other_than_gone_is_raised_on_linux(pidfd_branch) -> None:
+    def denied(pid: int) -> int:
+        raise OSError(errno.EPERM, os.strerror(errno.EPERM))
+
+    pidfd_branch(denied)
+    watch = ExitWatch(lambda pid: None)
+    try:
+        with pytest.raises(PermissionError):
+            watch.watch(424242)
+    finally:
+        watch.close()

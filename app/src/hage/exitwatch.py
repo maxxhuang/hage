@@ -1,7 +1,7 @@
 """Learn of a process's exit at the exit, also for a process hage did not start (#157).
 
 macOS: a kqueue `NOTE_EXIT` watch. Linux: a pidfd. Both see a zombie as gone, which
-`kill(pid, 0)` does not. A pid that is already gone (ESRCH) is reported as an exit.
+`kill(pid, 0)` does not. A pid that is already gone (ESRCH, ENOENT) is reported as an exit.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ class ExitWatch:
                 fd = os.pidfd_open(pid)
                 self._watched[pid] = fd
                 self._loop.add_reader(fd, self._exited, pid)
-        except ProcessLookupError:
+        except ProcessLookupError, FileNotFoundError:
             self._watched[pid] = None
             self._loop.call_soon(self._exited, pid)
 
