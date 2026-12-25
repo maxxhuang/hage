@@ -1555,6 +1555,7 @@ class Daemon:
         # its store offset (the turn index has a driven session's turns only once scanned).
         self._last_turn: dict[str, tuple[float, int | None]] = {}
         self._turn_end_scans: set[asyncio.Task[None]] = set()
+        self._journaling_fires: set[str] = set()
         self._turn_end_polls: dict[str, asyncio.Task[None]] = {}
         # Each session's errored turns still awaited for their store, oldest first: request id to
         # (deadline, the turn's pending end).
@@ -3380,6 +3381,102 @@ class Daemon:
                 "late": bool(turn.get("late")),
             }
         self._tell_turn(event, payload)
+        if event == "turn.ended" and not foreign and turn is not None:
+            self._journal_fire(session_id, turn)
+
+    def _journal_fire(self, session_id: str, turn: dict[str, Any]) -> None:
+        """The fire shows in its session's conversation: its agent sent no ACP update for it
+        (#1141). An end told again while the first is being journaled adds nothing."""
+        key = turn_id(session_id, turn["start_offset"])
+        if key in self._journaling_fires:
+            return
+        self._journaling_fires.add(key)
+        task = asyncio.create_task(self._publish_fire(session_id, turn))
+        self._turn_end_scans.add(task)
+        task.add_done_callback(self._turn_end_scans.discard)
+        task.add_done_callback(lambda _: self._journaling_fires.discard(key))
+
+    async def _publish_fire(self, session_id: str, turn: dict[str, Any]) -> None:
+        """The fire's updates, journaled as one ACP turn once no driven turn runs: the sweep
+        tells a fire up to a minute late, and inside a running turn it would mix with that
+        turn. A fire the journal has already is not journaled again."""
+        live = self.live.get(session_id)
+        start = turn["start_offset"]
+        try:
+            while live is not None and self.live.get(session_id) is live:
+                if live.in_turn:
+                    await asyncio.sleep(OWN_TURN_POLL)
+                    continue
+                row = self.store.get(session_id)
+                stored = self.store.turns(session_id)
+                snapshot = snapshot_of(self.store.turn_scan(session_id))
+                path = await asyncio.to_thread(self._read_path, row)
+                if not path or row.agent_type not in self.adapters:
+                    return
+                updates, _ = await asyncio.to_thread(
+                    read_range,
+                    self.adapters[row.agent_type],
+                    path,
+                    stored[0]["inode"] if stored else None,
+                    start,
+                    turn["end_offset"],
+                    RANGE_BYTES,
+                    snapshot,
+                )
+                entries = await asyncio.to_thread(self.journal.entries, session_id)
+                if live.in_turn or self.live.get(session_id) is not live:
+                    continue
+                if any(
+                    e.get("transcriptSize") == start
+                    and (e.get("update") or {}).get("sessionUpdate") == "turn_started"
+                    and e["update"].get("from") == "scheduled"
+                    for e in entries
+                ):
+                    return
+                self._publish_fire_turn(live, turn, updates)
+                return
+        except RangeGone:
+            return
+        except Exception:
+            log.exception("journaling the fire of %s", session_id)
+
+    def _publish_fire_turn(
+        self, live: LiveSession, turn: dict[str, Any], updates: list[dict[str, Any]]
+    ) -> None:
+        start = turn["start_offset"]
+
+        def prompts(u: dict[str, Any]) -> bool:
+            return (
+                u.get("sessionUpdate") == "user_message_chunk"
+                and (u.get("_meta") or {}).get("offset") == start
+            )
+
+        prompt = next((u for u in updates if prompts(u)), {})
+        request_id = new_request_id()
+        live.publish(
+            {
+                "sessionId": live.session_id,
+                "update": {
+                    "sessionUpdate": "turn_started",
+                    "requestId": request_id,
+                    "from": "scheduled",
+                    "prompt": (prompt.get("content") or {}).get("text"),
+                },
+            },
+            transcript_size=start,
+        )
+        for u in updates:
+            if not prompts(u) and u.get("sessionUpdate") != "turn_end":
+                live.publish({"sessionId": live.session_id, "update": u})
+        end: dict[str, Any] = {"sessionUpdate": "turn_ended", "requestId": request_id}
+        reason = turn.get("end_reason")
+        if reason in ("completed", "interrupted"):
+            end["stopReason"] = "end_turn" if reason == "completed" else "cancelled"
+        else:
+            end["outcome"] = "unknown"
+            if reason == "error":
+                end["error"] = turn.get("stop_reason") or "the turn failed"
+        live.publish({"sessionId": live.session_id, "update": end})
 
     def _store_wrote(self, session_id: str, turn: dict[str, Any]) -> bool:
         """A scheduled turn of a driven session whose agent keeps a store. Its stream is no

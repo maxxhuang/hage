@@ -957,7 +957,7 @@ async def test_a_fire_told_while_a_driven_turn_runs_shows_after_that_turn(paths,
     ]
     assert [k for k, _ in kinds_seen[:fire_start]].count("turn_ended") == 2
     ended = [p for n, p in events if n == "turn.ended" and p["source"] != "scheduled"]
-    assert ended[-1]["finalText"] == "second"
+    assert ended[-1]["finalText"] == "echo:next"
 
 
 async def test_a_fire_in_a_driven_session_whose_stream_tells_it_is_told_only_by_the_stream(
