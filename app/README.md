@@ -4128,7 +4128,7 @@ and the fire goes on, a deny ends the fire (measured on 2.6.6). An Interrupt whi
 and no prompt waits cancels the ask, and the plugin then rejects it in OpenCode: the call does not
 run and the fire ends as `interrupted` (measured on 2.6.6, #1189). A Stop cancels the ask the same
 way and then ends the server at once, and nothing orders the two. In both measured runs the reject
-reached OpenCode first (52 and 56 ms before the process exit) and the fire ended `interrupted`
+reached OpenCode first (50 and 52 ms before the process exit) and the fire ended `interrupted`
 (2.6.6). The call does not run either way. If the process exits first, OpenCode's store can still
 show the session busy. It cannot be handed back, since the session has no OpenCode dialog. hage writes a
 fire to the journal only while the daemon runs and the session stays live. A fire not yet
