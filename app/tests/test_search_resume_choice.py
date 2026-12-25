@@ -5,6 +5,7 @@ person chose (extension API level 95)."""
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from pathlib import Path
 
@@ -199,6 +200,47 @@ async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_wri
         shared.store.write_bytes(b"store, written now")
         after = await method(paths, "check", {"key": "fake/d-1"})
     assert (writer(before), writer(after)) == (True, False)
+
+
+WRITER_UNKNOWN = "hage cannot tell whether a process writes the conversation"
+
+
+def writer_check(out: dict) -> dict:
+    return next(c for c in out["checks"] if c["name"] == "writer")
+
+
+def locked(path: str) -> bool:
+    raise sqlite3.OperationalError("database is locked")
+
+
+async def test_a_writer_the_daemon_cannot_answer_for_fails_the_check_with_a_reason(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    at_rest(disk.add("d-1", cwd=str(tmp_path)))
+    async with running_daemon(paths, adapter) as daemon:
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        daemon.adapters.pop("fake")
+        out = await method(paths, "check", {"key": "fake/d-1"})
+        with pytest.raises(RemoteError, match=WRITER_UNKNOWN):
+            await method(paths, "resume", {"key": "fake/d-1"})
+    assert out["ok"] is False
+    assert (writer_check(out)["ok"], writer_check(out)["reason"]) == (False, WRITER_UNKNOWN)
+
+
+@pytest.mark.parametrize("hook", ["member_written_at", "member_busy"])
+async def test_a_store_read_that_fails_fails_the_writer_check_with_a_reason(paths, tmp_path, hook):
+    adapter = FeedAdapter()
+    shared, _ = shared_at_rest(adapter, tmp_path)
+    own_clock(shared, adapter)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        setattr(adapter, hook, locked)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+        with pytest.raises(RemoteError, match=WRITER_UNKNOWN):
+            await method(paths, "resume", {"key": "fake/d-1"})
+    assert out["ok"] is False
+    assert (writer_check(out)["ok"], writer_check(out)["reason"]) == (False, WRITER_UNKNOWN)
 
 
 async def test_resume_starts_the_session_with_the_model_and_effort_chosen(paths, tmp_path):
