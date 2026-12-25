@@ -1017,12 +1017,12 @@ class OpencodeAdapter(AgentAdapter):
         line = next((x for x in done.stdout.splitlines() if x.startswith("opencode:")), None)
         if line is None:
             return Found("unknown", looked_for, reason="it lists no opencode row")
-        config_home, where = login_shell_config_home(), "your login shell"
+        config_home, where = login_shell_config_home(), "as a login shell sees it"
         if config_home is None:
             config_home = os.environ.get("XDG_CONFIG_HOME")
-            where = "hage's own environment (not your terminal's)"
+            where = "in hage's own environment (not your terminal's)"
         custom = bool(config_home) and not _same_folder(config_home, "~/.config")
-        own = f"warn: XDG_CONFIG_HOME is {config_home} in {where}"
+        own = f"warn: XDG_CONFIG_HOME is {config_home} {where}"
         up_to_date = line.startswith("opencode: current")
         missing, stale = "not installed" in line, OUTDATED_PLUGIN.search(line)
         if custom and (missing or stale):
