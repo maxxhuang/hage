@@ -8,15 +8,16 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OCS_WAIT (s, default 40) for a turn or a condition; HV_OCS_FIRE (s,
-#   default 100) for the first automation fire. HV_OCS_SHOT (a folder) saves a screenshot of the
-#   Schedules page there, and the Conversation tab's rows and screenshot after the fire (S3d). Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
+#   default 100) for the first automation fire. HV_OCS_SHOT (a folder) saves screenshots there:
+#   the Schedules page, and the Conversation tab after the fire (S3d, with its rows as text).
+#   Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
 #   1 on a failed check or a skipped step; 2 when the walk could not be set up, or when a process
 #   of the instance is left over.
 #
 # It signals only the pids it recorded; another process of the instance is reported as left over.
 set -uo pipefail
 
-usage() { sed -n '5,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '5,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OC="${OPENCODE_BIN:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in

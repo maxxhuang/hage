@@ -500,13 +500,16 @@ Measured in one `run` that asked for a subagent, a background shell and a skill:
   Upstream note (OpenCode, not hage; no report filed, #1141): a report to OpenCode could ask for a
   `claude-agent` permission mode that does not report a denial for a call OpenCode ran.
   **[M, #1141]** A fire shows in the conversation of a session hage drives. OpenCode sends no ACP
-  update for a fire, so when the store scan tells the fire's turn end, the daemon reads that turn
-  from the store and writes it to the session's journal: a `turn_started` from `scheduled` with
-  the fire's prompt and the stored turn's offset, the reply, and a `turn_ended`. The turn waits
-  while a driven turn runs, and a turn end told twice is written once. Measured in the walk
-  (v2.6.6, scripted model, 2026-12-25): `hage watch --no-follow` has the `▶ (scheduled) AUTOFIRE
-  ping` line and two turn ends (S3d), and the page's Conversation tab shows a "Turn running (from
-  scheduled)" card and the reply `ok` (screenshot `S3d.conversation.png`).
+  update for a fire. So when the store scan tells the fire's turn end, the daemon reads that turn
+  from the store. It writes the turn to the session's journal: a `turn_started` from `scheduled`
+  with the fire's prompt and the stored turn's offset, the reply, and a `turn_ended`. The turn
+  waits while a driven turn runs. A turn end told twice is written once, and two fires are
+  written in store order. A fire not yet written at a daemon stop or a session restart is not
+  written later (inferred from the code). Measured in the walk (v2.6.6, scripted model,
+  2026-12-25): `hage watch --no-follow` has the `▶ (scheduled) AUTOFIRE ping` line and two turn
+  ends (S3d). The page's Conversation tab shows a "Turn running (from scheduled)" card and the
+  reply `ok` (screenshot `S3d.conversation.png`). The card was closed; its note holds the prompt
+  in the code (`acp_proxy._turn_started`), not looked at.
   Not measured (inferred from the code in the review of #1111): a fire stored between a driven
   prompt's `journal_position` read and OpenCode's user message could give both turns one id, and
   be told twice; turns stored before #1111 keep their old provenance until a rescan; a journal

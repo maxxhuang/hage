@@ -4071,12 +4071,16 @@ shows as one fire with the time of its last run. A fork lists none, and a delete
 the list. A fire is a `scheduled` hage turn, and its `hageTurnId` links to it. OpenCode sends hage no
 update for a fire, so hage reads the turn from the store: the extensions get its `turn.started`
 and `turn.ended` (the same id as the `hageTurnId`) up to one sweep, 60 s, after the fire. In a
-session hage drives, hage then writes the fire's turn to the session's journal, so the
-conversation shows it: the fire's prompt, the reply and the turn end. `hage watch` prints the
-prompt as a `▶ (scheduled)` line. The page's conversation reads the same stream: it shows a
-"Turn running (from scheduled)" card, with the prompt inside it, and then the reply. When a turn
-runs at that time, the fire shows after that turn ends (#1141). The Schedules row lists the fire and links its turn. A
-paused automation reads `paused`, with no next fire. It can be cancelled in a live session. A pause
+session hage drives, hage then writes the fire's turn to the session's journal. Thus the
+conversation shows the fire's prompt, the reply and the turn end (#1141). `hage watch` prints
+the prompt as a `▶ (scheduled)` line. The page's conversation reads the same stream. It shows a
+"Turn running (from scheduled)" card and then the reply (measured). The prompt is the card's note
+(read in the code; the card was closed in the measured run). When a turn runs at that time, the
+fire shows after that turn ends. Two fires show in their store order. hage writes a fire to the
+journal only while the daemon runs and the session stays live. A fire not yet written at a
+daemon stop or a session restart does not show in the conversation. It stays in the Activity
+panel and the Schedules row. The Schedules row lists the fire and links its turn. A paused
+automation reads `paused`, with no next fire. It can be cancelled in a live session. A pause
 keeps the row (measured on 2.6.6). The
 reader also gives the trigger's `every` or `at` text, its zone, a shell action's command and the
 period of an `every`, and one row that cannot be read does not hide the others. hage does not read
