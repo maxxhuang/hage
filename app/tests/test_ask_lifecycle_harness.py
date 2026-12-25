@@ -5,6 +5,7 @@ Unit checks of the live-daemon forget step. No agent runs and no socket is opene
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from ask_lifecycle import forget_test_rows
 from conftest import short_root
 
 from hage.cli import Client
+from hage.client import RemoteError
 from hage.paths import Paths
 
 
@@ -245,3 +247,110 @@ def test_a_parametrized_lifecycle_test_names_the_agent_by_its_name_parameter() -
 def test_a_lifecycle_test_with_no_agent_names_none() -> None:
     assert ask_lifecycle.agent_of(FakeItem("test_A_policy_allows")) is None
     assert ask_lifecycle.agent_of(FakeItem("test_pistol_cleanup")) is None
+
+
+@pytest.fixture
+def idle_rig(tmp_path: Path, monkeypatch) -> ask_lifecycle.Rig:
+    """A rig with no daemon behind it: no ask ever reaches it."""
+    work = tmp_path / "work"
+    work.mkdir()
+    rig = ask_lifecycle.Rig(Paths.resolve(tmp_path / "hage-home", ledger=tmp_path / "ledger"), work)
+
+    async def no_asks() -> list[dict]:
+        return []
+
+    monkeypatch.setattr(rig, "pending", no_asks)
+    return rig
+
+
+def reply_of(text: str):
+    async def reply() -> str:
+        return text
+
+    return reply
+
+
+async def test_a_quota_reply_skips_an_ask_that_never_arrives(idle_rig) -> None:
+    with pytest.raises(pytest.skip.Exception, match="the agent's model refused"):
+        await idle_rig.the_ask(limit=0.2, reply=reply_of("API Error: Claude usage limit reached"))
+
+
+async def test_a_sign_in_refusal_in_the_reply_skips_an_ask_that_never_arrives(idle_rig) -> None:
+    with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
+        await idle_rig.the_ask(limit=0.2, reply=reply_of("OAuth token has expired"))
+
+
+async def test_an_ordinary_reply_with_no_ask_still_fails_and_shows_the_reply(idle_rig) -> None:
+    with pytest.raises(pytest.fail.Exception, match=r"no ask reached[\s\S]*Done with the task"):
+        await idle_rig.the_ask(limit=0.2, reply=reply_of("Done with the task"))
+
+
+def fake_agy(tmp_path: Path, monkeypatch, output: str) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "agy"
+    fake.write_text(f"#!/bin/sh\necho '{output}'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+async def test_agy_p_ending_with_an_expired_sign_in_skips_the_test(
+    idle_rig, tmp_path: Path, monkeypatch
+) -> None:
+    fake_agy(tmp_path, monkeypatch, "OAuth token has expired")
+
+    async with test_ask_lifecycle.agy_run(idle_rig, "hi") as run:
+        with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
+            await run.done()
+
+
+async def test_agy_p_quota_reply_skips_an_ask_wait_it_ends_before(
+    idle_rig, tmp_path: Path, monkeypatch
+) -> None:
+    fake_agy(tmp_path, monkeypatch, "Error: usage limit reached")
+
+    async with test_ask_lifecycle.agy_run(idle_rig, "hi") as run:
+        await asyncio.to_thread(run.proc.wait, 5)
+        with pytest.raises(pytest.skip.Exception, match="the agent's model refused"):
+            await idle_rig.the_ask(limit=0.2, reply=run.reply)
+
+
+async def test_an_acp_reply_is_the_agent_text_and_a_failed_turn_message(
+    idle_rig, monkeypatch
+) -> None:
+    async def rpc(method: str, params: dict | None = None) -> dict:
+        return {
+            "updates": [
+                {"sessionUpdate": "tool_call", "title": "Shell"},
+                {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Hi"}},
+            ]
+        }
+
+    monkeypatch.setattr(idle_rig, "rpc", rpc)
+    acp = test_ask_lifecycle.Acp(idle_rig, "claude", None, "s1")
+
+    async def failed_turn() -> None:
+        raise RemoteError(-32013, "Failed to authenticate. API Error: 401")
+
+    turn = asyncio.create_task(failed_turn())
+    await asyncio.wait({turn})
+    acp.turns.append(turn)
+
+    assert await acp.reply() == "Hi\nFailed to authenticate. API Error: 401"
+
+
+async def test_an_acp_sign_in_refusal_skips_the_ask_wait_without_an_ask(
+    idle_rig, monkeypatch
+) -> None:
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 0.2)
+
+    async def rpc(method: str, params: dict | None = None) -> dict:
+        if method == "session.prompt":
+            raise RemoteError(-32013, "Failed to authenticate. API Error: 401")
+        return {"updates": []}
+
+    monkeypatch.setattr(idle_rig, "rpc", rpc)
+    acp = test_ask_lifecycle.Acp(idle_rig, "claude", None, "s1")
+
+    with pytest.raises(pytest.skip.Exception, match="sign-in is absent or expired"):
+        await acp.ask("touch a1.txt")

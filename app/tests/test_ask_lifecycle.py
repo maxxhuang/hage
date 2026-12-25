@@ -24,7 +24,6 @@ from typing import Any
 
 import pytest
 from ask_lifecycle import (
-    QUOTA,
     Rig,
     T,
     Tmux,
@@ -36,6 +35,7 @@ from ask_lifecycle import (
     new_workdir,
     process_table,
     processes_running,
+    skip_on_refusal,
     write_json,
 )
 
@@ -603,9 +603,26 @@ class Acp:
         self.turns.append(turn)
         return turn
 
+    async def reply(self) -> str:
+        """The agent's text so far, and the message of a turn that failed."""
+        texts: list[str] = []
+        with contextlib.suppress(RemoteError):
+            read = await self.rig.rpc("session.read", {"sessionId": self.session_id, "peek": True})
+            texts += [
+                u.get("content", {}).get("text", "")
+                for u in read["updates"]
+                if u.get("sessionUpdate") == "agent_message_chunk"
+            ]
+        texts += [
+            str(turn.exception())
+            for turn in self.turns
+            if turn.done() and not turn.cancelled() and turn.exception()
+        ]
+        return "\n".join(texts)
+
     async def ask(self, text: str, after: set[str] = frozenset()) -> dict[str, Any]:
         self.prompt(text)
-        return await self.rig.the_ask(after=after)
+        return await self.rig.the_ask(after=after, reply=self.reply)
 
     async def answer(self, ask: dict[str, Any], kind: str) -> None:
         await self.rig.rpc(
@@ -1094,19 +1111,27 @@ async def agy_p(
 
 class AgyRun:
     def __init__(self, rig: Rig, prompt: str) -> None:
-        self.proc = subprocess.Popen(
-            ["agy", *rig.agy_flags, "-p", prompt],
-            cwd=rig.workdir,
-            env={**os.environ, "HAGE_HOME": str(rig.paths.home)},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
+        fd, name = tempfile.mkstemp(prefix="hgat-agy-", suffix=".out")
+        self.out = Path(name)
+        try:
+            self.proc = subprocess.Popen(
+                ["agy", *rig.agy_flags, "-p", prompt],
+                cwd=rig.workdir,
+                env={**os.environ, "HAGE_HOME": str(rig.paths.home)},
+                stdout=fd,
+                stderr=subprocess.STDOUT,
+            )
+        finally:
+            os.close(fd)
         self.tree: dict[int, str] = {}
 
     def track(self) -> None:
         self.tree.update(descendants(self.proc.pid))
         self.tree[self.proc.pid] = process_table().get(self.proc.pid, (0, ""))[1]
+
+    async def reply(self) -> str:
+        """What agy has printed so far."""
+        return self.out.read_text(errors="replace")
 
     async def done(self, limit: float = DONE_LIMIT) -> str:
         deadline = time.monotonic() + limit
@@ -1114,15 +1139,14 @@ class AgyRun:
             await asyncio.sleep(0.2)
         if self.proc.poll() is None:
             pytest.fail(f"agy -p did not end within {limit:g} s", pytrace=False)
-        out = self.proc.stdout.read()
-        found = QUOTA.search(out)
-        if found:
-            pytest.skip(f"the agent's model refused: {found.group(0).strip()}")
+        out = await self.reply()
+        skip_on_refusal(out)
         return out
 
     def stop(self) -> None:
         self.track()
         kill_exact(self.tree)
+        self.out.unlink(missing_ok=True)
 
 
 @contextlib.asynccontextmanager
@@ -1144,7 +1168,7 @@ def agy_prompt(command: str) -> str:
 
 async def test_S28_P_agy_allow(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p1.txt")) as run:
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         await rig.rpc(
             "ask.answer", {"askId": ask["askId"], "kind": "allow_once", "answeredBy": "harness"}
         )
@@ -1155,7 +1179,7 @@ async def test_S28_P_agy_allow(rig, record):
 
 async def test_S28_P_agy_deny(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p2.txt")) as run:
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         await rig.rpc(
             "ask.answer", {"askId": ask["askId"], "kind": "reject_once", "answeredBy": "harness"}
         )
@@ -1167,7 +1191,7 @@ async def test_S28_P_agy_deny(rig, record):
 
 async def test_S30_P_agy(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p30.txt")) as run:
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         run.track()
         start = time.monotonic()
         run.proc.kill()
@@ -1183,7 +1207,7 @@ async def test_S31_P_agy(rig, record):
         agy_p(rig, ["run_command"], hook_timeout=8),
         agy_run(rig, agy_prompt("touch p31.txt")) as run,
     ):
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         start = time.monotonic()
         closed, _ = await rig.until_closed(ask["askId"], 8 + T)
         # agy blocks the call when its hook times out (measured, 1.3.2).
@@ -1207,7 +1231,7 @@ async def test_S43_P_agy(rig, record):
         agy_p(rig, ["run_command"], deadline=10),
         agy_run(rig, agy_prompt("touch p43.txt")) as run,
     ):
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         start = time.monotonic()
         closed, _ = await rig.until_closed(ask["askId"], 10 + T)
         expect(record, closed, time.monotonic() - start - 10, "cancelled", ended_by="policy")
