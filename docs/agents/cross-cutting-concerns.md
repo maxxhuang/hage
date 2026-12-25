@@ -201,6 +201,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   `process_table()`; no other module starts a full-table `ps`.
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
+  `launchctl bootout` of a job that is not loaded exits 113, or 3 "No such process" on a newer
+  macOS; `launch_agent.unload` takes both as unloaded, and every unload goes through it (#696).
 - **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`, `app/tests/test_own_session.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
