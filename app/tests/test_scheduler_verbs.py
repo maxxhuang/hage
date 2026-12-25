@@ -3,6 +3,7 @@ store, timer and runners. A verb is called with the caller's session id, or None
 
 from __future__ import annotations
 
+import threading
 import time
 from types import SimpleNamespace
 
@@ -10,6 +11,7 @@ import pytest
 from scheduler_fakes import (
     ID,
     NOW,
+    THREAD_ERRORS_FAIL,
     Clock,
     FakeHage,
     build_world,
@@ -24,6 +26,8 @@ from hage.extensions.scheduler.runners import Runners
 from hage.extensions.scheduler.store import Store
 from hage.extensions.scheduler.timer import Timer
 from hage.extensions.scheduler.verbs import INTERNAL, Refused, Verbs
+
+pytestmark = THREAD_ERRORS_FAIL
 
 
 @pytest.fixture
@@ -195,6 +199,31 @@ def test_run_shows_a_finished_command_run_and_its_output(w):
     shown = w.verbs.run(None, run["id"])
     assert shown["state"] == "succeeded"
     assert shown["output"].strip() == "hi"
+
+
+def test_closing_the_world_waits_for_a_command_run_that_writes_its_end(tmp_path):
+    w = build_world(tmp_path, delivery="held")
+    get, wrote, failed = w.store.get, threading.Event(), []
+
+    def slow_get(schedule_id):
+        if threading.current_thread() is threading.main_thread():
+            return get(schedule_id)
+        time.sleep(0.3)
+        try:
+            return get(schedule_id)
+        except Exception as e:
+            failed.append(e)
+            raise
+        finally:
+            wrote.set()
+
+    w.store.get = slow_get
+    w.verbs.add(None, command_spec())
+    run = w.verbs.run_now(None, "tidy")
+    wait_until_ended(w, run["id"])
+    w.close()
+    assert wrote.wait(5)
+    assert failed == []
 
 
 def _follow_to_end(w, run_id: str, cursor: dict | None = None) -> tuple[str, dict]:

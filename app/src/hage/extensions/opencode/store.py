@@ -44,14 +44,12 @@ TOP_SESSION_SQL = SESSION_SQL + " and s.parent_id is null"
 # A top-level session is busy while it or any descendant has a busy row. A `kill -9` of the
 # writer leaves `time_busy` standing, and a standing `job` row alone counts for nothing.
 BUSY_SQL = (
-    f"select id, directory, title, activity from (select s.id, s.directory, s.title,"
-    f" s.parent_id, {ACTIVITY} as activity,"
-    " (with recursive tree(id) as (select s.id union select c.id from session_v2 c"
-    " join tree t on c.parent_id = t.id) select count(*) from session_v2 x join tree"
-    " on x.id = tree.id where x.time_busy is not null and x.time_busy > coalesce(x.time_idle, -1))"
-    " as busy from session_v2 s)"
-    " where parent_id is null and busy > 0"
-    " order by activity desc, id desc"
+    "with recursive up(id, parent_id) as (select id, parent_id from session_v2"
+    " where time_busy is not null and time_busy > coalesce(time_idle, -1)"
+    " union select p.id, p.parent_id from session_v2 p join up on p.id = up.parent_id)"
+    f" select s.id, s.directory, s.title, {ACTIVITY} as activity from session_v2 s"
+    " where s.parent_id is null and s.id in (select id from up)"
+    " order by activity desc, s.id desc"
 )
 
 REQUIRED = {
