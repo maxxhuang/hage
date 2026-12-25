@@ -53,10 +53,13 @@ export function mount(el, ctx, base) {
     const done = base.filter.tabDone;
     const doneChip = h("button", {class: `sc-chip${done ? " on" : ""}`, type: "button", "aria-pressed": done ? "true" : "false",
       text: "Done", onclick: () => { base.filter.tabDone = !base.filter.tabDone; paint(); }});
+    const ready = model.loaded && !model.error;
+    const note = model.error ? `Could not read schedules: ${model.error}`
+      : model.loaded ? "No schedule owns or targets this session." : "Loading schedules…";
     el.replaceChildren(
       h("div", {class: "sc-tab"},
         h("div", {class: "sc-tab-head"},
-          h("span", {class: "sc-note", text: summaryOf(rows)}),
+          h("span", {class: "sc-note", text: ready ? summaryOf(rows) : ""}),
           doneChip,
           h("button", {class: "act fill", type: "button", text: "New schedule",
             onclick: (e) => base.openForm({draft: form.newDraft(sid)}, e.currentTarget)})),
@@ -64,7 +67,7 @@ export function mount(el, ctx, base) {
           ? sections.map((sec) => h("section", {class: "sc-tab-sec"},
             sec.label ? h("h4", {text: sec.label}) : null,
             h("ul", {class: "sc-tab-list"}, sec.items.map((i) => i.node))))
-          : h("p", {class: "sc-note", text: "No schedule owns or targets this session."}),
+          : h("p", {class: "sc-note", text: note}),
         resumeLineOf(rows.agents) ? h("p", {class: "sc-note sc-resume", text: resumeLineOf(rows.agents)}) : null));
   }
 
