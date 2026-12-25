@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ import pytest
 from conftest import call
 from test_session_changed_hints import SESSION_HINT_WINDOW, adopt, stream_into
 
+from hage.adapters.base import Discovered, ProcessHandle
 from hage.agent_api import OperationUnavailable
 
 PAGE = {"tempCwd": "hide", "window": "7d", "keep": []}
@@ -171,6 +173,16 @@ async def test_a_take_over_refused_while_its_terminal_runs_reaches_the_page_by_a
 ):
     adopt(daemon.store, "s_a")
     daemon.store.set_runs_in("s_a", "pane")
+    # Take over needs the pane's writer seen: this test's own process stands in for it.
+    pid = os.getpid()
+    adapter.processes[pid] = Discovered(
+        agent_session_id="s_a-native",
+        path=None,
+        cwd="/srv/billing-api/src",
+        last_activity_at=time.time(),
+        pid=pid,
+    )
+    daemon.scan = lambda: [ProcessHandle(pid=pid, argv=("fake",))]
 
     def act():
         monkeypatch.setattr(adapter, "refuse_resume", lambda *_: "is not ours", raising=False)
