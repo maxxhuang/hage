@@ -52,6 +52,10 @@ def serves(home: Path) -> bool:
     return is_default_home(home)
 
 
+def web_job_installed(home: Path) -> bool:
+    return supported() and serves(home) and plist_path(WEB_LABEL).exists()
+
+
 def plist_path(label: str = LABEL) -> Path:
     folder = os.environ.get(AGENTS_DIR_ENV)
     base = Path(folder) if folder else Path.home() / "Library" / "LaunchAgents"

@@ -446,7 +446,7 @@ async def web(
     if action == "stop":
         return _web_stop(paths)
     if (
-        _web_job_installed(paths.home)
+        launch_agent.web_job_installed(paths.home)
         and (job_port := launch_agent.plist_port(WEB_LABEL)) is not None
     ):
         if port is not None and port != job_port:
@@ -463,14 +463,6 @@ async def web(
     return await _web_restart(paths, port, detached)
 
 
-def _web_job_installed(home: Path) -> bool:
-    return (
-        launch_agent.supported()
-        and launch_agent.serves(home)
-        and launch_agent.plist_path(WEB_LABEL).exists()
-    )
-
-
 def _launchd_pid() -> int | None:
     code, text = launch_agent.print_job(WEB_LABEL)
     found = PID_IN_PRINT.search(text) if code == 0 else None
@@ -478,7 +470,7 @@ def _launchd_pid() -> int | None:
 
 
 def _web_running(paths: Paths) -> list[dict[str, Any]]:
-    job_pid = _launchd_pid() if _web_job_installed(paths.home) else None
+    job_pid = _launchd_pid() if launch_agent.web_job_installed(paths.home) else None
     rows = []
     for file, pid in uninstall.web_processes(paths.home):
         port = uninstall.port_of(file)
@@ -504,7 +496,7 @@ def _web_status(paths: Paths, as_json: bool) -> int:
             json.dumps(
                 {
                     "running": running,
-                    "launchdJob": _web_job_installed(paths.home),
+                    "launchdJob": launch_agent.web_job_installed(paths.home),
                     "installedCodePath": version_check.CODE_PATH,
                 }
             )
@@ -521,7 +513,7 @@ def _web_status(paths: Paths, as_json: bool) -> int:
 
 
 def _web_stop(paths: Paths) -> int:
-    if _web_job_installed(paths.home):
+    if launch_agent.web_job_installed(paths.home):
         stopped, text = launch_agent.stop(WEB_LABEL)
         if not stopped:
             print(f"hage web stop: launchctl did not unload the job ({text})", file=sys.stderr)
@@ -549,7 +541,7 @@ async def _web_start(paths: Paths, port: int) -> int:
     except DaemonUnreachable as exc:
         print(f"hage web start: {exc}; the page shows it.", file=sys.stderr)
     paths.web_stopped_marker.unlink(missing_ok=True)
-    if _web_job_installed(paths.home):
+    if launch_agent.web_job_installed(paths.home):
         loaded, _ = await asyncio.to_thread(launch_agent.load, WEB_LABEL)
         if not loaded:
             await asyncio.to_thread(
@@ -603,7 +595,7 @@ async def _web_restart(paths: Paths, port: int, detached: bool) -> int:
         spawn_detached(command, paths.control_log)
         print(f"hage web restart: restarting in a detached process. Log: {paths.control_log}")
         return 0
-    if _web_job_installed(paths.home):
+    if launch_agent.web_job_installed(paths.home):
         try:
             restarted = await asyncio.to_thread(update.restart_web, paths.home)
         except (RuntimeError, OSError, subprocess.SubprocessError) as exc:

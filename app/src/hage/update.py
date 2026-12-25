@@ -403,10 +403,7 @@ def restart_web(home: Path) -> bool:
     """Restart `hage web` through its LaunchAgent (#908). False when the job does not serve
     `home`, or no web job is installed or loaded, so there is no web job to restart. Raises when
     launchctl cannot restart it."""
-    if (
-        not launch_agent.serves(home)
-        or not launch_agent.plist_path(launch_agent.WEB_LABEL).exists()
-    ):
+    if not launch_agent.web_job_installed(home):
         return False
     done = subprocess.run(
         launchctl_kickstart(launch_agent.WEB_LABEL, os.getuid(), replace=True),
