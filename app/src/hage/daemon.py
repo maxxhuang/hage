@@ -5395,7 +5395,8 @@ class Daemon:
             "description": row.description,
             "name": row.name,
             "prompted": prompt is not None or start == "seed",
-            **({} if named else {"paneNote": PANE_NOT_NAMED}),
+            # The unsent prompt's note says the same cause, where its text can be copied.
+            **({} if named or unsent else {"paneNote": PANE_NOT_NAMED}),
         }
 
     async def _fork_and_let_go(

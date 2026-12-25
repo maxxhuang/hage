@@ -569,4 +569,5 @@ async def test_a_pane_whose_first_prompt_was_not_typed_gets_one_note(
     row = await listed(paths, made["sessionId"])
     assert "integration" in row["unsentPrompt"]["reason"]
     assert "paneNote" not in made
+    adapter.pane_known_id = False
     assert "hage doctor" in (await in_pane(paths))["paneNote"]
