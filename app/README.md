@@ -117,7 +117,7 @@ hage hook install --agent codex  # backs up ~/.codex/config.toml; hooks.json is 
 hage hook install --agent omp    # an extension in omp's folder
 hage hook install --agent pi     # an extension in ~/.pi/agent/extensions (liveness, standing text)
 hage hook install --agent cursor # entries in ~/.cursor/hooks.json and the hage skill; the others stay (liveness, standing text)
-hage hook install --agent opencode # one file, hage.ts, in OpenCode's plugins folder; the others stay (liveness, asks, standing text)
+hage hook install --agent opencode # one file, hage.ts, in OpenCode's plugins folder; the others stay (liveness, asks, standing text; hage's own sessions need no install)
 hage hook status                 # says "(stale — reinstall)" after an upgrade changed the hook
 hage hook prune                  # removes entries whose shim file is gone, after a backup
 ```
@@ -1498,7 +1498,7 @@ one writer: two processes on it never see each other's turns and damage its reco
 | `HAGE_MODEL` | The model for Subject, Activity and History text (default `claude-sonnet-5`). |
 | `JEV_API_KEY` (or `TYPESAFE_API_KEY`) | A TypeSafe key: Jev judges which files and links the agent names are results for you (see "Artifacts"). Without it every file and link is kept and the page header says so. Jev also gates the Assistant's loose-end model (only while model summaries are on); without a key that model reads every turn end. |
 | `HAGE_CLAUDE_SESSIONS` | The folder of claude's registry files (`<pid>.json`) that the claude channel reads to find each session's socket, instead of `~/.claude/sessions`. In a home other than `~/.hage` the channel reaches no claude session unless this is set. For tests. |
-| `HAGE_CLAUDE_SETTINGS`, `HAGE_AGY_HOOKS`, `HAGE_CURSOR_HOOKS`, `HAGE_CODEX_CONFIG`, `HAGE_OMP_EXTENSIONS`, `HAGE_PI_EXTENSIONS`, `HAGE_OPENCODE_PLUGINS` | Where `hage hook install` writes (`HAGE_CODEX_CONFIG`: the `config.toml` hage also reads codex's reviewer from), instead of the agent's own file or folder. For tests. |
+| `HAGE_CLAUDE_SETTINGS`, `HAGE_AGY_HOOKS`, `HAGE_CURSOR_HOOKS`, `HAGE_CODEX_CONFIG`, `HAGE_OMP_EXTENSIONS`, `HAGE_PI_EXTENSIONS`, `HAGE_OPENCODE_PLUGINS` | Where `hage hook install` writes (`HAGE_CODEX_CONFIG`: the `config.toml` hage also reads codex's reviewer from), instead of the agent's own file or folder. For tests. `HAGE_OPENCODE_PLUGINS` does not move the plugin that hage writes into its own OpenCode config home. |
 | `HAGE_CLAUDE_SKILLS`, `HAGE_OMP_SKILLS`, `HAGE_PI_SKILLS`, `HAGE_AGY_SKILLS`, `HAGE_CURSOR_SKILLS` | The skill root that `hage hook install` writes the hage skill into (`<root>/hage/SKILL.md`), instead of the agent's own. A home other than `~/.hage` writes the skill only when this is set. For tests. |
 | `HAGE_CLAUDE_MANAGED_SETTINGS`, `HAGE_CLAUDE_REMOTE_SETTINGS`, `HAGE_AGY_SETTINGS`, `HAGE_AGY_ADMIN` | Where hage reads claude's managed and remote settings and agy's policy files, instead of the system files (`HAGE_AGY_ADMIN` is a list, split like `PATH`). For tests. |
 
@@ -2738,7 +2738,9 @@ daemon halves changed, the page does not reload.
   hex>.ts` for another hage home), into `$XDG_CONFIG_HOME/opencode/plugins` (else
   `~/.config/opencode/plugins`; `HAGE_OPENCODE_PLUGINS` names another folder) and keeps every
   other entry. OpenCode loads it in each server that reads your config folder; an `opencode acp`
-  that hage starts reads hage's. A server that already runs loads it only at its next start, so
+  that hage starts reads hage's, where hage writes its own copy,
+  `<hage home>/opencode/config/opencode/plugins/hage.ts`, at each create, resume and fork (only
+  when the text differs), so hage's own sessions need no install. A server that already runs loads it only at its next start, so
   restart the shared service after the install (`opencode service stop`, then `opencode service
   start`). For a session that hage did not start, it holds a connection while a turn runs
   (the row is live, and the connection's drop ends it, even by `kill -9`), so between turns the row
@@ -2748,12 +2750,15 @@ daemon halves changed, the page does not reload.
   `hage deny` answer the ask (`once` or `reject`, never `always`) and OpenCode withdraws its own
   dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question
   OpenCode asks shows as an ask that only OpenCode's dialog can answer: `hage show` names no hage
-  command for it, only that it is answered at the agent's own dialog. The plugin does nothing in a
-  server that hage started (`HAGE_STARTED`), except the shared service, and it never throws: with no
-  daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
+  command for it, only that it is answered at the agent's own dialog. In a server that hage
+  started (`HAGE_STARTED`), except the shared service, the plugin holds no connection, adds no
+  standing text and sends only its permission asks and their ends. hage takes such an ask only for
+  a session it drives and only while no hage prompt is open, as in an automation fire. The plugin never throws:
+  with no daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
   it differs from this version's. `hage doctor` shows the row "See OpenCode sessions hage did not
   start live, answer their asks and give them standing text" (`opencode-plugin`: `missing`, `too
-  old` or `ok`), and `hage hook uninstall --agent opencode` removes the file. A Claude Code session that
+  old` or `ok`; about your install only, not hage's own copy), and `hage hook uninstall --agent
+  opencode` removes the file. A Claude Code session that
   opencode's `claude-agent` provider runs (its transcript and its `claude` process say
   `entrypoint: "opencode"`) is not a claude session in hage: its turns show in the opencode
   session, and hage's claude hook does not load there. Its `hage doctor` group is `opencode`
@@ -4102,7 +4107,11 @@ the prompt as a `▶ (scheduled)` line. The page's conversation reads the same s
 starts a turn, hage reads the store and writes each fire that ended before it. Thus the fire
 shows before that turn (#1157). A fire that starts while a turn runs shows after that turn ends.
 A fire that still runs when you send the prompt also shows after your turn. Two fires show in
-their store order. hage writes a fire to the journal only while the daemon runs and the session
+their store order. In a gated session hage drives (`default` or `plan`), a fire's tool call asks
+while no hage prompt is open, and OpenCode sends that ask on no ACP frame. hage's plugin in the
+session's server sends it to hage: it shows in `hage pending`, and `hage allow` or `hage deny`
+answers it once, so the fire goes on or stops. It cannot be handed back, since the session has no
+OpenCode dialog. hage writes a fire to the journal only while the daemon runs and the session
 stays live. A fire not yet written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity
 panel and the Schedules row. The Schedules row lists the fire and links its turn. A paused

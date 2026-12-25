@@ -229,9 +229,13 @@ access. The points below say what hage protects, and what it stores, opens and r
   `once` or `reject` and never as `always`, which would write a rule for the whole project. An ask
   stays open at OpenCode's own dialog, where it can be answered first. No hage action signals the
   process of a plugin connection, whatever else says it may: a server writes many sessions, so
-  hage never ends it. The plugin does nothing inside a server that hage started (`HAGE_STARTED`),
-  except the shared service. hage's own `opencode acp` processes have that variable, and their
-  config folder is hage's, so they do not load the plugin from yours. The plugin catches every
+  hage never ends it. hage writes the same file, with its own socket, into its own config home
+  (`<hage home>/opencode/config/opencode/plugins/hage.ts`) at each create, resume and fork, so its
+  own `opencode acp` processes load that copy and never yours. In a server that hage started
+  (`HAGE_STARTED`), except the shared service, the plugin sends only its tool-permission asks and
+  their ends, adds no standing text and holds no connection. Any local process of your user can
+  send such an ask for a session that hage drives, as for a foreign session; hage takes it only
+  while no hage prompt is open, and a person must still answer it. The plugin catches every
   error, and with no daemon it does nothing. It never reads OpenCode's files or its credentials.
 - **`hage uninstall`.** It runs with your user permissions. It sends SIGTERM to a process only
   after `ps` shows that the process is `hage daemon` or `hage web`, and it reads the pid of each

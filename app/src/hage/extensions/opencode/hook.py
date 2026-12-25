@@ -81,6 +81,7 @@ def _ask(common: Common, payload: dict[str, Any], key: str) -> HookCall:
         call_key=key,
         tool_call=call,
         options=[dict(_ALLOW), dict(_REJECT)],
+        driven=payload.get("server") == "driven",
         **common,
     )
 
