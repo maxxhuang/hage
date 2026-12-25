@@ -5,6 +5,7 @@ import contextlib
 import os
 import signal
 import subprocess
+import threading
 import time
 
 import pytest
@@ -823,3 +824,74 @@ async def test_the_exit_of_one_of_two_asking_processes_ends_only_its_own_asks(
         with contextlib.suppress(ProcessLookupError):
             exited.kill()
         await exited.wait()
+
+
+async def test_an_observed_ask_its_own_end_closes_leaves_no_asking_pid_behind(
+    paths, live_pid, store
+):
+    async with (
+        running_daemon(paths, None, adapters={"opencode": OpencodeAdapter(store.path)}) as daemon,
+        Plugin(paths, live_pid, store.path) as plugin,
+    ):
+        await plugin.question(SESSION)
+        await one_pending(paths)
+        await plugin.cancel_question(SESSION)
+        await none_pending(paths)
+        assert daemon.asks._asker_pids == {}
+
+
+async def test_a_hold_drop_ends_its_asks_while_another_hook_read_never_finishes(
+    paths, store, monkeypatch
+):
+    asker = await asyncio.create_subprocess_exec("sleep", "60")
+    reading, stuck = threading.Event(), threading.Event()
+    try:
+        async with (
+            running_daemon(
+                paths, None, adapters={"opencode": OpencodeAdapter(store.path)}
+            ) as daemon,
+            Plugin(paths, asker.pid, store.path) as plugin,
+        ):
+            turn = await plugin.start_turn(SESSION, frames=[FIRST])
+            await held_with(paths, FIRST)
+            answer = await plugin.ask(session=SESSION)
+            await one_pending(paths)
+            part = daemon._adapter_for("opencode").hook
+            read = part.read
+
+            def read_that_hangs(event, payload, parent):
+                if payload.get("frames") == [NEXT]:
+                    reading.set()
+                    stuck.wait()
+                return read(event, payload, parent)
+
+            monkeypatch.setattr(part, "read", read_that_hangs)
+            (await plugin.wire()).send("session.tool.success", {"frames": [NEXT]})
+            assert await asyncio.to_thread(reading.wait, LIMIT)
+            await turn.half_close()
+            await asyncio.wait_for(answer, LIMIT)
+            await none_pending(paths)
+    finally:
+        stuck.set()
+        with contextlib.suppress(ProcessLookupError):
+            asker.kill()
+        await asker.wait()
+
+
+async def test_an_observed_ask_of_a_standalone_tui_ends_when_it_exits_with_no_hold(paths, store):
+    table = Alive()
+    async with (
+        running_daemon(paths, None, scan=table, adapters={"opencode": OpencodeAdapter(store.path)}),
+    ):
+        tui, child, follows = await standalone_tui(paths, store, table)
+        try:
+            await row_when(paths, lambda r: r["live"] and r["pid"] == tui.pid)
+            async with Plugin(paths, child.pid, store.path) as plugin:
+                await plugin.question(SESSION)
+                await one_pending(paths)
+                tui.kill()
+                await tui.wait()
+                await follows
+                await none_pending(paths)
+        finally:
+            await reap(tui, child, follows)
