@@ -24,6 +24,7 @@ from hage.cli import RemoteError, _print_activity
 from hage.daemon import ClientGone, Daemon, _move_max_hops_settings
 from hage.extensions.pi import hook as pi_hook
 from hage.inference import Inference
+from hage.jsonrpc import UNAVAILABLE
 from hage.paths import Paths
 
 
@@ -111,6 +112,17 @@ class Interrupting(FakeAdapter):
 
 class SteeringAdapter(Interrupting):
     session_class = SteeringSession
+
+
+class RaisingSteerSession(SteeringSession):
+    """codex: a steer that waits for the turn id raises when the session stops first."""
+
+    async def steer(self, text: str) -> bool:
+        raise OperationUnavailable("the session was stopped")
+
+
+class RaisingSteerAdapter(Interrupting):
+    session_class = RaisingSteerSession
 
 
 class Queueing(FakeAdapter):
@@ -218,6 +230,21 @@ async def test_a_steer_after_the_turn_ended_starts_a_turn(paths: Paths):
 
         assert sent["sent"] == "started"
         assert agent.prompts == ["one", "next"]
+        turn.set_result("end_turn")
+
+
+async def test_a_steer_that_raises_restores_the_turn_cycle_and_fails_the_prompt(paths: Paths):
+    adapter = RaisingSteerAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sid, agent = await session(paths, adapter)
+        turn = await running(paths, agent, sid)
+        assert d.live[sid].cycle == "running"
+
+        with pytest.raises(RemoteError, match="the session was stopped") as failed:
+            await bounded(call(paths, "session.prompt", {"sessionId": sid, "text": "early"}))
+
+        assert failed.value.code == UNAVAILABLE
+        assert d.live[sid].cycle == "running"
         turn.set_result("end_turn")
 
 

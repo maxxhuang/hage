@@ -6045,15 +6045,17 @@ class Daemon:
         if before == "held":
             live.steered_by = _starter_of(origin)
         steered: bool | None = None
-        if live.fire is None and getattr(live.agent, "can_steer", False):
-            steered = await live.agent.steer(text)
-        elif adapter.steers_through_extension:
-            steered = await self._steer_through_extension(row.session_id, text)
-        if not steered:
-            if live.cycle == "steered":
-                live.cycle = before
-            if before == "held":
-                live.steered_by = None
+        try:
+            if live.fire is None and getattr(live.agent, "can_steer", False):
+                steered = await live.agent.steer(text)
+            elif adapter.steers_through_extension:
+                steered = await self._steer_through_extension(row.session_id, text)
+        finally:
+            if not steered:
+                if live.cycle == "steered":
+                    live.cycle = before
+                if before == "held":
+                    live.steered_by = None
         if steered:
             # Neither agent streams the steer back, so hage shows what it sent.
             live.publish(

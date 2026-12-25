@@ -195,6 +195,7 @@ class OnDisk:
         self.snapshot: dict[str, Any] | None = None
         self.first_pass = True
         self.busy: set[str] = set()
+        self.removals: dict[str, int] = {}
         self.scanning = False
         self.dirty = False
         self.reader: threading.Thread | None = None
@@ -318,16 +319,24 @@ class OnDisk:
                 with self.lock:
                     self.busy.discard(binding)
 
+    def _unindexed_since(self, binding: str, removals: int) -> bool:
+        """Caller holds the lock. A pick unindexed since its read began has lost the pages read."""
+        return self.removals.get(binding, 0) != removals
+
     def _read_all(self, binding: str, item: dict[str, Any], stat: list[float]) -> None:
         cursor: dict[str, Any] | None = None
         first = True
+        with self.lock:
+            removals = self.removals.get(binding, 0)
         while True:
             read = self.hage.transcripts.disk(
                 item["agent"], item["agentSessionId"], cursor, READ_BUDGET
             )
             docs = message_docs(read["messages"], binding)
             with self.lock:
-                if self.hage.state.get(PICK + binding) is None:
+                if self.hage.state.get(PICK + binding) is None or self._unindexed_since(
+                    binding, removals
+                ):
                     return
                 if first:
                     self.open_index().replace_messages(binding, docs)
@@ -339,7 +348,7 @@ class OnDisk:
                 break
         with self.lock:
             entry = self.hage.state.get(PICK + binding)
-            if entry is not None:
+            if entry is not None and not self._unindexed_since(binding, removals):
                 self.hage.state.put(
                     PICK + binding, {**entry, "stat": stat, "indexedAt": time.time()}
                 )
@@ -510,6 +519,7 @@ class OnDisk:
                     with self.lock:
                         self.hage.state.delete(PICK + binding)
                         self.open_index().drop_messages(binding)
+                        self.removals[binding] = self.removals.get(binding, 0) + 1
                     removed.append(binding)
         self.refresh()
         return {"removed": removed, "unknown": unknown}

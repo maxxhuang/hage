@@ -547,7 +547,9 @@ that explains the member.
   - A steer over the driver: give the session `can_steer` (from the agent's `initialize`
     reply) and `async steer(text) -> bool`, False when no turn runs (the daemon then sends a
     prompt). A session is in a turn before the agent names the turn, so `steer` waits for the
-    turn id as `cancel` does (`CodexSession`, #1031). A steer through hage's extension:
+    turn id as `cancel` does (`CodexSession`, #1031). A steer that waits for the turn id raises
+    `OperationUnavailable` (with the reason) when the session stops or dies first; it never returns
+    False, so the daemon starts no turn on a stopping session. A steer through hage's extension:
     `steers_through_extension = True` on the adapter; the extension answers `session.steer` on
     its held connection with `queued` or `idle` (`hage_extension.ts`).
   - The daemon shows the steer itself (`user_message_chunk`, `provenance: "steering"`): add it
