@@ -13,7 +13,7 @@ from conftest import FakeAdapter, call, running_daemon
 from hage import discovery
 from hage.adapters.base import AgentAdapter
 from hage.cli import RemoteError, _main
-from hage.daemon import Daemon
+from hage.daemon import AGENT_NOT_GRANTED, UNAVAILABLE, Daemon
 from hage.extensions.claude.adapter import ClaudeAdapter
 from hage.extensions.omp.adapter import OmpAdapter
 from hage.extensions.pi.adapter import PiAdapter
@@ -196,55 +196,6 @@ async def test_no_variable_and_no_agent_process_above_finds_no_session(
     assert "no hage session runs this command" in found["why"]
 
 
-PS_DID_NOT_ANSWER = "ps did not answer, so hage cannot tell which session runs this command"
-
-
-async def test_a_ps_that_does_not_answer_refuses_describe_and_name_in_an_agent(
-    daemon: Daemon, paths: Paths, monkeypatch, capsys
-):
-    a, b = await _two(paths)
-    monkeypatch.setattr(discovery, "parents", lambda: None)
-    monkeypatch.setenv("FAKE_SESSION_ID", (await _rows(paths))[b]["agentSessionId"])
-    assert await _hage(paths, "describe", "fix the flaky test") != 0
-    assert await _hage(paths, "name", "--self", "flaky-test") != 0
-    assert capsys.readouterr().err.count(PS_DID_NOT_ANSWER) == 2
-    row = (await _rows(paths))[b]
-    assert (row["description"], row["name"]) == (None, None)
-
-
-async def test_a_ps_that_does_not_answer_refuses_a_gated_command_in_an_agent(
-    daemon: Daemon, paths: Paths, monkeypatch
-):
-    a, b = await _two(paths)
-    monkeypatch.setattr(discovery, "parents", lambda: None)
-    env = {"FAKE_SESSION_ID": (await _rows(paths))[b]["agentSessionId"]}
-    with pytest.raises(RemoteError, match=PS_DID_NOT_ANSWER):
-        await call(
-            paths,
-            "session.name",
-            {"sessionId": a, "name": "billing", "env": env, "pid": os.getpid()},
-        )
-
-
-async def test_a_ps_that_does_not_answer_does_not_refuse_a_human_shell(
-    daemon: Daemon, paths: Paths, monkeypatch
-):
-    a, _ = await _two(paths)
-    monkeypatch.setattr(discovery, "parents", lambda: None)
-    monkeypatch.delenv("FAKE_SESSION_ID", raising=False)
-    assert await _hage(paths, "describe", a, "split the invoice job") == 0
-    assert (await _rows(paths))[a]["description"] == "split the invoice job"
-
-
-async def test_a_ps_that_does_not_answer_names_no_caller_without_an_agent_variable(
-    daemon: Daemon, paths: Paths, monkeypatch
-):
-    a, _ = await _two(paths)
-    monkeypatch.setattr(discovery, "parents", lambda: None)
-    found = await call(paths, "session.caller", {"pid": os.getpid(), "env": {"HAGE_SESSION_ID": a}})
-    assert found["sessionId"] is None
-
-
 async def _mine(daemon: Daemon, paths: Paths) -> tuple[str, str]:
     """Two sessions; the second runs this test's process, as an agent's command would."""
     a, b = await _two(paths)
@@ -363,3 +314,76 @@ async def test_name_self_with_a_session_is_refused(daemon: Daemon, paths: Paths,
     a, _ = await _mine(daemon, paths)
     assert await _hage(paths, "name", a, "--self", "x") != 0
     assert (await _rows(paths))[a]["name"] is None
+
+
+def _no_ps_answer() -> None:
+    return None
+
+
+def _ps_raises() -> None:
+    raise OSError("ps did not start")
+
+
+@pytest.fixture(params=[_no_ps_answer, _ps_raises])
+def ps_fails(request, daemon: Daemon, monkeypatch):
+    """`ps` does not answer; no process table is kept from before."""
+    monkeypatch.setattr(discovery, "parents", request.param)
+    monkeypatch.delenv("FAKE_SESSION_ID", raising=False)
+    monkeypatch.delenv("HAGE_SESSION_ID", raising=False)
+    daemon._parents = None
+
+
+async def test_one_ps_read_that_does_not_answer_is_read_again(
+    daemon: Daemon, paths: Paths, monkeypatch
+):
+    _, b = await _mine(daemon, paths)
+    real, failed = discovery.parents, []
+
+    def fails_once() -> dict[int, int] | None:
+        if not failed:
+            failed.append(True)
+            return None
+        return real()
+
+    monkeypatch.setattr(discovery, "parents", fails_once)
+    monkeypatch.delenv("FAKE_SESSION_ID", raising=False)
+    monkeypatch.delenv("HAGE_SESSION_ID", raising=False)
+    daemon._parents = None
+    found = await call(paths, "session.caller", {"pid": os.getpid(), "env": {}})
+    assert (found["sessionId"], found["via"]) == (b, "process")
+
+
+async def test_when_ps_does_not_answer_the_caller_is_unknown_not_the_human(
+    daemon: Daemon, paths: Paths, ps_fails
+):
+    await _mine(daemon, paths)
+    with pytest.raises(RemoteError, match="ps did not answer") as error:
+        await call(paths, "session.caller", {"pid": os.getpid(), "env": {}})
+    assert error.value.code == UNAVAILABLE
+
+
+async def test_when_ps_does_not_answer_an_agents_command_is_refused_not_run_as_the_human(
+    daemon: Daemon, paths: Paths, ps_fails
+):
+    """Drive is off: the human may start a session and the agent may not."""
+    await _mine(daemon, paths)
+    for argv in (("new", "--agent", "fake", "--cwd", "/tmp"), ("message", "deliver", "m1")):
+        with pytest.raises(RemoteError, match="ps did not answer") as error:
+            await _hage(paths, *argv)
+        assert error.value.code == UNAVAILABLE
+    assert len(daemon.store.list()) == 2
+
+
+async def test_when_ps_does_not_answer_the_agents_own_variable_still_names_the_session(
+    daemon: Daemon, paths: Paths, ps_fails, monkeypatch
+):
+    _, b = await _mine(daemon, paths)
+    b_native = (await _rows(paths))[b]["agentSessionId"]
+    found = await call(
+        paths, "session.caller", {"pid": os.getpid(), "env": {"FAKE_SESSION_ID": b_native}}
+    )
+    assert (found["sessionId"], found["via"]) == (b, "FAKE_SESSION_ID")
+    monkeypatch.setenv("FAKE_SESSION_ID", b_native)
+    with pytest.raises(RemoteError) as error:
+        await _hage(paths, "new", "--agent", "fake", "--cwd", "/tmp")
+    assert error.value.code == AGENT_NOT_GRANTED

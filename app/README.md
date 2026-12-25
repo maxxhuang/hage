@@ -509,6 +509,11 @@ line, not an error. `hage doctor` names the log file.
 hage knows when an agent session runs a command: it finds the session by the agent's session
 variable, or by an agent process above the command (the **caller**). This works for a session
 that hage drives, one in a Herdr pane that hage started, and a foreign session that hage adopted.
+When `ps` does not answer twice in a row, hage cannot see the processes above the command: the agent's session
+variable still names its session, and with no variable the daemon refuses the command ("ps did
+not answer, so hage cannot tell who is calling: try again"), in your own terminal too. It never
+takes such a caller for you. `hage whoami`, `hage describe` and `hage name` with no session give
+the same error. hage web is not affected: it sends no caller.
 
 - `hage whoami` prints the caller's session id, name, task and the access levels that are on
   (see "Agent access"; `read`, `talk` and `organise` by default). It works whatever levels
@@ -1416,11 +1421,7 @@ one writer: two processes on it never see each other's turns and damage its reco
   process the sweep already saw, and `resumable` is false for it.
 - When the process list cannot be read (`ps` does not answer), a resume, a prompt on a session
   that is not live, and Hand over (plan, Take over, Move to Herdr) refuse with *"ps did not
-  answer"*: a terminal may still run the conversation. Try again in a moment. Any command that
-  looks up its caller (`hage describe`, `hage name`, `hage whoami`, gated commands) refuses the
-  same way when an agent's own variable names its session. From a human shell, with no such
-  variable, the command runs as before. omp and agy have no such variable, so while `ps` does
-  not answer their commands run as from a human shell.
+  answer"*: a terminal may still run the conversation. Try again in a moment.
 - A session with **no directory on record** (some foreign agy rows) is not resumed.
 - A session with **no conversation on disk** is not resumable (#407). claude and codex save
   the conversation at the first prompt, pi and an omp in a terminal at the first reply (an omp
@@ -6216,7 +6217,7 @@ included, still cannot answer an ask.
 
 **Known gap**: a caller that hage cannot identify counts as the human. An agent with no session
 variable (omp, agy) whose process hage does not know (a pane or foreign session before a sweep
-matches it, or with no `ps` or `lsof`) can still answer an ask; so can a claude, pi, codex or cursor
+matches it, or with no `lsof`) can still answer an ask; so can a claude, pi, codex or cursor
 session that hage has no row for yet, and a client that calls the socket with no `env` or `pid`. The
 same callers can also do the Assistant's human-only writes: turn on **Acting for you** (the core
 setting `assistantActing`, through `settings.acting` or `settings.set`), change the acting limits,
