@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -20,6 +21,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from hage.agent_api import OperationUnavailable
 from hage.extension_api import Caller, CommandCall, change_key, store_file
 
 from .model import Doc, binding_of, card_title, labelled, message_docs
@@ -56,6 +58,7 @@ SCAN_WAIT = 600.0
 RESUME_WAIT = 20.0
 # A transcript written this recently means a process writes it now: a Resume is refused.
 QUIET_SECONDS = 60.0
+UNKNOWN_WRITER = "hage cannot tell whether a process writes the conversation"
 TEMP_ROOTS = ("/tmp/", "/private/tmp/")
 ENTRY = ("agent", "agentSessionId", "cwd", "path", "lastActivityAt", "agentTitle", "firstPrompt")
 
@@ -563,15 +566,23 @@ class OnDisk:
                 )
             )
             if present:
-                quiet = time.time() - os.stat(file).st_mtime >= QUIET_SECONDS
-                checks.append(
-                    _check(
-                        "writer",
-                        quiet,
-                        "a process writes the conversation now",
-                        "Check again when it stops",
+                try:
+                    written = self.hage.transcripts.written(entry["agent"], path)
+                except OperationUnavailable, sqlite3.Error:
+                    checks.append(_check("writer", False, UNKNOWN_WRITER, "Check again"))
+                else:
+                    quiet = not written["busy"] and (
+                        written["writtenAt"] is None
+                        or time.time() - written["writtenAt"] >= QUIET_SECONDS
                     )
-                )
+                    checks.append(
+                        _check(
+                            "writer",
+                            quiet,
+                            "a process writes the conversation now",
+                            "Check again when it stops",
+                        )
+                    )
         return {"key": key, "ok": all(c["ok"] for c in checks), "checks": checks}
 
     def resume(self, p: ResumeParams, _call: Any = None) -> dict[str, Any]:

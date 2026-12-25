@@ -23,13 +23,13 @@ from pathlib import Path
 from hage.agent_api import (
     PROCESS_LIST_TIMEOUT,
     Proc,
+    ProcessKey,
+    descendants_of,
+    end_processes,
+    process_table,
     read_process_record,
     write_process_record,
 )
-from hage.agent_api import ProcessKey as Key
-from hage.agent_api import descendants_of as descendants
-from hage.agent_api import end_processes as end
-from hage.agent_api import process_table as table
 
 log = logging.getLogger(__name__)
 
@@ -59,8 +59,8 @@ class Worker:
     folder: str
 
     @property
-    def key(self) -> Key:
-        return Key(self.pid, self.started)
+    def key(self) -> ProcessKey:
+        return ProcessKey(self.pid, self.started)
 
 
 def folder_of(pid: int) -> str | None:
@@ -91,7 +91,7 @@ def _used_elsewhere(clients: Sequence[Proc], folder: str) -> bool:
         if where is not None and os.path.realpath(where) == here:
             return True
         if where is None:
-            procs = table()
+            procs = process_table()
             if not procs or any(proc.key == client.key for proc in procs):
                 return True
     return False
@@ -106,7 +106,7 @@ class Reaper:
         self._path = path
         self._sweeping = asyncio.Lock()
         self._file_lock = asyncio.Lock()
-        self._workers: dict[Key, Worker] | None = None
+        self._workers: dict[ProcessKey, Worker] | None = None
         self._live_trees: set[Tree] = set()
 
     def adopt(self, tree: Tree) -> None:
@@ -126,7 +126,7 @@ class Reaper:
         cursor-agent uses."""
         async with self._sweeping:
             adopted_before_read = list(self._live_trees)
-            procs = await asyncio.to_thread(table)
+            procs = await asyncio.to_thread(process_table)
             if not procs:
                 return
             for tree in adopted_before_read:
@@ -134,42 +134,48 @@ class Reaper:
             for folder in {worker.folder for worker in (await self._recorded()).values()}:
                 await self._end_idle_workers(folder, set())
 
-    async def end_after_exit(self, folder: str, owned: Sequence[Proc], own: set[Key]) -> None:
+    async def end_after_exit(
+        self, folder: str, owned: Sequence[Proc], own: set[ProcessKey]
+    ) -> None:
         """Ends what a closing acp started. A worker another cursor-agent in the folder uses is
         kept, and is ended by the last of them to go."""
         async with self._sweeping:
-            procs = await asyncio.to_thread(table)
+            procs = await asyncio.to_thread(process_table)
             if not procs:
                 log.warning("ps gave no process table: the processes of %s are left", folder)
                 return
             if await self._used_by_others(folder, procs, own):
-                keep: set[Key] = set()
+                keep: set[ProcessKey] = set()
                 for worker in (proc for proc in owned if is_worker(proc)):
                     keep.add(worker.key)
-                    keep.update(proc.key for proc in descendants(owned, worker.pid))
-                await end([proc for proc in owned if proc.key not in keep], "its acp closed")
+                    keep.update(proc.key for proc in descendants_of(owned, worker.pid))
+                await end_processes(
+                    [proc for proc in owned if proc.key not in keep], "its acp closed"
+                )
             else:
-                await end(
+                await end_processes(
                     owned,
                     "its acp closed and no cursor-agent in its folder uses it",
                     still_free=lambda: self._free(folder, own),
                 )
             await self._end_idle_workers(folder, own)
 
-    async def _used_by_others(self, folder: str, procs: Sequence[Proc], own: set[Key]) -> bool:
+    async def _used_by_others(
+        self, folder: str, procs: Sequence[Proc], own: set[ProcessKey]
+    ) -> bool:
         clients = [proc for proc in procs if is_agent(proc) and proc.key not in own]
         return await asyncio.to_thread(_used_elsewhere, clients, folder)
 
-    async def _free(self, folder: str, own: set[Key]) -> bool:
-        procs = await asyncio.to_thread(table)
+    async def _free(self, folder: str, own: set[ProcessKey]) -> bool:
+        procs = await asyncio.to_thread(process_table)
         return bool(procs) and not await self._used_by_others(folder, procs, own)
 
-    async def _end_idle_workers(self, folder: str, own: set[Key]) -> None:
+    async def _end_idle_workers(self, folder: str, own: set[ProcessKey]) -> None:
         """Ends the recorded workers of `folder` when no cursor-agent outside `own` is in it.
         A recorded worker that has ended is dropped from the file, and so is one that is no
         longer a worker."""
         workers = await self._recorded()
-        procs = await asyncio.to_thread(table)
+        procs = await asyncio.to_thread(process_table)
         if not procs:
             return
         live = {proc.key: proc for proc in procs}
@@ -180,21 +186,21 @@ class Reaper:
         in_folder = [w for w in workers.values() if w.folder == folder]
         if in_folder and not await self._used_by_others(folder, procs, own):
             targets: list[Proc] = []
-            ending: list[Key] = []
+            ending: list[ProcessKey] = []
             for worker in in_folder:
                 proc = live[worker.key]
                 if is_worker(proc):
-                    targets += [proc, *descendants(procs, proc.pid)]
+                    targets += [proc, *descendants_of(procs, proc.pid)]
                     ending.append(worker.key)
                 else:
                     del workers[worker.key]
                     changed = True
-            await end(
+            await end_processes(
                 targets,
                 "its acp is gone and no cursor-agent in its folder uses it",
                 still_free=lambda: self._free(folder, own),
             )
-            after = {proc.key for proc in await asyncio.to_thread(table) or ()}
+            after = {proc.key for proc in await asyncio.to_thread(process_table) or ()}
             for key in ending:
                 if after and key not in after:
                     del workers[key]
@@ -202,7 +208,7 @@ class Reaper:
         if changed:
             await self._save()
 
-    async def _recorded(self) -> dict[Key, Worker]:
+    async def _recorded(self) -> dict[ProcessKey, Worker]:
         async with self._file_lock:
             if self._workers is None:
                 stored = await asyncio.to_thread(read_process_record, self._path())
@@ -235,7 +241,7 @@ class Tree:
         self._folder = os.path.realpath(folder)
         self._acp: asyncio.subprocess.Process | None = None
         self._root: Proc | None = None
-        self._owned: dict[Key, Proc] = {}
+        self._owned: dict[ProcessKey, Proc] = {}
         stack.push_async_callback(self._end_after_exit)
 
     async def spawned(self, acp: asyncio.subprocess.Process) -> None:
@@ -246,14 +252,14 @@ class Tree:
 
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
         if procs is None:
-            procs = await asyncio.to_thread(table)
+            procs = await asyncio.to_thread(process_table)
             if procs is None:
                 return
         if self._root is None and self._acp is not None and self._acp.returncode is None:
             self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
         if self._root is None or self._root.key not in {proc.key for proc in procs}:
             return
-        for proc in descendants(procs, self._root.pid):
+        for proc in descendants_of(procs, self._root.pid):
             self._owned.setdefault(proc.key, proc)
             if is_worker(proc):
                 await self._reaper.record_worker(proc, self._folder)

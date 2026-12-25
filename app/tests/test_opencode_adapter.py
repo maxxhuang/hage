@@ -321,6 +321,7 @@ def test_the_reported_title_comes_from_the_last_listing_and_opens_no_store(db, m
 
 
 def test_a_session_is_read_at_the_member_path_of_its_store(db):
+    db.session("ses_a")
     adapter = adapter_of(db)
     assert adapter.read_path_for("ses_a") == f"{db.path}/ses_a"
     assert OpencodeAdapter(db.path + ".gone").read_path_for("ses_a") is None
@@ -1290,3 +1291,16 @@ def test_the_login_check_uses_the_home_the_doctor_is_given(tmp_path):
     other = tmp_path / "other"
     credentials(OpencodeHome.under(other).store, ("claude-agent", 1))
     assert adapter._login_found(SimpleNamespace(home=other)).state == "ok"
+
+
+def test_a_session_in_neither_store_has_no_read_path(stores):
+    stores.user.session("ses_theirs")
+    assert stores.adapter.read_path_for("ses_new") is None
+
+
+def test_a_created_session_with_no_transcript_has_no_terminal_command(stores):
+    adapter = stores.adapter
+    created = {"agentSessionId": "ses_new", "origin": "created", "transcript": None}
+    assert adapter.resume_argv(created) is None
+    foreign = {"agentSessionId": "ses_new", "origin": "foreign", "transcript": None}
+    assert adapter.resume_argv(foreign) == ["opencode", "-s", "ses_new"]

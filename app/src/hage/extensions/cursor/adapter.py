@@ -543,7 +543,7 @@ class CursorAdapter(AgentAdapter):
             session.learn(reply)
             await self._state_the_settings(session, launch)
             return session
-        except Exception:
+        except BaseException:
             await stack.aclose()
             raise
 
@@ -669,7 +669,7 @@ class CursorAdapter(AgentAdapter):
         chat = row["agentSessionId"]
         if self._acp_store(chat) is not None:
             return None
-        if not self.has_conversation(chat, row.get("transcriptPath")):
+        if not self.has_conversation(chat, row.get("transcript")):
             return None
         return ["cursor-agent", f"--resume={chat}"]
 

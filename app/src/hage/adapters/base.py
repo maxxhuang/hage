@@ -723,6 +723,9 @@ class AgentAdapter:
     # store moves the store's mtime, so the check for a conversation written after a daemon stop
     # asks for the session's own time. `None` here: the mtime of the file and its WAL.
     member_written_at: Callable[[str], float | None] | None = None
+    # `member_busy(path)`: whether the session at a member path is in a turn now, which a
+    # tool call of minutes keeps while its activity does not move. `None`: never busy.
+    member_busy: Callable[[str], bool] | None = None
     # `conversation_ids()`: every agent session id with a conversation file, in one walk of
     # the agent's records: `has_conversation` for many rows (#543). Only for an agent whose
     # `has_conversation` is `conversation_on_disk`, with the same file-name rule.

@@ -5,6 +5,7 @@ person chose (extension API level 95)."""
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from pathlib import Path
 
@@ -124,6 +125,62 @@ async def test_a_picked_session_of_a_shared_store_written_after_the_pick_shows_a
     assert writer(out) is False
 
 
+def own_clock(shared: SharedStore, adapter: FeedAdapter) -> None:
+    """The adapter's own written time of each session of the shared store: its row's time."""
+    adapter.member_written_at = lambda path: next(
+        r.last_activity_at for r in shared.disk.rows if r.agent_session_id == path.rsplit("/", 1)[1]
+    )
+
+
+async def test_a_write_to_another_session_of_the_store_is_no_writer(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared = SharedStore(adapter, tmp_path)
+    shared.add("d-1")
+    second = shared.add("d-2")
+    shared.disk.rows = [Discovered(r.agent_session_id, None, r.cwd, 1.0) for r in shared.disk.rows]
+    at_rest(shared.store)
+    own_clock(shared, adapter)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        shared.write("d-2", second, answer("now"), at=time.time())
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is True
+
+
+async def test_a_busy_session_of_a_shared_store_is_a_writer_though_it_is_quiet(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared, _ = shared_at_rest(adapter, tmp_path)
+    own_clock(shared, adapter)
+    adapter.member_busy = lambda path: True
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is False
+
+
+async def test_a_session_the_store_has_no_row_for_is_quiet(paths, tmp_path):
+    adapter = FeedAdapter()
+    shared, first = shared_at_rest(adapter, tmp_path)
+    adapter.member_written_at = lambda path: None
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        shared.write("d-1", first, answer("now"), at=time.time())
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is True
+
+
+async def test_a_wal_written_now_is_a_writer_of_a_plain_transcript(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    path = disk.add("d-1", cwd=str(tmp_path))
+    at_rest(path)
+    Path(f"{path}-wal").write_bytes(b"written now")
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+    assert writer(out) is False
+
+
 async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_write(paths, tmp_path):
     adapter = FeedAdapter()
     shared = SharedStore(adapter, tmp_path)
@@ -143,6 +200,47 @@ async def test_a_held_session_of_a_shared_store_shows_a_writer_after_a_store_wri
         shared.store.write_bytes(b"store, written now")
         after = await method(paths, "check", {"key": "fake/d-1"})
     assert (writer(before), writer(after)) == (True, False)
+
+
+WRITER_UNKNOWN = "hage cannot tell whether a process writes the conversation"
+
+
+def writer_check(out: dict) -> dict:
+    return next(c for c in out["checks"] if c["name"] == "writer")
+
+
+def locked(path: str) -> bool:
+    raise sqlite3.OperationalError("database is locked")
+
+
+async def test_a_writer_the_daemon_cannot_answer_for_fails_the_check_with_a_reason(paths, tmp_path):
+    adapter = FeedAdapter()
+    disk = Disk(adapter, tmp_path)
+    at_rest(disk.add("d-1", cwd=str(tmp_path)))
+    async with running_daemon(paths, adapter) as daemon:
+        await scanned(paths)
+        await method(paths, "index", {"targets": ["fake/d-1"]})
+        daemon.adapters.pop("fake")
+        out = await method(paths, "check", {"key": "fake/d-1"})
+        with pytest.raises(RemoteError, match=WRITER_UNKNOWN):
+            await method(paths, "resume", {"key": "fake/d-1"})
+    assert out["ok"] is False
+    assert (writer_check(out)["ok"], writer_check(out)["reason"]) == (False, WRITER_UNKNOWN)
+
+
+@pytest.mark.parametrize("hook", ["member_written_at", "member_busy"])
+async def test_a_store_read_that_fails_fails_the_writer_check_with_a_reason(paths, tmp_path, hook):
+    adapter = FeedAdapter()
+    shared, _ = shared_at_rest(adapter, tmp_path)
+    own_clock(shared, adapter)
+    async with running_daemon(paths, adapter):
+        await scanned(paths)
+        setattr(adapter, hook, locked)
+        out = await method(paths, "check", {"key": "fake/d-1"})
+        with pytest.raises(RemoteError, match=WRITER_UNKNOWN):
+            await method(paths, "resume", {"key": "fake/d-1"})
+    assert out["ok"] is False
+    assert (writer_check(out)["ok"], writer_check(out)["reason"]) == (False, WRITER_UNKNOWN)
 
 
 async def test_resume_starts_the_session_with_the_model_and_effort_chosen(paths, tmp_path):

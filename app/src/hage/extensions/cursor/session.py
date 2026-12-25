@@ -414,12 +414,16 @@ class CursorSession(SpawnedProcess):
         return await waiting.done
 
     def _start_next(self) -> None:
-        if self._current is not None or not self._queue:
+        if self._current is not None or self._dead:
             return
-        self._current = self._queue.popleft()
-        task = asyncio.ensure_future(self._run(self._current))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        while self._queue:
+            waiting = self._queue.popleft()
+            if not waiting.done.done():
+                self._current = waiting
+                task = asyncio.ensure_future(self._run(waiting))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+                return
 
     def _with_standing(self, text: str) -> str:
         """The standing text goes with the first prompt that runs."""
@@ -429,6 +433,7 @@ class CursorSession(SpawnedProcess):
         return f"{standing}\n\n{text}"
 
     async def _run(self, waiting: _Waiting) -> None:
+        # A caller that was cancelled left its future done: nobody is left to tell.
         try:
             reply = await self._conn.prompt(
                 session_id=self._agent_session_id,
@@ -437,16 +442,18 @@ class CursorSession(SpawnedProcess):
         except Exception as exc:
             if self._frames is not None:
                 self._frames.flush()
-            waiting.done.set_exception(exc)
+            if not waiting.done.done():
+                waiting.done.set_exception(exc)
         else:
             stop_reason = str(reply.stop_reason)
             refusal = self._frames.end_turn(stop_reason) if self._frames is not None else None
             if stop_reason == "cancelled" and self._frames is not None:
                 self._frames.stop_open()
-            if refusal is None:
-                waiting.done.set_result(stop_reason)
-            else:
-                waiting.done.set_exception(OperationUnavailable(refusal))
+            if not waiting.done.done():
+                if refusal is None:
+                    waiting.done.set_result(stop_reason)
+                else:
+                    waiting.done.set_exception(OperationUnavailable(refusal))
         finally:
             if not waiting.done.done():
                 waiting.done.cancel()
@@ -457,13 +464,18 @@ class CursorSession(SpawnedProcess):
         """Stops the running turn. The prompts queued behind it never ran: they end
         `cancelled`, and their texts come back (as codex's `notSent`)."""
         self._caps.require("cancel")
+        not_sent = self._drop_queue()
+        if self._current is not None:
+            await self._conn.cancel(session_id=self._agent_session_id)
+        return not_sent
+
+    def _drop_queue(self) -> list[str]:
         not_sent = []
         while self._queue:
             waiting = self._queue.popleft()
-            not_sent.append(waiting.text)
-            waiting.done.set_result("cancelled")
-        if self._current is not None:
-            await self._conn.cancel(session_id=self._agent_session_id)
+            if not waiting.done.done():
+                not_sent.append(waiting.text)
+                waiting.done.set_result("cancelled")
         return not_sent
 
     async def set_mode(self, mode: str) -> None:
@@ -505,4 +517,5 @@ class CursorSession(SpawnedProcess):
 
     async def stop(self) -> None:
         self._dead = "the session was stopped"
+        self._drop_queue()
         await self._stack.aclose()

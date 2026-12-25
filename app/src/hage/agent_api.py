@@ -95,13 +95,15 @@ from .adapters.pi_family import (
 from .adapters.pi_family_skills import skill_uses as pi_family_skill_uses
 from .adapters.plan_progress import checklist, plan_progress
 from .adapters.processes import PS_TIMEOUT as PROCESS_LIST_TIMEOUT
-from .adapters.processes import Key as ProcessKey
-from .adapters.processes import Proc
-from .adapters.processes import alive as still_running
-from .adapters.processes import descendants as descendants_of
-from .adapters.processes import end as end_processes
+from .adapters.processes import (
+    Proc,
+    ProcessKey,
+    descendants_of,
+    end_processes,
+    process_table,
+    still_running,
+)
 from .adapters.processes import read_record as read_process_record
-from .adapters.processes import table as process_table
 from .adapters.processes import write_record as write_process_record
 from .adapters.records import (
     NOT_SAID,

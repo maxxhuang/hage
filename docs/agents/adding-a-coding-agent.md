@@ -330,7 +330,9 @@ that explains the member.
   Measure the agent's writes after a daemon stop (row "Writes after a daemon stop"). An agent
   that keeps every session in one store (a member path) gives `member_written_at(path)`, the
   session's own last write: the store's mtime moves at a write by any session of it, which would
-  clear the marks of the others (#1013).
+  clear the marks of the others (#1013). Such an agent also gives `member_busy(path)` when a turn
+  runs in the session while its activity does not move (a long tool call): the On disk writer
+  check refuses a busy session (`hage.transcripts.written`, level 137).
 - `session_env`: the environment variable in the agent's shell tool that holds its agent
   session id (claude `CLAUDE_CODE_SESSION_ID`, pi `PI_SESSION_ID`, codex `CODEX_THREAD_ID`), or
   `None`; the CLI sends each one the daemon names (`agent.sessionEnv`). An extension's
@@ -360,6 +362,9 @@ that explains the member.
   agent's `$/cancel_request` (`permission_withdrawn`), which end open asks (#63). A control
   surface without ACP (agy) sends `session_exit` itself, and its `prompt` returns or raises
   when the turn ends.
+- An `_open` (create, resume, fork) closes its `AsyncExitStack` on `BaseException`, not only
+  `Exception`, and re-raises. A cancelled open then ends its process
+  (`test_cursor_session.py::test_a_cancelled_open_ends_the_process_it_started`, #1086).
 - `has_conversation(agent_session_id, transcript_path)` (#407): whether the agent has a
   conversation on disk that a resume can load. Measure when the file appears (at create, the
   first prompt or the first reply) and what a resume does before then: claude-agent-acp says

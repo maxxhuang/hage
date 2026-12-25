@@ -1027,6 +1027,28 @@ def _descendants(root: int, parents: dict[int, int | None]) -> set[int]:
     return found
 
 
+def _written_at(adapter: AgentAdapter, path: str) -> float | None:
+    """When the session at a read path last wrote: the session's own time for a member path,
+    else the newer of the file and its WAL. Raises OSError when the file is gone."""
+    st, wal = stat_with_wal(path)
+    mtime = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
+    if adapter.member_written_at is not None and store_file(path) != path:
+        return adapter.member_written_at(path)
+    return mtime
+
+
+def _written_of(adapter: AgentAdapter, path: str) -> dict[str, Any]:
+    """When the session at a read path last wrote (None: its store has no row for it), and
+    whether a turn runs in it now."""
+    if adapter.member_written_at is not None and store_file(path) != path:
+        busy = adapter.member_busy is not None and adapter.member_busy(path)
+        return {"writtenAt": adapter.member_written_at(path), "busy": busy}
+    try:
+        return {"writtenAt": _written_at(adapter, path), "busy": False}
+    except OSError:
+        return {"writtenAt": None, "busy": False}
+
+
 def _writes(adapter: AgentAdapter, handle: Any, agent_session_id: str) -> Discovered | None:
     """How this process writes the session (`Discovered`), or None: a terminal that only
     shows it is not a writer."""
@@ -1195,6 +1217,12 @@ class _ExtensionCore:
         self, agent: str, agent_session_id: str, cursor: dict[str, Any] | None, budget: int
     ) -> dict[str, Any]:
         return await self._d._disk_read(agent, agent_session_id, cursor, budget)
+
+    async def written(self, agent: str, path: str) -> dict[str, Any]:
+        adapter = self._d.adapters.get(agent)
+        if adapter is None:
+            raise OperationUnavailable(f"no agent {agent!r}")
+        return await asyncio.to_thread(_written_of, adapter, path)
 
     async def resume(
         self,
@@ -1622,6 +1650,7 @@ class Daemon:
         self._update_check: asyncio.Task[None] | None = None
         self._notices: dict[str, Any] = {}
         self._notice_refresh: asyncio.Task[None] | None = None
+        self._read_warm: asyncio.Task[None] | None = None
         self._resumer: asyncio.Task[None] | None = None
         # `hage update` (#687): the drain holds new prompts; the marker says the restart was
         # an update's, and what it resumes.
@@ -1829,6 +1858,7 @@ class Daemon:
         self._sweeper = asyncio.create_task(self._sweep_forever())
         self._update_check = asyncio.create_task(update_check.watch(self.paths))
         self._notice_refresh = asyncio.create_task(self._refresh_notices_forever())
+        self._read_warm = asyncio.create_task(self._warm_all_read_paths())
         self.exits = ExitWatch(self._pid_exited)
         self._dialog_watcher = asyncio.create_task(self.asks.watch_dialogs_forever())
         if (
@@ -1876,6 +1906,7 @@ class Daemon:
             self._dialog_watcher,
             self._update_check,
             self._notice_refresh,
+            self._read_warm,
             self._resumer,
             self._drain_watch,
             self._inventory_scan,
@@ -1885,6 +1916,7 @@ class Daemon:
             if task is not None:
                 task.cancel()
         self._sweeper = self._dialog_watcher = self._update_check = self._notice_refresh = None
+        self._read_warm = None
         self._resumer = self._drain_watch = None
         if self.exits is not None:
             self.exits.close()
@@ -1998,10 +2030,7 @@ class Daemon:
                 path = self._read_path(row) if adapter is not None else None
                 if not path:
                     continue
-                st, wal = stat_with_wal(path)
-                mtime: float | None = st.st_mtime if wal is None else max(st.st_mtime, wal.st_mtime)
-                if adapter.member_written_at is not None and store_file(path) != path:
-                    mtime = adapter.member_written_at(path)
+                mtime = _written_at(adapter, path)
                 linger = adapter.resume_linger
             except OSError:
                 continue
@@ -2257,8 +2286,12 @@ class Daemon:
             return None
         existing = self.store.find_binding(agent_type, found.agent_session_id)
         if existing is not None:
-            if found.last_activity_at and found.last_activity_at != existing.last_activity_at:
-                self.store.set_activity(existing.session_id, found.last_activity_at)
+            activity = found.last_activity_at
+            if self.adapters.get(agent_type, NO_ADAPTER).member_written_at is not None:
+                # A hook stamps a member's activity at its own time, newer than the store's.
+                activity = max(activity or 0.0, existing.last_activity_at or 0.0)
+            if activity and activity != existing.last_activity_at:
+                self.store.set_activity(existing.session_id, activity)
             if found.path and not _still_there(existing.transcript_path):
                 self.store.set_transcript(existing.session_id, found.path)
             # Only an empty cwd is filled: one source (agy's summary) can arrive after adoption.
@@ -5966,12 +5999,13 @@ class Daemon:
             asyncio.ensure_future(self._send_after_own_turn(live, row, text, origin))
             return "queued"
         await self._fresh_size(live.session_id)
+        behind_turn = steered is False and live.in_turn
         if steered is False:
             # The agent runs no turn: an unprompted one still open missed its end.
             self._end_unprompted_turn(live, outcome="unknown")
         if steered is False or not live.in_turn:
             self._start_turn(live, text, origin)
-            return "started"
+            return "queued" if behind_turn and adapter.send_during_turn == "queue" else "started"
         if adapter.send_during_turn == "interrupt":
             running = list(live.turns)
             self.asks.cancel_session(
@@ -7841,6 +7875,13 @@ class Daemon:
         found = await asyncio.to_thread(lambda: [self._look_for(r) for r in todo])
         for row, path in zip(todo, found, strict=True):
             self._remember_read_path(row, path, at)
+
+    async def _warm_all_read_paths(self) -> None:
+        """A restart holds no read path, so the first read of each row would look on the loop."""
+        try:
+            await self._warm_read_paths(self.store.list())
+        except Exception:  # noqa: BLE001 - each read then looks for its own file
+            log.exception("the files of the sessions were not looked for at the start")
 
     def _read_path_fresh(self, row: Any) -> str | None:
         """`_read_path` that looks again instead of holding a miss: a store written since is found

@@ -13,6 +13,8 @@ With HV_ROOT set, every mode first checks the processes of the instance: none ma
 folder or a service port of the user. A process of the instance has an instance path in its env, or
 its program is OpenCode and it runs under HV_DAEMON_PID, HV_DAEMON_UP_PID or HV_WEB_PID (the
 daemon and the web that vh started, each while it runs the instance home).
+A `read` (cli) or `session.read` (rpc) of a foreign session whose `transcript` is under HV_HOME
+is allowed.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 
@@ -32,6 +34,9 @@ ASK_VERBS = {"allow", "deny", "answer", "handback", "show"}
 # They only read a session: no second writer, so a foreign row is fine.
 READ_VERBS = {"plan", "skills", "subagents", "jobs"}
 READ_RPC = {"session.subagents", "session.backgroundJobs"}
+# Reads a session whose store is in the instance home (`transcript` under HV_HOME): read only.
+STORE_READ_VERBS = {"read"}
+STORE_READ_RPC = {"session.read"}
 
 
 def refuse(why: str) -> None:
@@ -57,11 +62,23 @@ def foreign_handles(sessions: list[dict]) -> dict[str, str]:
     return handles
 
 
-def check_handle(value: str, handles: dict[str, str]) -> None:
+def store_read_sessions(sessions: list[dict]) -> set[str]:
+    """The foreign sessions whose store is under HV_HOME: a read of one changes no other home."""
+    home = os.environ.get("HV_HOME")
+    if not home:
+        return set()
+    root = os.path.realpath(home)
+    return {r["sessionId"] for r in sessions
+            if r.get("origin") != "created" and r.get("transcript") and inside(r["transcript"], root)}
+
+
+def check_handle(value: str, handles: dict[str, str], allowed: set[str] = frozenset()) -> None:
     v = value.lower()
     if len(v) < 3:
         return
     for handle, sid in handles.items():
+        if sid in allowed:
+            continue
         if handle == v or (handle.startswith(v) and (handle.startswith("s_") or "-" in handle)):
             refuse(f"{value!r} names {sid}, a session this instance did not create")
 
@@ -328,8 +345,9 @@ def main() -> None:
         args = [a for a in rest if not a.startswith("-")]
         if rest and rest[0] in READ_VERBS:
             return
+        allowed = store_read_sessions(sessions) if rest and rest[0] in STORE_READ_VERBS else set()
         for a in args:
-            check_handle(a, handles)
+            check_handle(a, handles, allowed)
         if rest and rest[0] in ASK_VERBS and len(args) > 1:
             check_ask(args[1], asks, sessions, created)
     else:
@@ -338,6 +356,8 @@ def main() -> None:
             refuse(f"{method} ends or moves a real terminal process")
         params = json.loads(params_json)
         if method in READ_RPC:
+            return
+        if method in STORE_READ_RPC and params.get("sessionId") in store_read_sessions(sessions):
             return
         if method in OWN_PROCESS_RPC:
             check_own_process(params.get("sessionId"), sessions, os.environ.get("HV_HOME"),

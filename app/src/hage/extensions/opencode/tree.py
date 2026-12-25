@@ -151,6 +151,8 @@ class Tree:
             self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
         if self._root is None or self._root.key not in {proc.key for proc in procs}:
             return
+        running = {proc.key for proc in procs}
+        self._owned = {key: proc for key, proc in self._owned.items() if key in running}
         for proc in descendants_of(procs, self._root.pid):
             self._owned.setdefault(proc.key, proc)
         await self._records.keep(self._root.key, list(self._owned.values()))
