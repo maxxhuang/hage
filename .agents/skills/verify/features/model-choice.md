@@ -129,7 +129,7 @@ State: fork agent default. `shown_model_shots.mjs` (the **Shown model on the pag
 `sm-light-fork.png`. The form offers the fork by itself on a fake codex session (`readable: true`):
 the start is `fork` and the model select reads `Default (parent: gpt-fake)`, with
 `Agent default (parent's model: gpt-fake)` as its hover title while Default is picked. The script
-fails when the form does not offer the fork.
+prints that title as `selectTitle` in the fork facts, and fails when the form does not offer the fork.
 
 ## Gotchas
 
