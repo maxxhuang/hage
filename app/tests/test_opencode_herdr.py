@@ -317,7 +317,9 @@ def test_a_custom_config_home_of_the_login_shell_warns_when_hage_has_none(
     monkeypatch.setattr(opencode_adapter, "login_shell_config_home", lambda: "/c")
     found = herdr_check(adapter).probe(None)
     assert found.state == "unknown"
-    assert "XDG_CONFIG_HOME is /c in your login shell" in found.reason
+    # A login shell inherits hage's environment: the value may not come from the user's rc files.
+    assert "XDG_CONFIG_HOME is /c as a login shell sees it" in found.reason
+    assert "your login shell" not in found.reason
     assert adapter.herdr_names_sessions() is False
 
 
