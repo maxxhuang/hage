@@ -2656,7 +2656,10 @@ daemon halves changed, the page does not reload.
   result `completed` reads `done`, `error` `failed` and `cancelled` `stopped`; a job's result
   `cancelled` or `error` (a removed shell) reads `stopped`, and `completed` reads `stopped` when a
   signal killed it (no exit code), `failed` on a non-zero exit code, else `done`. Any other value
-  reads `ended`. Limits: a session hage did not create reads live while its own row or any
+  reads `ended`. A job's output can start with the tail of its command when the command holds
+  `>` and the result message's `description` is not the command (OpenCode set it to the
+  command in every measured result).
+  Limits: a session hage did not create reads live while its own row or any
   subagent's row is busy, so a working subagent and its jobs read `running` while a row of the
   session's tree is busy, also after the session's own turn ended (the daemon reads `running` only
   for a live session). A background job that runs after every row of the tree went idle reads
