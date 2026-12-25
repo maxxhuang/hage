@@ -672,7 +672,7 @@ async def test_session_list_makes_one_full_check_for_each_row(paths, live_pid, i
         if not in_terminal:
             table.handles.clear()
             await call(paths, "session.discover")
-        # Count only the checks `session.list` makes (on its own thread), not other readers'.
+        # Count only the checks made inside `_hand_overs`.
         checks, inside = [], threading.local()
         check, hand_overs = daemon._not_resumable, daemon._hand_overs
 
@@ -692,7 +692,7 @@ async def test_session_list_makes_one_full_check_for_each_row(paths, live_pid, i
         listed = await _row(paths, row["sessionId"])
         daemon._not_resumable, daemon._hand_overs = check, hand_overs
     assert listed["resumable"] is (not in_terminal)
-    assert len(checks) == 1
+    assert checks == [False]
 
 
 async def test_an_unknown_agent_in_a_terminal_gives_its_own_reason_not_the_terminal(
