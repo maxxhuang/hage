@@ -7,6 +7,7 @@ A fake connection stands in for the ACP server; `test_real_agents.py` drives the
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -206,6 +207,86 @@ async def test_a_cancelled_turn_ends_its_open_tool_calls_as_stopped() -> None:
     assert in_flight([frame["update"] for frame in seen]) == []
 
 
+async def hold_two_and_drop_the_first_caller(
+    conn: FakeConn, session: CursorSession
+) -> tuple[asyncio.Future[str], asyncio.Future[str]]:
+    """A turn is held, and two prompts are queued behind it; the caller of the first queued
+    prompt is cancelled (a dropped connection, a timeout)."""
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await asyncio.sleep(0.01)
+    gone = asyncio.ensure_future(session.prompt("gone"))
+    kept = asyncio.ensure_future(session.prompt("kept"))
+    await asyncio.sleep(0.01)
+    gone.cancel()
+    await asyncio.gather(gone, return_exceptions=True)
+    return held, kept
+
+
+async def test_a_cancel_still_reaches_the_process_after_a_queued_caller_was_cancelled() -> None:
+    conn = FakeConn()
+    session = session_on(conn)
+    held, kept = await hold_two_and_drop_the_first_caller(conn, session)
+    assert await session.cancel() == ["kept"]
+    assert await held == "cancelled"
+    assert await kept == "cancelled"
+    assert conn.cancelled == 1
+    assert conn.prompts == ["hold"]
+
+
+async def test_a_stop_still_ends_the_process_after_a_queued_caller_was_cancelled() -> None:
+    conn = FakeConn()
+    closed: list[bool] = []
+    link = cursor_session.Link(conn, None, AsyncExitStack())
+    link.stack.callback(closed.append, True)
+    launch = cursor_session.Launch("/work", "auto", False, {})
+    session = CursorSession(link, "chat-1", CAPS, launch, lambda reply: None)
+    held, kept = await hold_two_and_drop_the_first_caller(conn, session)
+    await session.stop()
+    assert closed == [True]
+    conn.release.set()
+    await asyncio.sleep(0.01)
+    assert conn.prompts == ["hold"]
+    assert await held == "end_turn"
+    assert await kept == "cancelled"
+
+
+async def test_a_queued_text_whose_caller_was_cancelled_is_never_sent() -> None:
+    conn = FakeConn()
+    session = session_on(conn)
+    held, kept = await hold_two_and_drop_the_first_caller(conn, session)
+    conn.release.set()
+    assert await held == "end_turn"
+    await asyncio.sleep(0.01)
+    conn.release.set()
+    assert await asyncio.wait_for(kept, 2) == "end_turn"
+    assert conn.prompts == ["hold", "kept"]
+
+
+async def test_cancel_and_stop_still_end_a_turn_whose_caller_was_cancelled() -> None:
+    unretrieved: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda loop, context: unretrieved.append(context["message"])
+    )
+    conn = FakeConn()
+    session = session_on(conn)
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await asyncio.sleep(0.01)
+    held.cancel()
+    await asyncio.gather(held, return_exceptions=True)
+    await session.cancel()
+    await asyncio.sleep(0.01)
+    assert conn.cancelled == 1
+    assert not session.in_turn
+    conn.stop_reason = "end_turn"
+    next_turn = asyncio.ensure_future(session.prompt("next"))
+    await asyncio.sleep(0.01)
+    conn.release.set()
+    assert await asyncio.wait_for(next_turn, 2) == "end_turn"
+    await session.stop()
+    gc.collect()
+    assert unretrieved == []
+
+
 def text_frame(text: str) -> dict[str, Any]:
     update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}
     return {"sessionId": "chat-1", "replay": False, "update": update}
@@ -400,7 +481,7 @@ def test_an_acp_session_has_no_terminal_command_and_its_own_store(tmp_path) -> N
         chats=str(tmp_path / "chats"), projects=str(tmp_path), config=str(config)
     )
     assert adapter.has_conversation("chat-1", None) is True
-    assert adapter.resume_argv({"agentSessionId": "chat-1", "transcriptPath": None}) is None
+    assert adapter.resume_argv({"agentSessionId": "chat-1", "transcript": None}) is None
     assert adapter._store("chat-1") == str(store)
 
 
@@ -761,3 +842,40 @@ def test_the_model_list_names_each_model_and_its_default() -> None:
         ("auto", True),
         ("gpt-5.6-sol-high", False),
     ]
+
+
+async def test_a_cancelled_open_ends_the_process_it_started(tmp_path, monkeypatch) -> None:
+    adapter = CursorAdapter(chats=str(tmp_path / "chats"), projects=str(tmp_path / "projects"))
+    ended: list[str] = []
+    attached = asyncio.Event()
+
+    async def connect(self, stack, tree, launch, on_update, on_permission, keep_replay):
+        stack.callback(ended.append, "process")
+        frames = cursor_session.Frames(on_update, keep_replay)
+        client = CursorClient(frames.sink, on_permission)
+        return cursor_session.Link(FakeConn(), None, stack), client, frames
+
+    async def attach(conn, client):
+        attached.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(CursorAdapter, "_connect", connect)
+    opening = asyncio.ensure_future(
+        adapter._open(
+            "/work",
+            None,
+            None,
+            None,
+            lambda frame: None,
+            None,
+            attach,
+            keep_replay=False,
+            new=True,
+            standing=None,
+        )
+    )
+    await attached.wait()
+    opening.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await opening
+    assert ended == ["process"]

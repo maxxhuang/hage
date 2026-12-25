@@ -27,7 +27,7 @@ POLL = 0.1
 PS_TIMEOUT = 20
 
 
-class Key(NamedTuple):
+class ProcessKey(NamedTuple):
     """A process's identity: its PID and the start time `ps` gives it (`LC_ALL=C`)."""
 
     pid: int
@@ -42,11 +42,11 @@ class Proc:
     argv: tuple[str, ...]
 
     @property
-    def key(self) -> Key:
-        return Key(self.pid, self.started)
+    def key(self) -> ProcessKey:
+        return ProcessKey(self.pid, self.started)
 
 
-def table() -> list[Proc]:
+def process_table() -> list[Proc]:
     """The live processes. An empty list means `ps` failed, not that nothing runs. A zombie
     has ended, and nothing can end it again."""
     try:
@@ -70,7 +70,7 @@ def table() -> list[Proc]:
     return procs
 
 
-def descendants(procs: Iterable[Proc], root: int) -> list[Proc]:
+def descendants_of(procs: Iterable[Proc], root: int) -> list[Proc]:
     """The processes under `root`, parents before children."""
     children: dict[int, list[Proc]] = {}
     for proc in procs:
@@ -84,14 +84,14 @@ def descendants(procs: Iterable[Proc], root: int) -> list[Proc]:
     return found
 
 
-def alive(procs: Sequence[Proc], table_now: Sequence[Proc]) -> list[Proc]:
+def still_running(procs: Sequence[Proc], table_now: Sequence[Proc]) -> list[Proc]:
     now = {proc.key: proc for proc in table_now}
     return [
         proc for proc in procs if (seen := now.get(proc.key)) is not None and seen.argv == proc.argv
     ]
 
 
-async def end(
+async def end_processes(
     procs: Sequence[Proc], why: str, still_free: Callable[[], Awaitable[bool]] | None = None
 ) -> None:
     """SIGTERM, then SIGKILL after `GRACE`, each process still under its PID and start time.
@@ -99,7 +99,7 @@ async def end(
     before each signal: when it says no, nothing more is signalled."""
     targets = list(reversed(procs))
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        living = alive(targets, await asyncio.to_thread(table))
+        living = still_running(targets, await asyncio.to_thread(process_table))
         if not living:
             return
         if still_free is not None and not await still_free():
@@ -111,7 +111,7 @@ async def end(
                 os.kill(proc.pid, sig)
         for _ in range(round(GRACE / POLL)):
             await asyncio.sleep(POLL)
-            if not alive(living, await asyncio.to_thread(table)):
+            if not still_running(living, await asyncio.to_thread(process_table)):
                 return
 
 
