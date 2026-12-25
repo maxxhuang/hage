@@ -11,7 +11,6 @@ Kind = Literal["server", "tui", "run", "acp", "other"]
 
 NAMES = ("opencode", "opencode-cli")
 STORE_FILES = "*/opencode*.db"
-DESKTOP = "opencode-cli"
 SESSION_CLIENTS = ("tui", "run")
 # `opencode --help` (2.6.6). Any other first word is the TUI's `[<directory>]`.
 SUBCOMMANDS: dict[str, Kind] = {"serve": "server", "run": "run", "acp": "acp", "mini": "tui"}
@@ -26,7 +25,7 @@ SESSION_FLAGS = ("-s", "--session")
 FORK_FLAG = "--fork"
 STANDALONE_FLAG = "--standalone"
 SERVICE_FLAG = "--service"
-# `ps` joins argv with spaces, so the desktop's `…/Application Support/…/opencode-cli` comes in pieces.
+# `ps` joins argv with spaces, so a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
 SPLIT_PATH_PIECES = 4
 
 
@@ -63,7 +62,7 @@ def _program(argv: Sequence[str]) -> int | None:
     for i, token in enumerate(argv[1:SPLIT_PATH_PIECES], 1):
         if token.startswith(("-", "/")):
             return None
-        if token.endswith("/" + DESKTOP):
+        if token.endswith(tuple("/" + name for name in NAMES)):
             return i
     return None
 

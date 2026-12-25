@@ -208,7 +208,7 @@ def descendants(procs: list[tuple[int, int, list[str], Env]],
 
 
 OPENCODE_NAMES = ("opencode", "opencode-cli")
-# `ps` joins argv with spaces: the desktop's `…/Application Support/…/opencode-cli` comes in pieces.
+# `ps` joins argv with spaces: a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
 SPLIT_PATH_PIECES = 4
 
 
@@ -223,7 +223,7 @@ def names_opencode(argv: list[str]) -> bool:
     for token in argv[1:SPLIT_PATH_PIECES]:
         if token.startswith(("-", "/")):
             return False
-        if token.endswith("/opencode-cli"):
+        if token.endswith(tuple("/" + name for name in OPENCODE_NAMES)):
             return True
     return False
 
