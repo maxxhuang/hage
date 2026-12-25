@@ -10,3 +10,6 @@
 - A test that starts a daemon must stop it before it ends. The `paths` fixture stops any daemon
   that still holds the test home and fails the test (#734). The default run has `HAGE_AUTOSTART=0`
   (the CLI does not start a daemon); a test that needs the CLI to start one sets it to `1`.
+- Wait with `waits.until` (or `until_sync`), and show that nothing more happens with `waits.stays`;
+  never a fixed sleep (`fixed-sleeps.txt` counts may only go down). A spy on a daemon read also
+  counts reads that other extensions' threads make; count only the call under test (#960).

@@ -91,6 +91,20 @@ async def test_a_resume_looks_again_for_a_terminal_and_refuses_a_second_writer(p
         assert adapter.resumed == []
 
 
+async def test_a_resume_is_refused_when_the_process_table_cannot_be_read(paths: Paths):
+    """A `ps` that fails does not show that no other process writes the conversation."""
+    adapter = FakeAdapter()
+    handles: list[ProcessHandle] | None = []
+    async with running_daemon(paths, adapter, scan=lambda: handles):
+        made = await call(paths, "session.new", {"agent": "fake", "cwd": "/w"})
+        await call(paths, "session.stop", {"sessionId": made["sessionId"]})
+        handles = None
+
+        with pytest.raises(RemoteError, match="ps did not answer"):
+            await call(paths, "session.prompt", {"sessionId": made["sessionId"], "text": "hi"})
+        assert adapter.resumed == []
+
+
 async def test_a_pane_session_whose_pane_ended_is_handed_over_to_hage(paths: Paths, live_pid):
     adapter = FakeAdapter()
     handles: list[ProcessHandle] = []

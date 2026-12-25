@@ -32,6 +32,18 @@ async def test_a_process_under_another_start_time_is_not_ended() -> None:
         sleeper.wait()
 
 
+async def test_nothing_is_signalled_while_ps_gives_no_table(monkeypatch) -> None:
+    sleeper = subprocess.Popen(["sleep", "30"])
+    try:
+        me = next(proc for proc in process_table() if proc.pid == sleeper.pid)
+        monkeypatch.setattr(processes, "table", lambda: None)
+        await end_processes([me], "test")
+        assert sleeper.poll() is None
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+
+
 def test_descendants_come_parents_first() -> None:
     def proc(pid: int, ppid: int) -> Proc:
         return Proc(pid, ppid, "t", ())
@@ -96,12 +108,19 @@ def test_the_start_time_is_read_in_the_c_locale(monkeypatch) -> None:
     assert seen["LC_ALL"] == "C"
 
 
-def test_a_failed_process_listing_is_an_empty_table(monkeypatch) -> None:
+def test_a_process_listing_that_times_out_is_no_table(monkeypatch) -> None:
     def broken(argv, **kwargs):
         raise subprocess.TimeoutExpired(argv, 20)
 
     monkeypatch.setattr(subprocess, "run", broken)
-    assert process_table() == []
+    assert process_table() is None
+
+
+def test_a_process_listing_cut_short_after_its_rows_is_no_table(monkeypatch) -> None:
+    row = f"{os.getpid()} 1 S Sun Dec  6 20:19:00 2026 python\n"
+    cut = subprocess.CompletedProcess(["ps"], 1, stdout=row, stderr="")
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: cut)
+    assert process_table() is None
 
 
 def test_a_process_still_runs_only_under_its_pid_start_time_and_command() -> None:

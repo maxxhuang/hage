@@ -193,10 +193,12 @@ do). Some concerns have their own checklist or map; the action then points to it
   even when it printed rows. A reader that acts on a process being absent (drops a record, finds
   a process unused) treats that read as failed (#1001, #1008): it returns None, and its caller
   skips the absence step. So do `discovery.table()` and `web/retention.py` `process_table`
-  (#1018), and `discovery.sweep()`, `processes()` and `parents()` (#1063).
+  (#1018), `discovery.sweep()`, `processes()` and `parents()` (#1063), and
+  `hage.agent_api.process_table()`. Core reads the whole table through `discovery.table()` and an
+  extension through `process_table()`; no other module starts a full-table `ps`.
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`; partly manual
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents
@@ -476,13 +478,15 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Action**: the default suite must pass on the CI runner (`ubuntu-latest`, Linux, no agent
   binaries, no bun or toad). A test that needs a missing tool skips with a reason
   (`pytest.mark.skipif(shutil.which(...) is None, ...)`). A test of an async event waits for it
-  with a timeout, not one loop turn (a Linux pidfd and a macOS kqueue fire on different turns).
+  with a timeout, not one loop turn (a Linux pidfd and a macOS kqueue fire on different turns):
+  `waits.until`, not a fixed sleep (`fixed-sleeps.txt` counts may only go down).
   A test must not need an agent binary installed on the developer's machine. The runner has
   16 GiB: memory the suite keeps per test stops the runner ("received a shutdown signal") with no
   pytest summary.
   Keep the Python, shell and scan steps of [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
-  in step with `just check`. `just check` also runs the advisory `concern-lint`, which CI does not.
-  The separate Node job runs the JS suite even where pytest would skip it; use
+  in step with `just check`: each command of a CI check job must run in a recipe that `check`
+  runs. `just check` also runs the advisory `concern-lint`, which CI does not.
+  The Node job and `just test-js-all` run the JS suite even where pytest would skip it; use
   `just test-js <name>` for one file. See [test rules](../../app/tests/AGENTS.md)
   for markers and daemon cleanup. Pin a new action by full commit SHA with a
   `# vX.Y.Z` comment, and run `actionlint` and `zizmor` on the workflow
@@ -497,7 +501,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   rule. `needs-info.yml` keeps a copy of the `wayfinder:*` list in `exempt-issue-labels`, because
   `actions/stale` has no glob; a map issue never gets `needs-info`, so it needs no `effort:*`
   entry. Change both together.
-- **Enforced by**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/tests/test_skip_triage.py`; partly manual
+- **Enforced by**: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `app/tests/test_skip_triage.py`, `app/tests/test_fixed_sleeps.py`, `app/tests/test_ci_matches_check.py`; partly manual
 - **Paths**: `.github/**`, `justfile`, `scripts/skip-triage.sh`
 
 ### 24. Acting as the human
