@@ -1339,12 +1339,31 @@ async def test_a_fire_in_a_driven_session_whose_stream_tells_it_is_told_only_by_
     assert [n for n, _ in events] == ["turn.started", "turn.ended"]
 
 
-@pytest.mark.parametrize("slow_scan", [True, False])
+@pytest.mark.parametrize(
+    ("slow_scan", "late"), [(True, "cli"), (False, "cli"), (True, "agent message")]
+)
 async def test_a_prompt_sent_after_the_fire_ends_goes_after_the_held_one(
-    paths, tmp_path, slow_scan
+    paths, tmp_path, slow_scan, late
 ):
     adapter = GateAfterHold(None)
     order, replies = [], []
+
+    async def send_c(d, sid):
+        if late == "cli":
+            return await call(
+                paths, "session.prompt", {"sessionId": sid, "text": "C", "wait": False}
+            )
+        return await d.extension_prompt(
+            sid,
+            "C",
+            extension="agent-messages",
+            sender="s_a",
+            hop=1,
+            if_idle=False,
+            wake=False,
+            channel=False,
+            queue=False,
+        )
 
     async def held_then_fresh(d, sid, store):
         await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
@@ -1359,9 +1378,7 @@ async def test_a_prompt_sent_after_the_fire_ends_goes_after_the_held_one(
         await until(lambda: live.own_turn is None, "the fire end")
         if slow_scan:
             assert await asyncio.to_thread(adapter.entered.wait, 10)
-            task = asyncio.ensure_future(
-                call(paths, "session.prompt", {"sessionId": sid, "text": "C", "wait": False})
-            )
+            task = asyncio.ensure_future(send_c(d, sid))
             await asyncio.sleep(2.0)
             adapter.release.set()
             replies.append(await task)
