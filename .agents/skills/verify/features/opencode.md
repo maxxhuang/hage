@@ -183,7 +183,7 @@ One script with its own `vh up` and `vh down`, a real `opencode` (tested with v2
 - S4: `hage schedule ask-cancel <session> <automation id>` exits 0; the model runs the `automation.delete` call; the row is gone from the store and from `session.list` schedules.
 - S5: after a new cron automation, `hage new --parent <s> --start fork`, one fork turn: the parent lists the automation, the fork lists none, and the `automation` table has the same row count (no copy for the fork).
 
-Since #1111 the walk also counts skips and checks the listed rows. `TALLY: <n> PASS, <m> FAIL, <k> SKIP` comes before the end line; a skipped S3 or S5 gives `DONE CHECK: INCOMPLETE (<k> skipped)` and exit 1, never `PASS`. Extra checks:
+Since #1111 the walk also counts skips and checks the listed rows. `TALLY: <n> PASS, <m> FAIL, <k> SKIP` comes before the end line; any skipped step (S3, S3e or S5) gives `DONE CHECK: INCOMPLETE (<k> skipped)` and exit 1, never `PASS`. Extra checks:
 
 - S3b: the listed fire has a `hageTurnId`. S3c: the daemon log has `turn.ended <session>:<hageTurnId>` for it (the daemon logs no `turn.started` line).
 - P1-P4, no fire awaited: one turn makes an `every` ("5 minutes"), a shell (`every` "10 minutes", `echo walk-shell`) and a cron that `tools.automation.pause` pauses. P1 the store rows (the paused one has status `paused`); P2 the listed every row has `every` and `periodSeconds` 300, the shell row has `command`; P3 the paused row lists with state `paused`, `cancellable` and no next fire; P4 `hage schedule ask-cancel` of the paused row is accepted and the row leaves the store and the list.

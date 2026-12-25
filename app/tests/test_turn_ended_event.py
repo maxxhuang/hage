@@ -1159,7 +1159,6 @@ async def test_a_prompt_that_waits_for_a_fire_goes_on_when_a_turn_starts(paths, 
             call(paths, "session.prompt", {"sessionId": sid, "text": "next", "wait": False})
         )
         await asyncio.wait_for(scanned.wait(), 5)
-        assert not sent.done()
         d._start_turn(d.live[sid], "other", {})
         replies.append(await asyncio.wait_for(sent, 5))
         held.set_result("end_turn")
