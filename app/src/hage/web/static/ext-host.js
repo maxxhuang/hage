@@ -11,7 +11,7 @@ const ExtHost = (() => {
   const Shown = typeof ShownModel === "undefined" ? require("./shown-model.js") : ShownModel;
   const KeepRule = typeof Keep === "undefined" ? require("./keep.js") : Keep;
   const PickRule = typeof SessionPick === "undefined" ? require("./session-pick.js") : SessionPick;
-  const API_LEVEL = 134;
+  const API_LEVEL = 138;
   const LINE_LEVEL = 20;
   // Where a panel section goes: after the operations, after the activity row, after the facts.
   const ANCHORS = ["actions", "activity", "end"];
@@ -1309,7 +1309,7 @@ const ExtHost = (() => {
       deps.body().append(node);
       const width = (px) => deps.side?.(Math.max(0, Math.round(Number(px) || 0)));
       try {
-        st.side = {def, node, view: def.mount(el, layerCtx(def.ext, {width})) || {}, width};
+        st.side = {def, node, view: def.mount(el, sideCtx(def.ext, width)) || {}, width};
       } catch (err) {
         fault(def.ext, `side ${def.key} mount`, err);
         node.remove();
@@ -1320,8 +1320,13 @@ const ExtHost = (() => {
     function updateSide() {
       const m = st.side;
       if (m && typeof m.view.update === "function") {
-        guard(m.def.ext, `side ${m.def.key} update`, () => m.view.update(layerCtx(m.def.ext, {width: m.width})));
+        guard(m.def.ext, `side ${m.def.key} update`, () => m.view.update(sideCtx(m.def.ext, m.width)));
       }
+    }
+
+    // The side column's ctx: `reserved()` is the room core keeps beside it, read live (level 138).
+    function sideCtx(id, width) {
+      return layerCtx(id, {width, reserved: () => deps.core.sideRoom?.() ?? 0});
     }
 
     // A layer is over the page, not in one session: its focus is the picked session's.
@@ -2006,6 +2011,7 @@ const Ext = typeof document === "undefined" ? null : ExtHost.create({
     defaultAgent: () => ui.agents?.defaultAgent ?? null,
     node: (id, opts) => viewNode(id, opts),
     children: () => kidsSetting(),
+    sideRoom: () => sideRoom(),
   },
   html: h, svg: s,
   side: (px) => setSide(px),

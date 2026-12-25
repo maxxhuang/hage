@@ -425,7 +425,8 @@ records; `hage.call` inside it throws.
   Desk, a full-page modal, this way).
 - **A column beside the page is `hage.side`** (level 47), one in the page (the built-in
   `assistant`'s Rail). It mounts once after boot and lives with the page; call `ctx.width(px)`
-  to make room (each frame of your own resize or spring), keep its width in `localStorage`
+  to make room (each frame of your own resize or spring), read `ctx.reserved()` for the room core
+  keeps beside it (not its CSS), keep its width in `localStorage`
   under your id, and draw only what changed in `update`: a row built again under a pointer
   loses the click. To open a session from it, call `hage.panel.go(id, {tab, from, focus, panel})`: core
   pans every view, flies `from`, and says why when there is no node; `panel: false` (level 80) only
@@ -918,6 +919,10 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 137 adds `hage.transcripts.written(agent, path)`: the session's last write (`writtenAt`,
   its own time for a member path) and whether a turn runs in it (`busy`, from
   `AgentAdapter.member_busy(path)`). The On disk writer check uses it (concern 34).
+  Level 138 adds `reserved()` to the side column's ctx (`hage.side`): the px at the right edge that
+  core keeps for its own parts beside the column (Three panes: the sidebar, the list's 320 px and
+  the inspector's 320 px; else 0), read live. The column's `update(ctx)` runs after each draw, so a
+  layout switch reaches it at once.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.
