@@ -636,8 +636,9 @@ leaves the plist as it is.
   pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
   running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
   whether that is the installed hage. `--json` gives the same facts.
-  The LaunchAgent serves the default home only. For another home, these commands do not touch
-  the LaunchAgent: they act only on the `hage web` processes of that home.
+  The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,
+  `restart` and `status` do not touch the LaunchAgent: they act only on the `hage web` processes of
+  that home.
 - An agent session cannot start, stop or restart the daemon or `hage web`. The command is refused.
 - On Linux, the daemon's systemd unit is stopped and started with `systemctl --user`. `hage web` has
   no LaunchAgent there; its `start` runs it in a detached process.
