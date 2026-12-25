@@ -9,6 +9,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -330,6 +331,8 @@ def login_shell(tmp_path, monkeypatch):
     gives it. Each start adds its first argument to the returned file."""
     monkeypatch.setattr(opencode_adapter, "_shell_config_home", None)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     runs = tmp_path / "shell-runs"
     script = tmp_path / "fake-shell"
 
@@ -396,6 +399,7 @@ def test_a_daemon_that_the_rc_files_start_does_not_hold_up_the_value(
         began = time.monotonic()
         assert login_shell_config_home() == "/c"
         assert time.monotonic() - began < 2
+        assert list((tmp_path / "tmp").iterdir()) == []
     finally:
         os.kill(int(kid.read_text()), signal.SIGKILL)
 
@@ -408,6 +412,7 @@ def test_a_login_shell_that_times_out_is_killed_with_all_it_started(
     login_shell(f"sleep 30 &\necho $! > {q(kid)}\nwait")
     assert login_shell_config_home() is None
     assert gone(int(kid.read_text()))
+    assert list((tmp_path / "tmp").iterdir()) == []
 
 
 def test_the_login_shell_is_asked_once(login_shell):
