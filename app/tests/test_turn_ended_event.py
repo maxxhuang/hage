@@ -20,6 +20,7 @@ from waits import stays
 
 from hage.adapters import transcripts
 from hage.adapters.base import Discovered, ProcessHandle
+from hage.daemon import SCAN_WAIT
 from hage.extensions.pi.hook import PiHook
 from hage.turns import FINAL_TEXT_KEPT
 
@@ -1137,7 +1138,11 @@ async def test_two_prompts_held_by_a_fire_keep_their_order(paths, tmp_path, slow
         write(store, chunk("again done"), ends())
         if slow_scan:
             assert await asyncio.to_thread(adapter.entered.wait, 10)
-            await asyncio.sleep(1.0)
+            await stays(
+                lambda: agent.prompts in (["go"], ["go", "A"]),
+                SCAN_WAIT + 0.5,
+                "the held prompts' order while one scan is slow",
+            )
             adapter.release.set()
         await until(lambda: len(agent.prompts) >= 3, "both held prompts")
         order.extend(agent.prompts)
@@ -1378,10 +1383,8 @@ async def test_a_prompt_sent_after_the_fire_ends_goes_after_the_held_one(
         await until(lambda: live.own_turn is None, "the fire end")
         if slow_scan:
             assert await asyncio.to_thread(adapter.entered.wait, 10)
-            task = asyncio.ensure_future(send_c(d, sid))
-            await asyncio.sleep(2.0)
+            replies.append(await asyncio.wait_for(send_c(d, sid), 5))
             adapter.release.set()
-            replies.append(await task)
         else:
             replies.append(
                 await call(paths, "session.prompt", {"sessionId": sid, "text": "C", "wait": False})
