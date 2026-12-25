@@ -118,6 +118,16 @@ test("a failed refresh keeps the rows and their summary, and shows the error wit
   });
 });
 
+test("a failed overview read still shows the session's agent rows, with the error and no summary", async () => {
+  const agent = {sessionId: "s1", key: "s1:c1", source: "session-cron", state: "active", prompt: "check the build", nextFireAt: null};
+  await withTabDom((painted) => {
+    const shown = painted({schedules: [], agents: [agent], now: UTC_8AM, zone: "UTC", loaded: false, error: "the daemon is not running"});
+    assert.match(shown, /check the build/);
+    assert.match(shown, /Could not read schedules: the daemon is not running/);
+    assert.doesNotMatch(shown, /owned ·/);
+  });
+});
+
 test("the form checks a draft and builds the add payload the daemon takes", async () => {
   const core = await import(page("form/core.js"));
   const d = core.newDraft("s1", Date.UTC(2026, 11, 1, 8));
