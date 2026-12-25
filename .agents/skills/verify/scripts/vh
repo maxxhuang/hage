@@ -83,7 +83,7 @@ stop_own() {
   [[ -n "$pid" ]] || return 0
   kill -TERM "$pid" 2>/dev/null || return 0
   for _ in $(seq 50); do alive "$pid" || break; sleep 0.2; done
-  alive "$pid" && { echo "vh: $pid ignored TERM; sending KILL" >&2; kill -KILL "$pid" 2>/dev/null; }
+  alive "$pid" && { echo "vh: $pid ignored TERM; sending KILL" >&2; kill -KILL "$pid" 2>/dev/null || true; }
   return 0
 }
 

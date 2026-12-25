@@ -200,8 +200,8 @@ failed attempt too.
   `HOME`. Both fail sign-in there. There is no fake cursor or pi. Do not report the
   sign-in failures as a bug.
 - **OpenCode isolation:** `vh` sets the four `XDG_*` folders to their defaults under the
-  instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses a
-  name that starts with `XDG_` or `OPENCODE_`, and `HOME` and `HAGE_HOME`. A recipe that starts an OpenCode service must pin a
+  instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses
+  `HOME`, `HAGE_HOME` and any name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a
   free port itself: never use 49374.
 - **`$HV_ROOT/extra.env`:** each `$VH` call reads it. It holds the `--env` values of `vh up`, and
   a recipe that acts as an agent appends `CODEX_THREAD_ID=<agentSessionId>` to it. To act as the
