@@ -20,6 +20,7 @@ from opencode_wire import (
 )
 from test_opencode_adapter import T0, Db
 from test_opencode_subagents import SH_P, P, family
+from waits import until
 
 from hage.adapters.base import ProcessHandle
 from hage.cli import RemoteError, _main
@@ -865,9 +866,11 @@ async def test_an_observed_ask_its_own_end_closes_leaves_no_asking_pid_behind(
 
 
 async def until_unheld(paths, frame: str) -> None:
-    async with asyncio.timeout(LIMIT):
-        while any(frame in h["frames"] for h in (await call(paths, "hook.channels"))["sessions"]):
-            await asyncio.sleep(0.01)
+    async def unheld() -> bool:
+        channels = await call(paths, "hook.channels")
+        return not any(frame in h["frames"] for h in channels["sessions"])
+
+    await until(unheld, LIMIT, f"the {frame} hold dropped")
 
 
 async def test_a_hold_drop_that_cannot_settle_keeps_a_live_askers_asks_until_it_exits(
