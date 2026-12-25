@@ -68,10 +68,12 @@ const ModelPick = (() => {
 
   // A live session with no known default keeps its model until hage states the config again.
   function defaultOption(cat, parentModel = null, live = false) {
-    if (parentModel) return `Agent default (parent's model: ${reads(cat, parentModel)})`;
+    if (parentModel) return `Default (parent: ${reads(cat, parentModel)})`;
     const d = defaultModel(cat);
     return d ? `Agent default (${reads(cat, d.id)})` : live ? "Agent default (applies at next resume)" : "Agent default";
   }
+
+  const forkDefaultTitle = (cat, parentModel) => (parentModel ? `Agent default (parent's model: ${reads(cat, parentModel)})` : null);
 
   const fromConfig = (config) => ({...blank(), model: config?.model || null, effort: config?.effort || null});
 
@@ -121,7 +123,7 @@ const ModelPick = (() => {
     return {kind: "fresh", text: `from ${cat.source} · ${asOf}`};
   }
 
-  return {blank, chosen, efforts, config, withModel, label, defaultOption, fromConfig, changes, shownLabel, reportedText, effortWord, status, shortId, name};
+  return {blank, chosen, efforts, config, withModel, label, defaultOption, forkDefaultTitle, fromConfig, changes, shownLabel, reportedText, effortWord, status, shortId, name};
 })();
 
 if (typeof module !== "undefined") module.exports = ModelPick;
