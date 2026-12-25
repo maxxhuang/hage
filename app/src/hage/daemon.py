@@ -5876,7 +5876,7 @@ class Daemon:
             return {"sessionId": row.session_id, "sent": "held", "resumed": False}
         await self._fresh_size(row.session_id)
         live = self.live.get(row.session_id)
-        if live is not None and live.agent is not None and live.in_turn:
+        if live is not None and live.agent is not None and (live.in_turn or live.held_prompts):
             sent = await self._send_during_turn(live, row, text, origin)
             return {"sessionId": live.session_id, "sent": sent, "resumed": False}
         resumed = False
@@ -5976,6 +5976,8 @@ class Daemon:
         """Never a plain prompt into a running turn where the agent could fold it in: a
         true steer, else the agent's own fact, `queue` or `interrupt`."""
         adapter = self.adapters[row.agent_type]
+        if live.held_prompts and not live.in_turn:
+            return self._hold_prompt(live, row, text, origin)
         # Set before the await: the steered cycle's updates can come before the steer's reply.
         before = live.cycle
         if live.turns:
@@ -6009,11 +6011,7 @@ class Daemon:
         if live.own_turn is not None and not live.turns:
             # A prompt into omp's own turn fails, and a cancel does not stop it (#231). OpenCode
             # folds a prompt or a steer into a running fire (#1163).
-            live.held_prompts += 1
-            live.held_send = asyncio.ensure_future(
-                self._send_after_own_turn(live, row, text, origin, live.held_send)
-            )
-            return "queued"
+            return self._hold_prompt(live, row, text, origin)
         await self._fresh_size(live.session_id)
         if steered is False:
             # The agent runs no turn: an unprompted one still open missed its end.
@@ -6036,6 +6034,13 @@ class Daemon:
         self._start_turn(live, text, origin)
         return "queued"
 
+    def _hold_prompt(self, live: LiveSession, row: Any, text: str, origin: dict[str, str]) -> str:
+        live.held_prompts += 1
+        live.held_send = asyncio.ensure_future(
+            self._send_after_own_turn(live, row, text, origin, live.held_send)
+        )
+        return "queued"
+
     async def _send_after_own_turn(
         self,
         live: LiveSession,
@@ -6044,24 +6049,29 @@ class Daemon:
         origin: dict[str, str],
         previous: asyncio.Future[None] | None,
     ) -> None:
+        """Counted as held until its turn starts or it is held again: a prompt sent before
+        then waits behind it."""
         try:
             await live.own_turn_over.wait()
             if previous is not None:
                 await asyncio.wait([previous])
+            if self.live.get(live.session_id) is not live or live.agent is None:
+                log.warning(
+                    "%s: a prompt queued behind the agent's own turn was not sent: the session"
+                    " stopped",
+                    live.session_id,
+                )
+                return
+            await self._settle_fires(row)
+            await self._fresh_size(live.session_id)
+            if live.in_turn:
+                await self._send_during_turn(live, row, text, origin)
+            else:
+                self._start_turn(live, text, origin)
+        except Exception:
+            log.exception("%s: a prompt held behind the agent's own turn", live.session_id)
         finally:
             live.held_prompts -= 1
-        if self.live.get(live.session_id) is not live or live.agent is None:
-            log.warning(
-                "%s: a prompt queued behind the agent's own turn was not sent: the session stopped",
-                live.session_id,
-            )
-            return
-        await self._settle_fires(row)
-        await self._fresh_size(live.session_id)
-        if live.in_turn:
-            await self._send_during_turn(live, row, text, origin)
-        else:
-            self._start_turn(live, text, origin)
 
     async def _steer_through_extension(self, session_id: str, text: str) -> bool | None:
         """True: the extension steered the running turn. False: the agent is idle, so a
@@ -6332,7 +6342,7 @@ class Daemon:
         if if_idle and (reason := self._not_idle(live, row, held_prompt_is_idle=True)):
             return _refused(reason, woke)
         request_id = None
-        if live.in_turn:
+        if live.in_turn or live.held_prompts:
             sent = await self._send_during_turn(live, row, text, start)
         else:
             request_id = live.request_ids[self._start_turn(live, text, start)]

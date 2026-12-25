@@ -1337,3 +1337,40 @@ async def test_a_fire_in_a_driven_session_whose_stream_tells_it_is_told_only_by_
         scanned = d.store.turns(next(iter(d.live)))
     assert [t["source"] for t in scanned] == ["scheduled"]
     assert [n for n, _ in events] == ["turn.started", "turn.ended"]
+
+
+@pytest.mark.parametrize("slow_scan", [True, False])
+async def test_a_prompt_sent_after_the_fire_ends_goes_after_the_held_one(
+    paths, tmp_path, slow_scan
+):
+    adapter = GateAfterHold(None)
+    order, replies = [], []
+
+    async def held_then_fresh(d, sid, store):
+        await until(lambda: _fire_starts(d, sid), "the first fire in the journal")
+        agent = d.live[sid].agent
+        write(store, fire("again", "msg_aut_2"), chunk("working"))
+        a = await call(paths, "session.prompt", {"sessionId": sid, "text": "A", "wait": False})
+        assert a["sent"] == "queued"
+        live = d.live[sid]
+        if slow_scan:
+            adapter.gate_when = lambda: live.own_turn is None
+        write(store, chunk("again done"), ends())
+        await until(lambda: live.own_turn is None, "the fire end")
+        if slow_scan:
+            assert await asyncio.to_thread(adapter.entered.wait, 10)
+            task = asyncio.ensure_future(
+                call(paths, "session.prompt", {"sessionId": sid, "text": "C", "wait": False})
+            )
+            await asyncio.sleep(2.0)
+            adapter.release.set()
+            replies.append(await task)
+        else:
+            replies.append(
+                await call(paths, "session.prompt", {"sessionId": sid, "text": "C", "wait": False})
+            )
+        await until(lambda: len(agent.prompts) >= 3, "both prompts")
+        order.extend(agent.prompts)
+
+    await _fired_after_a_driven_turn(paths, tmp_path, adapter, then=held_then_fresh)
+    assert order == ["go", "A", "C"], replies
