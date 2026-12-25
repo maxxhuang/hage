@@ -21,6 +21,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -207,6 +208,7 @@ SHELL_MARK = "<hage-xdg>"
 SHELL_PROBE = "HAGE_SHELL_PROBE"
 SHELL_TIMEOUT = 5.0
 _shell_config_home: str | None = None
+_shell_lock = threading.Lock()
 AUTO_FLAGS = ("--auto", "--yolo", "--dangerously-skip-permissions")
 PANE_AUTO_MODES = ("auto", "bypassPermissions")
 NOT_OURS = "this OpenCode session is not in hage's store, so hage cannot {} it"
@@ -1120,10 +1122,15 @@ class OpencodeAdapter(AgentAdapter):
 def login_shell_config_home() -> str | None:
     """`XDG_CONFIG_HOME` as a login shell sees it ("" when unset), which a pane's OpenCode reads,
     not hage's own. None: the shell did not answer, and the next call asks again; a found value
-    is kept for the life of the process."""
+    is kept for the life of the process. One shell runs at a time."""
     global _shell_config_home
-    if _shell_config_home is not None:
+    with _shell_lock:
+        if _shell_config_home is None:
+            _shell_config_home = _ask_login_shell()
         return _shell_config_home
+
+
+def _ask_login_shell() -> str | None:
     shell = os.environ.get("SHELL")
     if not shell:
         return None
@@ -1154,10 +1161,7 @@ def login_shell_config_home() -> str | None:
         return None
     finally:
         Path(answer).unlink(missing_ok=True)
-    if len(parts) != 3:
-        return None
-    _shell_config_home = parts[1]
-    return _shell_config_home
+    return parts[1] if len(parts) == 3 else None
 
 
 def _same_folder(path: str, other: str) -> bool:
