@@ -159,9 +159,7 @@ check_plan() {
 }
 
 notices() {
-  local row
-  row="$(hage doctor 2>&1 | tee -a "$LOG" | grep -F "Newest version" || true)"
-  grep -Fq "is available" <<<"$row" || fail "hage doctor has no update notice: $row"
+  hage doctor 2>&1 | tee -a "$LOG" | grep -F "is available" || fail "hage doctor has no update notice"
   wait_for 40 "the web shows the update notice" has_web_notice
   log "web notice: $(web_notice)"
   local out="$SMOKE_DIR/cli-notice.txt"
