@@ -92,7 +92,7 @@ async def scanned(paths) -> dict:
 
 async def indexed_at(paths, key: str) -> float | None:
     view = await method(paths, "disk")
-    return next(e["indexedAt"] for e in view["indexSet"] if e["key"] == key)
+    return next((e["indexedAt"] for e in view["indexSet"] if e["key"] == key), None)
 
 
 async def indexed_messages(paths, query: str) -> list[dict]:
