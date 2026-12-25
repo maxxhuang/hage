@@ -13,6 +13,7 @@ from test_drive import Refusing, refused_first_turn, turn_end_work_done
 from test_extension_daemon import probe
 from test_message_feed import extractor
 
+from hage import daemon as daemon_module
 from hage import extension_host
 
 
@@ -113,3 +114,84 @@ async def test_a_restart_finds_the_file_of_each_session_off_the_loop(paths, tmp_
     assert found == str(store)
     assert looks, "the start looked for the session's file"
     assert loop not in looks
+
+
+async def test_a_held_read_path_is_checked_off_the_loop(paths, tmp_path, monkeypatch):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    loop = threading.get_ident()
+    checked: list[int] = []
+    real_store_file = daemon_module.store_file
+
+    def checking(path: str) -> str:
+        if path == str(store):
+            checked.append(threading.get_ident())
+        return real_store_file(path)
+
+    monkeypatch.setattr(daemon_module, "store_file", checking)
+    async with running_daemon(paths, adapter) as d:
+        d.store.adopt(
+            session_id="s_chat",
+            agent_type="fake",
+            agent_session_id="chat-1",
+            cwd="/w",
+            transcript_path=None,
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        row = d.store.get("s_chat")
+        await d._warm_read_paths([row])
+        checked.clear()
+        found = d._read_path(row, look=False)
+    assert found == str(store)
+    assert loop not in checked, "the read on the loop checked the held file"
+
+
+async def test_a_warm_forgets_a_held_path_whose_file_is_gone(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store) if store.exists() else None
+    async with running_daemon(paths, adapter) as d:
+        d.store.adopt(
+            session_id="s_chat",
+            agent_type="fake",
+            agent_session_id="chat-1",
+            cwd="/w",
+            transcript_path=None,
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        row = d.store.get("s_chat")
+        await d._warm_read_paths([row])
+        assert d._read_path(row, look=False) == str(store)
+        store.unlink()
+        await d._warm_read_paths([row])
+        assert d._read_path(row, look=False) is None
+
+
+async def test_a_sweep_drops_a_held_path_whose_file_is_gone(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store) if store.exists() else None
+    async with running_daemon(paths, adapter) as d:
+        d.store.adopt(
+            session_id="s_chat",
+            agent_type="fake",
+            agent_session_id="chat-1",
+            cwd="/w",
+            transcript_path=None,
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        row = d.store.get("s_chat")
+        await d._warm_read_paths([row])
+        assert d._held_read_path(row) == (True, str(store))
+        store.unlink()
+        await d.sweep()
+        assert d._held_read_path(row) == (True, None), (
+            "the sweep dropped the path and the look missed"
+        )

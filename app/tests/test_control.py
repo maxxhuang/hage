@@ -636,6 +636,36 @@ async def test_daemon_start_is_refused_when_the_daemon_never_answers_the_caller_
     assert fake_launch_agent.calls() == []
 
 
+async def test_the_caller_check_refusal_names_the_pid_to_stop(paths, monkeypatch, capsys):
+    answers = {**CALLER_CHECK_ANSWERS, "update.status": {"supervisor": None}}
+
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: True)
+    server = await never_answers_the_caller_check(paths, answers)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "stop"])
+    finally:
+        server.close()
+    assert code == 1
+    assert f"lsof -t {paths.lock}" in capsys.readouterr().err
+
+
+async def test_the_caller_check_refusal_under_launchd_names_the_kickstart(
+    paths, fake_launch_agent, monkeypatch, capsys
+):
+    job_plist(fake_launch_agent)
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    server = await never_answers_the_caller_check(paths, CALLER_CHECK_ANSWERS)
+    try:
+        async with asyncio.timeout(5):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    assert code == 1
+    assert f"launchctl kickstart -k gui/{os.getuid()}/com.hage.daemon" in capsys.readouterr().err
+
+
 async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapter, capsys):
     async with running_daemon(paths, adapter):
         await _main(["--home", str(paths.home), "daemon", "status", "--json"])
