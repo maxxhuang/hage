@@ -120,6 +120,22 @@ def test_built_in_page_halves_use_only_their_hage_object():
     assert {k: v for k, v in found.items() if v} == {}
 
 
+CORE_LAYOUT = re.compile(
+    r"documentElement\.dataset|getComputedStyle\(\s*document\.documentElement|--side(?![\w-])"
+    r"|--xside-w|--panes-|dataset\.layout|data-layout"
+)
+
+
+def test_built_in_page_halves_read_no_core_layout_state():
+    found = {}
+    for half in page_halves(extension_host.BUILTINS):
+        for file in sorted(half.rglob("*.js")):
+            hits = sorted(set(CORE_LAYOUT.findall(file.read_text())))
+            if hits:
+                found[f"{half.name}/{file.name}"] = hits
+    assert found == {}, "core owns the page's layout: ask the host (ctx) for the room, not the CSS"
+
+
 def test_the_check_finds_a_page_global_and_the_window(tmp_path: Path):
     half = tmp_path / "bad"
     half.mkdir()
