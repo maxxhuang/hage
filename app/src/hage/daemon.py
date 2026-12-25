@@ -8591,7 +8591,7 @@ class Daemon:
         adapter = self.adapters.get(row.agent_type)
         if adapter is None:
             return f"is {row.agent_type}, which no adapter here runs", cannot
-        if terminal and self._in_terminal(row):
+        if terminal and self._terminal_stops(row):
             return IN_TERMINAL
         if not adapter.static_capabilities.resume:
             return f"is {row.agent_type}, which hage cannot resume", cannot
@@ -8724,14 +8724,13 @@ class Daemon:
 
     def _hand_overs(
         self, row: Any, on_disk: dict[str, set[str]]
-    ) -> tuple[tuple[str, str] | None, bool, bool]:
-        """`_not_resumable`, `_takes_over` and `_forks`, from one full check: a row in a
-        terminal stops the first at once, and any other row answers all three alike."""
-        why = self._not_resumable(row, on_disk=on_disk)
-        free = (
-            self._not_resumable(row, terminal=False, on_disk=on_disk) if why == IN_TERMINAL else why
-        )
-        return why, self._takes_over(row, free), self._forks(row, free)
+    ) -> tuple[tuple[str, str] | None, bool, bool, tuple[str, str] | None]:
+        """`_not_resumable`, `_takes_over`, `_forks` and `free` (the first with no terminal
+        check), from one full check: a row in a terminal stops the first, and any other row
+        answers all alike."""
+        free = self._not_resumable(row, terminal=False, on_disk=on_disk)
+        why = IN_TERMINAL if self._terminal_stops(row) else free
+        return why, self._takes_over(row, free), self._forks(row, free), free
 
     def _takes_over(self, row: Any, free: tuple[str, str] | None) -> bool:
         """Live in a terminal whose process hage sees, and resumable but for that (`free`, the
@@ -8755,6 +8754,11 @@ class Daemon:
             if passes(row, free)
         ]
         return f": {' or '.join(offers)}" if offers else ": use its terminal"
+
+    def _terminal_stops(self, row: Any) -> bool:
+        """A terminal stops the resume of a row whose agent has an adapter: an unknown agent
+        gives its own reason first."""
+        return row.agent_type in self.adapters and self._in_terminal(row)
 
     def _in_terminal(self, row: Any) -> bool:
         """Another process is, or may be, the writer now. A pane is, until hage sees its

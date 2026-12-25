@@ -650,6 +650,49 @@ async def test_a_rows_resume_and_hand_over_facts_check_its_directory_once(
     assert checked == ["/work"]
 
 
+@pytest.mark.parametrize("in_terminal", [True, False], ids=["terminal", "stopped"])
+async def test_session_list_makes_one_full_check_for_each_row(paths, live_pid, in_terminal):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table) as daemon:
+        row = await _terminal(paths, adapter, table, live_pid)
+        if not in_terminal:
+            table.handles.clear()
+            await call(paths, "session.discover")
+        # Count only the checks `session.list` makes (on its own thread), not other readers'.
+        checks, inside = [], threading.local()
+        check, hand_overs = daemon._not_resumable, daemon._hand_overs
+
+        def counted(r, *args, **kwargs):
+            if getattr(inside, "on", False) and r.session_id == row["sessionId"]:
+                checks.append(kwargs.get("terminal", True))
+            return check(r, *args, **kwargs)
+
+        def scoped(*args, **kwargs):
+            inside.on = True
+            try:
+                return hand_overs(*args, **kwargs)
+            finally:
+                inside.on = False
+
+        daemon._not_resumable, daemon._hand_overs = counted, scoped
+        listed = await _row(paths, row["sessionId"])
+        daemon._not_resumable, daemon._hand_overs = check, hand_overs
+    assert listed["resumable"] is (not in_terminal)
+    assert len(checks) == 1
+
+
+async def test_an_unknown_agent_in_a_terminal_gives_its_own_reason_not_the_terminal(
+    paths, live_pid
+):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table) as daemon:
+        row = await _terminal(paths, adapter, table, live_pid)
+        daemon.adapters.pop("fake")
+        listed = await _row(paths, row["sessionId"])
+    assert listed["resumable"] is False
+    assert "no adapter here runs" in listed["notResumableReason"]
+
+
 async def test_a_write_to_a_terminal_row_offers_only_the_hand_overs_that_pass(paths, live_pid):
     adapter, table = FakeAdapter(), Table()
     async with running_daemon(paths, adapter, scan=table):
