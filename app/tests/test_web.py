@@ -968,6 +968,32 @@ async def test_the_narrow_three_panes_inspector_is_a_sheet_across_the_rail(paths
         )
 
 
+async def test_three_panes_list_stops_at_the_panel_and_the_rail(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+    roots = panes_inspector_blocks(css, ':root[data-layout="panes"] #root')
+    assert roots[0].get("margin-right") == "calc(var(--ctx-room,0px) + var(--xside-w,0px))", (
+        "the list's right margin takes the panel and the rail, so its rows never run under either"
+    )
+    assert roots[-1].get("margin-right") == "0", (
+        "at 900 px or less the panel is a sheet, so it takes no width"
+    )
+
+
+async def test_the_panel_header_fits_a_320_px_panel(paths):
+    async with browser(paths) as b:
+        css = (await b.get("/static/style.css")).text
+        conv = (await b.get("/static/conversation.css")).text
+    [tabs] = [dict(decls) for sel, decls in css_blocks(conv) if sel == ".ctx .bar .ctabs"]
+    assert tabs.get("flex") != "none" and tabs.get("flex-wrap") == "wrap", (
+        "the tab strip shrinks and wraps, so locate and the close button stay on the bar"
+    )
+    [head] = [dict(decls) for sel, decls in css_blocks(css) if sel == ".ctx .ch"]
+    assert head.get("flex-wrap") == "wrap", (
+        "the conversation head wraps, so Full history stays under the rail"
+    )
+
+
 DEFAULT_SETTINGS = {
     "layout": "glass",
     "placement": "anchored",
