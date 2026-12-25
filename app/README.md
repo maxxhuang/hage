@@ -2755,8 +2755,8 @@ daemon halves changed, the page does not reload.
   dialog; an answer at OpenCode's dialog first ends the ask in hage as decided elsewhere. A question
   OpenCode asks shows as an ask that only OpenCode's dialog can answer: `hage show` names no hage
   command for it, only that it is answered at the agent's own dialog. In a server that hage
-  started (`HAGE_STARTED`), except the shared service, the plugin holds no connection, adds no
-  standing text and sends only its permission asks and their ends. hage takes such an ask only for
+  started (`HAGE_STARTED`), except the shared service, the plugin holds no turn open (only an
+  ask's own connection, while it waits), adds no standing text and sends only its permission asks and their ends. hage takes such an ask only for
   a session it drives and only while no hage prompt is open, as in an automation fire. The plugin never throws:
   with no daemon, OpenCode runs as if it were not installed. The daemon rewrites the file at its start when
   it differs from this version's. `hage doctor` shows the row "See OpenCode sessions hage did not
@@ -4120,8 +4120,8 @@ prompt in the daemon only: a session stop or a daemon stop drops it. A fire left
 earlier OpenCode process holds no prompt. Two fires show in their store order. In a gated session
 hage drives (`default` or `plan`), a fire's tool call asks while no hage prompt is open, and
 OpenCode sends that ask on no ACP frame. hage's plugin in the session's server sends it to hage: it
-shows in `hage pending`, and `hage allow` or `hage deny` answers it once, so the fire goes on or
-stops. It cannot be handed back, since the session has no OpenCode dialog. hage writes a
+shows in `hage pending`, and `hage allow` or `hage deny` answers it once: the tool call runs or
+is refused, and the fire goes on. It cannot be handed back, since the session has no OpenCode dialog. hage writes a
 fire to the journal only while the daemon runs and the session stays live. A fire not yet
 written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity

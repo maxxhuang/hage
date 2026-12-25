@@ -233,7 +233,8 @@ access. The points below say what hage protects, and what it stores, opens and r
   (`<hage home>/opencode/config/opencode/plugins/hage.ts`) at each create, resume and fork, so its
   own `opencode acp` processes load that copy and never yours. In a server that hage started
   (`HAGE_STARTED`), except the shared service, the plugin sends only its tool-permission asks and
-  their ends, adds no standing text and holds no connection. Any local process of your user can
+  their ends, adds no standing text and holds no turn open (only an ask's own connection, while it
+  waits). Any local process of your user can
   send such an ask for a session that hage drives, as for a foreign session; hage takes it only
   while no hage prompt is open, and a person must still answer it. The plugin catches every
   error, and with no daemon it does nothing. It never reads OpenCode's files or its credentials.
