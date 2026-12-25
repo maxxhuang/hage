@@ -72,7 +72,9 @@ def memory_limit_mb(ram_bytes: int, env: str, setting: str) -> int:
     return ram_limit_mb(ram_bytes)
 
 
-async def process_table() -> str:
+async def process_table() -> str | None:
+    """`ps -A -o pid=,ppid=,pgid=,rss=,command=`. None when `ps` does not run, times out or exits
+    non-zero, as a `ps` cut short does after some rows."""
     try:
         ps = await asyncio.create_subprocess_exec(
             "ps",
@@ -85,9 +87,9 @@ async def process_table() -> str:
         )
         out, _ = await asyncio.wait_for(ps.communicate(), 10)
     except OSError, TimeoutError:
-        return ""
+        return None
     if ps.returncode != 0:
-        return ""
+        return None
     return out.decode(errors="replace")
 
 
@@ -204,17 +206,18 @@ def _mb(kib: int) -> int:
 class Retention:
     """The policy methods of `Conversations`."""
 
-    async def _owned(self) -> tuple[dict[str, Usage], dict[int, int]]:
+    async def _owned(self) -> tuple[dict[str, Usage], dict[int, int]] | None:
         """The memory of each session's Toad group that this bridge owns (see `usage_of`), and of
-        each view's app (`app_usage_of`)."""
+        each view's app (`app_usage_of`). None when the process table could not be read."""
         groups = {
             s.process.pid: (s.session_id, len(s.views)) for s in self._served() if not s.stopping
         }
-        table = await self.measure() if groups else ""
-        return (
-            usage_of(table, groups) if groups else {},
-            app_usage_of(table, groups) if groups else {},
-        )
+        if not groups:
+            return {}, {}
+        table = await self.measure()
+        if table is None:
+            return None
+        return usage_of(table, groups), app_usage_of(table, groups)
 
     async def _age_out(self, view: View) -> None:
         """A hidden view's tab may be gone for good, with no report to count the views again. So

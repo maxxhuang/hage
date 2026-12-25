@@ -1871,7 +1871,7 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   `ExtensionHook` the parameter `template` (the file it renders) and a `folder` that may be a
   function, read at each use. The built-in `opencode` uses them for its plugin (#1014).
   Level 133 adds the process helpers to `hage.agent_api`: `Proc` and `ProcessKey` (a process by its
-  PID and its start time), `process_table`, `descendants_of`, `still_running`, `end_processes`,
+  PID and its start time), `process_table` (None when `ps` failed), `descendants_of`, `still_running`, `end_processes`,
   `PROCESS_LIST_TIMEOUT` (the seconds a `ps` read may take), and `read_process_record` /
   `write_process_record` for a record of the processes an agent started. It also adds the optional
   `AgentAdapter.member_written_at(path)`: when the session at a member path last wrote. The check
@@ -6470,13 +6470,14 @@ Python recipe runs `uv run --directory app`.
 | `just test [args]` | The default test suite (`pytest -q -n 4`, four workers with pytest-xdist); real-agent and ask-lifecycle tests stay out. Arguments go to pytest. |
 | `just test-fast [args]` | The default suite without the `slow` tests, which start a real installed Toad in a subprocess. |
 | `just test-js NAME [args]` | One JS test file, `app/tests/js/NAME.test.js`, with `node --test`. |
+| `just test-js-all` | Every JS test file, as the CI Node job runs them. |
 | `just test-real [args]` | The default suite on one worker, with `HAGE_REAL_AGENTS=1`: also the tests that drive real agent binaries. |
 | `just lint` | `ruff check` and `ruff format --check`. |
 | `just fmt` | `ruff format` and `ruff check --fix`. |
 | `just scan` | The private-data leak guard, `scripts/check-private-paths.sh`. |
 | `just concerns [base]` | The cross-cutting concerns that the diff against `base` (default `main`, plus uncommitted changes and untracked files) touches, with their trigger and action, and the concerns to check by hand (`scripts/concerns.py`; `docs/agents/cross-cutting-concerns.md`). |
 | `just concern-lint [base]` | The advisory hazard lint on the lines the diff against `base` (default `main`, plus uncommitted changes and new files) adds: sync file or process calls in async daemon code (concern 30), a literal `~/.hage` or `Path.home()` in a test (concern 6), a Herdr call in a core file that does not use Herdr today (concern 3). It prints `path:line: concern N: message` and always exits 0 (`scripts/concern_lint.py`). |
-| `just check` | `lint`, then `test`, then `scan`, then `concern-lint` (advisory: its hits print, they do not fail the run). |
+| `just check` | `lint`, then `shellcheck`, then `test`, then `test-js-all`, then `scan`, then `concern-lint` (advisory: its hits print, they do not fail the run). |
 | `just release X.Y.Z` | Cuts a release on a clean, current `main`: the first run sets the version and drafts the `CHANGELOG.md` section; after you edit it, the second run commits "Release vX.Y.Z" and makes an annotated tag. Nothing is pushed. See `docs/agents/releasing.md`. |
 | `just toad-themes` | Rewrites `app/src/hage/toad_themes.json`, the colours of each Toad theme for the Conversation tab's recent text, with `scripts/toad-themes.py` in the Toad that `hage.toad.PACKAGE` pins. Run it, and commit the JSON, when that Toad version changes. |
 

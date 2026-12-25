@@ -18,6 +18,10 @@ test-fast *args:
 test-js name *args:
     node --test --test-force-exit --test-timeout=60000 "app/tests/js/{{name}}.test.js" "$@"
 
+# Every JS test file, as the CI Node job runs them.
+test-js-all:
+    cd app && node --test "tests/js/*.test.js"
+
 # Also run the tests that drive real agent binaries (time and model usage).
 test-real *args:
     HAGE_REAL_AGENTS=1 uv run --directory app pytest -q "$@"
@@ -37,7 +41,7 @@ scan:
 shellcheck:
     shellcheck install.sh
 
-check: lint shellcheck test scan
+check: lint shellcheck test test-js-all scan
     just concern-lint
 
 # Pin the newest uv (or --version X) in install.sh, with the SHA-256 of its installer.

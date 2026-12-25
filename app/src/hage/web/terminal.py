@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any, Protocol
 
+from .. import discovery
 from ..adapters.base import AgentAdapter
 from ..herdr import READY_WAIT, START_WAIT, TIMEOUT, HerdrError, Run, run_herdr
 from ..paths import Paths
@@ -403,11 +404,11 @@ end run
 
 async def raise_herdr_window() -> bool:
     """Bring forward the iTerm window a Herdr client runs in; other terminals are not reachable."""
-    for line in (await _output("ps", "-ww", "-axo", "tty=,args=")).splitlines():
-        tty, _, args = line.strip().partition(" ")
-        words = args.split()
-        if tty == "??" or not _is_herdr_client(words):
-            continue
+    rows = await asyncio.to_thread(discovery.table)
+    if rows is None:
+        return False
+    clients = [p.pid for p in rows if _is_herdr_client(list(p.argv))]
+    for tty in (await ttys(clients)).values():
         if (await _output("osascript", "-e", RAISE_ITERM, f"/dev/{tty}")).strip() == "raised":
             return True
     return False

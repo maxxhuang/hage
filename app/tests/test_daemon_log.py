@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from conftest import call
+from waits import until
 
 FAKE = Path(__file__).parent / "fake_codex.py"
 
@@ -89,13 +90,6 @@ def _isolated_env(paths, tmp_path) -> dict[str, str]:
     }
 
 
-async def _wait_for(predicate, tries: int = 500) -> None:
-    for _ in range(tries):
-        if predicate():
-            return
-        await asyncio.sleep(0.02)
-
-
 async def test_a_daemon_whose_stderr_goes_elsewhere_still_writes_daemon_log(paths, tmp_path):
     # As launchd starts it: stderr is the plist's StandardErrorPath, not daemon.log (#548).
     elsewhere = tmp_path / "launchd-daemon.log"
@@ -112,7 +106,11 @@ async def test_a_daemon_whose_stderr_goes_elsewhere_still_writes_daemon_log(path
             env=_isolated_env(paths, tmp_path),
         )
     try:
-        await _wait_for(lambda: paths.log.exists() and "listening on" in paths.log.read_text())
+        await until(
+            lambda: paths.log.exists() and "listening on" in paths.log.read_text(),
+            10,
+            "listening on in daemon.log",
+        )
     finally:
         daemon.terminate()
         await daemon.wait()
@@ -228,7 +226,11 @@ async def test_a_second_daemon_that_loses_the_lock_leaves_daemon_log_alone(paths
         env=env,
     )
     try:
-        await _wait_for(lambda: paths.log.exists() and "listening on" in paths.log.read_text())
+        await until(
+            lambda: paths.log.exists() and "listening on" in paths.log.read_text(),
+            10,
+            "listening on in daemon.log",
+        )
         before = paths.log.read_bytes()
         loser = await asyncio.create_subprocess_exec(
             sys.executable,

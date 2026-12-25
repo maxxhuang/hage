@@ -115,7 +115,7 @@ async def test_a_failed_ps_read_ends_nothing_and_drops_no_record(tmp_path, monke
         records = Records(lambda: path)
         real = opencode_tree.process_table
         failing = [True]
-        monkeypatch.setattr(opencode_tree, "process_table", lambda: [] if failing[0] else real())
+        monkeypatch.setattr(opencode_tree, "process_table", lambda: None if failing[0] else real())
 
         await records.sweep()
         assert _running(left.pid)
@@ -173,7 +173,7 @@ async def test_a_later_read_takes_no_root_once_the_acp_has_exited(
         tree = Tree(records, stack)
         acp = SimpleNamespace(pid=pid, returncode=None)
         with monkeypatch.context() as broken:
-            broken.setattr(opencode_tree, "process_table", lambda: [])
+            broken.setattr(opencode_tree, "process_table", lambda: None)
             await tree.spawned(acp)
         acp.returncode = 0
     assert _running(child)
@@ -193,7 +193,7 @@ async def test_a_sweep_takes_no_root_from_a_process_read_that_began_before_the_s
 
         def read_while_the_acp_spawns() -> list:
             with monkeypatch.context() as broken:
-                broken.setattr(opencode_tree, "process_table", lambda: [])
+                broken.setattr(opencode_tree, "process_table", lambda: None)
                 asyncio.run_coroutine_threadsafe(tree.spawned(acp), loop).result()
             return before
 
