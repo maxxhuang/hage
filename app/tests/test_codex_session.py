@@ -16,6 +16,7 @@ from waits import until
 from hage.adapters.base import Choice, ForkSource, OperationUnavailable
 from hage.cli import RemoteError
 from hage.extensions.codex.adapter import CodexAdapter
+from hage.jsonrpc import UNAVAILABLE
 
 FAKE = Path(__file__).parent / "fake_codex.py"
 
@@ -326,7 +327,8 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_stops(
     await asyncio.sleep(0.05)
     started = time.monotonic()
     await session.stop()
-    assert await asyncio.wait_for(steer, 5) is False
+    with pytest.raises(OperationUnavailable, match="stopped"):
+        await asyncio.wait_for(steer, 5)
     assert time.monotonic() - started < 2.5
     assert await turn == "cancelled"
 
@@ -360,7 +362,8 @@ async def test_a_steer_waiting_for_the_turn_id_does_not_wait_for_codex_to_exit(
     steer = asyncio.ensure_future(session.steer("early"))
     await asyncio.sleep(0.05)
     stopping = asyncio.ensure_future(session.stop())
-    assert await asyncio.wait_for(steer, 2.5) is False
+    with pytest.raises(OperationUnavailable, match="stopped"):
+        await asyncio.wait_for(steer, 2.5)
     await asyncio.wait_for(stopping, 10)
     assert await turn == "cancelled"
 
@@ -376,7 +379,8 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_codex_exits(
     await until(lambda: len(sent(requests, "turn/start")) == 1)
     steer = asyncio.ensure_future(session.steer("early"))
     started = time.monotonic()
-    assert await asyncio.wait_for(steer, 4) is False
+    with pytest.raises(OperationUnavailable, match="exited"):
+        await asyncio.wait_for(steer, 4)
     assert time.monotonic() - started < 2.5
     with pytest.raises(OperationUnavailable):
         await turn
@@ -415,7 +419,8 @@ async def test_a_steer_waiting_for_the_turn_id_ends_when_the_session_dies_first(
     await asyncio.sleep(0.05)
     started = time.monotonic()
     session._die("codex app-server exited with code 3")
-    assert await asyncio.wait_for(steer, 4) is False
+    with pytest.raises(OperationUnavailable, match="exited with code 3"):
+        await asyncio.wait_for(steer, 4)
     assert time.monotonic() - started < 2.5
     with pytest.raises(OperationUnavailable):
         await turn
@@ -714,6 +719,32 @@ async def test_the_daemon_creates_steers_cancels_and_resumes(paths, adapter, tmp
         assert resumed["agentSessionId"] == made["agentSessionId"]
         await call(paths, "session.stop", {"sessionId": sid})
     assert sent(requests, "thread/resume")[0]["threadId"] == made["agentSessionId"]
+
+
+async def test_a_steer_waiting_for_the_turn_id_fails_its_prompt_when_the_session_stops(
+    paths, adapter, tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
+    monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 5.0)
+    async with daemon_with_codex(paths, adapter, tmp_path) as d:
+        sid = (await call(paths, "session.new", {"agent": "codex", "cwd": str(tmp_path)}))[
+            "sessionId"
+        ]
+        slow = asyncio.create_task(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "slow"})
+        )
+        await until(lambda: len(sent(requests, "turn/start")) == 1)
+        early = asyncio.create_task(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "early"})
+        )
+        await until(lambda: d.live[sid].cycle == "steered")
+        await call(paths, "session.stop", {"sessionId": sid})
+
+        with pytest.raises(RemoteError, match="stopped") as failed:
+            await asyncio.wait_for(early, 5)
+        assert failed.value.code == UNAVAILABLE
+        assert (await asyncio.wait_for(slow, 5))["stopReason"] == "cancelled"
+    assert len(sent(requests, "turn/start")) == 1
 
 
 async def test_two_sessions_in_one_folder_each_describe_only_themselves(
