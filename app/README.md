@@ -1382,9 +1382,10 @@ a daemon cron. A cancel stops the cron.
 they end `not_sent`, and `session.cancel` gives their text back (`notSent`). `hage cancel` on cursor does the same with the queued prompts, and ends each open tool call as `stopped`, since Cursor sends no final frame for a cancelled call. `hage cancel` on opencode gives back the queued prompts the same way. `session.list` says,
 for each session hage drives, `turn` (`running` or `idle`) and `duringTurn` (`steer`, `queue` or
 `interrupt`); both are `null` for a session hage does not drive now. `ownTurn` is true during a
-turn the agent started by itself (omp). omp drops a prompt into such a turn and ignores a cancel,
-so a Send steers it (with hage's extension) or waits for its end and then starts a turn
-(`queued`), and Interrupt is refused.
+turn the agent started by itself (omp, or an OpenCode fire that runs when a prompt comes). omp
+drops a prompt into such a turn and ignores a cancel, so a Send steers it (with hage's extension)
+or waits for its end and then starts a turn (`queued`), and Interrupt is refused. A Send during an
+OpenCode fire always waits (`duringTurn` `queue`): a steer would fold into the fire.
 
 `session/resume` and `session/load` differ only in the replay — measured at 0 frames
 against one per message, at the same cost and with the same context. Resume is the
@@ -4089,8 +4090,12 @@ the prompt as a `▶ (scheduled)` line. The page's conversation reads the same s
 (read in the code; the card was closed in the measured run). Before a prompt or an agent message
 starts a turn, hage reads the store and writes each fire that ended before it. Thus the fire
 shows before that turn (#1157). A fire that starts while a turn runs shows after that turn ends.
-A fire that still runs when you send the prompt also shows after your turn. Two fires show in
-their store order. hage writes a fire to the journal only while the daemon runs and the session
+A fire that still runs when you send a prompt is a turn the agent started by itself: OpenCode would
+fold the prompt into the fire, and the fire would get no reply of its own (measured on 2.6.6,
+#1163). So the prompt waits until hage reads the fire's end in the store (`queued`), and then
+starts its turn after the fire. An agent message sent only to an idle session is refused (`busy`).
+hage holds such a prompt in the daemon only: a daemon stop drops it (read in the code). A fire left
+open by an earlier OpenCode process holds no prompt. Two fires show in their store order. hage writes a fire to the journal only while the daemon runs and the session
 stays live. A fire not yet written at a
 daemon stop or a session restart can be missing from the conversation. It stays in the Activity
 panel and the Schedules row. The Schedules row lists the fire and links its turn. A paused

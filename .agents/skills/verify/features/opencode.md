@@ -201,6 +201,22 @@ Evidence is in `<evidence>/opencode-schedules/`: `journey.txt`, `S1-automation.j
 
 On base bfbb0ad (before #1089, no reader) S1 passes and S2 fails (`listed: 0`, no schedule is listed), then S3 (no `fires` entry), S4 (`no open agent schedule ... open: none`) and S5 (the parent lists nothing) fail: `DONE CHECK: FAIL (4)`.
 
+### A prompt during a running fire (#1163)
+
+```
+.agents/skills/verify/scripts/opencode_running_fire.sh [--opencode PATH]
+```
+
+One session in mode `auto` (a shell call then opens no ask; in `default` the fire's shell call waits on an ask that no prompt carries, and the fire never ends). The model makes an `at` automation ("in 1 minute") whose prompt is `RUN:sleep 30; echo FIREDONE`. When the fire's message is in the store and its row is busy, the walk sends `session.prompt` (`PROBE during fire`, `wait: false`) over `vh rpc`. Steps, one `PASS`/`FAIL` line each:
+
+- R1: the reply says `sent: queued`, and the store row was busy at the prompt.
+- R2: the store has an `idle` message between the fire's message and the prompt's user message, and the fire's reply `done: FIREDONE`.
+- R3: the journal has three turn starts: the human turn, the fire (`scheduled`) and the prompt, with `transcriptSize` that rises.
+- R4: `hage watch <s> --no-follow` shows the `▶ (scheduled)` line above the prompt's line.
+- END: no OpenCode process of the instance is left.
+
+Measured on v2.6.6 (2026-12-25): `TALLY: 5 PASS, 0 FAIL`, `DONE CHECK: PASS`. With the base `daemon.py` (before #1163) R1 to R4 fail: the reply is `started`, OpenCode writes the prompt when the fire's shell step ends and runs it in the same loop (one `idle` for both, no `done: FIREDONE`), and the journal has the prompt's turn (size 3<<32) before the fire's (2<<32): `TALLY: 1 PASS, 4 FAIL`. Evidence is in `<evidence>/running-fire/`.
+
 ### The claude-agent provider (#1012)
 
 ```sh
