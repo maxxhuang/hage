@@ -1353,8 +1353,9 @@ adapter a **hook part**: `hook`, an instance of a `HookPart` subclass (`hage.age
 when the agent has no hook). Put the class in the agent's `hook.py` (`ClaudeHook` in
 `extensions/claude/hook.py`, `AgyHook` in `extensions/agy/hook.py`; omp and pi subclass `ExtensionHookPart`). It must
 implement `read`, `install`, `uninstall` and `state`; every other member has the default of an
-agent that lacks it, so override only what the agent has. The part is pure (no store, no daemon)
-and never decides: `HookCall.action` is the plan. Test it alone with recorded payloads
+agent that lacks it, so override only what the agent has. `state()` names the hook's file with
+`kind` (`shim`, `extension` or `plugin`); the doctor, `hage hook status` and `hage hook uninstall`
+print it. The part is pure (no store, no daemon) and never decides: `HookCall.action` is the plan. Test it alone with recorded payloads
 (`tests/test_hook_parts.py`). The daemon only routes a hook event; every open ask, its waiter and
 each way it ends live in the Ask module (`app/src/hage/asks.py`), which also reads the part's
 `closed`, `dropped`, `gone` and `watch_dialog`. Test a new ending there, with no daemon

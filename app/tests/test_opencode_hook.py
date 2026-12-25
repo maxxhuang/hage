@@ -60,6 +60,13 @@ def test_installing_twice_leaves_the_same_file(tmp_path) -> None:
     assert HOOK.path(tmp_path).read_text() == first
 
 
+def test_install_says_whether_it_created_rewrote_or_kept_the_file(tmp_path) -> None:
+    assert HOOK.install(tmp_path, tmp_path / "d.sock")["written"] == "created"
+    assert HOOK.install(tmp_path, tmp_path / "d.sock")["written"] == "current"
+    assert HOOK.install(tmp_path, tmp_path / "e.sock")["written"] == "rewritten"
+    assert HOOK.state(tmp_path)["kind"] == "plugin"
+
+
 def test_uninstall_removes_only_its_file(tmp_path) -> None:
     HOOK.install(tmp_path, tmp_path / "d.sock")
     other = HOOK.path(tmp_path).with_name("another-plugin.ts")
@@ -147,7 +154,7 @@ def test_the_doctor_row_reads_missing_ok_and_too_old(tmp_path) -> None:
     target.write_text(target.read_text() + "\n// edited\n")
     found = row(tmp_path)
     assert found.state == "too old"
-    assert found.reason == "hage's shim is out of date; reinstall"
+    assert found.reason == "hage's plugin is out of date; reinstall"
     HOOK.install(tmp_path, tmp_path / "d.sock")
     assert row(tmp_path).state == "ok"
 
