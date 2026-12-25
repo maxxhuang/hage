@@ -455,6 +455,7 @@ img.agicon{width:15px;height:15px;flex:none}
 .ctx .bar{flex:none;display:flex;align-items:center;gap:6px;border-radius:var(--r-m) var(--r-m) 0 0;
   padding:8px 14px 5px;font-size:11px;color:var(--ink-faint);background:transparent}
 .ctx .bar .where{flex:1}
+@media (max-width:900px){.ctx .bar .move-hint{display:none}}
 .ctx .bar .locate{font-size:11px;padding:4px 8px}
 .ctx .ch .conv-toggle{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 8px}
 .conv-count{font-size:10px;font-weight:600;line-height:1;padding:2px 5px;border-radius:99px;color:var(--on-tint);background:var(--tint)}

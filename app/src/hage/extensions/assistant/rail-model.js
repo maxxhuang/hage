@@ -29,7 +29,7 @@ export const FOUND_BY = {
   report: "the turn's report",
 };
 
-export const WIDTH = {default: 490, min: 280, strip: 52, fleet: 400, gap: 24, snap: 40, step: 24, list: 320, panel: 320};
+export const WIDTH = {default: 490, min: 280, strip: 52, fleet: 400, gap: 24, snap: 40, step: 24};
 
 // A session's title is its line as its node shows it: the folder's last two parts when the line
 // has no source. The name is a handle, not the title.
@@ -154,12 +154,10 @@ export function stripGroups(items) {
   return groups;
 }
 
-// The widest the rail may be: 60 % of the window, the fleet keeps its 400 px, and `reserved` (the sidebar and
-// the list, in Three panes) stays in view.
+// The widest the rail may be: 60 % of the window, the fleet keeps its 400 px, and `reserved` (the room the page
+// keeps beside the rail, from the host) stays in view.
 export const maxWidth = (viewport, reserved = 0) =>
   Math.max(WIDTH.min, Math.min(viewport * 0.6, viewport - WIDTH.fleet - WIDTH.gap, viewport - reserved));
-// Three panes keeps the sidebar, the list's 320 px and the inspector's 320 px floor beside the rail, open or not.
-export const reservedWidth = (layout, side) => (layout === "panes" ? side + WIDTH.list + WIDTH.panel : 0);
 export const clampWidth = (w, viewport, reserved = 0) => Math.round(Math.max(WIDTH.min, Math.min(maxWidth(viewport, reserved), w)));
 
 // Past the minimum the edge resists more the further you pull (a rubber band).

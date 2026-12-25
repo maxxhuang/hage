@@ -89,11 +89,11 @@ test("the rail is 280 px at least and 60 % at most, the fleet keeps 400 px, and 
   assert.equal(clampWidth(2000, 1600), 960);
   assert.equal(clampWidth(2000, 900), 476);
   assert.equal(clampWidth(500, 1600), 500);
-  const {reservedWidth} = await load();
-  assert.equal(reservedWidth("panes", 276), 916, "Three panes: the sidebar, the list's 320 px and the inspector's 320 px");
-  assert.equal(reservedWidth("glass", 276), 0);
-  assert.equal(clampWidth(2000, 1440, reservedWidth("panes", 276)), 524);
-  assert.equal(clampWidth(2000, 1000, reservedWidth("panes", 276)), 280, "the rail's own minimum still wins");
+  // The room a layout keeps beside the rail is core's (the page's `ctx.reserved()`), not the rail's.
+  const {WIDTH} = await load();
+  assert.equal(clampWidth(2000, 1440, 916), 524, "the rail leaves the room it is given");
+  assert.equal(clampWidth(2000, 1000, 916), 280, "the rail's own minimum still wins");
+  assert.equal("list" in WIDTH || "panel" in WIDTH, false, "the rail keeps no facts of the core layout");
   assert.deepEqual(dragged(600, 1600), {shown: 600, collapse: false});
   const near = dragged(260, 1600), far = dragged(200, 1600);
   assert.ok(near.shown > 260 && near.shown < 280 && !near.collapse);
