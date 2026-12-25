@@ -843,7 +843,9 @@ An opencode session that hage stops first cancels a running turn and waits up to
 for its end, so the store row is left idle. Then it ends the processes that the session's
 `opencode acp` started (its own server, the provider's process and a pty daemon), by pid and start
 time. A driven session whose `opencode acp` dies without a stop leaves them running. The daemon
-ends them within 30 seconds, and a daemon that starts after the crash does the same.
+ends the recorded ones within 30 seconds, and a daemon that starts after the crash does the same. A
+process that the acp started after the last record (written at each 30-second sweep) is in no
+record, so hage does not end it.
 
 Schedules (see "Scheduler"): a run that the stop cut is **interrupted** at the next start and never
 runs again; a fire time that passed while the daemon was down is **missed**, and only its catch-up

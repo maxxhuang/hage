@@ -1620,6 +1620,7 @@ class Daemon:
         self._update_check: asyncio.Task[None] | None = None
         self._notices: dict[str, Any] = {}
         self._notice_refresh: asyncio.Task[None] | None = None
+        self._read_warm: asyncio.Task[None] | None = None
         self._resumer: asyncio.Task[None] | None = None
         # `hage update` (#687): the drain holds new prompts; the marker says the restart was
         # an update's, and what it resumes.
@@ -1827,6 +1828,7 @@ class Daemon:
         self._sweeper = asyncio.create_task(self._sweep_forever())
         self._update_check = asyncio.create_task(update_check.watch(self.paths))
         self._notice_refresh = asyncio.create_task(self._refresh_notices_forever())
+        self._read_warm = asyncio.create_task(self._warm_all_read_paths())
         self.exits = ExitWatch(self._pid_exited)
         self._dialog_watcher = asyncio.create_task(self.asks.watch_dialogs_forever())
         if (
@@ -1874,6 +1876,7 @@ class Daemon:
             self._dialog_watcher,
             self._update_check,
             self._notice_refresh,
+            self._read_warm,
             self._resumer,
             self._drain_watch,
             self._inventory_scan,
@@ -1883,6 +1886,7 @@ class Daemon:
             if task is not None:
                 task.cancel()
         self._sweeper = self._dialog_watcher = self._update_check = self._notice_refresh = None
+        self._read_warm = None
         self._resumer = self._drain_watch = None
         if self.exits is not None:
             self.exits.close()
@@ -7807,6 +7811,13 @@ class Daemon:
         found = await asyncio.to_thread(lambda: [self._look_for(r) for r in todo])
         for row, path in zip(todo, found, strict=True):
             self._remember_read_path(row, path, at)
+
+    async def _warm_all_read_paths(self) -> None:
+        """A restart holds no read path, so the first read of each row would look on the loop."""
+        try:
+            await self._warm_read_paths(self.store.list())
+        except Exception:  # noqa: BLE001 - each read then looks for its own file
+            log.exception("the files of the sessions were not looked for at the start")
 
     def _read_path_fresh(self, row: Any) -> str | None:
         """`_read_path` that looks again instead of holding a miss: a store written since is found

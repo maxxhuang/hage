@@ -289,14 +289,18 @@ class OpencodeSession(SpawnedProcess):
         self._caps.require("prompt")
         if self._current is None:
             return False
-        reply = await self._conn.ext_method(
-            STEER_METHOD,
-            {
-                "sessionId": self._agent_session_id,
-                "prompt": [{"type": "text", "text": text}],
-                "_meta": {"steering": {"idleBehavior": "promptRequired"}},
-            },
-        )
+        try:
+            reply = await self._conn.ext_method(
+                STEER_METHOD,
+                {
+                    "sessionId": self._agent_session_id,
+                    "prompt": [{"type": "text", "text": text}],
+                    "_meta": {"steering": {"idleBehavior": "promptRequired"}},
+                },
+            )
+        except Exception as exc:
+            log.warning("opencode: the steer was refused, the prompt waits its turn: %s", exc)
+            return False
         return (reply or {}).get("outcome") == "injected"
 
     async def cancel(self) -> list[str]:
@@ -359,10 +363,14 @@ class OpencodeSession(SpawnedProcess):
         self._dead = "the session was stopped"
         self._drop_queue()
         running = self._running
-        if self._current is not None and running is not None:
-            try:
-                await self._conn.cancel(session_id=self._agent_session_id)
-                await asyncio.wait({running}, timeout=STOP_WAIT)
-            except Exception as exc:
-                log.warning("opencode: the running turn was not cancelled before the stop: %s", exc)
-        await self._stack.aclose()
+        try:
+            if self._current is not None and running is not None:
+                try:
+                    await self._conn.cancel(session_id=self._agent_session_id)
+                    await asyncio.wait({running}, timeout=STOP_WAIT)
+                except Exception as exc:
+                    log.warning(
+                        "opencode: the running turn was not cancelled before the stop: %s", exc
+                    )
+        finally:
+            await self._stack.aclose()

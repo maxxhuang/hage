@@ -230,3 +230,36 @@ async def test_a_sweep_leaves_an_acp_that_started_while_it_read_the_process_tabl
         await records.sweep()
         assert _running(child), "the sweep ended a child of an acp that was running"
         assert [item["pid"] for item in json.loads(path.read_text())["trees"]] == [pid]
+
+
+async def test_a_record_drops_a_descendant_that_has_ended(tmp_path) -> None:
+    other = subprocess.Popen(["sh", "-c", "sleep 300 & sleep 300 & wait"], start_new_session=True)
+    try:
+        children = await until(lambda: _children_of(other.pid, 2), "two children")
+        ended, kept = children
+        path = tmp_path / "processes.json"
+        records = Records(lambda: path)
+        async with contextlib.AsyncExitStack() as stack:
+            tree = Tree(records, stack)
+            acp = SimpleNamespace(pid=other.pid, returncode=None)
+            await tree.spawned(acp)
+            assert _recorded_pids(path) == {ended, kept}
+
+            os.kill(ended, signal.SIGKILL)
+            await until(lambda: not _running(ended), "the first child to end")
+            await tree.record()
+            assert _recorded_pids(path) == {kept}
+            acp.returncode = 0
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(other.pid, signal.SIGKILL)
+        other.wait()
+
+
+def _children_of(pid: int, count: int) -> list[int] | None:
+    found = sorted(proc.pid for proc in process_table() if proc.ppid == pid)
+    return found if len(found) == count else None
+
+
+def _recorded_pids(path: Path) -> set[int]:
+    return {proc["pid"] for tree in read_process_record(path)["trees"] for proc in tree["procs"]}
