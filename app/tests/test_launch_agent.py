@@ -206,6 +206,18 @@ async def test_install_loads_the_plist_when_launchd_has_no_job_to_boot_out(
     )
 
 
+async def test_install_loads_the_plist_when_bootout_fails_with_any_code_but_launchd_has_no_job(
+    paths, adapter, fake_launch_agent, stops, capsys
+):
+    fake_launch_agent.gone(5)
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "install"])
+    assert code == 0, capsys.readouterr().err
+    assert fake_launch_agent.calls()[-1] == (
+        f"bootstrap gui/{os.getuid()} {fake_launch_agent.folder / f'{LABEL}.plist'}"
+    )
+
+
 async def test_install_refused_off_macos_writes_nothing(
     paths, adapter, fake_launch_agent, monkeypatch, capsys
 ):

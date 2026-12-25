@@ -25,8 +25,6 @@ AGENTS_DIR_ENV = "HAGE_LAUNCH_AGENTS_DIR"
 LAUNCHCTL_LIMIT = 10.0
 # `launchctl` exits with this when no job of the label is loaded.
 NOT_LOADED = 113
-# A newer macOS `launchctl bootout` exits 3, "No such process", for a job that is not loaded.
-BOOTOUT_NOT_LOADED = (NOT_LOADED, 3)
 START_WAIT = 15.0
 # launchd lists a stopping job until its process exits; it kills the process after its default
 # ExitTimeOut of 20 s.
@@ -194,10 +192,9 @@ def unload(label: str = LABEL) -> tuple[bool, str]:
     """Stop the job, forget it, and wait until launchd no longer lists it. A job that is not loaded
     is unloaded already."""
     code, text = launchctl("bootout", f"gui/{os.getuid()}/{label}")
-    if code in BOOTOUT_NOT_LOADED:
-        return True, text
     if code != 0:
-        return False, text
+        # Its exit code for a job that is not loaded differs per macOS (113, or 3 "No such process").
+        return print_job(label)[0] == NOT_LOADED, text
     deadline = time.monotonic() + UNLOAD_WAIT
     while print_job(label)[0] != NOT_LOADED:
         if time.monotonic() >= deadline:

@@ -865,18 +865,18 @@ def fake_launch_agent(tmp_path_factory, monkeypatch):
     left = root / "launchctl.left"
     gone = root / "launchctl.gone"
     exit_code.write_text("0")
-    # After a bootout, `print` reports the job loaded for `linger` calls, then exits 113 (not loaded).
-    # With `gone`, a bootout fails as a newer macOS does for a job that is not loaded.
+    # After a bootout that exits 0, `print` reports the job loaded for `linger` calls, then exits 113.
+    # With `gone(code)`, launchd has no job: a bootout exits `code` and `print` exits 113.
     script = bin_dir / "launchctl"
     script.write_text(
         "#!/bin/sh\n"
         f'echo "$@" >> "{calls}"\n'
         'case "$1" in\n'
-        f'  bootout) if [ -f "{gone}" ]; then echo "Boot-out failed: 3: No such process" >&2;'
-        " exit 3; fi;"
-        f' echo "$(cat "{linger}" 2>/dev/null || echo 0)" > "{left}" ;;\n'
+        f'  bootout) if [ -f "{gone}" ]; then echo "Boot-out failed: $(cat "{gone}")" >&2;'
+        f' exit "$(cat "{gone}")"; fi;'
+        f' [ "$(cat "{exit_code}")" = 0 ] && echo "$(cat "{linger}" 2>/dev/null || echo 0)" > "{left}" ;;\n'
         f'  bootstrap) rm -f "{left}" ;;\n'
-        f'  print) if [ -f "{left}" ]; then n=$(cat "{left}");'
+        f'  print) if [ -f "{gone}" ]; then exit 113; fi; if [ -f "{left}" ]; then n=$(cat "{left}");'
         f' if [ "$n" -gt 0 ]; then echo $((n - 1)) > "{left}"; exit 0; fi; exit 113; fi ;;\n'
         "esac\n"
         f'exit "$(cat "{exit_code}")"\n'
@@ -890,7 +890,7 @@ def fake_launch_agent(tmp_path_factory, monkeypatch):
         calls=lambda: calls.read_text().splitlines() if calls.exists() else [],
         exit=lambda code: exit_code.write_text(str(code)),
         linger=lambda polls: linger.write_text(str(polls)),
-        gone=lambda: gone.write_text(""),
+        gone=lambda code=3: gone.write_text(str(code)),
         reset=lambda: calls.unlink(missing_ok=True),
         folder=root / "LaunchAgents",
     )
