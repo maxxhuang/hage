@@ -135,7 +135,7 @@ pass() { echo "PASS $1 $2"; PASSES=$((PASSES + 1)); }
 fail() { echo "FAIL $1 $2"; FAILS=$((FAILS + 1)); }
 verdict() { if [[ "$2" == 1 ]]; then pass "$1" "$3"; else fail "$1" "$3"; fi; }
 
-say "walk: HEAD $(git -C "$HERE" rev-parse HEAD); worktree diff sha256 $(git -C "$HERE" diff HEAD | shasum -a 256 | cut -c1-16)"
+say "walk: HEAD $(git -C "$HERE" rev-parse HEAD); worktree diff sha256 $(git -C "$HERE" diff --no-ext-diff --no-textconv --binary HEAD | shasum -a 256 | cut -c1-16); $(git -C "$HERE" ls-files --others --exclude-standard | wc -l | tr -d ' ') untracked file(s)"
 say "opencode: $OC ($("$OC" --version 2>&1)); tested with v2.6.6"
 say "instance: $HV_ROOT; evidence: $EVIDENCE"
 "$VH" doctor > "$OUT/vh-doctor.txt" 2>&1 || setup_fail "vh doctor; see $OUT/vh-doctor.txt"
@@ -183,8 +183,10 @@ say "parent session $SID"
 newest_own() {
   sql "select max(m) from (select time_updated m from session_v2 where id = '$1' union all select max(time_updated) from session_message where session_id = '$1' union all select max(time_updated) from session_part where session_id = '$1')"
 }
+# Counted as hage's ACTIVITY counts a write (store.py): a row's time_updated or time_idle, or a
+# message's time_created; a part's own update is not one.
 newest_below() {
-  sql "with recursive d(id) as (select id from session_v2 where parent_id = '$1' union all select s.id from session_v2 s join d on s.parent_id = d.id) select max(x) from (select time_updated x from session_v2 where id in d union all select time_updated from session_message where session_id in d union all select time_updated from session_part where session_id in d)"
+  sql "with recursive d(id) as (select id from session_v2 where parent_id = '$1' union all select s.id from session_v2 s join d on s.parent_id = d.id) select max(x) from (select time_updated x from session_v2 where id in d union all select time_idle from session_v2 where id in d union all select time_created from session_message where session_id in d)"
 }
 la_of() {
   python3 - "$OUT/live-ls.json" "$SID" <<'PY'
@@ -230,7 +232,7 @@ PY
 # The shell job rows of the parent's tree whose background shell call already names them (OpenCode
 # writes the row before the call's shellID, and hage lists a job from its call: `shell_calls`).
 standing_shells() {
-  sql "with recursive t(id) as (select '$SID' union all select s.id from session_v2 s join t on s.parent_id = t.id) select j.id from job j where j.kind = 'shell' and j.session_id in t and exists (select 1 from session_part p where p.type = 'tool' and json_extract(p.data, '\$.name') = 'shell' and json_type(p.data, '\$.state.input.background') = 'true' and json_extract(p.data, '\$.state.metadata.shellID') = j.id) order by j.id" | tr '\n' ' '
+  sql "with recursive t(id) as (select '$SID' union all select s.id from session_v2 s join t on s.parent_id = t.id) select j.id from job j where j.kind = 'shell' and j.session_id in t and exists (select 1 from session_part p where p.session_id = j.session_id and p.type = 'tool' and json_extract(p.data, '\$.name') = 'shell' and json_type(p.data, '\$.state.input.background') = 'true' and json_extract(p.data, '\$.state.metadata.shellID') = j.id) order by j.id" | tr '\n' ' '
 }
 # One H5 sample: hage's row, subagents and jobs, kept only when the window (the child's row busy,
 # the parent's own row idle) stood before and after the reads. A sample in which no shell job row
@@ -238,8 +240,8 @@ standing_shells() {
 mid_run_sample() {
   local live before after standing
   before=$(standing_shells)
-  "$VH" hage ls --all --temp --json > "$OUT/mid-run-ls.json" 2>/dev/null
-  live=$(python3 - "$OUT/mid-run-ls.json" "$HID" <<'PY'
+  "$VH" hage ls --all --temp --json > "$OUT/mid-run-ls.json.tmp" 2>/dev/null
+  live=$(python3 - "$OUT/mid-run-ls.json.tmp" "$HID" <<'PY'
 import json, sys
 try:
     rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("sessionId") == sys.argv[2]]
@@ -259,6 +261,7 @@ PY
   cp "$OUT/mid-run-subagents.tmp" "$OUT/mid-run-$MID_SAMPLES-subagents.txt"
   cp "$OUT/mid-run-jobs.tmp" "$OUT/mid-run-$MID_SAMPLES-jobs.txt"
   cp "$OUT/mid-run-jobs.json.tmp" "$OUT/mid-run-$MID_SAMPLES-jobs.json"
+  cp "$OUT/mid-run-ls.json.tmp" "$OUT/mid-run-$MID_SAMPLES-ls.json"
   if [[ -z "$standing" ]]; then
     MID_NO_JOB=$((MID_NO_JOB + 1))
     say "mid-run sample $MID_SAMPLES taken in the window, no shell job row stood through it (before: ${before:-none}; after: ${after:-none})"
@@ -267,6 +270,7 @@ PY
   mv "$OUT/mid-run-subagents.tmp" "$OUT/mid-run-subagents.txt"
   mv "$OUT/mid-run-jobs.tmp" "$OUT/mid-run-jobs.txt"
   mv "$OUT/mid-run-jobs.json.tmp" "$OUT/mid-run-jobs.json"
+  mv "$OUT/mid-run-ls.json.tmp" "$OUT/mid-run-ls.json"
   MID_ROW="$live"
   MID_STANDING="$standing"
   MID_JUDGED=$((MID_JUDGED + 1))
@@ -385,8 +389,8 @@ verdict H2 "$([[ "$job_check" == 1* ]] && echo 1)" "hage jobs $HID and session.b
 
 # H3: a pair of samples i < j where the parent's own newest write is the same, the newest write
 # below it moved on, and hage's lastActivityAt moved on too. With no such pair it fails only when
-# at least H3_MIN samples share one own write and the write below moved among them; with fewer
-# (a loaded host takes few samples) it is inconclusive.
+# at least H3_MIN samples share one own write and a later one names a write below newer than the
+# first one's lastActivityAt; else (a loaded host takes few samples) it is inconclusive.
 H3_MIN=3
 act=$(python3 - "$OUT/samples.tsv" "$H3_MIN" <<'PY'
 import sys
@@ -406,7 +410,8 @@ for i, a in enumerate(rows):
 silent = {}
 for r in rows:
     silent.setdefault(r[1], []).append(r)
-judging = [g for g in silent.values() if len(g) >= int(sys.argv[2]) and g[-1][2] > g[0][2]]
+# 1 ms: lastActivityAt is seconds as a float.
+judging = [g for g in silent.values() if len(g) >= int(sys.argv[2]) and any(r[2] > g[0][3] * 1000 + 1 for r in g[1:])]
 if best:
     a, b = best
     print(f"1 parent own write {a[1]} unchanged in both samples; newest write below it {a[2]} -> {b[2]}; lastActivityAt {a[3]} -> {b[3]}")
