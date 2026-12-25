@@ -347,6 +347,12 @@ sys.exit(1)
   wait_for 'fire_ended' 15 > /dev/null
   DETAIL="turn ${HTID:-none} (fire at ${FIRE_MS:-?} ms); last turn.ended lines: $(grep -E "turn\.ended" "$HAGE_HOME_DIR/daemon.log" | tail -4 | cut -c1-110 | tr '\n' '|')"
   check S3c "the daemon log has turn.ended for the fire's turn, logged at or after the fire" 'fire_ended'
+  # Measured, not checked (#1130): does the conversation replay show the fire?
+  "$VH" hage watch "$SID" --no-follow > "$OUT/S3-watch.txt" 2>&1
+  # The creating prompt holds "AUTOFIRE ping" too; the fire's prompt is that text alone.
+  WATCH_FIRE=$(grep "AUTOFIRE ping" "$OUT/S3-watch.txt" | grep -vc "tools.automation")
+  WATCH_TURNS=$(grep -c "turn ended" "$OUT/S3-watch.txt")
+  say "S3d fact: the conversation replay (hage watch --no-follow) has the fire's prompt in $WATCH_FIRE line(s); turn ends in it: $WATCH_TURNS (the human turn is 1)"
 else
   say "S3 fact: NO automation fire arrived in ${FIRE_WAIT}s while only hage's OpenCode runs (acp ${S3_ACP:-gone}); S3 is skipped, not failed"
   echo "no fire in ${FIRE_WAIT}s; acp ${S3_ACP:-gone}" > "$OUT/S3-no-fire.txt"
