@@ -181,3 +181,14 @@ test("a parent whose fork the daemon would refuse does not start the form on For
   await p.settle();
   assert.notEqual(p.run("spawning.start"), "fork");
 });
+
+test("a parent whose fork the daemon would refuse cannot be switched to Fork by hand", async () => {
+  const p = page();
+  const parent = {sessionId: "s_parent0001", agent: "codex", cwd: "/w", runsIn: "hage", readable: true, liveness: "idle",
+    fork: false};
+  p.run(`fleet = {list: ${JSON.stringify({sessions: [parent], tasks: [], herdr: true})}, asks: {asks: []}};`);
+  p.run(`openSpawn({kind: "session", parentId: "s_parent0001", runIn: "hage"});`);
+  await p.settle();
+  assert.match(p.run(`startBar(spawnParent(spawning), "fork")`) || "", /cannot fork/);
+  assert.equal(p.run(`startBar({...spawnParent(spawning), fork: true}, "fork")`), null);
+});
