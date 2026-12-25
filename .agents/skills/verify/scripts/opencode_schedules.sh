@@ -8,15 +8,16 @@
 #   PATH (or $OPENCODE_BIN) is the opencode binary; default: `opencode` on PATH, else
 #   ~/.opencode/bin/opencode. Run it from a hage worktree; it starts its own `vh up` and ends with
 #   `vh down`. Waits: HV_OCS_WAIT (s, default 40) for a turn or a condition; HV_OCS_FIRE (s,
-#   default 100) for the first automation fire. HV_OCS_SHOT (a folder) saves a screenshot of the
-#   Schedules page there. Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
+#   default 100) for the first automation fire. HV_OCS_SHOT (a folder) saves screenshots there:
+#   the Schedules page, and the Conversation tab after the fire (S3d, with its rows as text).
+#   Exit 0 only on "DONE CHECK: PASS" (no failed check and no skipped step);
 #   1 on a failed check or a skipped step; 2 when the walk could not be set up, or when a process
 #   of the instance is left over.
 #
 # It signals only the pids it recorded; another process of the instance is reported as left over.
 set -uo pipefail
 
-usage() { sed -n '5,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '5,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 OC="${OPENCODE_BIN:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -347,12 +348,25 @@ sys.exit(1)
   wait_for 'fire_ended' 15 > /dev/null
   DETAIL="turn ${HTID:-none} (fire at ${FIRE_MS:-?} ms); last turn.ended lines: $(grep -E "turn\.ended" "$HAGE_HOME_DIR/daemon.log" | tail -4 | cut -c1-110 | tr '\n' '|')"
   check S3c "the daemon log has turn.ended for the fire's turn, logged at or after the fire" 'fire_ended'
-  # Measured, not checked (#1130): does the conversation replay show the fire?
-  "$VH" hage watch "$SID" --no-follow > "$OUT/S3-watch.txt" 2>&1
+  # The conversation replay shows the fire as its own turn (#1141): its prompt, and a second
+  # turn end after the human turn's.
+  fire_watched() {
+    "$VH" hage watch "$SID" --no-follow > "$OUT/S3-watch.txt" 2>&1
+    grep -qF "▶ (scheduled) AUTOFIRE ping" "$OUT/S3-watch.txt" \
+      && [[ "$(grep -c "turn ended" "$OUT/S3-watch.txt")" -eq 2 ]]
+  }
+  wait_for 'fire_watched' 15 > /dev/null
   # The creating prompt holds "AUTOFIRE ping" too; the fire's prompt is that text alone.
   WATCH_FIRE=$(grep "AUTOFIRE ping" "$OUT/S3-watch.txt" | grep -vc "tools.automation")
   WATCH_TURNS=$(grep -c "turn ended" "$OUT/S3-watch.txt")
   say "S3d fact: the conversation replay (hage watch --no-follow) has the fire's prompt in $WATCH_FIRE line(s); turn ends in it: $WATCH_TURNS (the human turn is 1)"
+  DETAIL="fire prompt lines: $(grep -F "(scheduled)" "$OUT/S3-watch.txt" | cut -c1-80 | tr '\n' '|'); turn ends: $WATCH_TURNS"
+  check S3d "the conversation replay shows the fire's prompt and two turn ends" 'fire_watched'
+  if [[ -n "${HV_OCS_SHOT:-}" ]]; then
+    mkdir -p "$HV_OCS_SHOT"
+    timeout 90 node "$HERE/conversation_shot.mjs" "$PORT" "$SID" "$HV_ROOT/conv-profile" "$HV_OCS_SHOT/S3d" > "$OUT/S3d-shot.txt" 2>&1
+    say "S3d page fact: the Conversation tab's fire cards (from scheduled): $(grep -c "(from scheduled)" "$HV_OCS_SHOT/S3d.rows.txt" 2>/dev/null || echo 0) (rows in $HV_OCS_SHOT/S3d.rows.txt)"
+  fi
 else
   say "S3 fact: NO automation fire arrived in ${FIRE_WAIT}s while only hage's OpenCode runs (acp ${S3_ACP:-gone}); S3 is skipped, not failed"
   echo "no fire in ${FIRE_WAIT}s; acp ${S3_ACP:-gone}" > "$OUT/S3-no-fire.txt"
