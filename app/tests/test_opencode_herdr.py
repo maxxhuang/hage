@@ -373,6 +373,14 @@ def test_the_login_shell_value_is_read_away_from_the_terminal(login_shell, tmp_p
     assert session == shell_pid
 
 
+def test_the_rc_files_can_tell_that_hage_runs_them(login_shell, tmp_path):
+    seen = tmp_path / "probe"
+    login_shell(f'echo "${{HAGE_SHELL_PROBE-unset}}" > {q(seen)}')
+    login_shell_config_home()
+    assert seen.read_text().strip() == "1"
+    assert "HAGE_SHELL_PROBE" not in os.environ
+
+
 def test_a_login_shell_that_times_out_is_killed_with_all_it_started(
     login_shell, tmp_path, monkeypatch
 ):
