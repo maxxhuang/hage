@@ -61,7 +61,8 @@ def problems(counts: dict[str, int], baseline: dict[str, int]) -> list[str]:
         if now > allowed:
             out.append(
                 f"{path} has {now} fixed sleeps, {now - allowed} over {BASELINE.name}: wait for the "
-                "state with `waits.until(check, seconds, what)` (or `until_sync`), not a sleep"
+                "state with `waits.until(check, seconds, what)` (or `until_sync`), and show that "
+                "nothing more happens with `waits.stays`, not a sleep"
             )
         elif now < allowed:
             out.append(f"{path} has {now} fixed sleeps: lower its row in {BASELINE.name} to {now}")

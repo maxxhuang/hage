@@ -96,7 +96,7 @@ happen.
 |---|---|
 | A built-in extension imports only `extension_api`, `agent_api`, the stdlib and pydantic | `test_extension_load.py` |
 | No live `~/.hage` in a test, no blocking call in an `async def`, no new Herdr call in core | `test_concern_lint.py` (whole tree) |
-| A test waits with `waits.until`, not a fixed sleep | `test_fixed_sleeps.py` (counts may only go down) |
+| A test waits with `waits.until` or `waits.stays`, not a fixed sleep | `test_fixed_sleeps.py` (counts may only go down) |
 | A failed full-table `ps` read is `None`, never empty; core reads it through `discovery.table()`, an extension through `agent_api.process_table()` | `test_process_reads.py` |
 | Each CI check command also runs in `just check` | `test_ci_matches_check.py` |
 | No private data in tracked files | `scripts/check-private-paths.sh` |
