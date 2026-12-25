@@ -412,7 +412,7 @@ def test_the_toad_app_marks_when_its_prompt_takes_the_first_key(tmp_path):
     assert [x["mark"] for x in lines] == ["appStart", "keyTaken"]
 
 
-def replay_real_toad(tmp_path, extra_env=None):
+def replay_real_toad(tmp_path, extra_env=None, turns=5, lines=50, live=()):
     """One replay in the real Toad app; returns its completed process and its trace directory."""
     directory = tmp_path / "trace"
     fixture = tmp_path / "replay.json"
@@ -420,7 +420,16 @@ def replay_real_toad(tmp_path, extra_env=None):
         "sessionUpdate": "agent_message_chunk",
         "content": {"type": "text", "text": "PROMPT_DONE"},
     }
-    fixture.write_text(json.dumps({"replay": history(5, 50), "marked": True, "onPrompt": [reply]}))
+    fixture.write_text(
+        json.dumps(
+            {
+                "replay": history(turns, lines) if turns else [],
+                "marked": True,
+                "onPrompt": [reply],
+                "live": list(live),
+            }
+        )
+    )
     work, config = tmp_path / "work", tmp_path / "config/toad"
     work.mkdir()
     config.mkdir(parents=True)
@@ -470,6 +479,27 @@ def test_a_real_toad_tells_the_page_ready_only_after_its_first_paint(tmp_path):
     out, _ = replay_real_toad(tmp_path, {"TOAD_INVOKE_DELAY": "0.3"})
     report = json.loads(out.stdout.splitlines()[-1])
     assert report["readyFirstPaints"] == 1, out.stdout[-1000:]
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
+def test_a_real_toad_tells_the_page_ready_after_one_paint_when_the_replay_spans_refreshes(tmp_path):
+    # Replay messages that arrive after the first paint must not hold the ready signal again.
+    out, _ = replay_real_toad(tmp_path, {"TOAD_INVOKE_DELAY": "0.3"}, turns=20, lines=200)
+    report = json.loads(out.stdout.splitlines()[-1])
+    assert report["readyFirstPaints"] == 1, out.stdout[-1000:]
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(toads_python() is None, reason="needs an installed toad")
+def test_a_real_toad_tells_the_page_ready_at_once_when_nothing_was_replayed(tmp_path):
+    # With no replayed paint there is nothing to wait for, so the ready signal is not held.
+    live = [
+        {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "REPLAY_DONE"}}
+    ]
+    out, _ = replay_real_toad(tmp_path, {"TOAD_INVOKE_DELAY": "0.3"}, turns=0, live=live)
+    report = json.loads(out.stdout.splitlines()[-1])
+    assert report["readyFirstPaints"] == 0, out.stdout[-1000:]
 
 
 async def test_an_untraced_proxy_writes_no_marks(paths):
