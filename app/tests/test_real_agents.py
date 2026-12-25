@@ -1729,6 +1729,59 @@ async def test_opencode_steers_a_running_turn(isolated, workdir, reaper, opencod
         assert "PINEAPPLE" in answer.upper(), f"{agent.binary} answered {answer!r}"
 
 
+def _opencode_automation_names(store: Path) -> list[str]:
+    with contextlib.closing(sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=5)) as db:
+        return [name for (name,) in db.execute("select name from automation")]
+
+
+async def _prompt_allowing_asks(isolated: Paths, agent: Agent, sid: str, text: str) -> None:
+    """One turn in which every ask of the session is allowed once (OpenCode gates `execute`)."""
+    turn = asyncio.create_task(prompt(isolated, agent, sid, text))
+    while not turn.done():
+        for ask in (await call(isolated, "ask.pending"))["asks"]:
+            if ask["sessionId"] == sid:
+                await call(isolated, "ask.answer", {"askId": ask["askId"], "kind": "allow_once"})
+        await asyncio.sleep(0.5)
+    await turn
+
+
+@pytest.mark.real_agent
+async def test_opencode_automation_is_made_listed_and_cancelled_by_a_real_model(
+    isolated, workdir, reaper, opencode_home
+) -> None:
+    """#1111: a real model makes an automation through Code Mode (`execute` with
+    `tools.automation.create`), hage lists it, and the cancel prompt (the text `hage schedule
+    ask-cancel` sends) makes the model call `tools.automation.delete`: the row leaves the store and
+    the list."""
+    agent = AGENTS["opencode"]
+    adapter = agent.adapter()
+    async with running_daemon(isolated, None, adapters={"opencode": adapter}) as d:
+        sid = (await new_session(isolated, agent, workdir, "default"))["sessionId"]
+        reaper.track_tree(d.live[sid].agent._proc.pid)
+        await _prompt_allowing_asks(
+            isolated,
+            agent,
+            sid,
+            "Call the execute tool once with this code, and then reply OK: return await"
+            " tools.automation.create({name: 'real-cron', trigger: {type: 'cron', cron: '0 3 1 1"
+            " *'}, action: {type: 'prompt', prompt: 'Reply with the single word PING.'}});",
+        )
+        [row] = await schedules_of(isolated, sid)
+        assert (row["source"], row["cron"], row["state"]) == (
+            "opencode-automation",
+            "0 3 1 1 *",
+            "active",
+        )
+        assert row["cancellable"] is True, row
+        assert _opencode_automation_names(opencode_home.store) == ["real-cron"]
+
+        await _prompt_allowing_asks(isolated, agent, sid, adapter.cancel_schedule_prompt(row))
+
+        assert await schedules_of(isolated, sid) == []
+        assert _opencode_automation_names(opencode_home.store) == []
+        await call(isolated, "session.stop", {"sessionId": sid})
+
+
 def pi_with_only_hages_extension(workdir: Path, paths: Paths) -> PiAdapter:
     """The installed extension talks to the live daemon; this pi loads only the one for the
     test's daemon. pi-acp's gate script puts its own `-e` first, and `--no-extensions`

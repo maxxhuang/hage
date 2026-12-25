@@ -72,6 +72,8 @@ def message_updates(message: Message, parts: list[Part]) -> list[tuple[int, dict
         return [(0, _stamped(said_update(text, "human"), stamp))]
     if message.type == "synthetic" and isinstance(text, str) and text.strip():
         source = (data.get("metadata") or {}).get("source")
+        if source == "automation":
+            return [(0, _record_stamped(said_update(text, "scheduled"), stamp, message.id))]
         provenance = "subagent" if source == "subagent" else "injected"
         return [(0, _stamped(said_update(text, provenance), stamp))]
     if message.type == "idle":
@@ -137,6 +139,12 @@ def _seconds(ms: Any) -> float | None:
 
 def _stamped(update: dict[str, Any], stamp: float | None) -> dict[str, Any]:
     return update if stamp is None else {**update, "_meta": {"timestamp": stamp}}
+
+
+def _record_stamped(update: dict[str, Any], stamp: float | None, record_id: str) -> dict[str, Any]:
+    """An automation fire carries its message id: the fire's turn links to it (#1111)."""
+    meta = {"recordId": record_id} if stamp is None else {"timestamp": stamp, "recordId": record_id}
+    return {**update, "_meta": meta}
 
 
 def opencode_records(entries: list[Entry]) -> Iterator[Item]:
