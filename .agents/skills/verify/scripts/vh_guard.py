@@ -8,10 +8,11 @@ Usage:
   vh_guard.py rpc <sessions.json> <asks.json> <method> <params-json>   (web `session.list`, `ask.pending`)
   vh_guard.py processes   (only the process check below)
 The rpc check and an ask check read the instance's HOME from HV_HOME and its daemon's pid from
-HV_DAEMON_PID.
+HV_DAEMON_PID (vh passes the lock holder of the instance home).
 With HV_ROOT set, every mode first checks the processes of the instance: none may use an OpenCode
 folder or a service port of the user. A process of the instance has an instance path in its env, or
-it is an OpenCode process under HV_DAEMON_PID or HV_WEB_PID.
+its program is OpenCode and it runs under HV_DAEMON_PID, HV_DAEMON_UP_PID (the daemon `vh up`
+started) or HV_WEB_PID.
 Exit 0 allows the call; exit 3 refuses it and says why on stderr.
 """
 
@@ -65,27 +66,33 @@ def check_handle(value: str, handles: dict[str, str]) -> None:
             refuse(f"{value!r} names {sid}, a session this instance did not create")
 
 
-def process_home(pid: int) -> str | None:
-    """The HOME of a process, from `ps eww`: its environment is printed after its argv."""
-    try:
-        out = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(pid)],
-                             capture_output=True, text=True, errors="replace",
-                             timeout=10).stdout
-    except (OSError, subprocess.TimeoutExpired):
+def env_pid(name: str) -> int | None:
+    value = os.environ.get(name, "")
+    if not value:
         return None
-    homes = [t[len("HOME="):] for t in out.split() if t.startswith("HOME=")]
-    return homes[-1] if homes else None
+    if not (value.isascii() and value.isdigit()):
+        refuse(f"{name} is {value!r}, not a pid")
+    return int(value)
 
 
-def runs_in_instance(row: dict, instance_home: str | None, daemon_pid: str | None) -> bool:
+def process_homes(pid: int) -> list[str]:
+    """Every HOME value in the env of a process."""
+    procs = read_processes([pid], refuse_on_error=False)
+    return procs[0][3].get("HOME", []) if procs else []
+
+
+def runs_in_instance(row: dict, instance_home: str | None, daemon_pid: int | None) -> bool:
     # A chat hage drives is written by a child of its daemon, which runs with the instance's HOME.
     hage_driven = row.get("origin") == "created" and row.get("drives")
-    pid = row.get("pid") or (int(daemon_pid) if hage_driven and daemon_pid else None)
-    return bool(instance_home and pid and process_home(pid) == instance_home)
+    pid = row.get("pid") or (daemon_pid if hage_driven else None)
+    if not (instance_home and pid):
+        return False
+    homes = process_homes(pid)
+    return bool(homes) and all(h == instance_home for h in homes)
 
 
 def check_own_process(session_id: str | None, sessions: list[dict], instance_home: str | None,
-                      daemon_pid: str | None) -> None:
+                      daemon_pid: int | None) -> None:
     row = next((r for r in sessions if r.get("sessionId") == session_id), None)
     if row is None:
         refuse(f"{session_id!r} is not a session this instance lists")
@@ -107,7 +114,7 @@ def check_ask(ask_id: str, asks: list[dict], sessions: list[dict], created: set[
     if not sid or sid in created:
         return
     row = next((r for r in sessions if r.get("sessionId") == sid), None)
-    if row and runs_in_instance(row, os.environ.get("HV_HOME"), os.environ.get("HV_DAEMON_PID")):
+    if row and runs_in_instance(row, os.environ.get("HV_HOME"), env_pid("HV_DAEMON_PID")):
         return
     refuse(f"ask {ask_id} belongs to {sid}, a session this instance did not create")
 
@@ -121,19 +128,24 @@ OPENCODE_FOLDERS = {
 }
 # The port a user's `opencode serve --service` takes first.
 USER_SERVICE_PORT = 49374
-# An env value can hold a space: the env splits only where a space starts the next NAME=.
+# An env value can hold a space: the env splits only where a space starts the next NAME=. A value
+# with ` NAME=` text in it gives a second value of NAME, so every name keeps all its values.
 ENV_SPLIT = re.compile(r"\s+(?=[A-Za-z_][A-Za-z0-9_]*=)")
 ENV_TOKEN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
 
 
-def ps_lines(with_env: bool) -> dict[int, tuple[int, str]]:
-    """pid -> (ppid, command)."""
-    cmd = ["ps", *(["eww"] if with_env else []), "-ww", "-A", "-o", "pid=,ppid=,command="]
+def ps_lines(with_env: bool, pids: list[int] | None,
+             refuse_on_error: bool) -> dict[int, tuple[int, str]]:
+    """pid -> (ppid, command), of every process or only of `pids`."""
+    which = ["-p", ",".join(map(str, pids))] if pids else ["-A"]
+    cmd = ["ps", *(["eww"] if with_env else []), "-ww", *which, "-o", "pid=,ppid=,command="]
     try:
         run = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as e:
+        if not refuse_on_error:
+            return {}
         refuse(f"the process table could not be read ({type(e).__name__}), so the check could not run")
-    if run.returncode != 0:
+    if run.returncode != 0 and refuse_on_error:
         refuse(f"`ps -A` exited {run.returncode}, so the process check could not run")
     lines: dict[int, tuple[int, str]] = {}
     for line in run.stdout.splitlines():
@@ -143,12 +155,16 @@ def ps_lines(with_env: bool) -> dict[int, tuple[int, str]]:
     return lines
 
 
-def read_processes() -> list[tuple[int, int, list[str], dict[str, str]]]:
-    """Every process as (pid, ppid, argv tokens, env). `ps eww` prints the environment after the
-    argv, so a second read without `e` gives the argv alone; the env is what follows it. A process
-    that changed between the reads is skipped: the next call sees it."""
-    with_env = ps_lines(with_env=True)
-    plain = ps_lines(with_env=False)
+Env = dict[str, list[str]]
+
+
+def read_processes(pids: list[int] | None = None, refuse_on_error: bool = True
+                   ) -> list[tuple[int, int, list[str], Env]]:
+    """Every process (or only `pids`) as (pid, ppid, argv tokens, env). `ps eww` prints the
+    environment after the argv, so a second read without `e` gives the argv alone; the env is what
+    follows it. A process that changed between the reads is skipped: the next call sees it."""
+    with_env = ps_lines(True, pids, refuse_on_error)
+    plain = ps_lines(False, pids, refuse_on_error)
     procs = []
     for pid, (ppid, argv) in plain.items():
         _, full = with_env.get(pid, (0, ""))
@@ -157,11 +173,11 @@ def read_processes() -> list[tuple[int, int, list[str], dict[str, str]]]:
         rest = full[len(argv):]
         if rest and not rest[0].isspace():
             continue
-        env: dict[str, str] = {}
+        env: Env = {}
         for token in ENV_SPLIT.split(rest.strip()):
             m = ENV_TOKEN.match(token)
             if m:
-                env[m.group(1)] = m.group(2)
+                env.setdefault(m.group(1), []).append(m.group(2))
         procs.append((pid, ppid, argv.split(), env))
     return procs
 
@@ -171,12 +187,12 @@ def inside(path: str, root: str) -> bool:
     return real == root or real.startswith(root + os.sep)
 
 
-def is_instance(env: dict[str, str], root: str) -> bool:
+def is_instance(env: Env, root: str) -> bool:
     names = ("HOME", "HAGE_HOME", *OPENCODE_FOLDERS)
-    return any(env.get(n) and inside(env[n], root) for n in names)
+    return any(v and inside(v, root) for n in names for v in env.get(n, []))
 
 
-def descendants(procs: list[tuple[int, int, list[str], dict[str, str]]],
+def descendants(procs: list[tuple[int, int, list[str], Env]],
                 roots: set[int]) -> set[int]:
     children: dict[int, list[int]] = {}
     for pid, ppid, _, _ in procs:
@@ -191,8 +207,25 @@ def descendants(procs: list[tuple[int, int, list[str], dict[str, str]]],
     return found
 
 
+OPENCODE_NAMES = ("opencode", "opencode-cli")
+# `ps` joins argv with spaces: the desktop's `…/Application Support/…/opencode-cli` comes in pieces.
+SPLIT_PATH_PIECES = 4
+
+
 def names_opencode(argv: list[str]) -> bool:
-    return any(os.path.basename(t).startswith("opencode") for t in argv)
+    """The program is OpenCode, read as hage's `extensions/opencode/processes.py` `_program` does."""
+    if not argv:
+        return False
+    if os.path.basename(argv[0]) in OPENCODE_NAMES:
+        return True
+    if not argv[0].startswith("/"):
+        return False
+    for token in argv[1:SPLIT_PATH_PIECES]:
+        if token.startswith(("-", "/")):
+            return False
+        if token.endswith("/opencode-cli"):
+            return True
+    return False
 
 
 def lsof(args: list[str]) -> str:
@@ -251,17 +284,19 @@ def check_processes(root: str) -> None:
     procs = read_processes()
     # A process the daemon or web starts with a reduced env is still theirs; only an OpenCode one
     # is taken, so a short-lived helper child gives no false refusal.
-    started = descendants(procs, {int(p) for p in (os.environ.get("HV_DAEMON_PID"),
-                                                   os.environ.get("HV_WEB_PID")) if p})
+    roots = (env_pid("HV_DAEMON_PID"), env_pid("HV_DAEMON_UP_PID"), env_pid("HV_WEB_PID"))
+    started = descendants(procs, {p for p in roots if p is not None})
     ours = [(pid, env) for pid, _, argv, env in procs
             if is_instance(env, root) or (pid in started and names_opencode(argv))]
     for pid, env in ours:
         for var, default in OPENCODE_FOLDERS.items():
-            folder = env.get(var) or (os.path.join(env["HOME"], default) if env.get("HOME") else None)
-            if folder is None:
+            folders = [f for f in env.get(var, []) if f] or [
+                os.path.join(h, default) for h in env.get("HOME", []) if h]
+            if not folders:
                 refuse(f"process {pid} has neither {var} nor HOME, so its OpenCode folder is unknown")
-            if not inside(folder, root):
-                refuse(f"process {pid} uses {folder} for {var}, outside the instance {root}")
+            for folder in folders:
+                if not inside(folder, root):
+                    refuse(f"process {pid} uses {folder} for {var}, outside the instance {root}")
     instance_pids = [pid for pid, _ in ours]
     foreign_services = [pid for pid, _, argv, _ in procs if "serve" in argv
                         and "--service" in argv and pid not in instance_pids]
@@ -306,7 +341,7 @@ def main() -> None:
             return
         if method in OWN_PROCESS_RPC:
             check_own_process(params.get("sessionId"), sessions, os.environ.get("HV_HOME"),
-                              os.environ.get("HV_DAEMON_PID"))
+                              env_pid("HV_DAEMON_PID"))
             return
         for key in ("sessionId", "parentSessionId", "parent"):
             if isinstance(params.get(key), str):
