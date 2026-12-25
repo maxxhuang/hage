@@ -863,6 +863,7 @@ def test_wait_during_a_start_holds_until_the_command_has_ended(tmp_path, monkeyp
     assert cmd.wait(10)
     assert ended == [cmd]
     starter.join(10)
+    assert not starter.is_alive()
 
 
 def test_the_output_keeps_the_first_and_the_last_bytes_and_says_what_it_left_out(tmp_path):

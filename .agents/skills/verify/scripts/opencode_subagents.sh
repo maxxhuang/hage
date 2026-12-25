@@ -176,7 +176,9 @@ wait_for find_sid "$WAIT" || setup_fail "the run wrote no session; see $OUT/run.
 say "parent session $SID"
 
 # Samples while the run goes: the job rows, the parent's own newest write, the newest write below
-# it, and hage's lastActivityAt for the parent. One line per sample in samples.tsv:
+# it, and then hage's lastActivityAt for the parent, so hage could have seen each write the sample
+# names. The own write is read again after lastActivityAt and left empty when it moved, so a parent
+# write never counts as a silent sample. One line per sample in samples.tsv:
 #   ms  own_write  below_write  lastActivityAt(ms)
 newest_own() {
   sql "select max(m) from (select time_updated m from session_v2 where id = '$1' union all select max(time_updated) from session_message where session_id = '$1' union all select max(time_updated) from session_part where session_id = '$1')"
@@ -282,13 +284,16 @@ while alive "$RUN_PID"; do
   n=$((n + 1))
   { echo "== $(now_ms)"; sql "select kind, id, session_id, coalesce(child_session_id, ''), coalesce(title, ''), status from job order by time_created"; } >> "$OUT/jobs-polled.txt"
   window && IN_WINDOW=1 || IN_WINDOW=0
+  own=$(newest_own "$SID")
+  below=$(newest_below "$SID")
   "$VH" hage discover > "$OUT/live-discover-$n.txt" 2>&1
   "$VH" hage ls --all --temp --json > "$OUT/live-ls.json" 2>/dev/null
   read -r sid la <<< "$(la_of)"
+  [[ "$(newest_own "$SID")" == "$own" ]] || own=""
   [[ -n "$sid" && -z "$HID" ]] && { HID="$sid"; ADOPTED_AT=$n; say "adopted $SID as $HID during the run (sweep $n)"; }
   [[ -n "$HID" && "$IN_WINDOW" == 1 ]] && WINDOW_SWEEPS=$((WINDOW_SWEEPS + 1))
   [[ -n "$HID" && "$MID_DONE" == 0 && "$IN_WINDOW" == 1 ]] && mid_run_sample
-  printf '%s\t%s\t%s\t%s\n' "$(now_ms)" "$(newest_own "$SID")" "$(newest_below "$SID")" "${la:-}" >> "$OUT/samples.tsv"
+  printf '%s\t%s\t%s\t%s\n' "$(now_ms)" "$own" "$below" "${la:-}" >> "$OUT/samples.tsv"
 done
 wait "$RUN_PID"; RUN_RC=$?
 RUN_PID=""
