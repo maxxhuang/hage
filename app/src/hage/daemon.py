@@ -6914,9 +6914,10 @@ class Daemon:
             pid = next((h.pid for h in handles if second(h)), None)
         if pid is not None:
             self._live(row.session_id, pid)
+            advice = await asyncio.to_thread(self._hand_over_advice, row)
             raise UnsupportedOperation(
-                f"resume: session {row.session_id} is running in a terminal (process {pid}):"
-                " Take over or Fork into hage"
+                f"resume: session {row.session_id} is running in a terminal (process {pid})"
+                + advice
             )
 
     def _not_before(self, row: Any) -> float:
@@ -8577,7 +8578,8 @@ class Daemon:
         if adapter is None:
             return f"is {row.agent_type}, which no adapter here runs", cannot
         if terminal and self._in_terminal(row):
-            return "runs in a terminal", ": Take over or Fork into hage."
+            # Each caller words the hand-overs itself (`_hand_over_advice`).
+            return "runs in a terminal", ""
         if not adapter.static_capabilities.resume:
             return f"is {row.agent_type}, which hage cannot resume", cannot
         if row.agent_session_id is None:
