@@ -916,7 +916,7 @@ that explains the member.
   by name, and never when another session of the agent still uses it. A worker is recorded while
   its process lives (`processes.json`), so the daemon's sweep ends it after the process dies
   without a stop. Build on the process helpers of `hage.agent_api` (`adapters/processes.py`:
-  `ProcessKey`, `Proc`, `process_table`, `descendants_of`, `end_processes`, `still_running`,
+  `ProcessKey`, `Proc`, `process_table` (None when `ps` failed), `descendants_of`, `end_processes`, `still_running`,
   `read_process_record`, `write_process_record`), never on a `ps` reader of your own. cursor keeps
   its worker rules in `extensions/cursor/processes.py` (`Tree` and `Reaper`); opencode records the
   whole tree of each `opencode acp`, since no two share a process (`extensions/opencode/tree.py`,

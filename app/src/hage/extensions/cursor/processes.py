@@ -194,7 +194,7 @@ class Reaper:
                 "its acp is gone and no cursor-agent in its folder uses it",
                 still_free=lambda: self._free(folder, own),
             )
-            after = {proc.key for proc in await asyncio.to_thread(table)}
+            after = {proc.key for proc in await asyncio.to_thread(table) or ()}
             for key in ending:
                 if after and key not in after:
                     del workers[key]
@@ -247,6 +247,8 @@ class Tree:
     async def record(self, procs: Sequence[Proc] | None = None) -> None:
         if procs is None:
             procs = await asyncio.to_thread(table)
+            if procs is None:
+                return
         if self._root is None and self._acp is not None and self._acp.returncode is None:
             self._root = next((proc for proc in procs if proc.pid == self._acp.pid), None)
         if self._root is None or self._root.key not in {proc.key for proc in procs}:
