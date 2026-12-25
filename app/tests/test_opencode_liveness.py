@@ -867,7 +867,7 @@ async def test_a_hold_drop_ends_its_asks_while_another_hook_read_never_finishes(
 
             monkeypatch.setattr(part, "read", read_that_hangs)
             (await plugin.wire()).send("session.tool.success", {"frames": [NEXT]})
-            await asyncio.to_thread(reading.wait, LIMIT)
+            assert await asyncio.to_thread(reading.wait, LIMIT)
             await turn.half_close()
             await asyncio.wait_for(answer, LIMIT)
             await none_pending(paths)

@@ -375,8 +375,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   exit of a process ends only the asks of its pid and the asks whose pid is unknown
   (`process_gone`, the asking pid per ask in `asks.py`, #1113). The daemon also watches each
   asking pid, so its exit ends its open asks when no session names that pid (a standalone TUI's
-  `serve --stdio` child), and every end of an ask drops its pid (`asker_gone`, #1127). The
-  `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
+  `serve --stdio` child); an ask's own end drops its pid, and any pid left goes at its exit
+  (`asker_gone`, #1127). The `serve` of a driven `opencode acp` holds hage's store, not the user's, so it is no writer of a user's session; a created session is live while its own acp lives. The process of a
   held hook connection that writes many sessions (OpenCode's plugin, `held_process_writes_many`,
   #1014) is never ended or signalled, whatever its claim says.
 - **Action** (a per-session value in a process's environment, such as `HAGE_SESSION_ID`,
