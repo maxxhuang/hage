@@ -8704,9 +8704,11 @@ class Daemon:
         return self.pid_starts.get(pid) if pid is not None else None
 
     def _takes_over(self, row: Any, on_disk: dict[str, set[str]]) -> bool:
-        """Live in a terminal, and resumable but for that: Take over passes its checks."""
+        """Live in a terminal whose process hage sees, and resumable but for that: Take over
+        passes its checks. A pane whose agent hage has not seen run yet is refused."""
         return (
-            self._in_terminal(row)
+            not self._drives(row)
+            and self._pid_of(row.session_id) is not None
             and self._not_resumable(row, terminal=False, on_disk=on_disk) is None
         )
 
