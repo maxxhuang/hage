@@ -584,6 +584,36 @@ async def test_a_row_offers_take_over_only_when_hage_could_resume_it_but_for_its
         assert (await _row(paths))["takeOver"] is False
 
 
+async def test_a_row_offers_fork_only_when_the_agent_forks_and_could_resume_it(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        assert row["fork"] is True
+        adapter.can_fork = False
+        assert (await _row(paths))["fork"] is False
+        adapter.can_fork = True
+        # OpenCode refuses a fork of a session outside hage's store, as it refuses a resume.
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        assert (await _row(paths))["fork"] is False
+
+
+async def test_a_write_to_a_terminal_row_offers_only_the_hand_overs_that_pass(paths, live_pid):
+    adapter, table = FakeAdapter(), Table()
+    async with running_daemon(paths, adapter, scan=table):
+        row = await _terminal(paths, adapter, table, live_pid)
+        prompt = {"sessionId": row["sessionId"], "text": "hi"}
+        with pytest.raises(RemoteError, match="terminal: Take over or Fork into hage"):
+            await call(paths, "session.prompt", prompt)
+        adapter.can_fork = False
+        with pytest.raises(RemoteError, match="terminal: Take over$"):
+            await call(paths, "session.prompt", prompt)
+        adapter.refuse_resume = lambda *_: "is not in hage's store"
+        with pytest.raises(RemoteError) as refused:
+            await call(paths, "session.prompt", prompt)
+        assert "Take over" not in str(refused.value) and "Fork" not in str(refused.value)
+        assert "running in a terminal" in str(refused.value)
+
+
 async def test_a_pane_row_offers_take_over_only_once_hage_sees_its_writer(paths, live_pid):
     adapter, table = FakeAdapter(), Table()
     async with running_daemon(paths, adapter, scan=table):

@@ -100,6 +100,15 @@ test("a row that hage could not resume but for its terminal offers no Take over"
     "Its terminal is its one writer (pid 4242). Move it, or write to a fork.");
 });
 
+test("a row whose fork the daemon would refuse offers no Fork into hage", () => {
+  const cap = {agent: "opencode", create: true, takeOver: true, moveToHerdr: true, paneViewsSharedWriter: true};
+  const live = row({agent: "opencode", pid: 4242, resumable: false, takeOver: false, fork: false});
+  assert.deepEqual(Drive.handOvers(live, cap, true), {takeOver: false, moveToHerdr: true, fork: false});
+  assert.equal(Drive.handOverLine(live, Drive.handOvers(live, cap, true)), "Its terminal is its one writer (pid 4242). Move it.");
+  assert.equal(Drive.handOvers({...live, noTerminal: true, sharedWriter: true}, cap, true).fork, false);
+  assert.equal(Drive.handOvers({...live, fork: undefined}, cap, true).fork, true, "a row that does not say keeps it");
+});
+
 test("a thread codex's shared daemon writes offers only Fork into hage: hage never ends the daemon", () => {
   const cap = {agent: "codex", create: true, takeOver: true, moveToHerdr: true};
   const daemon = row({agent: "codex", pid: 40204, resumable: false, noTerminal: true, sharedWriter: true});
