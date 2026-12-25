@@ -176,8 +176,8 @@ failed attempt too.
   instance listens on it, because 49374 is in the ephemeral range. A process of the instance has
   an instance path in `HOME`, `HAGE_HOME` or an `XDG_*` folder, or its program is OpenCode
   (`opencode` or `opencode-cli`, read as hage reads it, and also a relative `…/opencode` argument
-  after an absolute program) and it runs under the instance web, the daemon that `up` started
-  (while that pid runs the instance home), or the daemon that holds the lock of the instance home. `down` runs
+  after an absolute program) and it runs under the web or the daemon that `up` started (each
+  while its pid runs the instance home), or the daemon that holds the lock of the instance home. `down` runs
   the process check before it stops anything; on a refusal it still stops and cleans, then
   exits 1.
 
@@ -201,7 +201,7 @@ failed attempt too.
   sign-in failures as a bug.
 - **OpenCode isolation:** `vh` sets the four `XDG_*` folders to their defaults under the
   instance `HOME` and drops every `OPENCODE_*` variable of the caller. `vh up --env` refuses a
-  name that starts with `XDG_` or `OPENCODE_`. A recipe that starts an OpenCode service must pin a
+  name that starts with `XDG_` or `OPENCODE_`, and `HOME` and `HAGE_HOME`. A recipe that starts an OpenCode service must pin a
   free port itself: never use 49374.
 - **`$HV_ROOT/extra.env`:** each `$VH` call reads it. It holds the `--env` values of `vh up`, and
   a recipe that acts as an agent appends `CODEX_THREAD_ID=<agentSessionId>` to it. To act as the

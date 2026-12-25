@@ -846,8 +846,10 @@ def test_process_check_allows_an_instance_process_not_connected_to_a_user_servic
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("name", ["XDG_DATA_HOME", "OPENCODE_CONFIG"])
-def test_up_refuses_an_env_that_names_an_opencode_folder_or_setting(name, tmp_path) -> None:
+@pytest.mark.parametrize("name", ["XDG_DATA_HOME", "OPENCODE_CONFIG", "HAGE_HOME", "HOME"])
+def test_up_refuses_an_env_that_names_an_instance_folder_or_opencode_setting(
+    name, tmp_path
+) -> None:
     # --agents bogus makes `up` die on its next check if the --env refusal is missing, so a
     # broken check starts no instance.
     result = subprocess.run(

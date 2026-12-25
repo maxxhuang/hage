@@ -210,16 +210,16 @@ def descendants(procs: list[tuple[int, int, list[str], Env]],
 OPENCODE_NAMES = ("opencode", "opencode-cli")
 
 
-# `ps` joins argv with spaces: a path with a space (the desktop's `…/Application Support/…`) comes in pieces.
 def names_opencode(argv: list[str]) -> bool:
     """The program is OpenCode. Wider than hage's `extensions/opencode/processes.py` `_program`: any
-    split piece that ends in `/opencode` counts, so the check stays fail-closed."""
+    split piece that ends in `/opencode` or `/opencode-cli` counts, so the check stays fail-closed."""
     if not argv:
         return False
     if os.path.basename(argv[0]) in OPENCODE_NAMES:
         return True
     if not argv[0].startswith("/"):
         return False
+    # `ps` joins argv with spaces, so a path with a space (the desktop's) comes in pieces.
     for token in argv[1:]:
         if token.startswith(("-", "/")):
             return False

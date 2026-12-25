@@ -77,14 +77,13 @@ of_instance() {
 # The pid that hage wrote into this home's daemon.lock, when that process runs this home.
 lock_holder() { of_instance "$(cat "$HAGE_HOME_DIR/daemon.lock" 2>/dev/null || true)"; }
 
-# TERM, then KILL after 10 s, to $1 only while it runs this home: another process can take a
-# recorded pid after its process ends.
+# Stops $1 only while it runs this home: a recorded pid can belong to another process later.
 stop_own() {
   local pid; pid=$(of_instance "$1")
   [[ -n "$pid" ]] || return 0
-  kill -TERM "$pid"
+  kill -TERM "$pid" 2>/dev/null || return 0
   for _ in $(seq 50); do alive "$pid" || break; sleep 0.2; done
-  alive "$pid" && { echo "vh: $pid ignored TERM; sending KILL" >&2; kill -KILL "$pid"; }
+  alive "$pid" && { echo "vh: $pid ignored TERM; sending KILL" >&2; kill -KILL "$pid" 2>/dev/null; }
   return 0
 }
 
@@ -111,7 +110,8 @@ cmd_up() {
       --ext) [[ -f "$2/extension.json" ]] || die "--ext $2: no extension.json"; exts+=("$(cd "$2" && pwd -P)"); shift 2 ;;
       --env)
         [[ "$2" == [A-Z_]*=* ]] || die "--env takes NAME=VALUE"
-        [[ "$2" != XDG_* && "$2" != OPENCODE_* ]] || die "--env $2: the instance sets XDG_* itself and takes no OPENCODE_*"
+        [[ "$2" != XDG_* && "$2" != OPENCODE_* && "$2" != HOME=* && "$2" != HAGE_HOME=* ]] ||
+          die "--env $2: the instance sets HOME, HAGE_HOME and XDG_* itself and takes no OPENCODE_*"
         envs+=("$2"); shift 2 ;;
       *) die "up: unknown option $1" ;;
     esac
