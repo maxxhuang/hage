@@ -8,6 +8,7 @@ import time
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
+from opencode_rig import until
 from test_drive import Refusing, refused_first_turn, turn_end_work_done
 from test_extension_daemon import probe
 from test_message_feed import extractor
@@ -79,4 +80,36 @@ async def test_extension_reads_of_a_store_only_session_look_off_the_loop(paths, 
     assert found["id"] == sid
     assert tail["updates"][0]["content"]["text"] == "hello"
     assert looks, "the extension reads looked for the session's file"
+    assert loop not in looks
+
+
+async def test_a_restart_finds_the_file_of_each_session_off_the_loop(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    loop = threading.get_ident()
+    looks: list[int] = []
+
+    def looking(chat: str) -> str:
+        looks.append(threading.get_ident())
+        return str(store)
+
+    adapter.read_path_for = looking
+    async with running_daemon(paths, adapter) as d:
+        d.store.adopt(
+            session_id="s_chat",
+            agent_type="fake",
+            agent_session_id="chat-1",
+            cwd="/w",
+            transcript_path=None,
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+    looks.clear()
+    async with running_daemon(paths, adapter) as d:
+        row = d.store.get("s_chat")
+        await until(lambda: d._read_path(row, look=False), "the start to find the file")
+        found = d._read_path(row)
+    assert found == str(store)
+    assert looks, "the start looked for the session's file"
     assert loop not in looks

@@ -374,6 +374,8 @@ class OpencodeAdapter(AgentAdapter):
         path = row.get("transcript")
         if path and split_member(path)[0] == str(self.home.store):
             return None
+        if not path and row.get("origin") == "created":
+            return None
         return ["opencode", "-s", row["agentSessionId"]]
 
     def pane_start(
@@ -712,7 +714,10 @@ class OpencodeAdapter(AgentAdapter):
             self._where[agent_session_id] = own
             return own
         user = self.store
-        return user if user and os.path.isfile(user) else None
+        if user and os.path.isfile(user) and holds_session(user, agent_session_id):
+            self._where[agent_session_id] = user
+            return user
+        return None
 
     def read_path_for(self, agent_session_id: str) -> str | None:
         path = self._store_of(agent_session_id)

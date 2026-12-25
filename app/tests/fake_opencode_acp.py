@@ -17,6 +17,7 @@ Options:
                      child that starts a grandchild; they outlive this process
   --no-steering      do not offer `_session/steering`
   --ignore-cancel    never answer a cancel
+  --steer-error      answer `_session/steering` with an error
 """
 
 from __future__ import annotations
@@ -421,6 +422,8 @@ async def main() -> None:
             spawn(cancel(message["params"]["sessionId"]))
         elif method == "session/prompt":
             spawn(run_prompt(message))
+        elif method == "_session/steering" and "steer-error" in options:
+            send({"id": message["id"], "error": {"code": -32603, "message": "steering refused"}})
         elif method == "_session/steering" and "no-steering" not in options:
             send({"id": message["id"], "result": steer(message)})
         elif "id" in message:

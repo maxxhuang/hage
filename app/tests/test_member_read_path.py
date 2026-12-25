@@ -208,3 +208,23 @@ async def test_an_on_disk_session_with_no_path_is_read_at_its_member_path(paths:
         read = await d._disk_read("fake", "ses_a", None, 10_000)
     assert read["path"] == member(store)
     assert [m["text"] for m in read["messages"]] == ["hi"]
+
+
+async def test_a_member_the_store_does_not_hold_keeps_its_stop_mark(paths: Paths, tmp_path):
+    store = tmp_path / "store.db"
+    store.write_bytes(b"store")
+    adapter = Refusing()
+    adapter.read_path_for = lambda key: member(store, key)
+    adapter.member_written_at = lambda path: None
+    async with running_daemon(paths, adapter) as d:
+        d.store.adopt(
+            session_id="s_m",
+            agent_type="fake",
+            agent_session_id="ses_gone",
+            cwd="/tmp",
+            transcript_path=None,
+            last_activity_at=time.time(),
+            discovered_at=time.time(),
+        )
+        d.store.set_interrupted("s_m", {"at": time.time() - 600, "turnCut": False})
+        assert d._written_after_stop([d.store.get("s_m")]) == []

@@ -543,3 +543,30 @@ async def test_an_opencode_that_is_not_installed_is_refused_with_the_fix(tmp_pat
     adapter.hage_home = tmp_path / "hage"
     with pytest.raises(OperationUnavailable, match="was not found"):
         await adapter.create_session(cwd=str(tmp_path), mode="auto", on_update=lambda f: None)
+
+
+async def test_a_stop_cancelled_while_it_waits_for_the_turn_still_ends_the_process(
+    opencode_rigs,
+) -> None:
+    rig = opencode_rigs("--ignore-cancel")
+    session = await rig.create(mode="auto")
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: rig.prompts() == ["hold"], "the prompt")
+    stopping = asyncio.ensure_future(session.stop())
+    await until(lambda: rig.sent("session/cancel"), "the cancel")
+    stopping.cancel()
+    await asyncio.gather(stopping, return_exceptions=True)
+    await until(lambda: rig.fact("eof"), "the process to see stdin end")
+    await asyncio.wait({held}, timeout=WAIT)
+    held.cancel()
+
+
+async def test_a_steer_the_agent_refuses_is_not_sent_and_the_turn_goes_on(opencode_rigs) -> None:
+    rig = opencode_rigs("--steer-error")
+    session = await rig.create(mode="auto")
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: rig.prompts() == ["hold"], "the prompt")
+    assert await session.steer("turn left") is False
+    assert session.in_turn
+    await session.cancel()
+    assert await held == "cancelled"
