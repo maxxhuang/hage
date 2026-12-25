@@ -199,9 +199,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   `ps -p <pid>` exits 1 when no listed pid runs, and
   `lsof` exits 1 when one `-c` command has no process; each is an answer, not a failure.
   Exception (#1099): `daemon._nearest_sessions` returns None on a failed read, and its caller
-  refuses an agent's command whose agent variable names a session. Without that variable (a
-  human shell) the command runs, as before.
-- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`; partly manual
+  refuses any command that looks up its caller when an agent variable names a session. Without
+  that variable (a human shell, or omp and agy, which have none) the command runs, as before.
+- **Enforced by**: `app/tests/test_doctor.py`, `app/tests/test_launch_agent.py`, `app/tests/test_web_launch_agent.py`, `app/tests/test_discovery.py`, `app/tests/test_other_daemon.py`, `app/tests/test_writer_guard.py`, `app/tests/test_codex.py`, `app/tests/test_conversation.py`, `app/tests/test_launch_agent_real.py`, `app/tests/test_process_reads.py`, `app/tests/test_own_session.py`; partly manual
 - **Paths**: `app/src/hage/exitwatch.py`, `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 
 ### 11. Subagents

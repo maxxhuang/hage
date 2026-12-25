@@ -1416,9 +1416,11 @@ one writer: two processes on it never see each other's turns and damage its reco
   process the sweep already saw, and `resumable` is false for it.
 - When the process list cannot be read (`ps` does not answer), a resume, a prompt on a session
   that is not live, and Hand over (plan, Take over, Move to Herdr) refuse with *"ps did not
-  answer"*: a terminal may still run the conversation. Try again in a moment. A gated command
-  from an agent whose own variable names its session, `hage describe` and `hage name` included,
-  refuses the same way. From a human shell, with no such variable, the command runs as before.
+  answer"*: a terminal may still run the conversation. Try again in a moment. Any command that
+  looks up its caller (`hage describe`, `hage name`, `hage whoami`, gated commands) refuses the
+  same way when an agent's own variable names its session. From a human shell, with no such
+  variable, the command runs as before. omp and agy have no such variable, so while `ps` does
+  not answer their commands run as from a human shell.
 - A session with **no directory on record** (some foreign agy rows) is not resumed.
 - A session with **no conversation on disk** is not resumable (#407). claude and codex save
   the conversation at the first prompt, pi and an omp in a terminal at the first reply (an omp

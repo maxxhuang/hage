@@ -4409,8 +4409,8 @@ class Daemon:
         return [level for level, on in self._agent_access().items() if on]
 
     async def _rpc_session_whoami(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
-        """The agent session that runs the command, from `_caller`; `known` is false when
-        hage cannot tell."""
+        """The agent session that runs the command, from `_caller`; `known` is false for a human
+        shell. Refused when ps does not answer and an agent variable names a session."""
         caller = await self._caller_of(params)
         if caller is None:
             return {"known": False}

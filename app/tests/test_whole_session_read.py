@@ -305,7 +305,7 @@ async def hage_all(paths: Paths, session_id: str, *more: str) -> int:
     return await _main(["--home", str(paths.home), "activity", session_id, "--all", *more])
 
 
-@pytest.mark.parametrize("shown_first", [False, True], ids=["bulk-read-first", "shown-entry-first"])
+@pytest.mark.parametrize("shown_first", [False, True], ids=["unforced", "shown-entry-first"])
 async def test_hage_activity_all_reads_after_a_yes_and_prints_every_entry(
     paths: Paths,
     tmp_path,
