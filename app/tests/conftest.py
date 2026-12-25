@@ -207,11 +207,33 @@ def pytest_sessionfinish(session, exitstatus):
         return
     forgotten = asyncio.run(module.forget_in_live_daemon())
     path = module.results_path()
-    module.write_results(path, module.RESULTS, module.agent_versions())
+    isolation = module.isolation_summary()
+    module.write_results(path, module.RESULTS, module.agent_versions(), isolation)
     if reporter is not None:
+        if isolation:
+            reporter.write_line(isolation)
         reporter.write_line(f"ask-lifecycle results: {path}")
         if forgotten:
             reporter.write_line(f"forgotten in the live daemon: {', '.join(forgotten)}")
+
+
+# -- the ask-lifecycle agents' home (tests/ask_lifecycle_home.py) ---------------
+
+
+@pytest.fixture(autouse=True)
+def ask_lifecycle_agent_home(request):
+    """An ask-lifecycle test runs its agent under the scratch home when that agent is signed in
+    there. The claim ledger is computed from the real HOME, so the `paths` fixture is set up first."""
+    if not request.node.get_closest_marker("ask_lifecycle"):
+        yield
+        return
+    from ask_lifecycle import agent_home, agent_of
+
+    agent = agent_of(request.node)
+    if agent is not None and "paths" in request.fixturenames:
+        request.getfixturevalue("paths")
+    with agent_home(agent):
+        yield
 
 
 class FakeAgentSession:

@@ -127,8 +127,8 @@ These tests start real agents, and an agent can go out of its directory. So:
 - A session a test daemon creates (surface A) is claimed in the shared ledger
   `~/.local/state/hage`, so a live daemon with this change does not adopt it (#130). A session a
   test starts in tmux (H, O, N, P) is not created by a daemon, so the live daemon still adopts it
-  as foreign. Keep its cwd in a temp folder (hidden by default); the suite forgets the rows of the
-  agents not in `ISOLATED_AGENTS` after a run.
+  as foreign. Keep its cwd in a temp folder (hidden by default); after a run the suite forgets the
+  rows of the agents that are not isolated (`isolated_agents()` in `tests/ask_lifecycle.py`).
 - Each process that a test starts is stopped by its exact pid at the end of the test. The
   children of a killed agent are recorded before the kill.
 - `hage hook install` runs in the daemon, not in the CLI. To keep a test entry out of
@@ -199,8 +199,10 @@ What it touches outside its temp folders:
 - claude (H): nothing. The hook entries are in a settings file passed with
   `--setting-sources project --settings`; claude-agent-acp (A) gets the session option
   `settingSources: ["project", "local"]`, so the live hage hook in `~/.claude/settings.json` does
-  not see the test's asks. Managed settings (org hooks, rules) still apply.
-- omp (O, N): nothing. `--no-extensions -e <the test home's extension>`.
+  not see the test's asks. Managed settings (org hooks, rules) still apply. Under the scratch
+  home (below), claude's own settings and sign-in are there, not in `~/.claude`.
+- omp (O, N): nothing. `--no-extensions -e <the test home's extension>`. Under the scratch home,
+  its sign-in and sessions are there.
 - agy (P): agy reads only `~/.gemini/config/hooks.json`. The test adds the group
   `hage <test home>`, removes it at the end, and deletes the two backups its own install and
   uninstall made. The live `hage` group stays and runs first. A P row starts `agy -p` with
@@ -214,13 +216,66 @@ What it touches outside its temp folders:
 - `~/.local/state/hage/<agent>/<agent session id>`: one file per session a test daemon creates.
   It stays, so the live daemon never adopts that session. Unit tests write a temp ledger.
 - The live daemon: at the end of a run the suite forgets (`session.forget`) the rows of every
-  agent not in `ISOLATED_AGENTS` (`tests/ask_lifecycle.py`) that the live daemon adopted from the
-  test's work folders, and prints their ids. It connects to the live daemon only when such an agent
-  ran in this run. `hage unforget` undoes it. The isolated agents are codex (scratch `CODEX_HOME`)
-  and opencode (scratch config folders). The others (claude, agy, cursor, omp, pi) are not
-  isolated: claude's TUI stops at its "Managed settings require approval" screen under a scratch
-  HOME; omp and pi keep their login in their agent dir (omp `agent.db`, pi `auth.json`), so they
-  cannot run under a scratch HOME without a secret copy or a new login.
+  agent that is not isolated (`isolated_agents()` in `tests/ask_lifecycle.py`) and that the live
+  daemon adopted from the test's work folders, and prints their ids. It connects to the live
+  daemon only when such an agent ran in this run. `hage unforget` undoes it. The isolated agents
+  are codex (scratch `CODEX_HOME`), opencode (scratch config folders), and each of claude, omp,
+  pi and agy that is signed in under the scratch home (below). An agent not signed in there runs
+  on the real home, so it stays not isolated, and the forget step stays for it. The step goes
+  only when every agent is isolated, which needs the four sign-ins.
+
+### The scratch home
+
+claude, omp, pi and agy run under one scratch home, `~/.local/share/hage-ask-lifecycle/home`,
+once a person has signed each one in there. `HAGE_ASK_LIFECYCLE_HOME` names another folder. Keep
+it out of `/tmp`: a restart clears `/tmp`, and the sign-ins with it.
+
+```sh
+just ask-lifecycle-home                 # make the home, print the one-time sign-in steps
+just ask-lifecycle-home status          # which agents are signed in
+just ask-lifecycle-home signed-in pi    # after a sign-in: mark it
+just ask-lifecycle-home signed-out pi   # drop the mark
+```
+
+- A run sets `HOME` to the home for each agent that is signed in there. It unsets
+  `CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`, `OMP_PROFILE` and `PI_PROFILE`, which would send an
+  agent back to the real home. agy also gets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. The agent is
+  isolated for the run.
+- An agent with no sign-in in the home runs on the real home, as it did before. The terminal and
+  the results file name it as not isolated, with the reason and the command. Nothing is silent.
+- A sign-in that expired (the screen shows, for example, "Please run /login" or "Invalid API
+  key") makes the test NOT RUN, with that line and the command for the steps.
+- The mark is the record. `signed-in` checks that the login file exists for pi (`.pi/agent/auth.json`)
+  and omp (`.omp/agent/agent.db`). For claude and agy it checks nothing: the mark is your word,
+  and a test run proves it.
+- The harness never links, copies or reads a login file, and never reads the real
+  `~/.claude.json`. The scratch home has no Keychain link: a Keychain link would share the real
+  login store. Whether claude and agy keep their sign-in in the Keychain of a scratch HOME is not
+  measured; the first sign-in shows it.
+- The test home for each agent is the same folder as the human's sign-in: the printed command
+  sets the same variables the suite sets (`env -u ... HOME=<home> claude`).
+
+Measured from the installed binaries and their code (no sign-in, no login file read, no agent
+started):
+
+- claude: the binary reads `CLAUDE_CONFIG_DIR` (its name is in the binary). With `HOME` set, the
+  config (`~/.claude`, `~/.claude.json`) follows `HOME`, so the suite sets only `HOME` and unsets
+  `CLAUDE_CONFIG_DIR`. The "Managed settings require approval" screen offers "Yes, I trust these
+  settings" and "No, exit Claude Code!".
+- omp: `omp login` is a subcommand (`omp --help`). The agent dir is `PI_CODING_AGENT_DIR` when no
+  profile is set; `OMP_PROFILE` or `PI_PROFILE` takes it to a profile folder. Without these, it is
+  `~/.omp/agent`.
+- pi: the help has no `pi login`. The sign-in is `/login` in the pi TUI (its interactive mode).
+  The agent dir is `PI_CODING_AGENT_DIR` or `~/.pi/agent` (`dist/config.js`, `getAgentDir`), and the
+  login file is `auth.json` there.
+- agy: `agy login` is a subcommand (`agy --help`). The binary names no config-home variable: its
+  config is `~/.gemini` (the hooks and `antigravity-cli/settings.json` that the adapter uses), so
+  `HOME` is the switch. Its token is kept in the OS keyring, or in a file when
+  `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` is set. The suite sets it, so the token is meant to be a file
+  in the home. The file's path is not measured.
+- agy verdict: by its code, agy can run under the scratch home (its config follows `HOME`, and
+  the token store can be a file under it). Whether a sign-in under it holds is UNMEASURED: it
+  needs one real sign-in and one agy run.
 - Each test has its own tmux server (`tmux -L hgat-<name>-<pid>`); every process in its tree is
   stopped by exact pid.
 
