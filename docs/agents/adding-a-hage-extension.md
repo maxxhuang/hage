@@ -249,9 +249,9 @@ numpy and model2vec, the `hage[search]` extra, only inside the functions that us
   `hage.doctor.feature(needs=(...))`; reuse a core check id where one exists (`inferred` needs
   `model`, so its feature is `off` when `HAGE_INFERENCE` switches the model off). A check that an
   extension setting switches off takes `off=` (level 52): a function that gives the reason, else
-  `None` (the Assistant's `terminal-notifier` check while `notifications` is off). Add `show_found=True`
-to the feature when a person needs to see what the check found while it is ok; the rule is in
-the README "hage doctor" paragraph. See concern 2.
+  `None` (the Assistant's `terminal-notifier` check while `notifications` is off). Add
+  `show_found=True` to the feature when a person needs to see what the check found while it is
+  ok; the rule is in the README "hage doctor" paragraph. See concern 2.
 - **An adapter extension** (level 30, [ADR 0004](../adr/0004-agent-adapters-are-extensions.md))
   registers a coding agent. It also imports `hage.agent_api` (the adapter contract and the
   shared helpers), names its agent in `extension.json` `agents`, and calls
@@ -936,7 +936,10 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 141 adds `format_marker`, `version_in` and `FORMAT_LOSS` to `hage.agent_api`: the
   `Found` of an agent file's format marker against the value hage was tested on (`ok`, or
   `unknown` with the found and the tested value), a dotted-version range test, and the impact
-  words of an optional format feature.
+  words of an optional format feature. It also adds `newest_file` (the newest file by mtime
+  among glob matches), `first_json_record` (the first non-empty line of a JSONL file, when it is
+  a JSON object), `session_header_version` (the header `version` of an omp or pi session file)
+  and `FORMAT_FIX` (the fix text of a format check).
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

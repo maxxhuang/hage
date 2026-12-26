@@ -48,7 +48,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   that needs it (in `CORE` / `TOOLS`, or beside the agent's checks):
   its words, level (`required` or `optional`), group, what the user loses without it, and its
   requirements (a check, or one of several, with a lowest version if one is needed). Add
-`show_found=True` when a person needs to see what the check found while it is ok. Reuse a
+  `show_found=True` when a person needs to see what the check found while it is ok. Reuse a
   check that is already declared; never declare one twice. The feature asks the diagnosis; it
   does not find out at use. A switch the person sets (`HAGE_INFERENCE`) is the check's `off`:
   each feature that needs only switched-off checks shows `off`, and the check is not run. Until the map
