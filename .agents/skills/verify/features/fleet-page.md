@@ -252,12 +252,26 @@ Preconditions: the baseline in `README.md`.
   empty "Idle and done 0"), and after a reload (the same choices, from `hage.lanes.*`). Set
   `settings.set {"extensions":{"session-node":{"lean":true}}}` and run it again with
   `only-default`: an exited card in the Lanes still says `exited-clean`.
+- **Corner anchor (#1217).** Codex sessions `lead`, children `review` (`--parent lead --start blank`) and
+  `forky` (`--start seed`, after `lead` has had a reply), and `pick2` (`echo:… Want me to push it and
+  open a PR?`: an eraser bead). To fill a corner, put a local extension (`api` 141, a page half that
+  registers `hage.session.corner` with twelve marks `gA`..`gL` for a session with a `parentId`, and
+  sets `window.__pressed` in `press`) in `$HV_ROOT/h/extensions/cornerdemo/`, run `"$VH" hage
+  extensions reload`, and `"$VH" restart-web` after a change to the page scripts. From the skill
+  folder `node scripts/corner_anchor_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" ca`: real mouse
+  events over the review node's top-left corner (the row opens on hover with the first mark at the
+  same spot, a far mark's card, a press on "+N" pins it past a move away, Esc and a press outside
+  close it, a press on a mark runs its `press` and drags nothing), the eraser's card and press, the
+  start mark's card with the parent's name, then Lanes and the Ledger at Card details Full.
+  `node scripts/corner_anchor_toggle.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" <state>` counts
+  the marks after `hage extensions off session-node`, `on` and `reload`: none while off, one of
+  each (no duplicates) after.
 - **Lanes Card details (#639).** Codex sessions `lead`, its child `review` (`--parent lead --start
   blank`, prompt `ask`), `slow` running, and `pick` (`echo:… Want me to push it and open a PR?`:
   an offer, so its card has an eraser bead). From the skill folder `node
   scripts/lanes_details_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" details`: the default
-  is **Card details** Full (`details-full.png`: the bead on `pick`, the start badge on the
-  child), a real mouse press on the bead (`details-bead-hover.png` shows its hover card) wipes
+  is **Card details** Full (`details-full.png`: the bead on `pick`, the start mark on the
+  child's top-left corner), a real mouse press on the bead (`details-bead-hover.png` shows its hover card) wipes
   the loose end and picks no card (`after-bead-press`: no `.picked`, no bead), **Plain** drops
   them (`details-plain.png`), and a reload keeps `hage.lanes.details`.
 - **Subagent Tab under the job rail (#916).** A codex session in a folder with `git init`,

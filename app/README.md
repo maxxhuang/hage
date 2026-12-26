@@ -1790,7 +1790,7 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 83 added `looseEnds` to the page session form: each kind of the Assistant's open loose
   ends and results to review, by tier, else empty; the Lanes read it.
   Level 84 added `plain` to the view `ctx.node` (default `true`, the face alone; `false` draws the
-  whole session node: badges, edges, side room and the start badge, with its own part presses).
+  whole session node: badges, edges, corner marks, side room, with its own part presses).
   Level 85 added `data` to a `hage.task.badge` result and `taskBadges(taskId)` to the view `ctx`:
   a task's badges as data, for a view that draws HTML.
   Level 86 added `wires(at, {sc})` to the view ctx: the registered wires drawn on the view's own
@@ -1935,6 +1935,10 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 140 adds `HookFileKind` and `InstallWrite` to `hage.agent_api`: the name of an agent
   hook's one file (`shim`, `extension` or `plugin`), which the state of each hook gives as its
   `kind`, and what an install did to that file (`created`, `rewritten` or `current`).
+  Level 141 adds the corner anchor to the page host: `hage.session.corner(key, {corner, order,
+  marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
+  the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
+  mark and the clear bead as corner marks, and `scheduler` its clock.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -1954,6 +1958,11 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   the human's; hage ignores the level-50 key `humanOnly`. A setting with `"hidden": true`
   (level 60) keeps its value and its default, and `settings.get` reads it, but Settings draws no
   row for it: for a display flag whose data is not built yet.
+- `sessionData` (level 141) lists the `session.list` data the extension needs while it is loaded:
+  `["skills"]` is the only value. A bad name, or `api` below 141, fails the manifest. While any
+  loaded extension declares `skills`, the page's `session.list` call carries each session's skill
+  uses even with the core Skills setting off (`skillsTree: off`). The `extensions.list` row has it
+  as `sessionData`.
 - `access` (level 58) declares the access level of each operation that an agent session can
   reach: `{"commands": {"<name>": "<level>" or {"<verb>": "<level>", …}}, "methods":
   {"<method>": "<level>", …}}`, a level one of `read`, `talk`, `organise`, `drive`, `never`. A
@@ -2479,6 +2488,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.session.badge(key, fn, {press})`, `.line(key, fn)` | `fn(session) → {text, tone, icon?, title?}` or `text`, or `null`: on the session node, as flags where a view draws `ctx.badges` (the Ledger's state cell), and as the panel's `extensions` fact. With `press(session, el)` (level 6) the badge is a button at each of the three places: a press (or Enter or Space on the flag and the fact) runs `press` and does not drag the node or pick the row. A daemon half's badge is not pressable. |
 | `hage.session.wrap(prev => ({measure, draw}))` | Draws the session node; `prev` is the drawing it wraps. |
 | `hage.session.edge(key, {measure, draw, press, card})` | Marks on the session node's **edge** (level 25), outside its drawer, so a wrap does not lose them. `draw(session, at, ctx)` returns an SVG element or `null`; `at` is the face box `{l, t, r, b, w, rx, sc}`, and the extension chooses where on the border it draws. `measure(session, ctx)` (optional, default 0) is the height, in scaled pixels, that the host adds under the face for it; `ctx.room` is `{t, h}`, that space. More than one edge stack in registration order, above the badge strip. `hage.session.edge(key, {side: "right", measure, draw, ...})` (level 31) takes room on the node's right instead: `side` is `"under"` (the default) or `"right"`, any other value fails the registration. `measure` then returns the width in scaled pixels, or `{w, h}` where `h` is the height the edge needs when it is taller than the face (the host adds the difference under the node; a number is a width alone). The node's box grows by `w`; the face keeps its width, and `at` is still the face box. `ctx.room` is `{l, t, w, b}`: the room's left edge (the face's right), the box's top, its width, and the bottom of the box. Several right edges share the room, each drawing in it as it chooses. Lines to a node (the hub's tether, a Lineage line, an orbit line) and the lift of a node meet the face, not the wider box. `ctx.part(el)` makes an element a **part**: a pointer on it goes to the edge, not to a node drag. A press on a part runs `press(session, el, e, ctx)`, and pointing at it shows `card(session, el, ctx)` (elements, or `null`) in the core hover card (not when **Hover** is off). `ctx.focus` is the subagent focus of that session. Each part, and each pressable `hage.session.badge` pill, grows about 1.15× from its own centre on hover, with a spring; not with reduced motion. The built-in `subagents` draws its marks under the face, and `skills` draws its Rail or Tab on the right. |
+| `hage.session.corner(key, {corner, order, marks, card?, press?})` | Level 141: marks at a corner of the session node's border, given as data; the host places them. `corner` is `"top-left"`, `"top-right"`, `"bottom-left"` or `"bottom-right"`; `order` a number (lowest nearest the corner, equal orders in extension load order, across every registration at that corner). `marks(session, ctx)` returns `[{key, icon, title}]`: `icon` is one character (drawn as text in the theme colour) or a function `(svg) => element(s)` drawn in a 12-unit box (stroke style: the host sets it). Top corners run along the top border and bottom corners along the bottom border, inwards. A corner uses half of its border at most; when its marks do not fit, the last seat that fits shows "+N". Hovering the corner opens the whole row over the border on a backing pill, at the same spacing and size as the collapsed row, so the mark under the pointer does not change. A press on "+N" (or on a mark of an overflowing corner that has no `press`) keeps the row open until Esc or a press outside it. Every mark is a part: it grows on hover (as an edge part does) and shows `card(session, key, ctx)` (elements, or `null`; default: its `title`) in the core hover card; a press runs `press(session, key, e, ctx)` and starts no node drag. Drawn wherever node edges are: the Constellation, and the Lanes and the Ledger at Card details Full; never on a plain node or a tray row. The built-in `session-node` gives the start mark (top-left, order 0) and the clear bead (top-right, order 0), and `scheduler` the clock (top-left, order 10). |
 | `hage.session.rows(key, fn)` | Rows under a session in a list view (level 26). `fn(session, ctx)` returns a list of rows, each `{key, level, mark, kind, state, flags, age, title, line, lit, open, press}`: `key` is needed (a row without one is a fault and is dropped); `level` (default 0) indents it under the session; `mark`, `kind`, `state`, `age`, `title` and `line` are text, an element, or a list of them; `flags` is a list of texts; `lit` lights the row; `open` (`true` or `false`) makes it a fold toggle (`aria-expanded`); `press(e)` runs on a click. `ctx` also has `focus` (that session's subagent focus) and `redraw()`. A view draws them with `ctx.rows(sessionId)` (the Ledger does, in its own columns, with the extension's `ext-<id>` class on each row), registration order first. The built-in `subagents` fills them. |
 | `hage.ledger.column({key, title, cell})` | One more Ledger column; `cell(session)` gives text or an element. A view draws the columns with `ctx.columns` (the built-in `ledger` does), so a column does not need the `ledger` extension's id. |
 | `hage.core.call(name, params)`, `.follow(name, params, onLine)` | A core method from the short list below: `call` gives a promise of the result; `follow` sends each line of a stream to `onLine` and returns `stop()`. |
@@ -2504,6 +2514,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.constellation.wires(key, fn)` | Wires between session nodes in the Constellation (level 16). `fn(ctx) → [{from, to, tone, line, count, title, press}]` runs at each draw; `from` and `to` are session ids. hage draws each wire as a curve from the edge of one node to the edge of the other, with an arrowhead at `to` and a bead in the middle that shows `count` (a dot with no `count`). `line` is `solid` (the default), `dashed` or `dotted`; `tone` is one of the tones (default `quiet`); `title` is the tooltip. With `press(el)` the wire is a button (a press on the line or the bead, or Enter or Space on it): `el` is the wire's element, a good anchor for a popover, and the press does not drag a node or close the panel. A wire is drawn in each layout (Stack, Branch, Orbit, Tray) and follows a drag. When one end is not drawn (outside the Show window, folded in a tray, archived), the wire is not drawn; it does not move to an ancestor. A wire from a session to itself is not drawn. Make `fn` return `[]` to hide the wires (for a setting of your own); when the extension goes off, its wires go at once. The Constellation draws them; a view draws them on its own node boxes with `ctx.wires` (level 86; the Lanes do, the Ledger does not). |
 | `hage.settings.tab({key, title, mount})` | A tab in Settings. |
 | `hage.settings.get(key)`, `.core(key)` | Its own setting (read it at each use), or a core one from the short list. |
+| `hage.settings.set(key, value)` | Level 141: saves one of its own declared settings through `settings.set`, as the generated Settings rows do, and redraws. A promise of the saved value; it rejects when the daemon refuses the value, and throws at once for a key the extension does not declare. For a page half's own Settings tab. |
 | `hage.extensions.get(id, {version})`, `.list()` | The meta of loaded extensions. |
 | `hage.notice(text, {tone, title, keep, action, actions, key, kind, fingerprint})` | An item in **Needs you** (level 19 for all but `tone`), as `<id>: text`. `kind` is `notice` (the default) or `problem`; an extension cannot add an ask (`kind: "ask"` throws), and a problem must have a `key` (without one the call throws). A notice goes away after 8 s unless `keep`; a problem stays. `key` names the item (core stores it as `ext:<id>:<key>`): a second call with the same key replaces it, and an empty `text` with the key removes it (the problem is fixed). `action` is one `{label, run()}`, a button on the item; `actions` (level 120) is a list of them, each with its own button, in order; an entry with no `run` is dropped. A person can dismiss a problem: core keeps its key and `fingerprint` in `web-settings.json` and hides it until you give another fingerprint, so put in the fingerprint only what makes it a new problem. An extension's dismissals are kept while it is loaded, and removed when it is not. |
 
@@ -2628,7 +2639,7 @@ and no badges, lines or edges, for a view that draws HTML; `null` for a session 
 list; level 63: `under: true` says the view draws it under its parent, so it has no "child of"
 line, and `folded` says whether its children are folded, for its strip, else the Children
 setting says; level 66: `view` names the view (from #634 the card is the same in every view); level 67:
-`glow: false` draws it with no status glow, as the Ledger does, whose row dot glows; level 84: `plain: false` draws the whole node, with the badges, lines, edges, side room and the start badge of a child, and the node routes its own part presses, pressable badges and part hover card, so a view outside the field gets live beads; the default `true` is the face alone; level 116: `width` (px) draws the card that wide, its text wrapped to it, default 345), `children` (level 63: card G's Children setting, `expanded` or `collapsed`;
+`glow: false` draws it with no status glow, as the Ledger does, whose row dot glows; level 84: `plain: false` draws the whole node, with the badges, lines, edges, corner marks (the start mark of a child among them), side room, and the node routes its own part presses, pressable badges and part hover card, so a view outside the field gets live beads; the default `true` is the face alone; level 116: `width` (px) draws the card that wide, its text wrapped to it, default 345), `children` (level 63: card G's Children setting, `expanded` or `collapsed`;
 `expanded` with `session-node` off), `focus` (as for a panel section, for the picked session), `pickedTask` (the task whose
 panel is open), `panelHere(el)` and `taskPanelHere(el, taskId)` (when the Panel setting is
 Anchored, hage puts the panel of the picked session, or of that task, in `el` and gives `true`;
@@ -2882,8 +2893,8 @@ daemon halves changed, the page does not reload.
   chip. **Children** (default **Expanded**) says how a parent
   shows the sessions it spawned, in the Constellation, the Lanes and the Ledger. A child drawn
   away from its parent (its parent is folded, or in another task) has a first line "↳ child of
-  <the parent's title>" ("⑂ fork of …" for a fork); under its parent it has the start badge
-  instead. A parent has a strip under its slots: "▾ N children", then how many need you (the
+  <the parent's title>" ("⑂ fork of …" for a fork); under its parent it has the start mark
+  (a corner mark on its top-left corner) instead. A parent has a strip under its slots: "▾ N children", then how many need you (the
   Needs you lane rule: it, or a session under it, has an open ask, or a decision, an approval, an
   error, an interrupted turn or an action in the Assistant; crimson for an ask, else the colour of
   the most urgent kind), run and are done, and its forks.
@@ -2965,7 +2976,7 @@ daemon halves changed, the page does not reload.
     **Count** ("3 sessions") or **Names** (the first words of each session's name).
   - **Empty lanes**: **Hide** or **Show** (dimmed, with 0).
   - **Card details** (a menu): **Full** (the whole Constellation node: badges and beads, the
-    eraser, the subagent and background-jobs marks, the skills rail, the start badge of a child,
+    eraser, the subagent and background-jobs marks, the skills rail, the corner marks (the start mark of a child),
     the glow; the card grows for the node's right side room and under-edge rooms) or **Plain**
     (the face and the glow; the lane shows the rest). A press on a bead or a mark in a Full card
     does its action, as in the Constellation; it does not pick the card or start a drag.
@@ -3975,7 +3986,7 @@ caps and the filters (Done, and the agent states: active and paused show by defa
 A session's panel has a Schedules tab for the schedules it owns or targets. It follows the chosen
 look (sections by fire time in Agenda, by owner in Cards) and has its own Done chip. Below it, a
 Resume line names the session's asleep crons that come back when the session resumes. A session
-that a schedule spawned carries a clock mark, beside its start badge when it is a fork. The form
+that a schedule spawned carries a clock mark, a corner mark after its start mark on the top-left corner. The form
 follows the look: Table opens one sheet; Agenda is a sentence, each bracket a value that opens its
 picker; Cards is a four-step stepper (When, Do, Owner & limits, Review). Each shows the schedule in
 plain words and its next five fires as you edit, and checks each field before it saves. Review
