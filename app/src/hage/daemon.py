@@ -1255,7 +1255,7 @@ class _ExtensionCore:
 
     def transcript_held(self, session_id: str) -> tuple[Any, str]:
         """On the loop: a read path not held yet is looked for in a task, and this raises for it."""
-        return self._d._transcript_of_row(self._d.store.resolve(session_id))
+        return self._d._held_transcript_of_row(self._d.store.resolve(session_id))
 
     def model(self, log: Callable[[str, Any], None] | None = None) -> _Model | None:
         inference = self._d.inference
@@ -1465,14 +1465,6 @@ def _read_key(row: Any) -> tuple[str, str | None]:
     return (row.agent_type, row.agent_session_id)
 
 
-def _on_loop() -> bool:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return False
-    return True
-
-
 def _transcript_of(adapter: Any, row: Any) -> str | None:
     """The row's transcript, else the one its agent names for the agent session (read only)."""
     if row.transcript_path:
@@ -1595,6 +1587,7 @@ class Daemon:
         self._read_paths: dict[tuple[str, str | None], tuple[str | None, float]] = {}
         self._looking: set[tuple[str, str | None]] = set()
         self._look_tasks: set[asyncio.Task[None]] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None
         # A store-backed session's position, as `_fresh_size` read it off the loop (#869).
         self._sizes: dict[str, int | None] = {}
         self._size_locks: dict[str, asyncio.Lock] = {}
@@ -1862,7 +1855,8 @@ class Daemon:
         _move_max_hops_settings(self.paths.settings)
         self._update_marker = hage_update.read_marker(self.paths)
         # Before the reconcile: the sessions it ends are core events too.
-        self.extensions.start(asyncio.get_running_loop())
+        self._loop = asyncio.get_running_loop()
+        self.extensions.start(self._loop)
         self._load_agents()
         orphans = set(self.reconcile())
         # The agents died with the last daemon, mid-turn or not.
@@ -4100,12 +4094,16 @@ class Daemon:
         row = self.store.find_binding(agent_type, hook.agent_session_id or "")
         if row is None or row.session_id in self.live:
             return
-        path = self._read_path(row) or hook.transcript_path
-        if not path:
-            return
-        task = asyncio.create_task(self._scan_turn_end(row.session_id, agent_type, path))
+        task = asyncio.create_task(self._scan_turn_end_at(row, agent_type, hook.transcript_path))
         self._turn_end_scans.add(task)
         task.add_done_callback(self._turn_end_scans.discard)
+
+    async def _scan_turn_end_at(self, row: Any, agent_type: str, hook_path: str | None) -> None:
+        """`_scan_turn_end` on the row's read path, looked for in a thread: a first turn's file is
+        not held yet (#1170)."""
+        path = await asyncio.to_thread(self._read_path, row) or hook_path
+        if path:
+            await self._scan_turn_end(row.session_id, agent_type, path)
 
     async def _scan_turn_end(self, session_id: str, agent_type: str, path: str) -> None:
         deadline = time.monotonic() + TURN_END_WAIT
@@ -7948,6 +7946,13 @@ class Daemon:
                 targets[r.session_id] = (self.adapters[r.agent_type], path)
         return targets
 
+    def _on_loop(self) -> bool:
+        """Whether this thread runs the daemon's own loop, not another thread's loop."""
+        try:
+            return asyncio.get_running_loop() is self._loop
+        except RuntimeError:
+            return False
+
     def _read_path(self, row: Any, *, look: bool = True) -> str | None:
         """The file hage reads a session from (#860): its transcript, else its agent's store.
         A store is never recorded as the row's transcript: replay and the journal count bytes.
@@ -7961,7 +7966,7 @@ class Daemon:
             return path
         if not look:
             return None
-        if _on_loop():
+        if self._on_loop():
             self._look_later(row)
             return None
         at = time.monotonic()
@@ -8086,6 +8091,18 @@ class Daemon:
                 f"session {row.session_id} has no transcript on disk to read"
             )
         return self.adapters[row.agent_type], path
+
+    def _held_transcript_of_row(self, row: Any) -> tuple[AgentAdapter, str]:
+        """On the loop: the row's held read path. A path not looked for yet is looked for in a
+        task, so this raises "not found yet" until that look holds it."""
+        path = self._read_path(row)
+        if path and row.agent_type in self.adapters:
+            return self.adapters[row.agent_type], path
+        if row.agent_type in self.adapters and not self._held_read_path(row)[0]:
+            raise OperationUnavailable(
+                f"session {row.session_id} transcript not found yet; try again"
+            )
+        raise OperationUnavailable(f"session {row.session_id} has no transcript on disk to read")
 
     def _read_source(self, row: Any) -> tuple[bool, str | None]:
         """Whether the journal is the record of the session, and else the file to read. Runs

@@ -15,9 +15,13 @@ from opencode_rig import until
 from test_drive import Refusing, refused_first_turn, turn_end_work_done
 from test_extension_daemon import probe
 from test_message_feed import extractor
+from test_turn_ended_event import chunk, ends, turn_events
+from test_turn_index import FileAdapter, said, write
 
 from hage import daemon as daemon_module
 from hage import extension_host
+from hage.adapters.base import OperationUnavailable
+from hage.extensions.pi.hook import PiHook
 
 
 @pytest.fixture(autouse=True)
@@ -476,3 +480,74 @@ async def test_a_spawn_refused_for_its_name_drops_the_read_path_it_held(
         with pytest.raises(daemon_module.SessionNameRefused):
             d._name_spawn("s_named", None, "taken")
         assert key not in d._read_paths
+
+
+class ChatHookAdapter(FileAdapter):
+    hook = PiHook()
+
+
+async def test_a_loop_read_of_a_session_not_found_yet_says_so(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        d._read_paths.clear()
+        core = daemon_module._ExtensionCore(d)
+        with pytest.raises(OperationUnavailable, match="not found yet; try again"):
+            core.transcript_held(row.session_id)
+        await until(lambda: d._held_read_path(row)[0], "the scheduled look to hold the file")
+        _, path = core.transcript_held(row.session_id)
+        assert path == str(store)
+        d._read_paths[(row.agent_type, row.agent_session_id)] = (None, time.monotonic())
+        with pytest.raises(OperationUnavailable, match="has no transcript on disk to read"):
+            core.transcript_held(row.session_id)
+
+
+async def test_a_read_path_looked_for_in_another_threads_loop_is_found_there(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        d._read_paths.clear()
+
+        def read_in_a_loop_of_its_own() -> str | None:
+            async def read() -> str | None:
+                return d._read_path(row)
+
+            return asyncio.run(read())
+
+        found = await asyncio.to_thread(read_in_a_loop_of_its_own)
+    assert found == str(store), "a loop that is not the daemon's does not defer the look"
+
+
+async def test_a_turn_end_hook_of_a_chat_whose_file_is_not_looked_for_yet_tells_its_end(
+    paths, tmp_path
+):
+    store = tmp_path / "chat.jsonl"
+    write(store, said("first"), chunk("first done"), ends("completed"))
+    adapter = ChatHookAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    probe(paths)
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        await d.turns.scan(row.session_id, adapter, str(store), live=False)
+        d._read_paths.clear()
+        write(store, said("second"), chunk("done at once"), ends("completed"))
+        await call(
+            paths,
+            "hook.permission",
+            {"agent": "fake", "event": "agent_end", "payload": {"sessionId": "chat-1"}},
+        )
+        told: list = []
+        for _ in range(100):
+            told = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
+            if told:
+                break
+            await asyncio.sleep(0.02)
+    assert [e["finalText"] for e in told] == ["done at once"], (
+        "the turn end was told before the next sweep"
+    )

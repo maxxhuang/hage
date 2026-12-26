@@ -276,3 +276,21 @@ def test_the_agent_api_exports_the_install_write_beside_the_hook_file_kind():
 
     assert agent_api.InstallWrite is hook_files.InstallWrite
     assert "InstallWrite" in agent_api.__all__
+
+
+async def test_hook_install_reads_an_older_daemons_reply_without_a_written_field(capsys):
+    class OlderDaemon:
+        async def call(self, method, params=None):
+            state = {"installed": True, "shimPresent": True, "kind": "shim", "shim": "/s.py"}
+            return {
+                "shim": "/s.py",
+                "settings": "/settings.json",
+                "backup": None,
+                "state": state,
+                "skill": None,
+            }
+
+    await _hook(OlderDaemon(), SimpleNamespace(hook_command="install", agent="claude"))
+    out = capsys.readouterr().out
+    assert "installed: /s.py" in out
+    assert "/settings.json (created)" in out

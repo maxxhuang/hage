@@ -940,7 +940,9 @@ class _Transcripts:
 
     def tail(self, session_id: str, budget: int = 64 * 1024) -> dict[str, Any]:
         """The last `budget` bytes as normalized updates:
-        `{updates, cursor, offset, reset, truncated}`; `offset` is where the read ended."""
+        `{updates, cursor, offset, reset, truncated}`; `offset` is where the read ended.
+        From an `async def` handler only a read path already found answers: a session not
+        found yet raises, so try again."""
         return self._b.transcript(session_id, None, budget, tail=True)
 
     def disk(
@@ -959,7 +961,9 @@ class _Transcripts:
     def read(
         self, session_id: str, cursor: dict[str, Any] | None = None, budget: int = 1024 * 1024
     ) -> dict[str, Any]:
-        """Updates since `cursor` (opaque; from the last read). `reset`: read from the start."""
+        """Updates since `cursor` (opaque; from the last read). `reset`: read from the start.
+        From an `async def` handler only a read path already found answers: a session not
+        found yet raises, so try again."""
         return self._b.transcript(session_id, cursor, budget, tail=False)
 
     def written(self, agent: str, path: str) -> dict[str, Any]:
@@ -971,7 +975,8 @@ class _Transcripts:
     def records(self, session_id: str) -> dict[str, Any]:
         """The whole file in the agent's own format: `{agent, records}`, each record as
         `{record, said}`. `said` is the provenance of a person's words in it, as on a
-        `user_message_chunk` (`human`, `skill`, `injected`, ...), else None."""
+        `user_message_chunk` (`human`, `skill`, `injected`, ...), else None. From an `async def`
+        handler only a read path already found answers: a session not found yet raises."""
         return self._b.transcript_records(session_id)
 
 
