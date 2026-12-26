@@ -42,6 +42,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_LOSS,
     HAGE_QUESTION_TOOL,
     LIVE_DELIVERY_LOSS,
     PROBE_TIMEOUT,
@@ -97,6 +98,7 @@ from hage.agent_api import (
 )
 from hage.agent_api import hook as hook_check
 
+from . import format_check as pi_format
 from . import hook as pi_hook
 from . import models as pi_models
 
@@ -553,6 +555,12 @@ class PiAdapter(AgentAdapter):
                 skill_file,
                 channel("pi-channel", "pi", pi_hook.HOOK.state),
                 folder("pi-sessions", self.files.root, Fix("nothing to do if you do not use pi")),
+                Check(
+                    "pi-format-session",
+                    "file",
+                    Fix("nothing to do if you do not use pi"),
+                    lambda paths: pi_format.session_version(os.path.expanduser(SESSIONS_ROOT)),
+                ),
             ),
             (
                 CREATE,
@@ -613,6 +621,15 @@ class PiAdapter(AgentAdapter):
                     "pi",
                     "pi sessions run on a pi-acp that hage was not tested with",
                     (needs("pi-acp", at_least=PI_ACP_PIN, at_most=PI_ACP_PIN),),
+                ),
+                Feature(
+                    "pi-format",
+                    "Read pi sessions in a tested format",
+                    "optional",
+                    "pi",
+                    FORMAT_LOSS,
+                    (needs("pi-format-session"),),
+                    show_found=True,
                 ),
                 PI_ACP_UPGRADE,
             ),
