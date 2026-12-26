@@ -37,6 +37,10 @@ function readLook() {
 
 const message = (e) => (e && e.message) || String(e);
 
+// The read's error, shown above the rows of every view and of the session tab.
+export const readErrorNotes = (model) =>
+  (model.error ? [h("p", {class: "sc-note", text: `Could not read schedules: ${model.error}`})] : []);
+
 export function create(hage) {
   const state = {
     overview: null,

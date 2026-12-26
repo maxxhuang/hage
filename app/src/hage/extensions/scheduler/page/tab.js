@@ -2,6 +2,7 @@
 // agent schedules. Its title counts the rows; the view's Done filter applies here too.
 
 import {h} from "./dom.js";
+import {readErrorNotes} from "./base.js";
 import {agentState, label} from "./detail.js";
 import * as form from "./form/index.js";
 import {resumeLineOf, rowsOf, sectionsOf, summaryOf, titleOf} from "./tab-rows.js";
@@ -61,7 +62,7 @@ export function mount(el, ctx, base) {
           doneChip,
           h("button", {class: "act fill", type: "button", text: "New schedule",
             onclick: (e) => base.openForm({draft: form.newDraft(sid)}, e.currentTarget)})),
-        model.error ? h("p", {class: "sc-note", text: `Could not read schedules: ${model.error}`}) : null,
+        ...readErrorNotes(model),
         items.length
           ? sections.map((sec) => h("section", {class: "sc-tab-sec"},
             sec.label ? h("h4", {text: sec.label}) : null,

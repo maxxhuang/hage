@@ -2,6 +2,7 @@
 // its inspector under the list (the popover of the prototype, drawn in place for now).
 
 import {h} from "./dom.js";
+import {readErrorNotes} from "./base.js";
 import * as detail from "./detail.js";
 import * as form from "./form/index.js";
 import * as core from "./form/core.js";
@@ -70,13 +71,15 @@ export function mount(body, ctx, base) {
         h("span", {class: "sc-ag-name", text: it.kind === "hage" ? it.x.name : it.x.prompt || it.x.command || it.x.name || it.x.sessionName || it.key}),
         h("span", {class: "sc-note", text: it.kind === "hage" ? it.x.actionWords : `${it.x.agent} · agent`}),
         it.kind === "hage" ? runStrip(it.x.recentRuns) : null))));
-    list.replaceChildren(...(sections.length ? sections : [h("p", {class: "sc-note", text: model.loaded ? "Nothing is scheduled." : "Reading schedules…"})]));
+    const empty = sections.length || model.error ? [] : [h("p", {class: "sc-note", text: model.loaded ? "Nothing is scheduled." : "Reading schedules…"})];
+    list.replaceChildren(...readErrorNotes(model), ...sections, ...empty);
     if (picked && insp) {
       const item = items.find((it) => it.key === picked);
       if (item) insp.update(item.x, model, ctx.agentIcon);
     }
   }
 
+  paint(base.model());
   return {
     update(c) {
       ctx = c;

@@ -51,23 +51,25 @@ test("the session tab lists what a session owns, what targets it, and its agent 
   assert.equal(titleOf({hage: [], agents: []}), "Schedules");
 });
 
-async function withTabDom(run) {
+async function withDom(run, file = "tab.js") {
   class FakeNode {
     constructor(tag) {
       Object.assign(this, {tag, children: [], attrs: {}, listeners: {}, style: {}, dataset: {}, textContent: ""});
     }
     setAttribute(k, v) { this.attrs[k] = v; }
+    querySelector() { return null; }
     addEventListener(k, fn) { this.listeners[k] = fn; }
     append(...kids) { this.children.push(...kids); }
     replaceChildren(...kids) { this.children = kids; }
     get text() { return [this.textContent, ...this.children.map((c) => c.text)].join(" "); }
   }
-  const {mount} = await import(page("tab.js"));
+  const {mount} = await import(page(file));
   const base = (model) => ({model: () => model, filter: {tabDone: false}, look: () => "table", paintKey: () => "k",
     refresh() {}, openForm() {}, openConfirm() {}, openSession() {}, verb: async () => {}});
+  const ctx = {session: {id: "s1"}, tasks: () => [], sessions: () => [], agentIcon: () => null};
   const painted = (model) => {
     const el = new FakeNode("div");
-    mount(el, {session: {id: "s1"}}, base(model));
+    mount(el, ctx, base(model));
     return el.text;
   };
   const saved = {document: globalThis.document, Node: globalThis.Node};
@@ -86,7 +88,7 @@ async function withTabDom(run) {
 }
 
 test("the session tab says it is loading before the first read, and shows the read's error, not the no-schedule note", async () => {
-  await withTabDom((painted) => {
+  await withDom((painted) => {
     const idle = {schedules: [], agents: [], now: UTC_8AM, zone: "UTC", loaded: false, error: null};
     const loading = painted(idle);
     assert.match(loading, /Reading schedules/);
@@ -106,7 +108,7 @@ test("a failed refresh keeps the rows and their summary, and shows the error wit
   const sched = {id: "1", name: "nightly", state: "active", next: UTC_8AM, when: {kind: "once", zone: "UTC", at: UTC_8AM},
     owner: {kind: "global", id: null}, action: {kind: "prompt", sessionId: "s1"}};
   const good = {schedules: [sched], agents: [], now: UTC_8AM, zone: "UTC", loaded: true, error: null};
-  await withTabDom((painted) => {
+  await withDom((painted) => {
     const shown = painted(good);
     assert.match(shown, /nightly/);
     assert.match(shown, /0 owned · 1 target it · 0 agent/);
@@ -120,12 +122,31 @@ test("a failed refresh keeps the rows and their summary, and shows the error wit
 
 test("a failed overview read still shows the session's agent rows, with the error and no summary", async () => {
   const agent = {sessionId: "s1", key: "s1:c1", source: "session-cron", state: "active", prompt: "check the build", nextFireAt: null};
-  await withTabDom((painted) => {
+  await withDom((painted) => {
     const shown = painted({schedules: [], agents: [agent], now: UTC_8AM, zone: "UTC", loaded: false, error: "the daemon is not running"});
     assert.match(shown, /check the build/);
     assert.match(shown, /Could not read schedules: the daemon is not running/);
     assert.doesNotMatch(shown, /owned ·/);
   });
+});
+
+test("each schedules view shows the read's error, with its rows or without them", async () => {
+  const sched = {id: "1", name: "nightly", state: "active", next: UTC_8AM + 3600, when: {kind: "once", zone: "UTC", at: UTC_8AM},
+    owner: {kind: "global", id: null}, action: {kind: "prompt", sessionId: "s1"}, whenWords: "once", actionWords: "prompt",
+    recentRuns: [], lastRun: null};
+  const failed = {schedules: [], agents: [], shownSchedules: [], shownAgents: [], now: UTC_8AM, zone: "UTC", loaded: false,
+    error: "the daemon is not running"};
+  for (const file of ["table.js", "agenda.js", "cards.js"]) {
+    await withDom((painted) => {
+      const noRows = painted(failed);
+      assert.match(noRows, /Could not read schedules: the daemon is not running/, `${file}: error without rows`);
+      assert.doesNotMatch(noRows, /Reading schedules|Nothing is scheduled|No schedule yet/, `${file}: no empty note with the error`);
+
+      const withRows = painted({...failed, schedules: [sched], shownSchedules: [sched], loaded: true});
+      assert.match(withRows, /nightly/, `${file}: keeps its rows`);
+      assert.match(withRows, /Could not read schedules: the daemon is not running/, `${file}: error with rows`);
+    }, file);
+  }
 });
 
 test("the form checks a draft and builds the add payload the daemon takes", async () => {
