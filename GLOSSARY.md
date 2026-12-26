@@ -943,6 +943,12 @@ from before hage looked shows its skill uses too. A skill that a subagent uses i
 that subagent. hage shows skill uses; it does not start skills.
 _Avoid_: skill call, for a use the human started.
 
+**Skill bead** — a corner mark that highlights a skill the session used, when that skill matches
+a **skill icon rule**. A skill that matches no rule has no bead.
+
+**Skill icon rule** — a pattern for skill names and the icon a matching skill's bead shows. The
+first rule that matches decides.
+
 ## Diagnosis
 
 What this machine lets hage do, at one time: the state of every check and every feature.
@@ -1024,6 +1030,18 @@ pressable at each place hage draws it.
 
 **Node edge** — marks an extension draws on the border of a session node, such as the subagent
 marks. They take no space, unless the extension asks for space under the node.
+
+**Corner anchor** — an **anchor** at one of the four corners of a session node's border. hage
+places the **corner marks** there in one row along the border, from the corner inwards, and owns
+their spacing, order and overflow.
+
+**Corner mark** — one mark at a **corner anchor**, such as the **start mark** or a **skill bead**.
+An extension gives it as data; it never places itself.
+_Avoid_: corner badge.
+
+**Start mark** — the corner mark that says how a spawned session began: a fork, seeded, or blank
+(see **Lineage**).
+_Avoid_: start badge.
 
 **Extension host** — the part of hage that loads extensions and gives each one its own API
 object. There is one in the daemon and one in the page. That object is an extension's only way
