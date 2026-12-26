@@ -822,8 +822,9 @@ one session or all). A resume in a terminal also ends it: the sweep clears the m
 the session's process started after the stop. A conversation continued outside hage after the
 stop ends it too, also when that run ended before the daemon saw it: the next daemon start, or
 the next sweep, clears the mark when the conversation was written after the stop, later than the
-stopped agent still writes (its resume linger and 3 s). For an agent that keeps every session in
-one store, only a write by that session counts, not one by another session of the store. A start
+stopped agent still writes (its resume linger and 3 s, counted from the end of the agent's stop).
+For an agent that keeps every session in one store, only a write by that session counts, not one
+by another session of the store. A start
 clears it before it resumes anything, so `hage update` does not resume such a session. After a
 crash, the mark is dated at the last heartbeat (the daemon touches its lock file every 15 s), so a
 conversation written more than about 30 s after that heartbeat clears it at the next start, and an
