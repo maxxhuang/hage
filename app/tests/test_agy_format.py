@@ -110,14 +110,14 @@ def test_a_version_mismatch_makes_the_titles_feature_warn_not_fail(tmp_path):
 
 def test_a_transcript_whose_first_record_has_all_five_keys_is_ok(tmp_path):
     transcript(tmp_path, CONVERSATION, full())
-    found = check(AgyAdapter(home=str(tmp_path)), "agy-transcript-format", tmp_path)
+    found = check(AgyAdapter(home=str(tmp_path)), "agy-format", tmp_path)
     assert found.state == "ok"
 
 
 def test_a_transcript_whose_first_record_lacks_status_warns_and_is_still_read(tmp_path):
     path = transcript(tmp_path, CONVERSATION, without("status"))
     adapter = AgyAdapter(home=str(tmp_path))
-    found = check(adapter, "agy-transcript-format", tmp_path)
+    found = check(adapter, "agy-format", tmp_path)
     assert (found.state, found.found) == ("unknown", "no status")
     assert found.reason == "found no status, tested step_index, type, source, status, created_at"
     updates = adapter.read_session(str(path), None).updates
@@ -129,12 +129,12 @@ def test_the_newest_transcript_is_the_one_checked(tmp_path):
     bad = transcript(tmp_path, "conv-new", without("created_at"))
     os.utime(good, (1_000, 1_000))
     os.utime(bad, (2_000, 2_000))
-    found = check(AgyAdapter(home=str(tmp_path)), "agy-transcript-format", tmp_path)
+    found = check(AgyAdapter(home=str(tmp_path)), "agy-format", tmp_path)
     assert (found.state, found.found) == ("unknown", "no created_at")
 
 
 def test_no_transcript_is_ok_with_no_file_yet(tmp_path):
-    found = check(AgyAdapter(home=str(tmp_path)), "agy-transcript-format", tmp_path)
+    found = check(AgyAdapter(home=str(tmp_path)), "agy-format", tmp_path)
     assert (found.state, found.found) == ("ok", "no file yet")
 
 

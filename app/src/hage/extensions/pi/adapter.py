@@ -557,7 +557,7 @@ class PiAdapter(AgentAdapter):
                 channel("pi-channel", "pi", pi_hook.HOOK.state),
                 folder("pi-sessions", self.files.root, Fix("nothing to do if you do not use pi")),
                 Check(
-                    "pi-format-session",
+                    "pi-format",
                     "file",
                     FORMAT_FIX,
                     lambda paths: pi_format.session_version(os.path.expanduser(SESSIONS_ROOT)),
@@ -629,7 +629,7 @@ class PiAdapter(AgentAdapter):
                     "optional",
                     "pi",
                     FORMAT_LOSS,
-                    (needs("pi-format-session"),),
+                    (needs("pi-format"),),
                     show_found=True,
                 ),
                 PI_ACP_UPGRADE,

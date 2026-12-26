@@ -129,7 +129,7 @@ def test_a_version_4_omp_session_is_still_read(monkeypatch, tmp_path):
 def test_pi_version_4_warns_and_is_still_read(monkeypatch, tmp_path):
     monkeypatch.setattr(pi_adapter, "SESSIONS_ROOT", str(tmp_path / "sessions"))
     session = pi_session(tmp_path / "sessions", version=4)
-    found = check(PiAdapter(), "pi-format-session", tmp_path)
+    found = check(PiAdapter(), "pi-format", tmp_path)
     assert (found.state, found.found, found.reason) == ("unknown", "4", "found 4, tested 3")
     assert PiAdapter().files.read(str(session), None).updates
 
@@ -137,7 +137,7 @@ def test_pi_version_4_warns_and_is_still_read(monkeypatch, tmp_path):
 def test_pi_version_3_is_ok(monkeypatch, tmp_path):
     monkeypatch.setattr(pi_adapter, "SESSIONS_ROOT", str(tmp_path / "sessions"))
     pi_session(tmp_path / "sessions", version=3)
-    found = check(PiAdapter(), "pi-format-session", tmp_path)
+    found = check(PiAdapter(), "pi-format", tmp_path)
     assert (found.state, found.found) == ("ok", "3")
 
 
@@ -147,7 +147,7 @@ def test_a_pi_file_below_the_session_folder_is_not_the_newest(monkeypatch, tmp_p
     age(session, 500)
     deeper = write(session.with_suffix("") / "0-Explore.jsonl", header(4, ident="sub"))
     age(deeper, 1_000)
-    found = check(PiAdapter(), "pi-format-session", tmp_path)
+    found = check(PiAdapter(), "pi-format", tmp_path)
     assert (found.state, found.found) == ("ok", "3")
 
 

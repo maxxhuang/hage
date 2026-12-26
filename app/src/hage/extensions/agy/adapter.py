@@ -480,7 +480,7 @@ class AgyAdapter(AgentAdapter):
                     "agy-summaries-db", "file", unused, lambda paths: agy_summaries.look(self._home)
                 ),
                 Check(
-                    "agy-transcript-format",
+                    "agy-format",
                     "file",
                     FORMAT_FIX,
                     lambda paths: first_record_format(self._home),
@@ -511,7 +511,7 @@ class AgyAdapter(AgentAdapter):
                     "optional",
                     "agy",
                     FORMAT_LOSS,
-                    (needs("agy-transcript-format"),),
+                    (needs("agy-format"),),
                     show_found=True,
                 ),
                 Feature(
