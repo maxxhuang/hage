@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from pathlib import Path
@@ -110,7 +111,10 @@ async def test_a_member_path_is_found_once_and_kept(paths: Paths, tmp_path):
             discovered_at=time.time(),
         )
         row = d.store.get("s_m")
-        assert [d._read_path(row), d._read_path(row)] == [member(store)] * 2
+        assert [
+            await asyncio.to_thread(d._read_path, row),
+            await asyncio.to_thread(d._read_path, row),
+        ] == [member(store)] * 2
         listed = await call(paths, "session.list", {"ids": ["s_m"]})
     assert looked == ["ses_a"]
     assert listed["sessions"][0]["transcript"] == member(store)
@@ -166,9 +170,9 @@ async def test_a_session_whose_store_was_written_after_it_stopped_is_continued_e
         stopped_at = time.time() - 600
         d.store.set_interrupted("s_m", {"at": stopped_at, "turnCut": False})
         row = d.store.get("s_m")
-        assert d._written_after_stop([row]) == ["s_m"]
+        assert await asyncio.to_thread(d._written_after_stop, [row]) == ["s_m"]
         d.store.set_interrupted("s_m", {"at": time.time() + 600, "turnCut": False})
-        assert d._written_after_stop([d.store.get("s_m")]) == []
+        assert await asyncio.to_thread(d._written_after_stop, [d.store.get("s_m")]) == []
 
 
 def test_written_of_gives_no_time_for_a_file_that_is_gone(tmp_path):
@@ -242,4 +246,4 @@ async def test_a_member_the_store_does_not_hold_keeps_its_stop_mark(paths: Paths
             discovered_at=time.time(),
         )
         d.store.set_interrupted("s_m", {"at": time.time() - 600, "turnCut": False})
-        assert d._written_after_stop([d.store.get("s_m")]) == []
+        assert await asyncio.to_thread(d._written_after_stop, [d.store.get("s_m")]) == []

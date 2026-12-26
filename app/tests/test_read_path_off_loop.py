@@ -189,3 +189,67 @@ async def test_a_path_renewed_while_its_old_file_is_checked_is_kept(paths, tmp_p
         monkeypatch.setattr(daemon_module.os.path, "exists", renewed_while_checked)
         await d._forget_gone_read_paths([key])
         assert d._read_paths[key][0] == str(new)
+
+
+async def test_a_loop_read_of_a_missing_path_does_not_look(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    loop = threading.get_ident()
+    looks: list[int] = []
+
+    def looking(chat: str) -> str:
+        looks.append(threading.get_ident())
+        return str(store)
+
+    adapter.read_path_for = looking
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        d._read_paths.clear()
+        looks.clear()
+        assert d._read_path(row) is None, "the loop read holds nothing and does not look"
+    assert loop not in looks
+
+
+async def test_a_sweep_looks_again_for_a_moved_file_and_the_loop_read_finds_it_held(
+    paths, tmp_path
+):
+    old, new = tmp_path / "old.db", tmp_path / "new.db"
+    old.write_bytes(b"")
+    current = [old]
+    adapter = FakeAdapter()
+    loop = threading.get_ident()
+    looks: list[int] = []
+
+    def looking(chat: str) -> str:
+        looks.append(threading.get_ident())
+        return str(current[0])
+
+    adapter.read_path_for = looking
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        await d._warm_read_paths([row])
+        old.rename(new)
+        current[0] = new
+        looks.clear()
+        await d.sweep()
+        assert looks, "the sweep looked again for the moved file"
+        assert loop not in looks
+        looks.clear()
+        found = d._read_path(row)
+    assert found == str(new)
+    assert not looks, "the loop read found the file held, without a look"
+
+
+async def test_forgetting_a_session_drops_its_read_path(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        await d._warm_read_paths([row])
+        key = (row.agent_type, row.agent_session_id)
+        assert key in d._read_paths
+        await call(paths, "session.forget", {"sessionId": row.session_id})
+        assert key not in d._read_paths, "the removed session's read path is dropped"
