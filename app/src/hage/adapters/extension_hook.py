@@ -18,7 +18,7 @@ from typing import Any
 
 from ..paths import is_default_home
 from .base import HookCall, HookPart
-from .hook_files import STARTED_ENV
+from .hook_files import STARTED_ENV, HookFileKind, InstallWrite
 
 TEMPLATE = Path(__file__).with_name("hage_extension.ts")
 FILE_NAME = "hage.ts"
@@ -35,7 +35,7 @@ class ExtensionHook:
     # What the agent loses without it: "asks" (omp's dialog) or "liveness" (pi).
     reach: str = "asks"
     # The agent's name for the file: "extension" (omp, pi) or "plugin" (OpenCode).
-    kind: str = "extension"
+    kind: HookFileKind = HookFileKind.EXTENSION
     template: Path = TEMPLATE
 
     def path(self, home: Path) -> Path:
@@ -59,12 +59,12 @@ class ExtensionHook:
         target = self.path(home)
         text = self.render(socket_path)
         if not target.exists():
-            written = "created"
+            written = InstallWrite.CREATED
         elif target.read_text() == text:
-            written = "current"
+            written = InstallWrite.CURRENT
         else:
-            written = "rewritten"
-        if written != "current":
+            written = InstallWrite.REWRITTEN
+        if written is not InstallWrite.CURRENT:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text)
         return {

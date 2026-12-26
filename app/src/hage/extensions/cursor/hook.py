@@ -17,6 +17,7 @@ from hage.agent_api import (
     STARTED_ENV,
     AgentSkill,
     HookCall,
+    HookFileKind,
     HookPart,
     OperationUnavailable,
     UnsupportedOperation,
@@ -203,7 +204,7 @@ def state(home: Path) -> dict[str, Any]:
     return {
         "installed": installed,
         "shim": str(target),
-        "kind": "shim",
+        "kind": HookFileKind.SHIM,
         "shimPresent": target.exists(),
         "shimCurrent": target.exists() and shim_current(target),
         "standing": standing,

@@ -925,6 +925,8 @@ Add the point to the host first, in its own commit, then build the extension on 
   layout switch reaches it at once.
   Level 139 adds `SteerResult` and `steer_result_of` to `hage.agent_api`: a steer's answer
   (`injected`, `refused` or `idle`) and the mapping of a `_session/steering` reply to it.
+  Level 140 adds `HookFileKind` to `hage.agent_api`: the name of an agent hook's one file
+  (`shim`, `extension`, `plugin`), which the state of each hook gives as its `kind`.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.
