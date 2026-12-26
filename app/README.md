@@ -1543,6 +1543,10 @@ never replaces the live one's.
 
 `hage doctor` prints the diagnosis of this machine: what hage can do here, and what it cannot.
 `hage doctor --problems` prints only the failing and warning rows, or "all checks pass".
+A check that is ok prints its found value and its reason only under a feature that sets
+`show_found`, such as "Update this install with `hage update`" or an agent's format feature.
+Under the other features an ok check shows only the feature's words. A check that is not ok
+always shows what it found. A fact that needs action is an unmet state with a fix.
 It runs each **check** one time: the agent binaries (each one is run with a 5 s limit), `claude`,
 `python3`, `uv`, `git` (a source install only), `npm` (when npm installed pi-acp), the store
 (`hage.db` from a newer hage stops the daemon: install a newer hage, or restore a backup), the model (`claude -p`, not run when `HAGE_INFERENCE` switches it off), Toad (or
@@ -1556,7 +1560,17 @@ and `claude-channel` (how many running claude sessions have a usable
 messaging socket: it warns when sessions run and none has one; `not applicable` in a home
 other than `~/.hage` without `HAGE_CLAUDE_SESSIONS`), and `claude-dead-hooks` and
 `agy-dead-hooks` (hage entries in the agent's hook file whose shim file is gone; the fix is
-`hage hook prune --agent <agent>`). The feature "Agent messages into a live
+`hage hook prune --agent <agent>`). Each agent's **format feature** ("Read claude transcripts in a
+tested format", and the same for omp, pi, agy, codex and cursor) reads one cheap format marker of
+the newest file that hage reads and sets it against the value hage was tested on: claude the
+`version` of the newest transcript record against its writer's range (`cli` and `sdk-cli` 2.1.285
+to 2.1.311, `sdk-ts` 2.1.285 to 2.1.293); omp and pi the session header `version` (3), and omp's
+daemon `meta.json` state; agy the title database's `user_version` (3) and the first transcript
+record's keys; codex the newest rollout's `history_mode` (`paginated`; the warning quotes its
+`cli_version`), the session index's last line, the state database's newest migration (64), and
+codex's own `trustStatus` of hage's hook entries; cursor the store's `user_version` (1), the newest
+ACP store, `meta.json` `schemaVersion` (1) and the first transcript record's shape. Another value,
+or no marker, is `warn` with the found and the tested value; hage reads on. The feature "Agent messages into a live
 claude session" also needs the `claude` on PATH to be 2.1.285 to 2.1.316, the versions
 measured for the claude channel: older is `too old`, newer is `broken`. That is the `claude`
 on PATH; at each send, hage checks the version of the session's own process, from its
