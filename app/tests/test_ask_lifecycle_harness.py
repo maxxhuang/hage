@@ -400,8 +400,9 @@ async def test_an_acp_turn_that_ends_with_an_error_ends_the_ask_wait_at_once(
     monkeypatch.setattr(idle_rig, "rpc", rpc)
     acp = test_ask_lifecycle.Acp(idle_rig, "claude", None, "s1")
 
-    with pytest.raises(pytest.fail.Exception, match="the agent crashed"):
-        await acp.ask("touch a1.txt")
+    async with asyncio.timeout(30):
+        with pytest.raises(pytest.fail.Exception, match="the agent crashed"):
+            await acp.ask("touch a1.txt")
 
 
 async def returns_at_once() -> None:
