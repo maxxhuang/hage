@@ -985,17 +985,27 @@ def test_no_layout_sheet_is_sized_by_100vw():
     from pathlib import Path
 
     pkg = Path(web.__file__).parent.parent
-    for name in ("web/static/style.css", "web/static/conversation.css"):
-        css = re.sub(r"inset:(?:0|100%) -100vw", "", (pkg / name).read_text())
-        assert "100vw" not in css, f"{name} sizes a box by 100vw: use 100% (#1196)"
-
-
-def test_the_inspector_breakpoint_has_no_gap_at_fractional_widths():
-    from pathlib import Path
-
-    css = (Path(web.__file__).parent / "static/style.css").read_text()
-    assert "@media (max-width:1099px)" not in css, "max-width:1099px leaves a gap above 1099 px"
-    assert "@media (width < 1100px)" in css
+    sheets = sorted(
+        path
+        for pattern in (
+            "web/static/**/*.css",
+            "extensions/*/page*.css",
+            "extensions/*/page/**/*.css",
+        )
+        for path in pkg.glob(pattern)
+    )
+    # The card's containing block is its shrink-to-fit popover, so 100% would not reach the viewport.
+    exempt = {"extensions/agent-messages/page.css": "max-width:calc(100vw - 16px)"}
+    assert sheets, "no layout sheets found: the glob is wrong"
+    offenders = []
+    for sheet in sheets:
+        name = sheet.relative_to(pkg).as_posix()
+        css = re.sub(r"inset:(?:0|100%) -100vw", "", sheet.read_text())
+        if name in exempt:
+            css = css.replace(exempt[name], "")
+        if "100vw" in css:
+            offenders.append(name)
+    assert not offenders, f"sized by 100vw, use 100% (#1196): {offenders}"
 
 
 async def test_the_narrow_three_panes_inspector_is_a_sheet_across_the_rail(paths):

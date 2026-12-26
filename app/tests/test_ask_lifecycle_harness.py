@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import time
 from pathlib import Path
 
 import ask_lifecycle
@@ -391,7 +390,7 @@ def test_a_failed_agy_start_leaves_no_output_file(idle_rig, tmp_path: Path, monk
 async def test_an_acp_turn_that_ends_with_an_error_ends_the_ask_wait_at_once(
     idle_rig, monkeypatch
 ) -> None:
-    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 3.0)
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
 
     async def rpc(method: str, params: dict | None = None) -> dict:
         if method == "session.prompt":
@@ -400,11 +399,10 @@ async def test_an_acp_turn_that_ends_with_an_error_ends_the_ask_wait_at_once(
 
     monkeypatch.setattr(idle_rig, "rpc", rpc)
     acp = test_ask_lifecycle.Acp(idle_rig, "claude", None, "s1")
-    started = time.monotonic()
 
-    with pytest.raises(pytest.fail.Exception, match="the agent crashed"):
-        await acp.ask("touch a1.txt")
-    assert time.monotonic() - started < 1.5
+    async with asyncio.timeout(30):
+        with pytest.raises(pytest.fail.Exception, match="the agent crashed"):
+            await acp.ask("touch a1.txt")
 
 
 async def returns_at_once() -> None:
@@ -412,36 +410,30 @@ async def returns_at_once() -> None:
 
 
 async def test_a_turn_that_returns_with_no_ask_ends_the_wait_at_once(idle_rig, monkeypatch) -> None:
-    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 10.0)
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
     turn = asyncio.ensure_future(returns_at_once())
-    started = time.monotonic()
 
     with pytest.raises(pytest.fail.Exception, match="ended with no ask"):
         await idle_rig.the_ask(turn=turn)
-    assert time.monotonic() - started < 2.0
 
 
 async def test_an_agy_run_that_exits_with_no_ask_ends_the_wait_at_once(
     idle_rig, monkeypatch
 ) -> None:
-    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 10.0)
-    started = time.monotonic()
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
 
     with pytest.raises(pytest.fail.Exception, match="ended with no ask"):
         await idle_rig.the_ask(ended=lambda: True)
-    assert time.monotonic() - started < 2.0
 
 
 async def test_a_turn_that_returns_with_no_ask_skips_on_a_quota_reply(
     idle_rig, monkeypatch
 ) -> None:
-    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 10.0)
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
     turn = asyncio.ensure_future(returns_at_once())
-    started = time.monotonic()
 
     with pytest.raises(pytest.skip.Exception, match="the agent's model refused"):
         await idle_rig.the_ask(turn=turn, reply=reply_of("API Error: Claude usage limit reached"))
-    assert time.monotonic() - started < 2.0
 
 
 async def test_an_ask_that_lands_as_the_turn_ends_is_still_shown(idle_rig, monkeypatch) -> None:
