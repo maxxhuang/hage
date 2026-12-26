@@ -42,6 +42,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_FIX,
     FORMAT_LOSS,
     STARTED_ENV,
     AgentAdapter,
@@ -71,11 +72,13 @@ from hage.agent_api import (
     conversation_on_disk,
     dead_hooks,
     default_home,
+    first_json_record,
     flag_value,
     folder,
     format_marker,
     levels,
     needs,
+    newest_file,
     not_found,
     read_only,
     spawn,
@@ -242,19 +245,6 @@ HERDR_JOIN = Feature(
     (needs("herdr"), needs(HERDR_INTEGRATION)),
 )
 PROCESS_FILES = "cursor-process-files"
-
-
-def _newest(paths: list[str]) -> str | None:
-    return max(paths, key=cursor_store.mtime, default=None)
-
-
-def _first_record(path: str) -> dict[str, Any]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            record = json.loads(fh.readline())
-    except OSError, ValueError:
-        return {}
-    return record if isinstance(record, dict) else {}
 
 
 LIVE = Feature(
@@ -1135,7 +1125,7 @@ class CursorAdapter(AgentAdapter):
             Check(
                 "cursor-format",
                 "file",
-                Fix("nothing to do: hage reads on, and a newer hage may know this format"),
+                FORMAT_FIX,
                 self._format_found,
             ),
             Check("cursor-acp", "binary", unused, self._acp_found),
@@ -1238,12 +1228,8 @@ class CursorAdapter(AgentAdapter):
         """The newest CLI store and the newest ACP store must pass the guard, else every chat
         reads as its transcript. A user_version or a meta.json schemaVersion other than the
         tested one is a warning; the store is read all the same."""
-        cli = _newest(
-            glob.glob(os.path.join(glob.escape(self.chats), "*", "*", cursor_store.STORE))
-        )
-        acp = _newest(
-            glob.glob(os.path.join(glob.escape(self.acp_sessions), "*", cursor_store.STORE))
-        )
+        cli = newest_file([os.path.join(glob.escape(self.chats), "*", "*", cursor_store.STORE)])
+        acp = newest_file([os.path.join(glob.escape(self.acp_sessions), "*", cursor_store.STORE)])
         found = [
             f
             for f in (
@@ -1304,14 +1290,12 @@ class CursorAdapter(AgentAdapter):
     def _format_found(self, _: Any) -> Found:
         """The first record of the newest transcript, which is the fallback read of a chat."""
         looked_for = "the first record of the newest transcript"
-        newest = _newest(
-            glob.glob(
-                os.path.join(glob.escape(self.projects), "*", "agent-transcripts", "*", "*.jsonl")
-            )
+        newest = newest_file(
+            [os.path.join(glob.escape(self.projects), "*", "agent-transcripts", "*", "*.jsonl")]
         )
         if newest is None:
             return Found("ok", looked_for, "no file yet")
-        record = _first_record(newest)
+        record = first_json_record(newest) or {}
         ok, keys = first_shape(record)
         return format_marker(
             f"{looked_for} in {newest}", keys if record else None, TESTED_SHAPE, ok

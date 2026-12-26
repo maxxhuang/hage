@@ -24,7 +24,9 @@ from hage.agent_api import (
     call_text,
     compaction_update,
     effect_of,
+    first_json_record,
     format_marker,
+    newest_file,
     part,
     raw_output_of,
     said_update,
@@ -282,16 +284,11 @@ def first_record_format(home: str) -> Found:
     """The newest transcript's first record against TRANSCRIPT_KEYS. Doctor only: a miss
     warns and the reader reads on."""
     looked_for = "keys of the newest transcript's first record"
-    pattern = os.path.join(glob.escape(os.path.expanduser(home)), *AGY_LAYOUT)
-    try:
-        newest = max(glob.iglob(pattern), key=os.path.getmtime, default=None)
-        if newest is None:
-            return Found("ok", looked_for, "no file yet")
-        with open(newest, encoding="utf-8", errors="replace") as fh:
-            first = json.loads(fh.readline() or "null")
-    except (OSError, ValueError) as exc:
-        return Found("unknown", looked_for, "unreadable", reason=str(exc))
-    if not isinstance(first, dict):
+    newest = newest_file([os.path.join(glob.escape(os.path.expanduser(home)), *AGY_LAYOUT)])
+    if newest is None:
+        return Found("ok", looked_for, "no file yet")
+    first = first_json_record(newest)
+    if first is None:
         return format_marker(looked_for, None, ", ".join(TRANSCRIPT_KEYS), False)
     missing = [key for key in TRANSCRIPT_KEYS if key not in first]
     found = "no " + ", ".join(missing) if missing else ", ".join(TRANSCRIPT_KEYS)

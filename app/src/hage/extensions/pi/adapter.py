@@ -42,6 +42,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_FIX,
     FORMAT_LOSS,
     HAGE_QUESTION_TOOL,
     LIVE_DELIVERY_LOSS,
@@ -558,7 +559,7 @@ class PiAdapter(AgentAdapter):
                 Check(
                     "pi-format-session",
                     "file",
-                    Fix("nothing to do if you do not use pi"),
+                    FORMAT_FIX,
                     lambda paths: pi_format.session_version(os.path.expanduser(SESSIONS_ROOT)),
                 ),
             ),

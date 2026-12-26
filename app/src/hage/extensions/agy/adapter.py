@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from hage.agent_api import (
+    FORMAT_FIX,
     FORMAT_LOSS,
     STANDING_LOSS,
     AgentAdapter,
@@ -481,7 +482,7 @@ class AgyAdapter(AgentAdapter):
                 Check(
                     "agy-transcript-format",
                     "file",
-                    unused,
+                    FORMAT_FIX,
                     lambda paths: first_record_format(self._home),
                 ),
                 folder("agy-sessions", self.files.root, unused),

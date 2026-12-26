@@ -40,6 +40,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_FIX,
     FORMAT_LOSS,
     HAGE_QUESTION_TOOL,
     LIVE_DELIVERY_LOSS,
@@ -646,13 +647,13 @@ class OmpAdapter(AgentAdapter):
                 Check(
                     "omp-format-session",
                     "file",
-                    Fix("nothing to do if you do not use omp"),
+                    FORMAT_FIX,
                     lambda paths: omp_format.session_version(os.path.expanduser(SESSIONS_ROOT)),
                 ),
                 Check(
                     "omp-daemon-record",
                     "file",
-                    Fix("nothing to do if you do not use omp"),
+                    FORMAT_FIX,
                     lambda paths: omp_format.daemon_state(os.path.expanduser(DAEMONS_ROOT)),
                 ),
             ),

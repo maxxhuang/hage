@@ -3,11 +3,10 @@ against the range measured for the writer that the record's `entrypoint` names."
 
 from __future__ import annotations
 
-import contextlib
 import glob
 import os
 
-from hage.agent_api import Check, Fix, Found, Paths, format_marker, version_in
+from hage.agent_api import FORMAT_FIX, Check, Found, Paths, format_marker, newest_file, version_in
 
 from .transcripts import claude_format_marker
 
@@ -23,13 +22,12 @@ TESTED = f"cli and sdk-cli {CLI[0]} to {CLI[1]}, sdk-ts {SDK_TS[0]} to {SDK_TS[1
 
 
 def doctor_check(root: str) -> Check:
-    fix = Fix("hage reads on; a claude version outside its tested range only warns")
-    return Check(CHECK, "file", fix, _probe(root))
+    return Check(CHECK, "file", FORMAT_FIX, _probe(root))
 
 
 def _probe(root: str):
     def probe(_: Paths) -> Found:
-        newest = _newest(root)
+        newest = newest_file([os.path.join(glob.escape(os.path.expanduser(root)), "*", "*.jsonl")])
         if newest is None:
             return Found("ok", LOOKED_FOR, "no file yet")
         try:
@@ -42,12 +40,3 @@ def _probe(root: str):
         return format_marker(LOOKED_FOR, found, TESTED, matches)
 
     return probe
-
-
-def _newest(root: str) -> str | None:
-    """The newest transcript one level under the projects folder: `<slug>/<id>.jsonl`."""
-    stamped: list[tuple[float, str]] = []
-    for path in glob.glob(os.path.join(glob.escape(os.path.expanduser(root)), "*", "*.jsonl")):
-        with contextlib.suppress(OSError):
-            stamped.append((os.path.getmtime(path), path))
-    return max(stamped)[1] if stamped else None

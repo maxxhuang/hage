@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from hage.agent_api import (
+    FORMAT_FIX,
     FORMAT_LOSS,
     STANDING_LOSS,
     AgentAdapter,
@@ -519,7 +520,7 @@ class CodexAdapter(AgentAdapter):
             Check(
                 "codex-format",
                 "file",
-                Fix("nothing to do: hage reads on, and a newer hage may know this format"),
+                FORMAT_FIX,
                 lambda paths: codex_doctor.rollout_found(self._home),
             ),
             Check(

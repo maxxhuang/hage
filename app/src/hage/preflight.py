@@ -8,6 +8,8 @@ anything; it prints the command.
 
 from __future__ import annotations
 
+import contextlib
+import glob
 import json
 import os
 import plistlib
@@ -362,6 +364,32 @@ def format_marker(looked_for: str, found: str | None, tested: str, matches: bool
     if found is not None and matches:
         return Found("ok", looked_for, shown, reason=f"tested {tested}")
     return Found("unknown", looked_for, shown, reason=f"found {shown}, tested {tested}")
+
+
+FORMAT_FIX = Fix(
+    "nothing to do: hage reads on; report it at https://github.com/maxxhuang/hage/issues"
+)
+
+
+def newest_file(patterns: Iterable[str]) -> str | None:
+    """The file with the latest mtime among the glob matches of `patterns`, else None."""
+    stamped: list[tuple[float, str]] = []
+    for pattern in patterns:
+        for path in glob.glob(os.path.expanduser(pattern)):
+            with contextlib.suppress(OSError):
+                stamped.append((os.path.getmtime(path), path))
+    return max(stamped)[1] if stamped else None
+
+
+def first_json_record(path: str) -> dict[str, Any] | None:
+    """The first non-empty line of a JSONL file, when it is a JSON object; else None."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            line = next((x for x in fh if x.strip()), "")
+        record = json.loads(line) if line else None
+    except OSError, ValueError:
+        return None
+    return record if isinstance(record, dict) else None
 
 
 def version_in(found: str | None, lowest: str, newest: str) -> bool:

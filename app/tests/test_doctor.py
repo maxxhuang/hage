@@ -1169,3 +1169,43 @@ def test_format_marker_warns_on_a_mismatch_or_no_marker_and_is_ok_on_the_tested_
     assert version_in("2.1.311", "2.1.293", "2.1.311")
     assert not version_in("2.2.0", "2.1.293", "2.1.311")
     assert not version_in(None, "2.1.293", "2.1.311")
+
+
+def test_newest_file_is_the_glob_match_with_the_latest_mtime(tmp_path):
+    from hage.agent_api import newest_file
+
+    older = tmp_path / "rollout-z.jsonl"
+    newer = tmp_path / "rollout-a.jsonl"
+    older.write_text("x")
+    newer.write_text("x")
+    os.utime(older, (1000, 1000))
+    os.utime(newer, (2000, 2000))
+    assert newest_file([str(tmp_path / "rollout-*.jsonl")]) == str(newer)
+    assert newest_file([str(tmp_path / "none-*.jsonl")]) is None
+
+
+def test_newest_file_expands_the_home_and_reads_every_pattern(tmp_path, monkeypatch):
+    from hage.agent_api import newest_file
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    nested = tmp_path / "sessions" / "a.jsonl"
+    nested.parent.mkdir()
+    nested.write_text("x")
+    logged = tmp_path / "b.log"
+    logged.write_text("x")
+    os.utime(nested, (1000, 1000))
+    os.utime(logged, (2000, 2000))
+    assert newest_file(["~/sessions/*.jsonl", str(tmp_path / "*.log")]) == str(logged)
+
+
+def test_first_json_record_is_the_first_non_empty_line_when_it_is_an_object(tmp_path):
+    from hage.agent_api import first_json_record
+
+    path = tmp_path / "t.jsonl"
+    path.write_text('\n{"type": "session"}\n{"x": 1}\n')
+    assert first_json_record(str(path)) == {"type": "session"}
+    path.write_text("[1, 2]\n")
+    assert first_json_record(str(path)) is None
+    path.write_text("not json\n")
+    assert first_json_record(str(path)) is None
+    assert first_json_record(str(tmp_path / "missing.jsonl")) is None

@@ -10,7 +10,7 @@ import glob
 import json
 import os
 
-from hage.agent_api import Found, format_marker, head_records
+from hage.agent_api import Found, format_marker, newest_file, session_header_version
 
 # CURRENT_SESSION_VERSION of the `type: session` header.
 SESSION_VERSION = "3"
@@ -36,14 +36,7 @@ def session_version(root: str) -> Found:
         )
         if newest is None:
             return Found("ok", looked_for, "no file yet")
-        version = next(
-            (
-                _text(r.get("version"))
-                for r in head_records(newest, limit=8)
-                if r.get("type") == "session"
-            ),
-            None,
-        )
+        version = session_header_version(newest)
     except OSError as exc:
         return Found("unknown", looked_for, "unreadable", reason=str(exc))
     return format_marker(looked_for, version, SESSION_VERSION, version == SESSION_VERSION)
@@ -53,12 +46,13 @@ def daemon_state(root: str) -> Found:
     """`daemon.state` of the newest daemon record. A state outside omp's seven is still a job row."""
     looked_for = "daemon.state of the newest daemon record"
     escaped = glob.escape(root)
-    metas = [
-        *glob.iglob(os.path.join(escaped, "*", "daemons", "*", "meta.json")),
-        *glob.iglob(os.path.join(escaped, "global", "*", "daemons", "*", "meta.json")),
-    ]
     try:
-        newest = max(metas, key=os.path.getmtime, default=None)
+        newest = newest_file(
+            [
+                os.path.join(escaped, "*", "daemons", "*", "meta.json"),
+                os.path.join(escaped, "global", "*", "daemons", "*", "meta.json"),
+            ]
+        )
         if newest is None:
             return Found("ok", looked_for, "no file yet")
         with open(newest, encoding="utf-8") as fh:
@@ -67,7 +61,3 @@ def daemon_state(root: str) -> Found:
         return Found("unknown", looked_for, "unreadable", reason=str(exc))
     shown = "no state" if state is None else str(state)
     return format_marker(looked_for, shown, ", ".join(DAEMON_STATES), state in DAEMON_STATES)
-
-
-def _text(value: object) -> str | None:
-    return None if value is None else str(value)

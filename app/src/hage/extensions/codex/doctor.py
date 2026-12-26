@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from hage.agent_api import PROBE_TIMEOUT, Found, format_marker
+from hage.agent_api import PROBE_TIMEOUT, Found, first_json_record, format_marker, newest_file
 
 from . import hook as codex_hook
 from .session import pages
@@ -28,13 +28,12 @@ INDEX_TESTED = "id, thread_name, updated_at"
 
 
 def rollout_found(home: str) -> Found:
-    newest = max(
-        glob.glob(os.path.join(glob.escape(home), "sessions", "*", "*", "*", "rollout-*.jsonl")),
-        default=None,
+    newest = newest_file(
+        [os.path.join(glob.escape(home), "sessions", "*", "*", "*", "rollout-*.jsonl")]
     )
     if newest is None:
         return Found("ok", os.path.join(home, "sessions"), "no file yet")
-    meta = _first_record(newest)
+    meta = first_json_record(newest) or {}
     payload = meta.get("payload") if meta.get("type") == "session_meta" else None
     payload = payload if isinstance(payload, dict) else {}
     mode = payload.get("history_mode")
@@ -117,15 +116,6 @@ def _codex_trust(command: list[str]) -> tuple[dict[str, str] | None, str]:
         for hook in entry.get("hooks") or []
         if isinstance(hook, dict) and isinstance(hook.get("key"), str)
     }, ""
-
-
-def _first_record(path: str) -> dict[str, Any]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            record = json.loads(fh.readline())
-    except OSError, ValueError:
-        return {}
-    return record if isinstance(record, dict) else {}
 
 
 def _last_entry(path: str) -> Any:

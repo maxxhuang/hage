@@ -29,6 +29,13 @@ from .transcripts import (
 )
 
 
+def session_header_version(path: str) -> str | None:
+    """The `version` of the `type: session` header, among the first records of a session file."""
+    header = next((r for r in head_records(path) if r.get("type") == "session"), None)
+    version = header.get("version") if header else None
+    return None if version is None else str(version)
+
+
 def omp_identity(path: str) -> tuple[str | None, str | None]:
     """`omp` writes its real `cwd` in the head, which is the only reliable source: the
     slug is scope-relative and lossy."""
