@@ -112,8 +112,7 @@ async def test_doctor_shows_extensions_that_are_not_simply_ok(
     assert "FAIL  core-bit" in capsys.readouterr().out
 
 
-async def test_doctor_asks_a_running_daemon_for_handler_counts(paths, adapter, capsys, monkeypatch):
-    monkeypatch.setattr(extension_host, "EVENT_TIMEOUT", 0.2)
+async def test_doctor_asks_a_running_daemon_for_handler_counts(paths, adapter, capsys):
     write_ext(
         paths.home / "extensions",
         "flaky",
