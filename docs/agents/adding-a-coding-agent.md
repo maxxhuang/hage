@@ -164,10 +164,17 @@ point and record it here):
 - `_gist` in `inference.py`: the key list of the argument a summary shows for each tool call
   (step 3). It belongs to the model provider ([D7](https://github.com/maxxhuang/hage/issues/312)).
 - `_HARNESS` in `extensions/prose/daemon.py`: the tags of harness text (step 3).
-- `AGENT_ENVS` in `launch_agent.py`: the variable of each agent binary override (`HAGE_CODEX`,
-  `HAGE_CURSOR`, and so on). A launchd job does not inherit the shell, so the install carries
-  only these. Add the variable of your agent's binary check (its `Fix(..., override=...)`, step 2).
+- `AGENT_BINARIES` and `AGENT_HOMES` in `launch_agent.py`. A launchd job does not inherit the
+  shell, so the install carries only the variables of these two lists (`AGENT_ENVS`).
+  `AGENT_BINARIES` holds the variable of each agent binary override (`HAGE_CODEX`, `HAGE_CURSOR`,
+  and so on). Add the variable of your agent's binary check (its `Fix(..., override=...)`, step 2).
   **Guarded by `binary_env_problems`**, which reads each binary check's override from the adapter.
+  `AGENT_HOMES` holds each variable that moves an agent's home, config or sessions folder
+  (`CODEX_HOME`, `CURSOR_DATA_DIR`, `XDG_DATA_HOME`, and so on). Add your agent's variable when
+  hage reads the same folder as the agent with it (one exception: `CLAUDE_CONFIG_DIR`, carried for
+  the summary `claude` of `inference.py`). Do not add one that only the agent follows
+  (`PI_CODING_AGENT_DIR`, `CODEX_SQLITE_HOME`): a launchd daemon would then give it to the agent
+  while hage reads the default folder. No guard: each adapter reads its variable inline.
 - A helper missing from `hage.agent_api` (above).
 - The omp/pi agent extension (`adapters/hage_extension.ts`, `adapters/extension_hook.py`) and their
   shared format (`adapters/pi_family.py`), when a new agent of that family needs a change there.
@@ -1766,7 +1773,8 @@ pid from the session's `_proc`; an adapter that does not keep its process there 
 Where the agent reads the user's own hooks and config from a home folder that a variable can move
 (codex: `CODEX_HOME`), run its tests in a scratch home with only the login (fixture
 `codex_home`): a hage hook there would ask the live daemon, and the user's sessions folder stays
-unwritten. Where hage runs the agent in folders of its own, sign in there under the test home,
+unwritten. When hage reads that variable, add it to `AGENT_HOMES` (see "Outside the folder").
+Where hage runs the agent in folders of its own, sign in there under the test home,
 never with a copied secret (opencode: fixture `opencode_home`, `opencode auth login claude-agent
 --method claude-login --standalone`). Where the agent takes its setting sources per session, leave the user's out (claude:
 `ClaudeAdapter(setting_sources=("project", "local"))`, sent as

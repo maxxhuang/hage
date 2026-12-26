@@ -15,7 +15,7 @@ from hage import discovery, launch_agent
 from hage.cli import _main
 from hage.client import AUTOSTART_ENV, RemoteError, ping
 from hage.extensions.claude.adapter import ClaudeAdapter
-from hage.paths import is_default_home
+from hage.paths import default_home, is_default_home
 
 LABEL = "com.hage.daemon"
 
@@ -31,6 +31,12 @@ def stops(monkeypatch):
 
     monkeypatch.setattr(discovery, "stop_process", stop)
     return recorded
+
+
+@pytest.fixture(autouse=True)
+def no_agent_envs(monkeypatch):
+    for name in launch_agent.AGENT_ENVS:
+        monkeypatch.delenv(name, raising=False)
 
 
 def running(paths, adapter):
@@ -176,6 +182,45 @@ async def test_the_cli_install_carries_the_callers_agent_binaries(
         "PATH": os.environ["PATH"],
         "HAGE_CODEX": "/opt/codex/bin/codex",
     }
+
+
+async def test_the_cli_install_carries_the_agent_home_folders_of_the_shell_and_nothing_else(
+    paths, adapter, fake_launch_agent, stops, shell_agent_homes, capsys
+):
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
+    assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"] == {
+        "PATH": os.environ["PATH"],
+        **shell_agent_homes,
+    }
+
+
+async def test_the_cli_install_leaves_out_a_home_folder_inside_the_hage_home(
+    paths, adapter, fake_launch_agent, stops, monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(default_home() / "sessions" / "x"))
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
+    assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"] == {
+        "PATH": os.environ["PATH"],
+        "CODEX_HOME": str(tmp_path / "codex"),
+    }
+
+
+async def test_a_plist_without_the_shell_home_folders_is_replaced_only_with_force(
+    paths, adapter, fake_launch_agent, stops, monkeypatch, capsys
+):
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
+        monkeypatch.setenv("CODEX_HOME", "/opt/codex-home")
+        with pytest.raises(RemoteError, match="daemon install --force") as refused:
+            await _main(["--home", str(paths.home), "daemon", "install"])
+        assert "EnvironmentVariables.CODEX_HOME" in str(refused.value)
+        assert await _main(["--home", str(paths.home), "daemon", "install", "--force"]) == 0
+    assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"]["CODEX_HOME"] == (
+        "/opt/codex-home"
+    )
 
 
 async def test_install_stops_the_hand_started_daemon_then_loads_the_plist(

@@ -93,6 +93,17 @@ async def test_install_carries_the_agent_binaries_of_the_shell_that_ran_it(
     }
 
 
+async def test_install_carries_the_agent_home_folders_of_the_shell_and_nothing_else(
+    paths, adapter, fake_launch_agent, stops, served, shell_agent_homes
+):
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "web", "install"]) == 0
+    assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"] == {
+        "PATH": os.environ["PATH"],
+        **shell_agent_homes,
+    }
+
+
 async def test_install_loads_the_web_job_after_it_unloads_the_old_one(
     paths, adapter, fake_launch_agent, stops, served
 ):

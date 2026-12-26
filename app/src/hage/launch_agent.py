@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .paths import is_default_home
+from .paths import default_home, is_default_home
 
 LABEL = "com.hage.daemon"
 WEB_LABEL = "com.hage.web"
@@ -30,9 +30,8 @@ START_WAIT = 15.0
 # launchd lists a stopping job until its process exits; it kills the process after its default
 # ExitTimeOut of 20 s.
 UNLOAD_WAIT = 25.0
-# The agent binaries that a daemon reads when it starts. A launchd job does not inherit the shell's
-# environment, so the install carries these. Test seams that point writes elsewhere never persist.
-AGENT_ENVS = (
+# The agent binary overrides that a daemon reads when it starts.
+AGENT_BINARIES = (
     "HAGE_AGY",
     "HAGE_CLAUDE_ACP",
     "HAGE_CODEX",
@@ -42,6 +41,21 @@ AGENT_ENVS = (
     "HAGE_PI",
     "HAGE_PI_ACP",
 )
+# The variables that move an agent's home, config or sessions folder. One that only the agent
+# follows (PI_CODING_AGENT_DIR) stays out: hage would read another folder than the agent writes.
+# CLAUDE_CONFIG_DIR is the exception: only the summary `claude` of inference.py reads it.
+AGENT_HOMES = (
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "CURSOR_CONFIG_DIR",
+    "CURSOR_DATA_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "OPENCODE_DB",
+)
+# A launchd job does not inherit the shell's environment, so the install carries these. Test seams
+# that point writes elsewhere never persist.
+AGENT_ENVS = AGENT_BINARIES + AGENT_HOMES
 
 
 def supported() -> bool:
@@ -64,7 +78,16 @@ def plist_path(label: str = LABEL) -> Path:
 
 
 def agent_env(source: Mapping[str, str]) -> dict[str, str]:
-    return {name: source[name] for name in AGENT_ENVS if source.get(name)}
+    return {
+        name: source[name]
+        for name in AGENT_ENVS
+        if source.get(name) and not (name in AGENT_HOMES and _in_hage_home(source[name]))
+    }
+
+
+def _in_hage_home(value: str) -> bool:
+    """hage points the XDG folders of its Toad and resume children into its own home."""
+    return Path(value).expanduser().resolve().is_relative_to(default_home().resolve())
 
 
 @dataclass(frozen=True)

@@ -896,6 +896,30 @@ def fake_launch_agent(tmp_path_factory, monkeypatch):
     )
 
 
+@pytest.fixture
+def shell_agent_homes(tmp_path, monkeypatch):
+    """A shell that moves each agent home folder hage reads, and also sets variables that a
+    LaunchAgent must not carry. Returns the home variables that an install carries."""
+    homes = {
+        "CODEX_HOME": str(tmp_path / "codex"),
+        "CLAUDE_CONFIG_DIR": str(tmp_path / "claude"),
+        "CURSOR_CONFIG_DIR": str(tmp_path / "cursor-config"),
+        "CURSOR_DATA_DIR": str(tmp_path / "cursor-data"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+        "OPENCODE_DB": str(tmp_path / "opencode.db"),
+    }
+    not_carried = {
+        "OPENAI_API_KEY": "sk-not-a-key",
+        "PI_CODING_AGENT_DIR": str(tmp_path / "pi"),
+        "CODEX_SQLITE_HOME": str(tmp_path / "codex-sqlite"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+    }
+    for name, value in {**homes, **not_carried}.items():
+        monkeypatch.setenv(name, value)
+    return homes
+
+
 # `hage daemon` and `hage web` under a systemd user unit call `systemctl --user`. The CI runner is
 # a systemd job and a Mac has no systemctl, so every test runs a fake that records each call.
 @pytest.fixture(autouse=True)

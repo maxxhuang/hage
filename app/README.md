@@ -542,14 +542,23 @@ On macOS, `hage daemon install` writes a LaunchAgent for the daemon and loads it
 `~/Library/LaunchAgents/com.hage.daemon.plist` (`HAGE_LAUNCH_AGENTS_DIR` names another folder). The
 job runs `python -m hage daemon`, so the daemon starts at login and comes back after a crash. The
 plist holds the `PATH` of the shell that ran the install, and the paths of the agent binaries that
-shell sets: `HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_OPENCODE`, `HAGE_PI_ACP` and `HAGE_PI`. A
-launchd job does not inherit the shell's environment, so the daemon would not see them otherwise.
-No other `HAGE_*` variable is written: set it in the plist yourself if you need it.
+shell sets: `HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_OPENCODE`, `HAGE_PI_ACP` and `HAGE_PI`.
+It also holds the agent home folders that the shell sets: `CODEX_HOME`, `CLAUDE_CONFIG_DIR`,
+`CURSOR_CONFIG_DIR`, `CURSOR_DATA_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `OPENCODE_DB`. A
+folder inside `~/.hage` is left out: hage sets such folders for the agents it runs, so an install
+from one of those shells does not persist them. A launchd job does not inherit the shell's
+environment, so without them the daemon would read the agents' default folders, not the shell's,
+and its codex would use another login and config. No
+other variable is written (no other `HAGE_*` variable, no API key): set it in the plist yourself if
+you need it.
 
 If the plist file already exists with another body, the install writes nothing and names the keys
 that differ. `hage daemon install --force` replaces it and keeps the old file as
 `com.hage.daemon.plist.bak`. Or run `hage daemon uninstall` first, then the install. An install from
-a shell with the same `PATH` and agent paths writes the same plist again with no change.
+a shell with the same `PATH`, agent paths and agent home folders writes the same plist again with
+no change. A plist that an earlier hage wrote has no agent home folders. If the shell sets one, the
+install refuses and names it (for example `EnvironmentVariables.CODEX_HOME`): run
+`hage daemon install --force` to write the plist again.
 `hage daemon uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 
 The install serves the default home (`~/.hage`) only, and so does `hage daemon uninstall`: for
@@ -560,8 +569,9 @@ agent session cannot run it.
 On macOS, `hage web install` does the same for `hage web`: it writes
 `~/Library/LaunchAgents/com.hage.web.plist` and loads it, so `hage web` starts at login and comes
 back after a crash. The job runs `python -m hage web --port <port>` (8765 unless `--port` says
-otherwise). The plist holds the `PATH` and the agent paths of the shell that ran the install, as the
-daemon's does. Its stdout and stderr go to `$HAGE_HOME/web.stderr`. The job sets `ProcessType` to
+otherwise). The plist holds the `PATH`, the agent paths and the agent home folders of the shell
+that ran the install, as the daemon's does (`hage web install --force` writes a plist from an
+earlier hage again). Its stdout and stderr go to `$HAGE_HOME/web.stderr`. The job sets `ProcessType` to
 `Interactive` (see below).
 
 `hage web install` follows the rules of `hage daemon install`: an existing plist with another body
@@ -571,7 +581,9 @@ serves the default home only, and an agent session cannot run it. It unloads the
 answers. `hage web uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 For another home, `hage web uninstall` refuses and changes nothing, and the `hage doctor` check of
 the web LaunchAgent is not applicable.
-Linux has no `hage web install`; keep `hage web` up there with a systemd user unit.
+Linux has no `hage web install`; keep `hage web` up there with a systemd user unit. A systemd
+unit does not inherit the shell either: give it the same agent paths and home folders as
+`Environment=` lines.
 
 For a daemon plist that you write yourself, write one in `~/Library/LaunchAgents/`, with
 `ProgramArguments` such as `<path>/hage daemon`. The keys that matter:
@@ -579,8 +591,8 @@ For a daemon plist that you write yourself, write one in `~/Library/LaunchAgents
 - `EnvironmentVariables` → `PATH`: launchd gives a short `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`).
   Put the folders of the agent binaries, `node` and `claude` on it, or set the `HAGE_*` paths of
   the agents (`HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_OPENCODE`, `HAGE_PI_ACP`, `HAGE_PI`;
-  see "Configuration"). Set `HAGE_HOME` only for a home other than `~/.hage`. Then run
-  `hage doctor` with the same environment.
+  see "Configuration"). Set the agent home folders above that your shell sets. Set `HAGE_HOME`
+  only for a home other than `~/.hage`. Then run `hage doctor` with the same environment.
 - `ProcessType` → `Interactive`, for `hage web` only (`hage web install` writes it): the job and
   its children (the Toad apps and the acp-proxies that it starts) get the interactive CPU class. Without it they run at the default
   class and lose CPU to other work on a loaded machine (a busy loop got 1.00 core as an `Interactive`
