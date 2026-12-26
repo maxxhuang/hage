@@ -287,6 +287,28 @@ async def test_a_parent_mid_turn_is_forked_as_busy(
     await prompt
 
 
+async def test_a_refused_fork_leaves_no_session_so_its_name_is_free(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter
+):
+    import asyncio
+
+    parent = await call(paths, "session.new", {"agent": "fake", "cwd": "/work/repo"})
+    await on_disk(paths, adapter, parent["agentSessionId"])
+    turn = adapter.created[0].hold_turn()
+    prompt = asyncio.ensure_future(
+        call(paths, "session.prompt", {"sessionId": parent["sessionId"], "text": "go"})
+    )
+    await asyncio.sleep(0.05)
+    adapter.refuses_busy = True
+    with pytest.raises(RemoteError, match="busy"):
+        await call(paths, "session.new", {"parent": parent["sessionId"], "name": "try-fork"})
+    adapter.refuses_busy = False
+    forked = await call(paths, "session.new", {"parent": parent["sessionId"], "name": "try-fork"})
+    assert forked["name"] == "try-fork"
+    turn.set_result("end_turn")
+    await prompt
+
+
 async def test_a_spawn_keeps_the_description_as_written(daemon: Daemon, paths: Paths):
     created = await call(
         paths, "session.new", {"agent": "fake", "cwd": "/w", "description": "  Try the  other fix "}

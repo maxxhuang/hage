@@ -2252,7 +2252,7 @@ async def _hook(client: Client, args: Any) -> None:
         return
     if args.hook_command == "install":
         result = await client.call("hook.install", {"agent": args.agent})
-        written = result["written"]
+        written = result.get("written")
         if written is not None:
             print(f"installed: {result['shim']} {_WRITTEN[InstallWrite(written)]}")
         else:

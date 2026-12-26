@@ -2094,10 +2094,13 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   `hage.asks.answer(askId, answers, rule=ruleId)` (level 42: answers a **Question** ask for the
   human; `{answered, refused, reason, askId}`; see "Only the human answers an ask"),
   `hage.transcripts.tail(id)` / `.read(id, cursor)`
-  (`updates`, an opaque `cursor`, the `offset` the read ended at, `reset`, `truncated`),
+  (`updates`, an opaque `cursor`, the `offset` the read ended at, `reset`, `truncated`; from an
+  `async def` handler only a read path already found answers, and a session not found yet raises,
+  so try again),
   `hage.transcripts.records(id)` (the whole file in the agent's own format: `agent` and
   `records`, each `{record, said}`, where `said` is who wrote a person's words in it, as the
-  `provenance` of a `user_message_chunk`, else `null`),
+  `provenance` of a `user_message_chunk`, else `null`; from an `async def` handler it raises for a
+  session not found yet, as `tail` does),
   `hage.transcripts.disk(agent, agentSessionId, cursor=None, budget=)` (level 94: the messages of
   a session in the last inventory, read without adopting it: `messages` in the feed's shape with
   no turn number, `path`, `cwd`, `cursor`, `reset` and `truncated`; read on from `cursor` while

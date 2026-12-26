@@ -629,7 +629,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   112 KB terminal file held the GIL for 41 s (#1025). Add a test that the call never runs on the
   daemon loop's thread, as `test_the_version_check_never_runs_on_the_daemon_loop` does. hage
   web's loop, the Toad app and `hage acp-proxy` follow the same rule: the open trace (#742)
-  writes from a thread (`test_hage_web_writes_the_trace_off_its_event_loop`).
+  writes from a thread (`test_hage_web_writes_the_trace_off_its_event_loop`). On the loop
+  `Daemon._read_path` returns only a held path: a miss returns None and a look runs in a task
+  off the loop (#1170). Call it through `asyncio.to_thread` where the answer must be definite.
 - **Enforced by**: `app/tests/test_version_check.py`, `app/tests/test_session_changed_hints.py`, `app/tests/test_artifact_viewer.py`, `app/tests/test_cursor_adapter.py`, `app/tests/test_opencode_session.py`, `app/tests/test_opencode_daemon.py`, `app/tests/test_read_path_off_loop.py`, `app/tests/test_concern_lint.py`, `scripts/concern_lint.py`; partly manual
 - **Paths**: `app/src/hage/daemon.py`, `app/src/hage/web/__init__.py`, `app/src/hage/extensions/*/daemon.py`, `app/src/hage/extensions/*/jobs.py`, `app/src/hage/version_check.py`, `app/src/hage/update_check.py`
 
@@ -687,7 +689,9 @@ do). Some concerns have their own checklist or map; the action then points to it
 - **Trigger**: the change reads a session's conversation, or stores or counts a position in its
   file. A store-only chat (a Cursor chat hage created) has no transcript path, only a store.
 - **Action**: a conversation is read through the read path (`Daemon._read_path`: the transcript,
-  else the agent's store), never `row.transcript_path`. An RPC read whose adapter raises
+  else the agent's store), never `row.transcript_path`. On the loop it returns only a held path
+  (a miss returns None, and a look runs in a task off the loop); call it through
+  `asyncio.to_thread` where the answer must be definite. An RPC read whose adapter raises
   `FileNotFoundError` for that path is refused as unavailable (`_transcript_must_exist`, #844);
   the adapter decides whether it needs the file. A position is bytes only where the adapter
   has no `journal_position`; check it before you count bytes, and a size that is no position is an
