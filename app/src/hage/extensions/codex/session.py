@@ -194,9 +194,11 @@ class CodexSession(SpawnedProcess):
                 "turn/steer",
                 {"threadId": self._id, "expectedTurnId": turn.id, "input": _input(text)},
             )
-        except OperationUnavailable:
-            # codex names no active turn: it ended, and the next prompt starts one.
-            return "refused" if self._ending or self._dead else "idle"
+        except OperationUnavailable as exc:
+            # codex's "no active turn to steer" (-32600) means the turn ended; other refusals keep it.
+            if self._ending or self._dead or "no active turn" not in str(exc):
+                return "refused"
+            return "idle"
         return "injected"
 
     async def cancel(self) -> list[str]:
