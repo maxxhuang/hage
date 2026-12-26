@@ -882,6 +882,41 @@ async def test_doctor_prints_the_install_label_on_the_ok_line(bin_dir, home, mon
     )
 
 
+def _ok_feature_lines(show_found: bool, home: Path) -> list[str]:
+    from hage.agent_api import Fix, Found, needs
+    from hage.cli import _feature_lines
+
+    check = preflight.Check(
+        "probe-check",
+        "file",
+        Fix("nothing to fix"),
+        lambda _: Found("ok", "a probed thing", "v1", reason="tested v1"),
+    )
+    feature = preflight.Feature(
+        "probe-feature",
+        "Probe feature",
+        "optional",
+        "core",
+        "the probe",
+        (needs("probe-check"),),
+        show_found=show_found,
+    )
+    diagnosed = preflight.diagnose_feature(Paths(home), [check], feature)
+    return _feature_lines(diagnosed, 20)
+
+
+def test_an_ok_check_of_a_show_found_feature_prints_its_found_and_reason(home):
+    lines = _ok_feature_lines(True, home)
+    assert any(
+        "probe-check: ok (tested v1); looked for a probed thing, found v1" in line for line in lines
+    )
+
+
+def test_an_ok_check_of_a_feature_without_show_found_prints_nothing_of_what_it_found(home):
+    lines = _ok_feature_lines(False, home)
+    assert not any("probe-check" in line for line in lines)
+
+
 def test_an_unmanaged_copy_is_fixed_by_the_install_sh_one_liner(bin_dir, home, monkeypatch):
     unmanaged = InstallChannel("unmanaged", "0.1.0")
     monkeypatch.setattr(preflight.install, "install_channel", lambda: unmanaged)

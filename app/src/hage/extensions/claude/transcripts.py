@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterator
 from typing import Any
 
@@ -68,6 +69,17 @@ def claude_branch(path: str | None, agent_session_id: str | None = None) -> str 
                 return branch if branch not in ("", "HEAD") else None
     except OSError:
         return None
+    return None
+
+
+def claude_format_marker(path: str) -> tuple[str, str | None] | None:
+    """The `version` (the Claude Code release that wrote it) and the `entrypoint` (the writer)
+    of the newest record that has a version; None when no read finds one."""
+    for record in itertools.chain(newest_records(path), head_records(path, limit=24)):
+        version = record.get("version")
+        if isinstance(version, str) and version:
+            entrypoint = record.get("entrypoint")
+            return version, entrypoint if isinstance(entrypoint, str) else None
     return None
 
 
