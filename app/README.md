@@ -5402,7 +5402,8 @@ The page also acts:
   (`POST /api/conversation/trace`, token needed) at the first keystroke, 10 s after Toad takes
   input, at a failure (a view that has not taken input within 90 s fails, as a stuck open does), or when the view ends first; 2 s later hage web joins all marks into the
   record and removes the marks file. A view that takes input after its failure sends one more
-  record, `ready`, after the failed one, so the stuck time and the late ready both show (#1186). A record has `marks` (ms from the click: `click`, `fleet`, `post`,
+  record, `ready`, after the failed one: it is sent at the view's first key, the only path that
+  sends a record after a failure, so the stuck time and the late ready both show (#1186). A record has `marks` (ms from the click: `click`, `fleet`, `post`,
   `webPost`, `attach`, `spawn`, `listens`, `reply`, `replied`, `recentShown`,
   `iframe`, `iframeLoad`, `socketOpen`, `webSocket`, `appStart`, `appImports`, `firstData`,
   `appPaint`, `proxyStart`, `proxyAttach`, `marksReady`, `replayRequest`, `replayReply`,

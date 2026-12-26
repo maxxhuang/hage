@@ -1955,7 +1955,8 @@ class Daemon:
         for adapter in self.adapters.values():
             await adapter.close()
         await self.history.close()
-        for live in list(self.live.values()):
+
+        async def stop_session(live: LiveSession) -> None:
             if live.agent is not None:
                 try:
                     with contextlib.suppress(Exception):
@@ -1971,6 +1972,10 @@ class Daemon:
                             },
                         )
             live.close_watchers()
+
+        await asyncio.gather(
+            *(stop_session(live) for live in list(self.live.values())), return_exceptions=True
+        )
         if self._server is not None:
             await close_server(self._server, asyncio.get_running_loop())
             self._server = None

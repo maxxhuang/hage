@@ -280,6 +280,33 @@ def test_a_ready_after_a_failed_record_is_its_second_record_and_nothing_else_is(
     assert failed["openId"] == late["openId"] == opened.open_id
 
 
+def test_a_ready_after_a_failed_record_carries_the_marks_the_failed_one_read(tmp_path):
+    trace = OpenTrace(tmp_path, settle=0)
+    opened = trace.begin("s_1", False)
+    names = ("appStart", "appImports", "appPaint", "marksReady", "fillDone")
+    writer = Marks(tmp_path, opened.open_id, "app")
+    for name in names:
+        writer.mark(name)
+    marks_written(tmp_path / "marks" / f"{opened.open_id}.jsonl", len(names))
+    trace.finish(opened.open_id, {"post": 1.0}, outcome="failed", boot=trace.boot)
+    assert trace.marked(opened.open_id, "fillDone")
+    late = trace.finish(
+        opened.open_id, {"post": 1.0, "ready": 2.0}, outcome="ready", boot=trace.boot
+    )
+    for name in names:
+        assert name in late["marks"]
+        assert name not in late["missing"]
+
+
+def test_a_ready_after_a_failed_record_says_the_cause_of_its_open_too(tmp_path):
+    cause = {"rule": "rss", "unit": "KiB", "base": 100000, "current": 300000}
+    trace = OpenTrace(tmp_path, settle=0)
+    opened = trace.begin("s_1", False)
+    failed = trace.finish(opened.open_id, {"post": 1.0}, "recycled", "failed", trace.boot, cause)
+    late = trace.finish(opened.open_id, {"post": 1.0}, "recycled", "ready", trace.boot)
+    assert failed["recycled"] == late["recycled"] == cause
+
+
 def test_a_reattached_view_is_complete_without_the_marks_of_a_new_toad(tmp_path):
     trace = OpenTrace(tmp_path)
     opened = trace.begin("s_1", False)
