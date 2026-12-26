@@ -93,7 +93,6 @@ try {
   await mouse("mouseMoved", open.x + 60, open.y); await mouse("mouseMoved", far.x, far.y); await sleep(500);
   report.hoverL = {state: await state(review, "top-left"), card: await card()};
   await shot("hover-far", {x: closed.x - 40, y: closed.y - 40, width: 420, height: 90});
-  // Off the corner: the row closes.
   await mouse("mouseMoved", far.x, far.y + 150); await sleep(400);
   report.after = await state(review, "top-left");
   // With a mouse, hover opens the row at once and hides "+N", so the pin seat at the row's end is the pin handle:
@@ -123,7 +122,6 @@ try {
   await shot("pinned", {x: closed.x - 40, y: closed.y - 40, width: 480, height: 110});
   await key("Escape"); await sleep(600);
   report.escaped = await state(review, "top-left");
-  // Pin, then unpin with a second press on the seat.
   await openRow();
   const pin2 = await pinSeat();
   await mouse("mouseMoved", pin2.x, pin2.y); await sleep(300);
@@ -133,7 +131,6 @@ try {
   report.unpinned = (await state(review, "top-left")).cls;
   await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
   report.unpinnedAway = (await state(review, "top-left")).cls;
-  // Pin again, then press outside the corner.
   await openRow();
   const pin3 = await pinSeat();
   await mouse("mouseMoved", pin3.x, pin3.y); await sleep(300);
@@ -167,12 +164,10 @@ try {
     await mouse("mousePressed", bead.x, bead.y); await mouse("mouseReleased", bead.x, bead.y); await sleep(3000);
     report.clearAfter = await state(pick, "top-right");
   }
-  // The start mark: its card names the parent.
   const start = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=start] circle`, true);
   await mouse("mouseMoved", start.x, start.y); await sleep(500);
   report.startCard = await card();
   await shot("start-hover", {x: start.x - 40, y: start.y - 40, width: 480, height: 150});
-  // Lanes at Full: the same marks.
   await send("Page.navigate", {url: `http://127.0.0.1:${port}/?view=lanes.lanes`});
   await sleep(7000);
   report.lanes = await js(`[...document.querySelectorAll('.ext-lanes .lcard .xcorner')].map((c) => [c.dataset.sid, c.dataset.corner, c.querySelectorAll('.xcol .xmark').length])`);
@@ -184,7 +179,6 @@ try {
     report.lanesStartCard = await card();
     await shot("lanes-start-hover", {x: lstart.x - 40, y: lstart.y - 40, width: 480, height: 150});
   }
-  // The Ledger at Full: the same corner marks.
   await js("localStorage.setItem('hage.ledger.details', 'full')");
   await send("Page.navigate", {url: `http://127.0.0.1:${port}/?view=ledger.ledger`});
   await sleep(7000);

@@ -453,7 +453,6 @@ const START = {
 
 const startOf = (x) => START[x.start] || START.blank;
 
-// The clear bead, a top-right corner mark: a press wipes the session's loose ends.
 const SCRUB_MS = 260, scrubbed = new Map();
 
 // A press redraws the nodes, so the scrub is a CSS animation that each redraw picks up where it is.

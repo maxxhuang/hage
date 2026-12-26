@@ -83,7 +83,6 @@ try {
     await shot("tab-rules");
     await sleep(1200);
     report.saved = await settingsRules();
-    // Remove the bad rule; the saved list has two.
     const rm = await js(`(() => { const b = [...document.querySelectorAll('.ext-skill-beads .sb-row')][2].querySelector('button[aria-label="Remove the rule"]'); const r = b.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
     await click(rm); await sleep(1000);
     report.savedAfterRemove = await settingsRules();
@@ -126,7 +125,6 @@ try {
   report.nodeStillAt = {before: again, after: await centre(`.xcorner[data-sid="${skilled}"][data-corner="top-left"] .xcol .xmark[data-ext="skill-beads"] circle`)};
   // A plain node and a tray row have no corner marks.
   report.plainMarks = await marks(await sid("plain"));
-  // Lanes and Ledger at Full.
   await send("Page.navigate", {url: `http://127.0.0.1:${port}/?view=lanes.lanes`});
   await sleep(7000);
   report.lanes = await js(`[...document.querySelectorAll('.ext-lanes .xcorner')].map((c) => [c.dataset.sid, c.dataset.corner, [...c.querySelectorAll('.xcol .xmark')].map((m) => m.dataset.mark)])`);

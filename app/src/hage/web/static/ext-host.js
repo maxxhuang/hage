@@ -39,7 +39,6 @@ const ExtHost = (() => {
   const IMPORT_MS = 10000;
   const RECONNECT_MS = 2000;
   const STRIP_BADGES = 17, STRIP_LINE = 13, STRIP_PAD = 4;
-  // The corner anchor: a session node's four corners, each with one row of marks along its border.
   const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
   // A mark's seat radius, the pitch between seats and the first seat's distance from the corner, before scaling.
   // The seat straddles the border with its lower third inside the card (top corners; mirrored below the bottom
@@ -971,7 +970,6 @@ const ExtHost = (() => {
     }
     const cornerOpen = (id) => st.corner.pinned === id || st.corner.hovered === id || layerHeld(id);
     const groupsOf = (id) => [...cornerEls.values()].map((e) => e.group).filter((g) => cornerKey(g) === id);
-    // The row of a corner closes, in place, once nothing holds it open.
     function settleCorner(id, ...also) {
       if (cornerOpen(id)) return;
       for (const g of [...groupsOf(id), ...also]) g.classList.remove("open");
@@ -1916,7 +1914,6 @@ const ExtHost = (() => {
       return true;
     }
 
-    // With no layer open, Esc unpins a corner row first.
     function escapeCorner(e) {
       if (!unpinCorner()) return false;
       e.stopImmediatePropagation?.();

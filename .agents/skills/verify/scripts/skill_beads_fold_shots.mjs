@@ -70,7 +70,6 @@ try {
   await mouse("mouseMoved", first.x - 40, first.y - 40); await sleep(200);
   await mouse("mouseMoved", first.x, first.y); await sleep(600);
   report.open = await state(many);
-  // The last bead sits only in the expanded row.
   const lastSel = `${corner(many)} .xexp .xmark[data-ext="skill-beads"][data-mark="rule-11"]`;
   const last = await centre(`${lastSel} circle`);
   report.lastBead = {at: last, inCollapsedRow: await js(`!!document.querySelector('${corner(many)} .xcol [data-mark="rule-11"]')`)};

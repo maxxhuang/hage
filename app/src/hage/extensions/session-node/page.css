@@ -1,4 +1,3 @@
-/* The clear bead on the node's top-right corner: an eraser over a baseline, drawn in a 12-unit box. */
 .ext-session-node .clear-body{fill:none;stroke:var(--ink-soft);stroke-width:.9}
 .ext-session-node .clear-tip{fill:var(--ink-soft);stroke:var(--ink-soft);stroke-width:.9}
 .ext-session-node .clear-line{stroke:var(--ink-faint);stroke-width:.9;stroke-linecap:round}

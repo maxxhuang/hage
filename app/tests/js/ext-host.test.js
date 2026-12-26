@@ -589,7 +589,6 @@ test("an expanded corner shows every mark at the collapsed pitch, so a seat does
   const pitch = full.seats[0].cx - full.seats[1].cx;
   assert.ok(full.seats.every((p, i) => Math.abs(p.cx - (550 - 18 - i * pitch)) < 1e-9));
   assert.equal(pitch, 24);
-  // The pin seat follows the last mark at the same pitch; the collapsed row has none.
   assert.deepEqual([full.pin.cx, round2(full.pin.cy)], [550 - 18 - 20 * 24, round2(full.seats[0].cy)]);
   assert.equal(closed.pin, null);
 });
@@ -695,7 +694,6 @@ test("a press on +N pins the row until Esc or a press outside it; a press in it 
   assert.match(host.edgePart(more).card().map((n) => n.textContent).join(" "), /\+3 more.*opens when the pointer is on it.*Press to keep it open/);
   assert.equal(host.edgePart(more).press({}), true);
   assert.equal(pinned().attrs.class, "xcorner open pinned");
-  // Off the corner a pinned row stays.
   host.hover(more, false, null);
   assert.ok(cls("pinned")(pinned()));
   const shown = pinned(), inside = marksIn(shown, "xexp")[0], plate = find(draw(), cls("plate"))[0];
@@ -734,7 +732,6 @@ test("an open row ends with a pin seat at the mark pitch and size; the collapsed
   assert.deepEqual(seats.map(cxOf), seats.map((_, i) => 22 + 16 * i), "no mark moved");
   const [pill] = find(corner, cls("xpill"));
   assert.ok(Number(pill.attrs.x) + Number(pill.attrs.width) > Number(circle(pin).cx) + 6.5, "the backing reaches the pin");
-  // A corner that fits has no expanded row and no pin seat.
   const fits = await cornerNode({regs: {a: (hage) => hage.session.corner("few", {corner: "top-left", order: 0, marks: () => names(3).map(SEAT)})}});
   assert.equal(find(fits.draw(), cls("xpin")).length, 0);
 });
@@ -760,7 +757,6 @@ test("a press on the pin seat keeps the row open and a second press lets it go; 
   assert.equal(corner().attrs.class, "xcorner open", "unpinned: open while the pointer is on it");
   host.hover(pin(), false, null);
   assert.equal(corner().attrs.class, "xcorner");
-  // Esc closes a pin the same way.
   host.edgePart(pin()).press({});
   assert.equal(host.escape({key: "Escape"}), true);
   assert.ok(!cls("pinned")(corner()));
@@ -807,7 +803,6 @@ test("a pin or a hover on a session that leaves is let go: Esc is free, and the 
   host.sweep();
   assert.ok(cls("pinned")(find(liveTree(draw()), cls("xcorner"))[0]));
   assert.ok(cls("open")(find(draw(), cls("xcorner"))[1]));
-  // The session leaves: its nodes are off the page.
   liveTree(left, false);
   liveTree(right, false);
   for (const g of find(draw(), cls("xcorner"))) liveTree(g, false);
@@ -829,7 +824,6 @@ test("a pointer that moves to another corner closes the corner whose pointerout 
   host.hover(marksIn(right, "xcol")[0], true);
   assert.equal(left.attrs.class, "xcorner");
   assert.ok(cls("open")(right));
-  // A pinned corner stays open.
   host.edgePart(marksIn(right, "xcol").at(-1)).press({});
   host.hover(marksIn(left, "xcol")[0], true);
   assert.ok(cls("open")(right));
@@ -860,7 +854,6 @@ test("a pinned card on a mark that sits only past the fold keeps its row open un
   handle.close();
   assert.equal(again.attrs.class, "xcorner");
   assert.equal(first.attrs.class, "xcorner");
-  // A press outside closes the card and the row.
   host.hover(marksIn(again, "xcol")[0], true);
   host.edgePart(marksIn(again, "xexp").at(-1)).press({});
   host.hover(marksIn(again, "xcol")[0], false, null);
@@ -868,7 +861,6 @@ test("a pinned card on a mark that sits only past the fold keeps its row open un
   host.pressed({target: find(draw(), cls("plate"))[0]});
   assert.equal(handle.isOpen(), false);
   assert.equal(again.attrs.class, "xcorner");
-  // Esc closes the card first, and the row with it.
   host.hover(marksIn(again, "xcol")[0], true);
   host.edgePart(marksIn(again, "xexp").at(-1)).press({});
   host.hover(marksIn(again, "xcol")[0], false, null);
@@ -925,14 +917,12 @@ test("ctx.mark gives a mark's element on the page: the pressed one while it stay
   host.hover(first, false, null);
   assert.equal(seen.press.mark("m0"), first);
   assert.equal(seen.press.mark("m1"), marksIn(corner, "xcol")[1]);
-  // A redraw that replaced the element gives the new one.
   host.hover(first, true);
   const [again] = find(liveTree(draw()), cls("xcorner"));
   firstFull.isConnected = false;
   assert.equal(seen.press.mark("m0"), marksIn(again, "xexp")[0], "open: the expanded copy is the one on screen");
   host.hover(first, false, null);
   assert.equal(seen.press.mark("m0"), marksIn(again, "xcol")[0]);
-  // An element that is not in the page is not given.
   for (const n of find(find(again, cls("xcol"))[0], () => true)) n.isConnected = false;
   assert.equal(seen.press.mark("m0"), null);
 });
