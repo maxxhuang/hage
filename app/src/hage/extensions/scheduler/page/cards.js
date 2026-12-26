@@ -1,6 +1,7 @@
 // The Cards look: one card per schedule, grouped by owner. A card opens its inspector in place.
 
 import {h} from "./dom.js";
+import {readErrorNotes} from "./base.js";
 import * as detail from "./detail.js";
 import * as form from "./form/index.js";
 import * as core from "./form/core.js";
@@ -44,7 +45,7 @@ export function mount(body, ctx, base) {
   function paint(model) {
     const groups = groupCards(model.shownSchedules, nameMap(ctx.tasks(), (t) => t.name),
       nameMap(ctx.sessions(), core.sessionLabel));
-    grid.replaceChildren(...(groups.length ? groups : [{label: "", items: []}]).map((g) => h("section", {class: "sc-card-group"},
+    grid.replaceChildren(...readErrorNotes(model), ...(groups.length ? groups : [{label: "", items: []}]).map((g) => h("section", {class: "sc-card-group"},
       g.label ? h("h4", {text: g.label, title: g.hint}) : null,
       g.items.map((s) => {
         const at = s.next == null ? "—" : `${clock(s.next * 1000, s.when.zone)} · ${rel(s.next * 1000, model.now * 1000)}`;

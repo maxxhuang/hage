@@ -2,6 +2,7 @@
 // fire, and an inspector on the right for the row picked.
 
 import {h} from "./dom.js";
+import {readErrorNotes} from "./base.js";
 import * as detail from "./detail.js";
 import * as form from "./form/index.js";
 import * as core from "./form/core.js";
@@ -30,7 +31,8 @@ function lastText(s) {
 
 export function mount(body, ctx, base) {
   let picked = null, insp = null;
-  const wrap = h("div", {class: "sc-table-wrap"});
+  const notes = h("div");
+  const wrap = h("div", {class: "sc-table-wrap"}, notes);
   const insRoot = h("div", {class: "sc-insp-slot"});
   const newBtn = h("button", {class: "act fill", type: "button", text: "New schedule",
     onclick: (e) => base.openForm({draft: form.newDraft()}, e.currentTarget)});
@@ -64,10 +66,12 @@ export function mount(body, ctx, base) {
   }
 
   function paintRows(model) {
+    notes.replaceChildren(...readErrorNotes(model));
     const names = core.namesOf(ctx.tasks(), ctx.sessions());
     const rows = rowsOf(model);
     if (!rows.length) {
-      wrap.replaceChildren(h("p", {class: "sc-note", text: model.loaded ? "No schedule yet. Make one with New schedule." : "Reading schedules…"}));
+      const empty = model.error ? [] : [h("p", {class: "sc-note", text: model.loaded ? "No schedule yet. Make one with New schedule." : "Reading schedules…"})];
+      wrap.replaceChildren(notes, ...empty);
       return;
     }
     const head = h("thead", {}, h("tr", {},
@@ -103,7 +107,7 @@ export function mount(body, ctx, base) {
     });
     const body = wrap.querySelector(":scope > table > tbody");
     if (!body) {
-      wrap.replaceChildren(h("table", {class: "sc-table"}, head, h("tbody", {}, tr)));
+      wrap.replaceChildren(notes, h("table", {class: "sc-table"}, head, h("tbody", {}, tr)));
       return;
     }
     base.hage.keep(body, tr, (n) => n.dataset?.key);

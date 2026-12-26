@@ -864,16 +864,11 @@ function setSide(px) {
 }
 const pageRight = () => innerWidth - sideW;
 // The room the page keeps beside its side column: in Three panes the sidebar, the list and the inspector's floor.
-// The CSS values are fixed, so the style read runs once, not on each draw.
-let panesRoom = null;
 function sideRoom() {
   const root = document.documentElement;
   if (root.dataset.layout !== "panes") return 0;
-  if (panesRoom === null) {
-    const css = getComputedStyle(root);
-    panesRoom = ["--side", "--panes-list", "--panes-panel"].reduce((sum, name) => sum + (parseFloat(css.getPropertyValue(name)) || 0), 0);
-  }
-  return panesRoom;
+  const css = getComputedStyle(root);
+  return ["--side", "--panes-list", "--panes-panel"].reduce((sum, name) => sum + (parseFloat(css.getPropertyValue(name)) || 0), 0);
 }
 
 function callout(all, items) {
