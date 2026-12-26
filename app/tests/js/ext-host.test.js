@@ -11,6 +11,7 @@ function el(tag, props = {}, kids = []) {
     classList: {
       contains: (c) => (node.attrs.class || "").split(" ").includes(c),
       add: (...cs) => { node.attrs.class = [...new Set([...(node.attrs.class || "").split(" ").filter(Boolean), ...cs])].join(" "); },
+      remove: (...cs) => { node.attrs.class = (node.attrs.class || "").split(" ").filter((c) => c && !cs.includes(c)).join(" "); },
     },
     append: (...ks) => {
       const added = ks.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
@@ -534,6 +535,246 @@ test("session.edge needs a draw function; press, card and measure are functions 
   await host.boot();
   assert.deepEqual(errors, ["session.edge k: draw is not a function", "session.edge k: draw is not a function",
     "session.edge k: press is not a function", "session.edge k: card is not a function", "session.edge k: measure is not a function"]);
+});
+
+// ---------------------------------------------------------------- the corner anchor (P10), level 141
+
+const FACE = {l: 10, t: 4, r: 550, b: 120, w: 540};
+const seatsOf = (layout) => layout.seats.map(({mark, cx, cy}) => [mark, cx, cy]);
+const names = (n) => Array.from({length: n}, (_, i) => `m${i}`);
+
+test("cornerLayout seats the marks from the corner inwards along the top border, or the bottom one", () => {
+  const layout = (corner, more = {}) => ExtHost.cornerLayout({at: FACE, sc: 1, corner, marks: ["a", "b", "c"], ...more});
+  assert.deepEqual(seatsOf(layout("top-left")), [["a", 23, 4], ["b", 41, 4], ["c", 59, 4]]);
+  assert.deepEqual(seatsOf(layout("top-right")), [["a", 537, 4], ["b", 519, 4], ["c", 501, 4]]);
+  assert.deepEqual(seatsOf(layout("bottom-left")), [["a", 23, 120], ["b", 41, 120], ["c", 59, 120]]);
+  assert.deepEqual(seatsOf(layout("bottom-right")), [["a", 537, 120], ["b", 519, 120], ["c", 501, 120]]);
+  assert.equal(layout("top-left").more, null);
+  // The seats scale: twice the pitch and twice the first seat's distance.
+  assert.deepEqual(seatsOf(layout("top-left", {sc: 2})).map(([, cx]) => cx), [36, 72, 108]);
+  assert.deepEqual(ExtHost.CORNERS, ["top-left", "top-right", "bottom-left", "bottom-right"]);
+});
+
+test("cornerLayout takes half the border at most, and the last seat that fits is +N", () => {
+  const closed = (n, more = {}) => ExtHost.cornerLayout({at: FACE, sc: 1, corner: "top-left", marks: names(n), ...more});
+  // A 540 wide face has 14 seats in its first half (the last one ends at 264.5 of 270).
+  assert.equal(closed(14).seats.length, 14);
+  assert.equal(closed(14).more, null);
+  const over = closed(20);
+  assert.equal(over.seats.length, 13);
+  assert.deepEqual(over.more, {n: 7, cx: 257, cy: 4});
+  assert.deepEqual(closed(15).more, {n: 2, cx: 257, cy: 4});
+  // A face too narrow for one seat still has one: +N alone.
+  const narrow = ExtHost.cornerLayout({at: {...FACE, w: 20}, sc: 1, corner: "top-right", marks: names(3)});
+  assert.deepEqual([narrow.seats.length, narrow.more], [0, {n: 3, cx: 537, cy: 4}]);
+  assert.equal(ExtHost.cornerLayout({at: {...FACE, w: 20}, sc: 1, corner: "top-right", marks: names(1)}).seats.length, 1);
+  assert.deepEqual(closed(0).seats, []);
+});
+
+test("an expanded corner shows every mark at the collapsed pitch, so a seat does not move or change size", () => {
+  const at = (expanded) => ExtHost.cornerLayout({at: FACE, sc: 1.5, corner: "bottom-right", marks: names(20), expanded});
+  const closed = at(false), full = at(true);
+  assert.equal(full.seats.length, 20);
+  assert.equal(full.more, null);
+  assert.deepEqual(seatsOf(full).slice(0, closed.seats.length), seatsOf(closed));
+  const pitch = full.seats[0].cx - full.seats[1].cx;
+  assert.ok(full.seats.every((p, i) => Math.abs(p.cx - (550 - 19.5 - i * pitch)) < 1e-9));
+  assert.equal(pitch, 27);
+});
+
+const SEAT = (m) => ({key: m, icon: m.toUpperCase(), title: `the ${m} mark`});
+const cornerPage = (regs) => page({rows: Object.keys(regs).map((id) => row(id)), modules: Object.fromEntries(
+  Object.entries(regs).map(([id, register]) => [`/ext/${id}/page.js`, mod(register)]))});
+async function cornerNode({regs, w = 270, ctx = {}}) {
+  const made = cornerPage(regs);
+  await made.host.boot();
+  const L = made.host.measureNode(item, {sc: 1, width: w});
+  const draw = (more = {}) => made.host.drawNode(item, {x: 10, y: 4, w, h: L.h}, {sc: 1, measured: L, ...ctx, ...more});
+  return {...made, draw};
+}
+const marksIn = (g, row) => find(find(g, cls(row))[0], cls("xmark"));
+const cxOf = (m) => Number(find(m, (n) => n.tag === "circle")[0].attrs.cx);
+
+test("corner marks of every registration are ordered by order, and equal orders by load order", async () => {
+  const {draw} = await cornerNode({regs: {
+    a: (hage) => hage.session.corner("x", {corner: "top-left", order: 20, marks: () => [SEAT("a1")]}),
+    b: (hage) => {
+      hage.session.corner("y", {corner: "top-left", order: 10, marks: () => [SEAT("b1")]});
+      hage.session.corner("z", {corner: "top-left", order: 20, marks: () => [SEAT("b2")]});
+      hage.session.corner("r", {corner: "top-right", order: 0, marks: () => [SEAT("r1")]});
+    },
+  }});
+  const g = draw();
+  const [left, right] = find(g, cls("xcorner"));
+  assert.deepEqual([left.dataset.corner, right.dataset.corner], ["top-left", "top-right"]);
+  const row = marksIn(left, "xcol");
+  assert.deepEqual(row.map((m) => m.dataset.mark), ["b1", "a1", "b2"]);
+  assert.deepEqual(row.map((m) => [m.dataset.ext, m.dataset.reg]), [["b", "y"], ["a", "x"], ["b", "z"]]);
+  assert.deepEqual(row.map(cxOf), [23, 41, 59]);
+  assert.ok(cxOf(marksIn(right, "xcol")[0]) > row.map(cxOf).at(-1), "the right corner is seated from the right edge");
+  // A character is SVG text in the host's seat; no row overflows, so no second row.
+  assert.deepEqual(find(row[0], cls("xmark-glyph")).map((n) => n.text), ["B"]);
+  assert.equal(find(g, cls("xexp")).length, 0);
+});
+
+test("a corner with nothing to show draws no group; a function icon is drawn in a 12-unit box", async () => {
+  const {draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("none", {corner: "bottom-left", order: 0, marks: () => []});
+    hage.session.corner("fn", {corner: "bottom-right", order: 0, marks: () => [
+      {key: "f", title: "f", icon: (svg) => [svg("path", {d: "M1 1L5 5"}), svg("circle", {cx: 6, cy: 6, r: 2})]}]});
+  }}});
+  const g = draw();
+  assert.deepEqual(find(g, cls("xcorner")).map((n) => n.dataset.corner), ["bottom-right"]);
+  const [icon] = find(g, cls("xmark-icon"));
+  assert.equal(icon.kids.length, 2);
+  assert.match(icon.attrs.transform, /^translate\(.+\) scale\(0\.95\)$/);
+});
+
+test("a corner that overflows has the collapsed row with +N and the whole row at the same seats", async () => {
+  const {draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const [corner] = find(draw(), cls("xcorner"));
+  const closed = marksIn(corner, "xcol"), full = marksIn(corner, "xexp");
+  // 270 wide: seven seats in the first half, six marks and +N.
+  assert.deepEqual(closed.map((m) => m.dataset.mark ?? `+${m.dataset.more}`), [...names(6), "+4"]);
+  assert.deepEqual(full.map((m) => m.dataset.mark), names(10));
+  assert.deepEqual(full.slice(0, 6).map(cxOf), closed.slice(0, 6).map(cxOf));
+  assert.equal(cxOf(closed[6]), cxOf(full[6]));
+  const radius = (m) => find(m, (n) => n.tag === "circle")[0].attrs.r;
+  assert.deepEqual(new Set([...full, ...closed].map(radius)).size, 1);
+  // The whole row's backing starts where the hit area does and reaches past it.
+  const [hit] = find(corner, cls("xhit")), [pill] = find(corner, cls("xpill"));
+  assert.equal(hit.attrs.x, pill.attrs.x);
+  assert.ok(pill.attrs.width > hit.attrs.width);
+  assert.equal(find(find(corner, cls("xexp"))[0], cls("xmore")).length, 0);
+  assert.equal(corner.attrs.class, "xcorner");
+});
+
+test("a pointer on a corner opens its row, off it closes the row, and a redraw keeps the row open", async () => {
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const [corner] = find(draw(), cls("xcorner"));
+  const [first] = marksIn(corner, "xcol"), [other] = marksIn(corner, "xexp");
+  host.hover(first, true);
+  assert.ok(cls("open")(corner));
+  // Between two parts of one corner (the rows swap under the pointer): still open.
+  host.hover(first, false, other);
+  assert.ok(cls("open")(corner));
+  const [again] = find(draw(), cls("xcorner"));
+  assert.ok(cls("open")(again), "a redraw under the pointer keeps the row open");
+  host.hover(first, false, null);
+  assert.ok(!cls("open")(corner));
+  assert.ok(!cls("open")(find(draw(), cls("xcorner"))[0]));
+});
+
+test("a press on +N pins the row until Esc or a press outside it; a press in it keeps it", async () => {
+  const {host, did, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const pinned = () => find(draw(), cls("xcorner"))[0];
+  const [corner] = find(draw(), cls("xcorner"));
+  const [more] = marksIn(corner, "xcol").slice(-1);
+  assert.match(host.edgePart(more).card().map((n) => n.textContent).join(" "), /\+4 more/);
+  assert.equal(host.edgePart(more).press({}), true);
+  assert.equal(pinned().attrs.class, "xcorner open pinned");
+  // Off the corner a pinned row stays.
+  host.hover(more, false, null);
+  assert.ok(cls("pinned")(pinned()));
+  const inside = marksIn(pinned(), "xexp")[0], plate = find(draw(), cls("plate"))[0];
+  host.pressed({target: inside});
+  assert.ok(cls("pinned")(pinned()));
+  assert.equal(did.redraws, 0);
+  host.pressed({target: plate});
+  assert.equal(pinned().attrs.class, "xcorner");
+  assert.equal(did.redraws, 1);
+  host.edgePart(more).press({});
+  assert.ok(cls("pinned")(pinned()));
+  const esc = {key: "Escape", prevented: false, preventDefault() { this.prevented = true; }};
+  assert.equal(host.escape(esc), true);
+  assert.equal(esc.prevented, true);
+  assert.equal(pinned().attrs.class, "xcorner");
+  // Nothing pinned: Esc is not this host's.
+  assert.equal(host.escape({key: "Escape"}), false);
+});
+
+test("a press on a mark with no press action pins an overflowing row, and does nothing on a row that fits", async () => {
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+    hage.session.corner("few", {corner: "top-right", order: 0, marks: () => names(2).map(SEAT)});
+  }}});
+  const [left, right] = find(draw(), cls("xcorner"));
+  assert.equal(host.edgePart(marksIn(right, "xcol")[0]).press({}), false);
+  assert.equal(host.edgePart(marksIn(left, "xcol")[0]).press({}), true);
+  assert.ok(cls("pinned")(find(draw(), cls("xcorner"))[0]));
+  assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[1]));
+});
+
+test("a corner mark's press and card go to its registration, with a card of its title as the default", async () => {
+  const pressed = [];
+  const {host, draw} = await cornerNode({regs: {
+    a: (hage) => hage.session.corner("x", {corner: "top-right", order: 0, marks: () => [SEAT("a1")],
+      press: (x, key, e, ctx) => pressed.push([x.id, key, e.n, typeof ctx.open]),
+      card: (x, key, ctx) => [ctx.html("b", {text: `${x.id}/${key}`}), null]}),
+    b: (hage) => hage.session.corner("y", {corner: "top-right", order: 5, marks: () => [SEAT("b1")]}),
+  }});
+  const [a1, b1] = marksIn(find(draw(), cls("xcorner"))[0], "xcol");
+  const part = host.edgePart(find(a1, (n) => n.tag === "circle")[0]);
+  assert.equal(part.press({n: 3}), true);
+  assert.deepEqual(pressed, [["s_1", "a1", 3, "function"]]);
+  assert.deepEqual(part.card().map((n) => n.text), ["s_1/a1"]);
+  const plain = host.edgePart(b1);
+  assert.equal(plain.press({}), false);
+  assert.deepEqual(plain.card().map((n) => n.text), ["the b1 mark"]);
+  assert.equal(host.edgePart(find(find(draw(), cls("xcorner"))[0], cls("xcol"))[0]), null, "the corner's own drawing is no part");
+});
+
+test("a corner mark grows on hover like an edge part: its key is the corner and the mark", async () => {
+  const springs = [];
+  const {host, draw} = await cornerNode({regs: {a: (hage) => hage.session.corner("x", {corner: "top-left", order: 0, marks: () => [SEAT("a1")]})}});
+  host.deps.spring = {make: (start, on) => { const sp = {start, on}; springs.push(sp); return sp; }, to: (sp, to) => { sp.to = to; }};
+  const [a1] = marksIn(draw(), "xcol");
+  host.hover(find(a1, (n) => n.tag === "circle")[0], true);
+  assert.deepEqual([springs.length, springs[0].to], [1, 1.15]);
+  host.hover(a1, false, null);
+  assert.equal(springs[0].to, 1);
+});
+
+test("a corner with a bad mark is a fault; the good marks still draw; a registration is checked", async () => {
+  const errors = [];
+  const {host, draw} = await cornerNode({regs: {
+    a: (hage) => {
+      hage.session.corner("bad", {corner: "top-left", order: 0, marks: () => [SEAT("ok"), {key: "k", icon: 7, title: "t"}, {key: "k2", icon: "X"}, {icon: "X", title: "t"}]});
+      hage.session.corner("throws", {corner: "top-left", order: 1, marks: () => { throw new Error("no marks"); }});
+      hage.session.corner("text", {corner: "top-left", order: 2, marks: () => "mark"});
+      for (const [def, say] of [[{corner: "middle", order: 0, marks: () => []}, "corner"], [{corner: "top-left", order: "0", marks: () => []}, "order"],
+        [{corner: "top-left", order: 0}, "marks"], [{corner: "top-left", order: 0, marks: () => [], press: 1}, "press"],
+        [{corner: "top-left", order: 0, marks: () => [], card: "c"}, "card"]]) {
+        try { hage.session.corner(`k-${say}`, def); } catch (e) { errors.push(e.message); }
+      }
+    },
+  }});
+  assert.deepEqual(marksIn(draw(), "xcol").map((m) => m.dataset.mark), ["ok"]);
+  assert.deepEqual(errors, ["session.corner k-corner: corner is not one of top-left, top-right, bottom-left, bottom-right",
+    "session.corner k-order: order is not a number", "session.corner k-marks: marks is not a function",
+    "session.corner k-press: press is not a function", "session.corner k-card: card is not a function"]);
+  assert.deepEqual(host.status()[0].faults, ["session.corner bad marks: mark k: icon is not a character or a function",
+    "session.corner bad marks: mark k2: title is not a string", "session.corner bad marks: a mark has no key",
+    "session.corner throws marks: no marks", "session.corner text marks: it returned no list"]);
+});
+
+test("a plain node has no corner marks", async () => {
+  const {draw} = await cornerNode({regs: {a: (hage) => hage.session.corner("x", {corner: "top-left", order: 0, marks: () => [SEAT("a1")]})}});
+  assert.equal(find(draw(), cls("xcorner")).length, 1);
+  assert.equal(find(draw({plain: true}), cls("xcorner")).length, 0);
+});
+
+test("hage.session.corner records only inside register", async () => {
+  let me = null;
+  const {host} = cornerPage({a: (hage) => { me = hage; }});
+  await host.boot();
+  assert.throws(() => me.session.corner("late", {corner: "top-left", order: 0, marks: () => []}), /register only inside register/);
 });
 
 test("badges and lines go in a strip under the node, which makes room for them; tones have no crimson", async () => {
@@ -1261,7 +1502,7 @@ test("level 129: the svg of a view node carries data-plate-h, its height less th
     const {host} = page({rows: Object.keys(modules).map((url) => row(url.split("/")[2])), modules});
     await host.boot();
     return viewNodeWith({extRow: () => item, extForm: (x) => x, NODE_W: 304, Ext: host, glowOf: () => null, parentOf: () => null,
-      startBadge: () => null, wireNodeParts: () => {}, s: (tag, props, ...kids) => el(tag, props, kids)});
+      wireNodeParts: () => {}, s: (tag, props, ...kids) => el(tag, props, kids)});
   };
   const bare = await nodeOn({});
   const roomy = await nodeOn({"/ext/a/page.js": mod((hage) => {
@@ -2558,7 +2799,7 @@ test("a side column's ctx gives reserved(): the room core keeps beside it, read 
   room = 524;
   host.sweep();
   assert.deepEqual(seen, [916, 524]);
-  assert.equal(ExtHost.API_LEVEL, 140);
+  assert.equal(ExtHost.API_LEVEL, 141);
 });
 
 test("only one side column: a second extension's is a fault, and a mount that throws gives no room", async () => {

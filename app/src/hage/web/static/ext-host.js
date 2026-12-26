@@ -11,7 +11,7 @@ const ExtHost = (() => {
   const Shown = typeof ShownModel === "undefined" ? require("./shown-model.js") : ShownModel;
   const KeepRule = typeof Keep === "undefined" ? require("./keep.js") : Keep;
   const PickRule = typeof SessionPick === "undefined" ? require("./session-pick.js") : SessionPick;
-  const API_LEVEL = 140;
+  const API_LEVEL = 141;
   const LINE_LEVEL = 20;
   // Where a panel section goes: after the operations, after the activity row, after the facts.
   const ANCHORS = ["actions", "activity", "end"];
@@ -39,6 +39,26 @@ const ExtHost = (() => {
   const IMPORT_MS = 10000;
   const RECONNECT_MS = 2000;
   const STRIP_BADGES = 17, STRIP_LINE = 13, STRIP_PAD = 4;
+  // The corner anchor: a session node's four corners, each with one row of marks along its border.
+  const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  // A mark's seat radius, the pitch between seats and the first seat's distance from the corner, before scaling.
+  const MARK_R = 7.5, MARK_PITCH = 18, MARK_FIRST = 13;
+
+  // Where the marks of one corner sit, from the face box `at` ({l, t, r, b, w}): along the top border for a
+  // top corner and the bottom border for a bottom one, inwards from the corner, in the order given. A corner
+  // collapsed (`expanded` false) takes half its border at most; when the marks do not fit, the last seat that
+  // fits is `more` (the count it stands for) and the marks before it show. Expanded, every mark has a seat,
+  // at the same pitch, so a seat shared with the collapsed row keeps its place and size.
+  function cornerLayout({at, sc = 1, corner, marks, expanded = false}) {
+    const left = corner.endsWith("left"), cy = corner.startsWith("top") ? at.t : at.b;
+    const pitch = MARK_PITCH * sc, first = MARK_FIRST * sc, r = MARK_R * sc;
+    const cx = (i) => (left ? at.l + first + i * pitch : at.r - first - i * pitch);
+    const fit = Math.max(1, Math.floor((at.w / 2 - r - first) / pitch) + 1);
+    const seat = (mark, i) => ({mark, cx: cx(i), cy});
+    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null};
+    const shown = fit - 1;
+    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, cx: cx(shown), cy}};
+  }
 
   const tone = (t) => (TONES.includes(t) ? t : "quiet");
   const message = (e) => (e && e.message) || String(e);
@@ -109,13 +129,14 @@ const ExtHost = (() => {
       toasts: [],          // the toasts on screen, oldest first: {el, gone}
       toastStack: null,    // the element on body that holds the toasts
       focus: null,         // {sid, subagent, turn, scroll}: the subagent or turn an `open` went to
+      corner: {hovered: null, pinned: null},   // the corner row the pointer is on ({id, at}) and the one pinned open (an id)
     };
     let noticeSeq = 0;
 
     function emptyReg() {
       return {handlers: [], watches: [], slots: [], wraps: [], badges: [], lines: [], columns: [],
         sections: [], panelTabs: [], taskSections: [], taskBadges: [], status: [], views: [], settingsTabs: [], sessionsHandlers: [],
-        wires: [], markPoints: [], marks: [], edges: [], rows: [], sides: [], shortcuts: [], sessionPickers: []};
+        wires: [], markPoints: [], marks: [], edges: [], corners: [], rows: [], sides: [], shortcuts: [], sessionPickers: []};
     }
 
     // ---------------------------------------------------------------- faults
@@ -476,6 +497,7 @@ const ExtHost = (() => {
           line: (key, fn) => decorate(id, SESSION_SLOT, "lines", key, fn),
           wrap: (make) => wrapSlot(id, SESSION_SLOT, make),
           edge: (key, def) => addEdge(id, key, def),
+          corner: (key, def) => addCorner(id, key, def),
           rows: (key, fn) => addRows(id, key, fn),
         }),
         ledger: Object.freeze({column: list("columns", "ledger.column", ["key", "title", "cell"])}),
@@ -769,6 +791,7 @@ const ExtHost = (() => {
       let part = null;
       for (let n = target; n; n = n.parentNode) {
         if (!part && hasClass(n, "xpart")) part = n;
+        if (hasClass(n, "xcorner")) return part ? cornerPart(n, part) : null;
         if (hasClass(n, "xedge")) {
           if (!part) return null;
           const {ext, key, sid} = n.dataset, e = st.reg.edges.find((x) => x.ext === ext && x.key === key);
@@ -798,10 +821,11 @@ const ExtHost = (() => {
     // The same part after a redraw: its edge's session, extension and key, and the part's own data.
     function partKey(el) {
       let edge = el.parentNode;
-      while (edge && !hasClass(edge, "xedge")) edge = edge.parentNode;
+      while (edge && !hasClass(edge, "xedge") && !hasClass(edge, "xcorner")) edge = edge.parentNode;
       return edge ? JSON.stringify([{...edge.dataset}, {...el.dataset}]) : null;
     }
     function hover(target, on, related = null) {
+      cornerHover(target, on, related);
       let el = null;
       for (let n = target; n && !el; n = n.parentNode) {
         if (hasClass(n, "xpart") || (hasClass(n, "xbadge") && hasClass(n, "xpress"))) el = n;
@@ -839,6 +863,152 @@ const ExtHost = (() => {
       });
     }
 
+    // ---------------------------------------------------------------- the corner anchor (P10)
+    // Marks at the corners of the session node's border. An extension gives them as data and the host
+    // places them (`cornerLayout`), so no extension knows another's coordinates.
+
+    function addCorner(id, key, def) {
+      const bucket = recording(id, "session.corner");
+      if (!CORNERS.includes(def?.corner)) throw new Error(`session.corner ${key}: corner is not one of ${CORNERS.join(", ")}`);
+      if (typeof def.order !== "number" || !Number.isFinite(def.order)) throw new Error(`session.corner ${key}: order is not a number`);
+      if (typeof def.marks !== "function") throw new Error(`session.corner ${key}: marks is not a function`);
+      for (const f of ["press", "card"]) {
+        if (def[f] !== undefined && def[f] !== null && typeof def[f] !== "function") throw new Error(`session.corner ${key}: ${f} is not a function`);
+      }
+      bucket.corners.push({ext: id, key, corner: def.corner, order: def.order, marks: def.marks, press: def.press || null, card: def.card || null});
+    }
+
+    // A drawn mark's registration and mark, or the "+N" seat's count, for a pointer to find.
+    const cornerParts = new WeakMap();
+    const grapheme = (t) => (typeof Intl?.Segmenter === "function" ? [...new Intl.Segmenter().segment(t)][0]?.segment : Array.from(t)[0]) || "";
+
+    // The marks of one corner of a node, lowest `order` first, ties in load order.
+    function cornerMarks(item, corner, sc) {
+      const out = [];
+      st.reg.corners.forEach((c, at) => {
+        if (c.corner !== corner) return;
+        const list = guard(c.ext, `session.corner ${c.key} marks`, () => c.marks(seenBy(c.ext, item), edgeCtx(c, item, sc)), []);
+        if (!Array.isArray(list)) { fault(c.ext, `session.corner ${c.key} marks`, new Error("it returned no list")); return; }
+        for (const m of list) {
+          const bad = typeof m?.key !== "string" || !m.key ? "a mark has no key"
+            : !(typeof m.icon === "function" || (typeof m.icon === "string" && grapheme(m.icon))) ? `mark ${m.key}: icon is not a character or a function`
+              : typeof m.title !== "string" ? `mark ${m.key}: title is not a string` : null;
+          if (bad) fault(c.ext, `session.corner ${c.key} marks`, new Error(bad));
+          else out.push({reg: c, at, order: c.order, mark: Object.freeze({key: m.key, icon: m.icon, title: m.title})});
+        }
+      });
+      return out.sort((a, b) => a.order - b.order || a.at - b.at);
+    }
+
+    function markNode(made, cx, cy, sc) {
+      const s = deps.svg, {reg, mark} = made, k = 0.95 * sc;
+      let icon;
+      if (typeof mark.icon === "function") {
+        const drawn = guard(reg.ext, `session.corner ${reg.key} icon ${mark.key}`, () => mark.icon(deps.svg));
+        icon = s("g", {class: "xmark-icon", transform: `translate(${cx - 6 * k} ${cy - 6 * k}) scale(${k})`}, drawn);
+      } else {
+        icon = s("text", {class: "xmark-glyph", x: cx, y: cy, "font-size": 9.5 * sc, "text-anchor": "middle",
+          "dominant-baseline": "central", text: grapheme(mark.icon)});
+      }
+      const g = s("g", {class: `xpart xmark ext-${reg.ext}`, dataset: {ext: reg.ext, reg: reg.key, mark: mark.key}},
+        s("circle", {class: "xmark-seat", cx, cy, r: MARK_R * sc}), icon);
+      cornerParts.set(g, {reg, mark});
+      return g;
+    }
+
+    function moreNode(more, sc) {
+      const s = deps.svg, g = s("g", {class: "xpart xmark xmore", dataset: {more: String(more.n)}},
+        s("circle", {class: "xmark-seat", cx: more.cx, cy: more.cy, r: MARK_R * sc}),
+        s("text", {class: "xmark-more", x: more.cx, y: more.cy, "font-size": 8.5 * sc, "text-anchor": "middle",
+          "dominant-baseline": "central", text: `+${more.n}`}));
+      cornerParts.set(g, {more: more.n});
+      return g;
+    }
+
+    const cornerId = (sid, corner) => `${sid}|${corner}`;
+    const cornerOpen = (id) => st.corner.pinned === id
+      || (st.corner.hovered?.id === id && Date.now() - st.corner.hovered.at < REDRAW_MS);
+
+    // Each corner with marks is a group of two rows when they overflow: the collapsed one, and the whole one
+    // that CSS shows while the corner is `open` (hovered or pinned). The expanded row's backing covers the
+    // collapsed row's hit area, so the pointer stays on the corner while the rows swap.
+    function drawCorners(g, item, face, sc) {
+      const s = deps.svg, at = {l: face.x, t: face.y, r: face.x + face.w, b: face.y + face.h, w: face.w};
+      for (const corner of CORNERS) {
+        const marks = cornerMarks(item, corner, sc);
+        if (!marks.length) continue;
+        const id = cornerId(item.id, corner), room = (MARK_R + 4) * sc;
+        const row = (layout) => [...layout.seats.map((p) => markNode(p.mark, p.cx, p.cy, sc)), layout.more && moreNode(layout.more, sc)];
+        const band = (layout) => {
+          const cxs = [...layout.seats.map((p) => p.cx), ...(layout.more ? [layout.more.cx] : [])];
+          const x = Math.min(...cxs) - room;
+          return {x, y: (layout.more ?? layout.seats[0]).cy - room, w: Math.max(...cxs) + room - x, h: 2 * room};
+        };
+        const closed = cornerLayout({at, sc, corner, marks, expanded: false});
+        const col = s("g", {class: "xcol"}), kids = [col];
+        if (closed.more) {
+          const hit = band(closed), back = band(cornerLayout({at, sc, corner, marks, expanded: true}));
+          col.append(s("rect", {class: "xhit", x: hit.x, y: hit.y, width: hit.w, height: hit.h}), ...row(closed));
+          kids.push(s("g", {class: "xexp"}, s("rect", {class: "xpill", x: back.x, y: back.y, width: back.w, height: back.h, rx: room}),
+            ...row(cornerLayout({at, sc, corner, marks, expanded: true}))));
+        } else col.append(...row(closed));
+        g.append(s("g", {class: "xcorner" + (cornerOpen(id) ? " open" : "") + (st.corner.pinned === id ? " pinned" : ""),
+          dataset: {sid: item.id, corner, over: closed.more ? "1" : null}}, ...kids));
+      }
+    }
+
+    // The part under a pointer in a corner: a mark (press and card go to its registration) or the "+N" seat.
+    function cornerPart(corner, part) {
+      const made = cornerParts.get(part), sid = corner.dataset.sid;
+      if (!made) return null;
+      const id = cornerId(sid, corner.dataset.corner), pin = () => { st.corner.pinned = id; return true; };
+      if (made.more) {
+        return Object.freeze({
+          press: pin,
+          card: () => [deps.html("b", {text: `+${made.more} more`}), deps.html("div", {text: "Press to keep the row open. Esc closes it."})],
+        });
+      }
+      const {reg, mark} = made, session = () => seenBy(reg.ext, formOf(sid)), ctx = () => edgeCtx(reg, {id: sid}, 1);
+      return Object.freeze({
+        // A mark with no press action of its own keeps an overflowing row open, as the "+N" seat does.
+        press: (ev) => {
+          if (!reg.press) return corner.dataset.over ? pin() : false;
+          guard(reg.ext, `session.corner ${reg.key} press`, () => reg.press(session(), mark.key, ev, ctx()));
+          return true;
+        },
+        card: () => {
+          const v = reg.card ? guard(reg.ext, `session.corner ${reg.key} card`, () => reg.card(session(), mark.key, ctx()))
+            : deps.html("div", {text: mark.title});
+          const kids = (Array.isArray(v) ? v : [v]).filter((k) => k !== null && k !== undefined && k !== false);
+          return kids.length ? kids : null;
+        },
+      });
+    }
+
+    const cornerOf = (n) => { while (n && !hasClass(n, "xcorner")) n = n.parentNode; return n || null; };
+    const cornerKey = (c) => cornerId(c.dataset.sid, c.dataset.corner);
+
+    // The pointer on a corner opens its row over the border; off it, the row closes unless it is pinned.
+    function cornerHover(target, on, related) {
+      const c = cornerOf(target);
+      if (!c) return;
+      const id = cornerKey(c);
+      if (on) {
+        st.corner.hovered = {id, at: Date.now()};
+        c.classList.add("open");
+      } else if (!related || !c.contains?.(related)) {
+        if (st.corner.hovered?.id === id) st.corner.hovered = null;
+        if (st.corner.pinned !== id) c.classList.remove("open");
+      }
+    }
+
+    function unpinCorner() {
+      if (!st.corner.pinned) return false;
+      st.corner.pinned = null;
+      deps.redraw();
+      return true;
+    }
+
     // measure, then draw. The result says how much the host adds under the drawing (`room`, `strip`).
     function measureSlot(slotId, item, ctx = {}) {
       const slot = st.slots.get(slotId);
@@ -874,7 +1044,10 @@ const ExtHost = (() => {
         const a = inner.anchors.lines;
         g.append(lineTexts(d.lines, face.x + a.x, face.y + a.y, a.w || face.w, sc));
       }
-      if (slotId === SESSION_SLOT && !ctx.plain) drawEdges(g, item, face, rooms, inner, sc, {w: side, b: box.y + box.h});
+      if (slotId === SESSION_SLOT && !ctx.plain) {
+        drawEdges(g, item, face, rooms, inner, sc, {w: side, b: box.y + box.h});
+        drawCorners(g, item, face, sc);
+      }
       if (slotId === SESSION_SLOT && ctx.glow) {
         g.prepend(Glow.bloom(deps.svg, ctx.glow, face, {pad: 5 * sc, blur: 8 * sc, rx: 10 * sc, held: Boolean(ctx.halo)}));
       }
@@ -1575,6 +1748,10 @@ const ExtHost = (() => {
     // Core calls this for each pointerdown, before its own handlers: a press outside the popover
     // closes it. A press on its anchor leaves it, and the anchor's press then opens nothing new.
     function pressed(e) {
+      if (st.corner.pinned) {
+        const c = cornerOf(e.target);
+        if (!c || cornerKey(c) !== st.corner.pinned) unpinCorner();
+      }
       const m = st.popover;
       if (!m || m.node.contains(e.target)) return;
       const anchor = m.anchorOf ? guard(m.def.ext, `layer ${m.def.key} anchor`, m.anchorOf) : m.anchor;
@@ -1599,7 +1776,7 @@ const ExtHost = (() => {
     function escape(e) {
       const m = st.popover || st.modal;
       if (e.key !== "Escape") return false;
-      if (!m) return escapeView(e);
+      if (!m) return escapeCorner(e) || escapeView(e);
       e.stopImmediatePropagation?.();
       e.preventDefault?.();
       const cleared = typeof m.view.escape === "function"
@@ -1610,6 +1787,14 @@ const ExtHost = (() => {
           deps.redraw();
         } else closeModal();
       }
+      return true;
+    }
+
+    // With no layer open, Esc unpins a corner row first.
+    function escapeCorner(e) {
+      if (!unpinCorner()) return false;
+      e.stopImmediatePropagation?.();
+      e.preventDefault?.();
       return true;
     }
 
@@ -1870,7 +2055,7 @@ const ExtHost = (() => {
     return () => ctl.abort();
   }
 
-  return {create, sessionFacts, modelFacts, lines, followJournal, needsList, NEEDS_KINDS, API_LEVEL, ANCHORS, TASK_ANCHORS, TONES, LAYER_KINDS, SESSION_SLOT, CORE_SETTINGS, PAGE_CORE_EVENTS};
+  return {create, sessionFacts, modelFacts, lines, followJournal, needsList, cornerLayout, CORNERS, NEEDS_KINDS, API_LEVEL, ANCHORS, TASK_ANCHORS, TONES, LAYER_KINDS, SESSION_SLOT, CORE_SETTINGS, PAGE_CORE_EVENTS};
 })();
 
 
