@@ -797,12 +797,12 @@ def binary_overrides(adapter: Any) -> list[Any]:
 
 
 def binary_env_problems(
-    adapters: dict[str, Any], names: tuple[str, ...] = launch_agent.AGENT_ENVS
+    adapters: dict[str, Any], names: tuple[str, ...] = launch_agent.AGENT_BINARIES
 ) -> list[str]:
-    step = follow("'Outside the folder', the core place `AGENT_ENVS` in `launch_agent.py`")
+    step = follow("'Outside the folder', the core place `AGENT_BINARIES` in `launch_agent.py`")
     return [
         f"{key}: the check {check.id!r} names the override {check.fix.override}, which is not in"
-        f" `AGENT_ENVS`; {step}"
+        f" `AGENT_BINARIES`; {step}"
         for key, adapter in adapters.items()
         for check in binary_overrides(adapter)
         if check.fix.override not in names
@@ -1159,20 +1159,20 @@ def test_an_agent_with_subagents_and_no_companions_fails_the_guard():
     assert DOC in problem and "Activity while a subagent works" in problem
 
 
-def test_an_agent_binary_override_missing_from_agent_envs_fails_the_guard():
-    names = tuple(n for n in launch_agent.AGENT_ENVS if n != "HAGE_CODEX")
+def test_an_agent_binary_override_missing_from_agent_binaries_fails_the_guard():
+    names = tuple(n for n in launch_agent.AGENT_BINARIES if n != "HAGE_CODEX")
     problems = binary_env_problems(every_adapter(), names)
     assert len(problems) == 1 and problems[0].startswith("codex:") and "HAGE_CODEX" in problems[0]
     assert DOC in problems[0]
 
 
-def test_agent_envs_is_exactly_the_binary_overrides_of_the_agents():
+def test_agent_binaries_is_exactly_the_binary_overrides_of_the_agents():
     overrides = {
         check.fix.override
         for adapter in every_adapter().values()
         for check in binary_overrides(adapter)
     }
-    assert overrides == set(launch_agent.AGENT_ENVS)
+    assert overrides == set(launch_agent.AGENT_BINARIES)
 
 
 def test_an_agent_with_no_real_test_and_no_reason_fails_the_real_agent_guard():

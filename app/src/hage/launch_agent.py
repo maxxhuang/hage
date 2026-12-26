@@ -30,9 +30,8 @@ START_WAIT = 15.0
 # launchd lists a stopping job until its process exits; it kills the process after its default
 # ExitTimeOut of 20 s.
 UNLOAD_WAIT = 25.0
-# The agent binaries that a daemon reads when it starts. A launchd job does not inherit the shell's
-# environment, so the install carries these. Test seams that point writes elsewhere never persist.
-AGENT_ENVS = (
+# The agent binary overrides that a daemon reads when it starts.
+AGENT_BINARIES = (
     "HAGE_AGY",
     "HAGE_CLAUDE_ACP",
     "HAGE_CODEX",
@@ -42,6 +41,20 @@ AGENT_ENVS = (
     "HAGE_PI",
     "HAGE_PI_ACP",
 )
+# The variables that move an agent's home, config or sessions folder. One that only the agent
+# follows (PI_CODING_AGENT_DIR) stays out: hage would read another folder than the agent writes.
+AGENT_HOMES = (
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "CURSOR_CONFIG_DIR",
+    "CURSOR_DATA_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "OPENCODE_DB",
+)
+# A launchd job does not inherit the shell's environment, so the install carries these. Test seams
+# that point writes elsewhere never persist.
+AGENT_ENVS = AGENT_BINARIES + AGENT_HOMES
 
 
 def supported() -> bool:
