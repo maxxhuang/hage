@@ -896,7 +896,8 @@ button.xstatus.xpress:hover,button.xstatus.xpress:focus-visible{background:var(-
 .xhit{fill:transparent}
 .xpill{cursor:pointer;fill:var(--card);stroke:var(--rule);stroke-width:.75;filter:drop-shadow(0 2px 5px var(--shadow))}
 .xmark-seat{fill:var(--card);stroke:var(--ink-soft);stroke-width:1.2}
-.xmark:hover .xmark-seat{stroke:var(--ink)}
+.xmark:hover .xmark-seat,.xpin:hover .xmark-seat,.xcorner.pinned .xpin .xmark-seat{stroke:var(--ink)}
+.xcorner.pinned .xpin .xmark-icon{fill:var(--ink)}
 .xmark.sig .xmark-seat{stroke:var(--signal)}
 .xmark-icon{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
 .xmark-glyph{fill:var(--ink);font-family:var(--sf);font-weight:600}

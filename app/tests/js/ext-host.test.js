@@ -589,6 +589,9 @@ test("an expanded corner shows every mark at the collapsed pitch, so a seat does
   const pitch = full.seats[0].cx - full.seats[1].cx;
   assert.ok(full.seats.every((p, i) => Math.abs(p.cx - (550 - 18 - i * pitch)) < 1e-9));
   assert.equal(pitch, 24);
+  // The pin seat follows the last mark at the same pitch; the collapsed row has none.
+  assert.deepEqual([full.pin.cx, round2(full.pin.cy)], [550 - 18 - 20 * 24, round2(full.seats[0].cy)]);
+  assert.equal(closed.pin, null);
 });
 
 const SEAT = (m) => ({key: m, icon: m.toUpperCase(), title: `the ${m} mark`});
@@ -689,7 +692,7 @@ test("a press on +N pins the row until Esc or a press outside it; a press in it 
   const pinned = () => find(draw(), cls("xcorner"))[0];
   const [corner] = find(draw(), cls("xcorner"));
   const [more] = marksIn(corner, "xcol").slice(-1);
-  assert.match(host.edgePart(more).card().map((n) => n.textContent).join(" "), /\+3 more.*backing/);
+  assert.match(host.edgePart(more).card().map((n) => n.textContent).join(" "), /\+3 more.*opens when the pointer is on it.*Press to keep it open/);
   assert.equal(host.edgePart(more).press({}), true);
   assert.equal(pinned().attrs.class, "xcorner open pinned");
   // Off the corner a pinned row stays.
@@ -714,6 +717,182 @@ test("a press on +N pins the row until Esc or a press outside it; a press in it 
   assert.equal(host.escape({key: "Escape"}), false);
 });
 
+const textOf = (card) => card.map((n) => n.textContent).join(" ");
+
+test("an open row ends with a pin seat at the mark pitch and size; the collapsed row has none", async () => {
+  const {draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const [corner] = find(draw(), cls("xcorner"));
+  const [col] = find(corner, cls("xcol")), [exp] = find(corner, cls("xexp"));
+  assert.equal(find(col, cls("xpin")).length, 0);
+  const [pin] = find(exp, cls("xpin")), seats = find(exp, cls("xmark"));
+  assert.equal(seats.length, 10, "the pin is no mark");
+  const circle = (n) => find(n, (x) => x.tag === "circle")[0].attrs;
+  assert.equal(circle(pin).cx - cxOf(seats.at(-1)), 16, "one pitch after the last mark");
+  assert.equal(circle(pin).r, circle(seats[0]).r);
+  assert.deepEqual(seats.map(cxOf), seats.map((_, i) => 22 + 16 * i), "no mark moved");
+  const [pill] = find(corner, cls("xpill"));
+  assert.ok(Number(pill.attrs.x) + Number(pill.attrs.width) > Number(circle(pin).cx) + 6.5, "the backing reaches the pin");
+  // A corner that fits has no expanded row and no pin seat.
+  const fits = await cornerNode({regs: {a: (hage) => hage.session.corner("few", {corner: "top-left", order: 0, marks: () => names(3).map(SEAT)})}});
+  assert.equal(find(fits.draw(), cls("xpin")).length, 0);
+});
+
+test("a press on the pin seat keeps the row open and a second press lets it go; its card says which", async () => {
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const corner = () => find(draw(), cls("xcorner"))[0];
+  const pin = () => find(corner(), cls("xpin"))[0];
+  assert.match(textOf(host.edgePart(pin()).card()), /^Keep the row open /);
+  host.hover(pin(), true);
+  assert.equal(host.edgePart(pin()).press({}), true);
+  assert.equal(corner().attrs.class, "xcorner open pinned");
+  assert.match(textOf(host.edgePart(pin()).card()), /^Unpin the row /);
+  // The row stays when the pointer leaves, and a press inside it keeps it.
+  host.hover(pin(), false, null);
+  assert.ok(cls("pinned")(corner()));
+  host.pressed({target: pin()});
+  assert.ok(cls("pinned")(corner()));
+  host.hover(pin(), true);
+  assert.equal(host.edgePart(pin()).press({}), true);
+  assert.equal(corner().attrs.class, "xcorner open", "unpinned: open while the pointer is on it");
+  host.hover(pin(), false, null);
+  assert.equal(corner().attrs.class, "xcorner");
+  // Esc closes a pin the same way.
+  host.edgePart(pin()).press({});
+  assert.equal(host.escape({key: "Escape"}), true);
+  assert.ok(!cls("pinned")(corner()));
+});
+
+const BOX = () => ({left: 10, top: 4, right: 22, bottom: 16, width: 12, height: 12});
+const liveTree = (g, on = true) => { for (const n of find(g, () => true)) Object.assign(n, {isConnected: on, getBoundingClientRect: BOX}); return g; };
+
+test("a pinned row that fits again is let go at the redraw, so Esc reaches the view", async () => {
+  let count = 10, viewEsc = 0;
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(count).map(SEAT)});
+    hage.view({key: "v", title: "V", mount: () => ({escape: () => { viewEsc++; return true; }})});
+  }}});
+  host.view("a.v").isConnected = true;
+  const corner = () => find(draw(), cls("xcorner"))[0];
+  host.edgePart(marksIn(corner(), "xcol").at(-1)).press({});
+  assert.ok(cls("pinned")(corner()));
+  count = 5;
+  assert.equal(corner().attrs.class, "xcorner", "it fits now: one row, nothing pinned");
+  assert.equal(host.escape({key: "Escape"}), true);
+  assert.equal(viewEsc, 1, "the key went to the view, not to a pin that is gone");
+  // A hover on the corner goes the same way: a row that grows again does not come back open.
+  count = 10;
+  host.hover(marksIn(corner(), "xcol")[0], true);
+  count = 5;
+  corner();
+  count = 10;
+  assert.equal(corner().attrs.class, "xcorner");
+});
+
+test("a pin or a hover on a session that leaves is let go: Esc is free, and the row is closed when it comes back", async () => {
+  let viewEsc = 0;
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+    hage.session.corner("many2", {corner: "top-right", order: 0, marks: () => names(10).map(SEAT)});
+    hage.view({key: "v", title: "V", mount: () => ({escape: () => { viewEsc++; return true; }})});
+  }}});
+  host.view("a.v").isConnected = true;
+  const [left, right] = find(liveTree(draw()), cls("xcorner"));
+  host.edgePart(marksIn(left, "xcol").at(-1)).press({});
+  host.hover(marksIn(right, "xcol")[0], true);
+  // The same session still drawn: a poll's sweep keeps both.
+  host.sweep();
+  assert.ok(cls("pinned")(find(liveTree(draw()), cls("xcorner"))[0]));
+  assert.ok(cls("open")(find(draw(), cls("xcorner"))[1]));
+  // The session leaves: its nodes are off the page.
+  liveTree(left, false);
+  liveTree(right, false);
+  for (const g of find(draw(), cls("xcorner"))) liveTree(g, false);
+  host.sweep();
+  assert.equal(host.escape({key: "Escape"}), true);
+  assert.equal(viewEsc, 1);
+  const [again, other] = find(liveTree(draw()), cls("xcorner"));
+  assert.deepEqual([again.attrs.class, other.attrs.class], ["xcorner", "xcorner"]);
+});
+
+test("a pointer that moves to another corner closes the corner whose pointerout never came, at once", async () => {
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+    hage.session.corner("many2", {corner: "top-right", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const [left, right] = find(draw(), cls("xcorner"));
+  host.hover(marksIn(left, "xcol")[0], true);
+  assert.ok(cls("open")(left));
+  host.hover(marksIn(right, "xcol")[0], true);
+  assert.equal(left.attrs.class, "xcorner");
+  assert.ok(cls("open")(right));
+  // A pinned corner stays open.
+  host.edgePart(marksIn(right, "xcol").at(-1)).press({});
+  host.hover(marksIn(left, "xcol")[0], true);
+  assert.ok(cls("open")(right));
+});
+
+test("a pinned card on a mark that sits only past the fold keeps its row open until the card closes", async () => {
+  let handle;
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    handle = hage.layer({key: "card", kind: "popover", mount: () => ({})});
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT),
+      press: (x, key, ev, ctx) => handle.open({key}, {anchor: () => ctx.mark(key)})});
+  }}});
+  const corner = () => find(liveTree(draw()), cls("xcorner"))[0];
+  const first = corner();
+  const last = marksIn(first, "xexp").at(-1);
+  assert.equal(marksIn(first, "xcol").some((m) => m.dataset.mark === "m9"), false, "m9 is past the fold");
+  host.hover(marksIn(first, "xcol")[0], true);
+  host.edgePart(last).press({});
+  assert.equal(handle.isOpen(), true);
+  // The pointer leaves: the row stays open, so the card's anchor stays on the screen.
+  host.hover(last, false, null);
+  assert.ok(cls("open")(first));
+  const again = corner();
+  assert.ok(cls("open")(again), "a redraw draws it open");
+  host.sweep();
+  assert.equal(handle.isOpen(), true);
+  // The card closes (here by its own close; Esc and a press outside close it the same way).
+  handle.close();
+  assert.equal(again.attrs.class, "xcorner");
+  assert.equal(first.attrs.class, "xcorner");
+  // A press outside closes the card and the row.
+  host.hover(marksIn(again, "xcol")[0], true);
+  host.edgePart(marksIn(again, "xexp").at(-1)).press({});
+  host.hover(marksIn(again, "xcol")[0], false, null);
+  assert.ok(cls("open")(again));
+  host.pressed({target: find(draw(), cls("plate"))[0]});
+  assert.equal(handle.isOpen(), false);
+  assert.equal(again.attrs.class, "xcorner");
+  // Esc closes the card first, and the row with it.
+  host.hover(marksIn(again, "xcol")[0], true);
+  host.edgePart(marksIn(again, "xexp").at(-1)).press({});
+  host.hover(marksIn(again, "xcol")[0], false, null);
+  assert.equal(host.escape({key: "Escape"}), true);
+  assert.equal(handle.isOpen(), false);
+  assert.equal(again.attrs.class, "xcorner");
+});
+
+test("a pinned card on a mark of a row that fits does not touch the row", async () => {
+  let handle;
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    handle = hage.layer({key: "card", kind: "popover", mount: () => ({})});
+    hage.session.corner("few", {corner: "top-left", order: 0, marks: () => names(3).map(SEAT),
+      press: (x, key, ev, ctx) => handle.open({key}, {anchor: () => ctx.mark(key)})});
+  }}});
+  const [corner] = find(liveTree(draw()), cls("xcorner"));
+  host.edgePart(marksIn(corner, "xcol")[0]).press({});
+  assert.equal(handle.isOpen(), true);
+  assert.equal(corner.attrs.class, "xcorner");
+  handle.close();
+  assert.equal(marksIn(corner, "xcol").length, 3);
+  assert.equal(corner.attrs.class, "xcorner");
+});
+
 test("a press on a mark with no press action pins an overflowing row, and does nothing on a row that fits", async () => {
   const {host, draw} = await cornerNode({regs: {a: (hage) => {
     hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
@@ -726,34 +905,79 @@ test("a press on a mark with no press action pins an overflowing row, and does n
   assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[1]));
 });
 
-test("ctx.mark gives a mark's element on the page: the pressed one while it stays, else the last drawn, in the row that is shown", async () => {
+test("ctx.mark gives a mark's element on the page: the pressed one while it stays in the row that is shown, else the page's own", async () => {
   const seen = {};
   const {host, draw} = await cornerNode({regs: {a: (hage) => {
     hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT),
       press: (x, key, ev, ctx) => { seen.press = ctx; }, card: (x, key, ctx) => { seen.card = ctx; return null; }});
   }}});
-  const live = (g) => { for (const n of find(g, () => true)) n.isConnected = true; return g; };
-  const [corner] = find(live(draw()), cls("xcorner"));
+  const [corner] = find(liveTree(draw()), cls("xcorner"));
   const [first] = marksIn(corner, "xcol"), [firstFull] = marksIn(corner, "xexp"), last = marksIn(corner, "xexp").at(-1);
   host.edgePart(first).press({});
   assert.equal(seen.press.mark("m0"), first);
+  host.hover(first, true);
   host.edgePart(firstFull).press({});
   assert.equal(seen.press.mark("m0"), firstFull, "pressed in the open row: that copy");
   host.edgePart(last).card();
   assert.equal(seen.card.mark("m9"), last, "a mark past the fold has only the expanded copy");
-  // Another mark of the session is the last drawn one, in the collapsed row while the corner is closed.
+  assert.equal(seen.press.mark("m1"), marksIn(corner, "xexp")[1], "another mark: the row that is shown");
+  // The row closes: the pressed expanded copy is `display: none`, so the mark is the collapsed one.
+  host.hover(first, false, null);
+  assert.equal(seen.press.mark("m0"), first);
   assert.equal(seen.press.mark("m1"), marksIn(corner, "xcol")[1]);
-  // A redraw that kept the pressed element leaves it; one that replaced it gives the new element.
-  const [again] = find(live(draw()), cls("xcorner"));
-  assert.equal(seen.press.mark("m0"), firstFull);
+  // A redraw that replaced the element gives the new one.
+  host.hover(first, true);
+  const [again] = find(liveTree(draw()), cls("xcorner"));
   firstFull.isConnected = false;
+  assert.equal(seen.press.mark("m0"), marksIn(again, "xexp")[0], "open: the expanded copy is the one on screen");
+  host.hover(first, false, null);
   assert.equal(seen.press.mark("m0"), marksIn(again, "xcol")[0]);
-  host.hover(marksIn(again, "xcol")[0], true);
-  assert.equal(seen.press.mark("m0"), marksIn(again, "xexp")[0], "the corner is open: the expanded copy is the one on screen");
-  host.hover(marksIn(again, "xcol")[0], false, null);
   // An element that is not in the page is not given.
   for (const n of find(find(again, cls("xcol"))[0], () => true)) n.isConnected = false;
   assert.equal(seen.press.mark("m0"), null);
+});
+
+test("a redraw that the page drops for the node it kept leaves ctx.mark on the page's element, and the popover stays", async () => {
+  let handle, seen;
+  const {host, draw, body} = await cornerNode({regs: {a: (hage) => {
+    handle = hage.layer({key: "card", kind: "popover", mount: () => ({})});
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT),
+      press: (x, key, ev, ctx) => { seen = ctx; handle.open({key}, {anchor: () => ctx.mark(key)}); }});
+  }}});
+  // The page: the nodes it keeps, found by their data like `querySelector` does.
+  const page = {kept: null};
+  const query = (root) => (sel) => {
+    const want = [...sel.matchAll(/\[data-(\w+)="([^"]*)"\]/g)].map(([, k, v]) => [k, v]);
+    const inRow = /\.(xcol|xexp) /.exec(sel)?.[1];
+    const pool = inRow ? find(find(root, cls(inRow))[0], cls("xmark")) : find(root, cls("xcorner"));
+    return pool.find((n) => want.every(([k, v]) => n.dataset[k] === v)) ?? null;
+  };
+  body.querySelector = (sel) => query(page.kept)(sel);
+  const poll = (keep) => {
+    const [g] = find(liveTree(draw()), cls("xcorner"));
+    if (keep === "new") { if (page.kept) liveTree(page.kept, false); page.kept = g; g.querySelector = query(g); } else liveTree(g, false);
+    return g;
+  };
+  poll("new");
+  const [group] = find(page.kept, cls("xcorner"));
+  host.hover(marksIn(group, "xcol")[0], true);
+  host.edgePart(marksIn(group, "xexp").at(-1)).press({});
+  assert.equal(handle.isOpen(), true);
+  host.hover(marksIn(group, "xcol")[0], false, null);
+  // Poll 1 changed the node: the page has it. Poll 2 did not: the page keeps poll 1's, and drops poll 2's.
+  const one = poll("new");
+  host.sweep();
+  const two = poll("keep");
+  assert.notEqual(two, one);
+  host.sweep();
+  assert.equal(handle.isOpen(), true, "the card stays on the node the page has");
+  assert.ok(cls("open")(one), "and so does the row it is on");
+  host.follow();
+  assert.equal(handle.isOpen(), true);
+  assert.equal(seen.mark("m9"), marksIn(one, "xexp").at(-1));
+  assert.equal(seen.mark("m0"), marksIn(one, "xexp")[0]);
+  handle.close();
+  assert.equal(one.attrs.class, "xcorner", "closing the card closes the row the page has");
 });
 
 test("a corner that fits is never open: its marks stay drawn and pressable under the pointer", async () => {

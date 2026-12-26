@@ -96,32 +96,59 @@ try {
   // Off the corner: the row closes.
   await mouse("mouseMoved", far.x, far.y + 150); await sleep(400);
   report.after = await state(review, "top-left");
-  // With a mouse, hover puts a mark under every seat, so the pin handle is the row's backing pill: a press on its
-  // lower rim (below the seats, above its border) pins; off the corner it stays; Esc closes.
+  // With a mouse, hover opens the row at once and hides "+N", so the pin seat at the row's end is the pin handle:
+  // its card, a press pins, a second press unpins, off the corner a pin stays, Esc and a press outside close it.
+  // The backing pill (its lower rim) still pins too.
   const more = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmore circle`);
+  const corner = `.xcorner[data-sid="${review}"][data-corner="top-left"]`;
   const rim = async () => {
-    const at = await js(`(() => { const r = document.querySelector('.xcorner[data-sid="${review}"][data-corner="top-left"] .xpill').getBoundingClientRect();
+    const at = await js(`(() => { const r = document.querySelector('${corner} .xpill').getBoundingClientRect();
       return {x: r.x + r.width / 2, y: r.bottom - 1.2}; })()`);
     await mouse("mouseMoved", at.x, at.y); await sleep(300);
     return at;
   };
-  await mouse("mouseMoved", more.x, more.y); await sleep(400);
+  const openRow = async () => { await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(300); await mouse("mouseMoved", more.x, more.y); await sleep(400); };
+  const pinSeat = () => centre(`${corner} .xexp .xpin circle`);
+  await openRow();
+  const pin1 = await pinSeat();
+  const lastMark = await centre(`${corner} .xexp .xmark[data-mark=gL] circle`);
+  report.pinSeat = {pin: pin1, lastMark, pitch: Math.round((pin1.x - lastMark.x) * 10) / 10};
+  await mouse("mouseMoved", pin1.x, pin1.y); await sleep(500);
+  report.pinCard = await card();
+  await shot("pin-hover", {x: closed.x - 40, y: closed.y - 40, width: 480, height: 110});
+  await mouse("mousePressed", pin1.x, pin1.y); await mouse("mouseReleased", pin1.x, pin1.y); await sleep(600);
+  report.pinPress = {state: (await state(review, "top-left")).cls, card: await card(), glyphFill: await js(`getComputedStyle(document.querySelector('${corner} .xexp .xpin .xmark-icon')).fill`)};
+  await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
+  report.pinned = await state(review, "top-left");
+  await shot("pinned", {x: closed.x - 40, y: closed.y - 40, width: 480, height: 110});
+  await key("Escape"); await sleep(600);
+  report.escaped = await state(review, "top-left");
+  // Pin, then unpin with a second press on the seat.
+  await openRow();
+  const pin2 = await pinSeat();
+  await mouse("mouseMoved", pin2.x, pin2.y); await sleep(300);
+  await mouse("mousePressed", pin2.x, pin2.y); await mouse("mouseReleased", pin2.x, pin2.y); await sleep(600);
+  report.pinnedAgain = (await state(review, "top-left")).cls;
+  await mouse("mousePressed", pin2.x, pin2.y); await mouse("mouseReleased", pin2.x, pin2.y); await sleep(600);
+  report.unpinned = (await state(review, "top-left")).cls;
+  await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
+  report.unpinnedAway = (await state(review, "top-left")).cls;
+  // Pin again, then press outside the corner.
+  await openRow();
+  const pin3 = await pinSeat();
+  await mouse("mouseMoved", pin3.x, pin3.y); await sleep(300);
+  await mouse("mousePressed", pin3.x, pin3.y); await mouse("mouseReleased", pin3.x, pin3.y); await sleep(600);
+  await mouse("mousePressed", more.x + 400, more.y + 300); await mouse("mouseReleased", more.x + 400, more.y + 300); await sleep(600);
+  report.outside = (await state(review, "top-left")).cls;
+  // The pill fallback: a press on its lower rim pins; Esc closes.
+  await openRow();
   const rim1 = await rim();
   await mouse("mousePressed", rim1.x, rim1.y); await mouse("mouseReleased", rim1.x, rim1.y); await sleep(600);
   report.pillPress = {at: rim1, pinned: (await state(review, "top-left")).cls, pressed: await js("window.__pressed || null")};
-  await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
-  report.pinned = await state(review, "top-left");
-  await shot("pinned");
   await key("Escape"); await sleep(600);
-  report.escaped = await state(review, "top-left");
-  // Pin again, then press outside the corner.
-  await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(300);
-  await mouse("mouseMoved", more.x, more.y); await sleep(400);
-  const rim2 = await rim();
-  await mouse("mousePressed", rim2.x, rim2.y); await mouse("mouseReleased", rim2.x, rim2.y); await sleep(600);
-  report.pinnedAgain = (await state(review, "top-left")).cls;
-  await mouse("mousePressed", more.x + 400, more.y + 300); await mouse("mouseReleased", more.x + 400, more.y + 300); await sleep(600);
-  report.outside = (await state(review, "top-left")).cls;
+  report.pillEscaped = (await state(review, "top-left")).cls;
+  await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
+  report.pillEscapedAway = (await state(review, "top-left")).cls;
   // A press on a mark goes to its extension, not to a drag of the node.
   const g2 = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=gB] circle`);
   const before = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=gB] circle`);

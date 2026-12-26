@@ -50,16 +50,17 @@ const ExtHost = (() => {
   // top corner and the bottom border for a bottom one, inwards from the corner, in the order given. A corner
   // collapsed (`expanded` false) takes half its border at most; when the marks do not fit, the last seat that
   // fits is `more` (the count it stands for) and the marks before it show. Expanded, every mark has a seat,
-  // at the same pitch, so a seat shared with the collapsed row keeps its place and size.
+  // at the same pitch, so a seat shared with the collapsed row keeps its place and size, and the pin seat
+  // (`pin`, the seat after the last mark) keeps the row open.
   function cornerLayout({at, sc = 1, corner, marks, expanded = false}) {
     const pitch = MARK_PITCH * sc, first = MARK_FIRST * sc, r = MARK_R * sc;
     const left = corner.endsWith("left"), cy = corner.startsWith("top") ? at.t - r / 3 : at.b + r / 3;
     const cx = (i) => (left ? at.l + first + i * pitch : at.r - first - i * pitch);
     const fit = Math.max(1, Math.floor((at.w / 2 - r - first) / pitch) + 1);
     const seat = (mark, i) => ({mark, cx: cx(i), cy});
-    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null};
+    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null, pin: expanded ? {cx: cx(marks.length), cy} : null};
     const shown = fit - 1;
-    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, cx: cx(shown), cy}};
+    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, cx: cx(shown), cy}, pin: null};
   }
 
   const tone = (t) => (TONES.includes(t) ? t : "quiet");
@@ -131,7 +132,7 @@ const ExtHost = (() => {
       toasts: [],          // the toasts on screen, oldest first: {el, gone}
       toastStack: null,    // the element on body that holds the toasts
       focus: null,         // {sid, subagent, turn, scroll}: the subagent or turn an `open` went to
-      corner: {hovered: null, pinned: null, els: new Set()},   // the ids of the overflowing corner the pointer is on and the one pinned open; the pinned one's drawn groups
+      corner: {hovered: null, pinned: null},   // the ids of the overflowing corner the pointer is on and the one pinned open
     };
     let noticeSeq = 0;
 
@@ -929,6 +930,17 @@ const ExtHost = (() => {
       return g;
     }
 
+    // A push pin in the 12-unit box; the seat after the last mark of an open row.
+    const PIN_PATH = "M4 1.5h4M5 1.5v3L3.5 7h5L7 4.5v-3M6 7v3.5";
+    function pinNode(pin, sc) {
+      const s = deps.svg, k = 0.82 * sc;
+      const g = s("g", {class: "xpart xpin", dataset: {pin: "1"}},
+        s("circle", {class: "xmark-seat", cx: pin.cx, cy: pin.cy, r: MARK_R * sc}),
+        s("g", {class: "xmark-icon xpin-glyph", transform: `translate(${pin.cx - 6 * k} ${pin.cy - 6 * k}) scale(${k})`}, s("path", {d: PIN_PATH})));
+      cornerParts.set(g, {pin: true});
+      return g;
+    }
+
     const cornerId = (sid, corner) => `${sid}|${corner}`;
     // The mark elements of the last draw: id of a mark -> {col, exp, group}, for `ctx.mark(key)`.
     const cornerEls = new Map();
@@ -940,7 +952,56 @@ const ExtHost = (() => {
       const el = e.exp && (!e.col || hasClass(e.group, "open")) ? e.exp : e.col;
       return el && el.isConnected !== false ? el : null;
     }
-    const cornerOpen = (id) => st.corner.pinned === id || st.corner.hovered === id;
+    const cornerOf = (n) => { while (n && !hasClass(n, "xcorner")) n = n.parentNode; return n || null; };
+    const cornerKey = (c) => cornerId(c.dataset.sid, c.dataset.corner);
+    // A popover anchored on a mark of this corner holds its row open: the anchor may be the expanded copy,
+    // which hides with the row.
+    const layerHeld = (id) => {
+      const c = st.popover?.anchor && cornerOf(st.popover.anchor);
+      return Boolean(c) && cornerKey(c) === id;
+    };
+    // Whether a mark is in the row the corner shows now: the expanded one while it is open, else the collapsed one.
+    // The other row is `display: none`, where an element has no place on the screen.
+    function inShownRow(part) {
+      const g = cornerOf(part);
+      if (!g?.dataset.over) return true;
+      const want = hasClass(g, "open") ? "xexp" : "xcol";
+      for (let n = part; n && n !== g; n = n.parentNode) if (hasClass(n, want)) return true;
+      return false;
+    }
+    const cornerOpen = (id) => st.corner.pinned === id || st.corner.hovered === id || layerHeld(id);
+    const groupsOf = (id) => [...cornerEls.values()].map((e) => e.group).filter((g) => cornerKey(g) === id);
+    // The row of a corner closes, in place, once nothing holds it open.
+    function settleCorner(id, ...also) {
+      if (cornerOpen(id)) return;
+      for (const g of [...groupsOf(id), ...also]) g.classList.remove("open");
+    }
+    // The page's own element for a query, or null: the page keeps the previous node of a session whose
+    // node did not change and drops the one just drawn.
+    const onPage = (root, sel) => (typeof root?.querySelector === "function" ? root.querySelector(sel) : null);
+    const quoted = (v) => JSON.stringify(String(v));
+    // After a draw, each recorded mark is one that is on the page: one whose drawing was dropped takes the
+    // page's element of the same mark, and one with none is forgotten.
+    function adoptPage() {
+      for (const [k, e] of [...cornerEls]) {
+        if (e.group.isConnected) continue;
+        const {sid, corner} = e.group.dataset, {ext, reg, mark} = (e.col || e.exp).dataset;
+        const group = onPage(deps.body?.(), `.xcorner[data-sid=${quoted(sid)}][data-corner=${quoted(corner)}]`);
+        const at = (row) => onPage(group, `.${row} .xmark[data-ext=${quoted(ext)}][data-reg=${quoted(reg)}][data-mark=${quoted(mark)}]`);
+        const col = group && at("xcol"), exp = group && at("xexp");
+        if (col || exp) cornerEls.set(k, {group, col, exp}); else cornerEls.delete(k);
+      }
+    }
+    // After a draw: a pin or a hover on a corner that is not on the page, or does not overflow, is let go.
+    // Its pointerout would never come.
+    function settleCorners() {
+      adoptPage();
+      const drawn = new Set([...cornerEls.values()].filter((e) => e.group.dataset.over).map((e) => cornerKey(e.group)));
+      const {hovered, pinned} = st.corner;
+      if (hovered && !drawn.has(hovered)) st.corner.hovered = null;
+      if (pinned && !drawn.has(pinned)) dropPin();
+    }
+    const dropPin = () => { st.corner.pinned = null; };
 
     // Each corner with marks is a group of two rows when they overflow: the collapsed one, and the whole one
     // that CSS shows while the corner is `open` (hovered or pinned). The expanded row's backing covers the
@@ -957,9 +1018,9 @@ const ExtHost = (() => {
           const m = markNode(p.mark, p.cx, p.cy, sc);
           into.set(markId(item.id, p.mark.reg.ext, p.mark.reg.key, p.mark.mark.key), m);
           return m;
-        }), layout.more && moreNode(layout.more, sc)];
+        }), layout.more && moreNode(layout.more, sc), layout.pin && pinNode(layout.pin, sc)];
         const band = (layout) => {
-          const cxs = [...layout.seats.map((p) => p.cx), ...(layout.more ? [layout.more.cx] : [])];
+          const cxs = [...layout.seats.map((p) => p.cx), ...(layout.more ? [layout.more.cx] : []), ...(layout.pin ? [layout.pin.cx] : [])];
           const x = Math.min(...cxs) - room;
           return {x, y: (layout.more ?? layout.seats[0]).cy - room, w: Math.max(...cxs) + room - x, h: 2 * room};
         };
@@ -978,24 +1039,31 @@ const ExtHost = (() => {
           cornerEls.set(k, {col: drawn.col.get(k) ?? null, exp: drawn.exp.get(k) ?? null, group});
         }
         if (closed.more) shown.add(id);
-        if (pinned) {
-          for (const old of st.corner.els) if (!old.isConnected) st.corner.els.delete(old);
-          st.corner.els.add(group);
-        }
         g.append(group);
       }
-      // A hovered corner that is no longer drawn will get no pointerout.
+      // A hovered or pinned corner that is no longer drawn, or no longer overflows, gets no pointerout, and
+      // its pin would keep Esc from the view.
       if (st.corner.hovered?.startsWith(`${item.id}|`) && !shown.has(st.corner.hovered)) st.corner.hovered = null;
+      if (st.corner.pinned?.startsWith(`${item.id}|`) && !shown.has(st.corner.pinned)) dropPin();
     }
 
-    const KEEP_OPEN = "Press the row's backing to keep it open. Esc or a press outside closes it.";
+    const KEEP_OPEN = "The whole row opens when the pointer is on it. Press to keep it open. Esc or a press outside closes it.";
     const KEEP_OPEN_HERE = "Press here to keep the row open. Esc or a press outside closes it.";
+    const UNPIN = "Press to let the row close when the pointer leaves. Esc or a press outside also closes it.";
 
     // The part under a pointer in a corner: a mark (press and card go to its registration) or the "+N" seat.
     function cornerPart(corner, part) {
       const made = cornerParts.get(part), sid = corner.dataset.sid;
       if (!made) return null;
-      const pin = pinner(corner);
+      const pin = pinner(corner), id = cornerKey(corner);
+      if (made.pin) {
+        return Object.freeze({
+          press: () => { if (st.corner.pinned === id) unpinCorner(); else pin(); return true; },
+          card: () => (st.corner.pinned === id
+            ? [deps.html("b", {text: "Unpin the row"}), deps.html("div", {text: UNPIN})]
+            : [deps.html("b", {text: "Keep the row open"}), deps.html("div", {text: KEEP_OPEN_HERE})]),
+        });
+      }
       if (made.more) {
         return Object.freeze({
           press: pin,
@@ -1003,9 +1071,9 @@ const ExtHost = (() => {
         });
       }
       const {reg, mark} = made, session = () => seenBy(reg.ext, formOf(sid));
-      // Level 141: `ctx.mark(key)` is the element of that mark of this session that is on the page, for a layer's
-      // anchor: the pressed one while it stays (a redraw keeps an equal element), else the last drawn.
-      const ctx = () => edgeCtx(reg, {id: sid}, 1, {mark: (key) => (key === mark.key && part.isConnected !== false ? part : cornerMark(sid, reg, key))});
+      // Level 141: `ctx.mark(key)` is the element of that mark of this session that the pointer can see on the
+      // page, for a layer's anchor: the pressed one while it stays in the row shown, else the page's own.
+      const ctx = () => edgeCtx(reg, {id: sid}, 1, {mark: (key) => (key === mark.key && part.isConnected !== false && inShownRow(part) ? part : cornerMark(sid, reg, key))});
       return Object.freeze({
         // A mark with no press action of its own keeps an overflowing row open, as the "+N" seat does.
         press: (ev) => {
@@ -1022,8 +1090,6 @@ const ExtHost = (() => {
       });
     }
 
-    const cornerOf = (n) => { while (n && !hasClass(n, "xcorner")) n = n.parentNode; return n || null; };
-    const cornerKey = (c) => cornerId(c.dataset.sid, c.dataset.corner);
     const pinner = (corner) => () => { st.corner.pinned = cornerKey(corner); return true; };
 
     // The backing of an overflowing corner's row, which holds no mark: a press on it keeps the row open.
@@ -1039,13 +1105,17 @@ const ExtHost = (() => {
       const c = cornerOf(target), id = c?.dataset.over ? cornerKey(c) : null;
       if (on) {
         // A pointerout that never came (the row was redrawn under the pointer) must not hold a row open.
-        if (st.corner.hovered && st.corner.hovered !== id) st.corner.hovered = null;
+        const stale = st.corner.hovered;
+        if (stale && stale !== id) {
+          st.corner.hovered = null;
+          settleCorner(stale);
+        }
         if (!id) return;
         st.corner.hovered = id;
         c.classList.add("open");
       } else if (id && !(related && c.contains?.(related))) {
         if (st.corner.hovered === id) st.corner.hovered = null;
-        if (st.corner.pinned !== id) c.classList.remove("open");
+        settleCorner(id, c);
       }
     }
 
@@ -1053,12 +1123,10 @@ const ExtHost = (() => {
     function unpinCorner() {
       const id = st.corner.pinned;
       if (!id) return false;
-      st.corner.pinned = null;
-      for (const c of st.corner.els) {
-        c.classList.remove("pinned");
-        if (st.corner.hovered !== id) c.classList.remove("open");
-      }
-      st.corner.els.clear();
+      dropPin();
+      const groups = groupsOf(id);
+      for (const c of groups) c.classList.remove("pinned");
+      settleCorner(id, ...groups);
       return true;
     }
 
@@ -1331,6 +1399,7 @@ const ExtHost = (() => {
         if (typeof m.view.dispose === "function") guard(m.ext, "dispose", () => m.view.dispose());
       }
       forgetFocus();
+      settleCorners();
       updateModal();
       updateSide();
       follow();
@@ -1740,6 +1809,8 @@ const ExtHost = (() => {
         return;
       }
       st.popover = {def, node, view, extra, anchor, anchorOf};
+      const held = cornerOf(anchor);
+      if (held?.dataset.over) held.classList.add("open");
       deps.body().append(node);
       placeBy(node, anchor.getBoundingClientRect());
       if (deps.spring) {
@@ -1792,6 +1863,8 @@ const ExtHost = (() => {
       const m = st.popover;
       if (!m) return;
       st.popover = null;
+      const held = m.anchor && cornerOf(m.anchor);
+      if (held) settleCorner(cornerKey(held), held);
       if (typeof m.view.dispose === "function") guard(m.def.ext, `layer ${m.def.key} dispose`, () => m.view.dispose());
       if (!m.spring || deps.reduced?.()) { m.node.remove(); return; }
       m.node.style.pointerEvents = "none";

@@ -15,7 +15,8 @@ decided:
   the top or bottom border, from the corner inwards, lowest `order` nearest the corner.
 - **hage owns the overflow.** Each corner uses at most half of its border. The last seat that fits
   shows "+N"; hovering a corner that overflows expands the full row over the border, at the same bead
-  spacing and size, and a press on the row's backing pins it. A corner that fits never opens.
+  spacing and size, and a pin seat at the end of the open row (or a press on its backing) pins it.
+  A corner that fits never opens.
 - **A seat straddles the border.** Its disc lies mostly outside the card (a third of it inside,
   mirrored below the bottom border), so no mark covers the card's title or status line.
 - **A corner mark is never placed by its extension.** Node edges stay for marks that are not at a
