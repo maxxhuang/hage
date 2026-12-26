@@ -266,6 +266,20 @@ def test_a_view_that_ended_with_an_earlier_hage_web_was_cold_from_its_restart(tm
     assert after.finish(again.open_id, {}, "ended", "ready", after.boot)["reason"] == "ended"
 
 
+def test_a_ready_after_a_failed_record_is_its_second_record_and_nothing_else_is(tmp_path):
+    trace = OpenTrace(tmp_path, settle=0)
+    opened = trace.begin("s_1", False)
+    failed = trace.finish(opened.open_id, {"post": 1.0}, outcome="failed", boot=trace.boot)
+    late = trace.finish(
+        opened.open_id, {"post": 1.0, "firstKey": 99.0}, outcome="ready", boot=trace.boot
+    )
+    assert trace.finish(opened.open_id, {}, outcome="ready", boot=trace.boot) is None
+    assert trace.finish(opened.open_id, {}, outcome="dropped", boot=trace.boot) is None
+    lines = (tmp_path / "opens.jsonl").read_text().splitlines()
+    assert [json.loads(line)["outcome"] for line in lines] == ["failed", "ready"]
+    assert failed["openId"] == late["openId"] == opened.open_id
+
+
 def test_a_reattached_view_is_complete_without_the_marks_of_a_new_toad(tmp_path):
     trace = OpenTrace(tmp_path)
     opened = trace.begin("s_1", False)

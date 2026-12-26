@@ -443,11 +443,12 @@ if (typeof document !== "undefined") {
     if (frame?.marks && !(name in frame.marks)) frame.marks[name] = at;
   };
 
-  // Once for each traced open: its marks, this page's and its Toad page's, go to hage web.
+  // Once for each traced open: its marks, this page's and its Toad page's, go to hage web. A view that
+  // takes input after its wait failed sends one ready record after the failed one (#1186).
   function sendTrace(frame, outcome) {
     const t = frame?.trace;
-    if (!t || t.sent) return;
-    t.sent = true;
+    if (!t || (t.sent && !(t.sent === "failed" && outcome === "ready"))) return;
+    t.sent = outcome;
     clearTimeout(t.timer);
     const inPage = frame.host?.querySelector("iframe")?.contentWindow?.hageView?.trace?.marks || {};
     const marks = {...inPage, ...frame.marks};

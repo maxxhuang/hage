@@ -239,6 +239,19 @@ async def test_a_stop_still_ends_the_process_when_the_cancel_fails() -> None:
     await asyncio.gather(held, return_exceptions=True)
 
 
+async def test_a_stop_with_no_running_turn_sends_no_cancel() -> None:
+    conn = FakeConn()
+    closed: list[Any] = []
+    session = stoppable_session(conn, closed)
+    finished = asyncio.ensure_future(session.prompt("finished"))
+    await until(lambda: conn.prompts == ["finished"], what="the prompt reached the agent")
+    conn.release.set()
+    assert await finished == "end_turn"
+    await session.stop()
+    assert conn.cancelled == 0
+    assert closed == [True]
+
+
 async def test_a_cancelled_turn_ends_its_open_tool_calls_as_stopped() -> None:
     """Cursor sends no final frame for a cancelled tool call: hage ends each live open call as
     `stopped` at the cancelled turn's end, and a call that completed is not ended again."""

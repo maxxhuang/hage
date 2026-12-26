@@ -9,7 +9,9 @@ import os
 import time
 
 from conftest import FakeAdapter, call, running_daemon
+from waits import until
 
+from hage import daemon
 from hage.journal import FORMAT
 from hage.paths import Paths
 
@@ -75,6 +77,39 @@ async def test_an_agent_that_exits_while_the_daemon_stops_is_marked_not_crashed(
             row = await _row(paths, sid)
             assert row["liveness"] != "exited-crashed"
             assert row["interrupted"]["turnCut"] is cut
+
+
+async def test_a_stop_longer_than_the_write_grace_keeps_the_mark_dated_at_its_end(
+    paths: Paths, tmp_path, monkeypatch
+):
+    """A cancelled turn can take the agent seconds to end. Its write during the stop is the
+    stop's, so the mark is dated when the stop returns and the next start keeps it."""
+    monkeypatch.setattr(daemon, "STOP_WRITE_GRACE", 0.05)
+    adapter = FakeAdapter()
+    transcript = tmp_path / "busy.jsonl"
+    transcript.write_text("{}\n")
+    async with running_daemon(paths, adapter) as d:
+        busy = await _new(paths)
+        d.store.set_transcript(busy, str(transcript))
+        turn = await _held_turn(paths, adapter, busy)
+        agent = adapter.created[-1]
+
+        async def slow_stop() -> None:
+            began = d.store.get(busy).interrupted["at"]
+            await until(lambda: time.time() > began + 0.3, what="the stop took its time")
+            transcript.write_text("{}\n{}\n")
+            turn.set_result("cancelled")
+            for _ in range(5):
+                await asyncio.sleep(0)
+            agent.stopped = True
+
+        agent.stop = slow_stop
+
+    async with running_daemon(paths, adapter):
+        assert agent.stopped
+        row = await _row(paths, busy)
+        assert row["interrupted"] is not None, "the stop's own write cleared its mark"
+        assert row["interrupted"]["turnCut"] is True
 
 
 async def test_a_session_a_person_stops_while_the_daemon_stops_is_not_marked(paths: Paths):

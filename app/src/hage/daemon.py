@@ -1906,12 +1906,14 @@ class Daemon:
         self._stopped = True
         # Before the first await: a system stop ends the agents too, and their exits and lost
         # connections must not decide which sessions the stop ended or which turns it cut.
-        for live in self.live.values():
-            if live.agent is not None:
-                with contextlib.suppress(Exception):
-                    self.store.set_interrupted(
-                        live.session_id, {"at": time.time(), "turnCut": bool(live.turns)}
-                    )
+        cuts = {
+            live.session_id: bool(live.turns)
+            for live in self.live.values()
+            if live.agent is not None
+        }
+        for session_id, cut in cuts.items():
+            with contextlib.suppress(Exception):
+                self.store.set_interrupted(session_id, {"at": time.time(), "turnCut": cut})
         # Every open ask, hook, gate or observed, loses its route here. Recorded first, so
         # the agent exits that follow cannot record a cause other than the stop.
         # A gate too: an ACP connection that closes waits on its parked handler.
@@ -1955,9 +1957,19 @@ class Daemon:
         await self.history.close()
         for live in list(self.live.values()):
             if live.agent is not None:
-                self._restamp_interrupted(live)
-                with contextlib.suppress(Exception):
-                    await live.agent.stop()
+                try:
+                    with contextlib.suppress(Exception):
+                        await live.agent.stop()
+                finally:
+                    # Dated when the stop returns: a cancelled turn can take a while to end.
+                    with contextlib.suppress(Exception):
+                        self.store.set_interrupted(
+                            live.session_id,
+                            {
+                                "at": time.time(),
+                                "turnCut": cuts.get(live.session_id, bool(live.turns)),
+                            },
+                        )
             live.close_watchers()
         if self._server is not None:
             await close_server(self._server, asyncio.get_running_loop())
@@ -2727,8 +2739,8 @@ class Daemon:
         )
 
     def _restamp_interrupted(self, live: LiveSession) -> None:
-        """The stop's mark, dated when the agent stopped: a later write is a resume elsewhere.
-        A turn the stop found running stays cut."""
+        """The stop's mark, dated when an agent exits while the daemon stops: a later write is a
+        resume elsewhere. A turn the stop found running stays cut."""
         with contextlib.suppress(Exception):
             mark = self.store.get(live.session_id).interrupted or {}
             cut = bool(mark.get("turnCut")) or bool(live.turns)

@@ -500,7 +500,8 @@ const element = (extra = {}) => ({style: {setProperty: noop}, dataset: {}, class
 // A cold open of one driven session, whose Toad answers with `reply`. The panel draws alone: the
 // extension halves that `render` needs are not loaded here.
 function openPage(reply) {
-  const posts = [], timers = [];
+  const posts = [], timers = [], loads = [];
+  let iframe = null;
   const fetch = async (url, init) => {
     posts.push({url, body: init?.body ? JSON.parse(init.body) : null});
     return {ok: true, status: 200, json: async () => ({result: url === "/api/conversation" ? reply : {}})};
@@ -519,7 +520,11 @@ function openPage(reply) {
     vm.runInContext(fs.readFileSync(path.join(STATIC, src), "utf8"), ctx, {filename: src});
   }
   const doc = new Proxy({querySelector: () => panel, getElementById: () => panel, body: element(), documentElement: element(),
-    createElement: (tag) => element({tagName: tag}), createTextNode: (text) => element({textContent: text}), addEventListener: noop},
+    createElement: (tag) => {
+      const el = element({tagName: tag, addEventListener: (type, fn) => type === "load" && loads.push(fn)});
+      if (tag === "iframe") iframe = el;
+      return el;
+    }, createTextNode: (text) => element({textContent: text}), addEventListener: noop},
   {get: (t, k) => (k in t ? t[k] : stub())});
   ctx.document = doc;
   const run = (code) => vm.runInContext(code, ctx);
@@ -532,6 +537,11 @@ function openPage(reply) {
     timers, settle,
     traces: () => posts.filter((p) => p.url === "/api/conversation/trace").map((p) => p.body),
     drawPanel: () => run("placeCtx();"),
+    // The Toad page loads and the view takes input, as a late view does: its load listener runs.
+    takeInput: (hageView) => {
+      iframe.contentWindow = {hageView, addEventListener: noop, removeEventListener: noop};
+      for (const fn of loads) fn();
+    },
   };
 }
 
@@ -548,3 +558,20 @@ test("a cold open that never takes input sends one failed trace record when its 
     [{openId: "0123456789ab", outcome: "failed", reason: "new-tab"}]);
 });
 
+test("a view that takes input after its wait failed sends a ready record too, once (#1186)", async () => {
+  const page = openPage({url: "/conversation/k/", trace: {openId: "0123456789ab", boot: "b1"}});
+  await page.settle();
+  page.drawPanel();
+  await page.settle();
+  page.timers.filter((t) => t.ms === 90e3)[0].fn();
+  await page.settle();
+  const listeners = [];
+  const hageView = {phase: "ready", draft: "", reason: "", trace: {marks: {firstKey: 97.5}}, seed() {}, on: (fn) => listeners.push(fn)};
+  page.takeInput(hageView);
+  await page.settle();
+  for (const changed of listeners) changed();
+  await page.settle();
+  assert.deepEqual(page.traces().map(({openId, outcome, reason}) => ({openId, outcome, reason})),
+    [{openId: "0123456789ab", outcome: "failed", reason: "new-tab"},
+      {openId: "0123456789ab", outcome: "ready", reason: "new-tab"}]);
+});
