@@ -177,6 +177,81 @@ async def test_a_cancel_stops_the_turn_and_ends_the_queued_prompts_unsent() -> N
     assert conn.prompts == ["running"]
 
 
+class DeafConn(FakeConn):
+    """A cancel the agent takes no notice of: the turn runs on."""
+
+    async def cancel(self, *, session_id: str) -> None:
+        self.cancelled += 1
+
+
+class BrokenCancelConn(FakeConn):
+    async def cancel(self, *, session_id: str) -> None:
+        self.cancelled += 1
+        raise ConnectionError("the agent's stdin is closed")
+
+
+def stoppable_session(conn: FakeConn, closed: list[Any]) -> CursorSession:
+    link = cursor_session.Link(conn, None, AsyncExitStack())
+    link.stack.callback(closed.append, True)
+    launch = cursor_session.Launch("/work", "auto", False, {})
+    return CursorSession(link, "chat-1", CAPS, launch, lambda reply: None)
+
+
+async def test_a_stop_cancels_a_running_turn_before_the_process_ends() -> None:
+    conn = FakeConn()
+    seen: list[tuple[int, bool]] = []
+    link = cursor_session.Link(conn, None, AsyncExitStack())
+    session = CursorSession(
+        link, "chat-1", CAPS, cursor_session.Launch("/work", "auto", False, {}), lambda reply: None
+    )
+    link.stack.callback(lambda: seen.append((conn.cancelled, session.in_turn)))
+    running = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: conn.prompts == ["hold"], what="the running prompt reached the agent")
+    await session.stop()
+    assert seen == [(1, False)]
+    assert await running == "cancelled"
+
+
+async def test_a_stop_is_bounded_when_the_agent_never_ends_the_cancelled_turn(monkeypatch) -> None:
+    monkeypatch.setattr(cursor_session, "STOP_WAIT", 0.05)
+    conn = DeafConn()
+    closed: list[Any] = []
+    session = stoppable_session(conn, closed)
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: conn.prompts == ["hold"], what="the running prompt reached the agent")
+    await asyncio.wait_for(session.stop(), 2)
+    assert conn.cancelled == 1
+    assert closed == [True]
+    conn.release.set()
+    await asyncio.gather(held, return_exceptions=True)
+
+
+async def test_a_stop_still_ends_the_process_when_the_cancel_fails() -> None:
+    conn = BrokenCancelConn()
+    closed: list[Any] = []
+    session = stoppable_session(conn, closed)
+    held = asyncio.ensure_future(session.prompt("hold"))
+    await until(lambda: conn.prompts == ["hold"], what="the running prompt reached the agent")
+    await asyncio.wait_for(session.stop(), 2)
+    assert conn.cancelled == 1
+    assert closed == [True]
+    conn.release.set()
+    await asyncio.gather(held, return_exceptions=True)
+
+
+async def test_a_stop_with_no_running_turn_sends_no_cancel() -> None:
+    conn = FakeConn()
+    closed: list[Any] = []
+    session = stoppable_session(conn, closed)
+    finished = asyncio.ensure_future(session.prompt("finished"))
+    await until(lambda: conn.prompts == ["finished"], what="the prompt reached the agent")
+    conn.release.set()
+    assert await finished == "end_turn"
+    await session.stop()
+    assert conn.cancelled == 0
+    assert closed == [True]
+
+
 async def test_a_cancelled_turn_ends_its_open_tool_calls_as_stopped() -> None:
     """Cursor sends no final frame for a cancelled tool call: hage ends each live open call as
     `stopped` at the cancelled turn's end, and a call that completed is not ended again."""
@@ -246,7 +321,7 @@ async def test_a_stop_still_ends_the_process_after_a_queued_caller_was_cancelled
     assert closed == [True]
     conn.release.set()
     await stays(lambda: conn.prompts == ["hold"], what="no queued prompt was sent after the stop")
-    assert await held == "end_turn"
+    assert await held == "cancelled"
     assert await kept == "cancelled"
 
 

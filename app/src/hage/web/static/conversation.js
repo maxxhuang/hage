@@ -443,11 +443,12 @@ if (typeof document !== "undefined") {
     if (frame?.marks && !(name in frame.marks)) frame.marks[name] = at;
   };
 
-  // Once for each traced open: its marks, this page's and its Toad page's, go to hage web.
+  // Once for each traced open: its marks, this page's and its Toad page's, go to hage web. A view that
+  // takes input after its wait failed sends one ready record after the failed one (#1186).
   function sendTrace(frame, outcome) {
     const t = frame?.trace;
-    if (!t || t.sent) return;
-    t.sent = true;
+    if (!t || (t.sent && !(t.sent === "failed" && outcome === "ready"))) return;
+    t.sent = outcome;
     clearTimeout(t.timer);
     const inPage = frame.host?.querySelector("iframe")?.contentWindow?.hageView?.trace?.marks || {};
     const marks = {...inPage, ...frame.marks};
@@ -587,6 +588,7 @@ if (typeof document !== "undefined") {
     setTimeout(() => {
       if (CONV.frames.get(frame.sid) !== frame || ConversationModel.viewState(frame, frame.sid) !== "loading") return;
       Object.assign(frame, {phase: ConversationModel.advance(frame.phase, "failed"), reason: `it did not take input within ${READY_WAIT_MS / 1e3} s`});
+      sendTrace(frame, "failed");
       render();
     }, READY_WAIT_MS);
   }

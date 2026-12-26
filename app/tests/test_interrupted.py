@@ -9,7 +9,9 @@ import os
 import time
 
 from conftest import FakeAdapter, call, running_daemon
+from waits import until
 
+from hage import daemon
 from hage.journal import FORMAT
 from hage.paths import Paths
 
@@ -75,6 +77,84 @@ async def test_an_agent_that_exits_while_the_daemon_stops_is_marked_not_crashed(
             row = await _row(paths, sid)
             assert row["liveness"] != "exited-crashed"
             assert row["interrupted"]["turnCut"] is cut
+
+
+async def test_a_stop_longer_than_the_write_grace_keeps_the_mark_dated_at_its_end(
+    paths: Paths, tmp_path, monkeypatch
+):
+    """A cancelled turn can take the agent seconds to end. Its write during the stop is the
+    stop's, so the mark is dated when the stop returns and the next start keeps it."""
+    monkeypatch.setattr(daemon, "STOP_WRITE_GRACE", 0.05)
+    adapter = FakeAdapter()
+    transcript = tmp_path / "busy.jsonl"
+    transcript.write_text("{}\n")
+    async with running_daemon(paths, adapter) as d:
+        busy = await _new(paths)
+        d.store.set_transcript(busy, str(transcript))
+        turn = await _held_turn(paths, adapter, busy)
+        agent = adapter.created[-1]
+
+        async def slow_stop() -> None:
+            began = d.store.get(busy).interrupted["at"]
+            await until(lambda: time.time() > began + 0.3, what="the stop took its time")
+            transcript.write_text("{}\n{}\n")
+            turn.set_result("cancelled")
+            for _ in range(5):
+                await asyncio.sleep(0)
+            agent.stopped = True
+
+        agent.stop = slow_stop
+
+    async with running_daemon(paths, adapter):
+        assert agent.stopped
+        row = await _row(paths, busy)
+        assert row["interrupted"] is not None, "the stop's own write cleared its mark"
+        assert row["interrupted"]["turnCut"] is True
+
+
+async def test_two_sessions_stop_at_once_and_each_mark_is_dated_at_its_own_stop(paths: Paths):
+    """Each stop waits on its own gate: both must be in flight before either returns, and a stop
+    that fails does not hold up the other. Each mark is dated after its own release."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sids, agents = [], []
+        for _ in range(2):
+            sids.append(await _new(paths))
+            agents.append(adapter.created[-1])
+        began = {sid: asyncio.Event() for sid in sids}
+        release = {sid: asyncio.Event() for sid in sids}
+        released_at: dict[str, float] = {}
+
+        def slow_stop(sid: str, fails: bool):
+            async def stop() -> None:
+                began[sid].set()
+                await release[sid].wait()
+                if fails:
+                    raise ConnectionError("Connection closed")
+
+            return stop
+
+        agents[0].stop = slow_stop(sids[0], fails=True)
+        agents[1].stop = slow_stop(sids[1], fails=False)
+
+        stopping = asyncio.create_task(d.shutdown())
+        try:
+            await until(lambda: all(e.is_set() for e in began.values()), what="both stops began")
+            for sid in sids:
+                released_at[sid] = time.time()
+                release[sid].set()
+                await until(
+                    lambda sid=sid: d.store.get(sid).interrupted["at"] >= released_at[sid],
+                    what="the stop's mark",
+                )
+        finally:
+            for event in release.values():
+                event.set()
+            await stopping
+
+        first_at = d.store.get(sids[0]).interrupted["at"]
+        second_at = d.store.get(sids[1]).interrupted["at"]
+        assert released_at[sids[0]] <= first_at <= released_at[sids[1]] <= second_at
 
 
 async def test_a_session_a_person_stops_while_the_daemon_stops_is_not_marked(paths: Paths):

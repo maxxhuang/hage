@@ -2,6 +2,9 @@
 // Run: node --test app/tests/js/*.test.js  (test_web_spots.py runs it with the Python suite)
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const Conversation = require("../../src/hage/web/static/conversation.js");
 
 const alive = {drives: true, liveness: "alive"};
@@ -482,3 +485,93 @@ test("an open says why its view was cold", () => {
   assert.equal(Conversation.coldReason({phase: "ready", fullHistory: false}, undefined, true, "navigate"), "full-history");
 });
 
+// The page scripts as the browser loads them, in a vm. The open's wait timer is kept for the test to fire.
+const STATIC = path.join(__dirname, "../../src/hage/web/static");
+const stub = () => new Proxy(function () {}, {
+  get: (t, k) => (k === Symbol.toPrimitive ? () => "" : k === "then" ? undefined : k in t ? t[k] : (t[k] = stub())),
+  apply: () => stub(), construct: () => stub(), set: (t, k, v) => ((t[k] = v), true)});
+const noop = () => {};
+const element = (extra = {}) => ({style: {setProperty: noop}, dataset: {}, classList: {add: noop, remove: noop, toggle: noop, contains: () => false},
+  append: noop, prepend: noop, remove: noop, appendChild: noop, insertBefore: noop, setAttribute: noop, removeAttribute: noop,
+  addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [], children: [], childNodes: [],
+  getBoundingClientRect: () => ({left: 0, top: 0, width: 100, height: 100}), offsetWidth: 100, offsetHeight: 100, offsetLeft: 0, offsetTop: 0,
+  focus: noop, blur: noop, value: "", textContent: "", ...extra});
+
+// A cold open of one driven session, whose Toad answers with `reply`. The panel draws alone: the
+// extension halves that `render` needs are not loaded here.
+function openPage(reply) {
+  const posts = [], timers = [], loads = [];
+  let iframe = null;
+  const fetch = async (url, init) => {
+    posts.push({url, body: init?.body ? JSON.parse(init.body) : null});
+    return {ok: true, status: 200, json: async () => ({result: url === "/api/conversation" ? reply : {}})};
+  };
+  class FontFace { load() { return Promise.resolve(this); } }
+  const hole = element(), panel = element({hidden: false, dataset: {key: "s_live0001"}, querySelector: () => hole});
+  const ctx = {document: stub(), AbortController, FontFace, devicePixelRatio: 1, console, URLSearchParams, URL, innerWidth: 1200, innerHeight: 800,
+    scrollX: 0, scrollY: 0, performance: {getEntriesByType: () => [{type: "navigate"}], timeOrigin: 0, now: () => 0},
+    setTimeout: (fn, ms) => (timers.push({fn, ms}), timers.length), setInterval: () => 0, clearTimeout: noop, clearInterval: noop,
+    requestAnimationFrame: () => 0, fetch, localStorage: {getItem: () => null, setItem: noop, removeItem: noop},
+    location: stub(), navigator: stub(), matchMedia: () => stub(), getComputedStyle: () => stub(), addEventListener: noop,
+    EventSource: stub(), ResizeObserver: stub(), MutationObserver: stub(), IntersectionObserver: stub()};
+  ctx.window = ctx.self = ctx;
+  vm.createContext(ctx);
+  for (const [, src] of fs.readFileSync(path.join(STATIC, "fleet.html"), "utf8").matchAll(/<script src="\/static\/([^"]+)"/g)) {
+    vm.runInContext(fs.readFileSync(path.join(STATIC, src), "utf8"), ctx, {filename: src});
+  }
+  const doc = new Proxy({querySelector: () => panel, getElementById: () => panel, body: element(), documentElement: element(),
+    createElement: (tag) => {
+      const el = element({tagName: tag, addEventListener: (type, fn) => type === "load" && loads.push(fn)});
+      if (tag === "iframe") iframe = el;
+      return el;
+    }, createTextNode: (text) => element({textContent: text}), addEventListener: noop},
+  {get: (t, k) => (k in t ? t[k] : stub())});
+  ctx.document = doc;
+  const run = (code) => vm.runInContext(code, ctx);
+  const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+  run("halvesReady = true; render = () => {};");
+  const sessions = [{sessionId: "s_live0001", agent: "codex", cwd: "/w", runsIn: "hage", drives: true, liveness: "alive", config: {}, heldConfig: {}}];
+  run(`fleet = {list: ${JSON.stringify({sessions, tasks: [], herdr: true})}, asks: {asks: []}}`);
+  run(`pick("s_live0001", {}); showTab("s_live0001", "conversation"); openPicked(false);`);
+  return {
+    timers, settle,
+    traces: () => posts.filter((p) => p.url === "/api/conversation/trace").map((p) => p.body),
+    drawPanel: () => run("placeCtx();"),
+    // The Toad page loads and the view takes input, as a late view does: its load listener runs.
+    takeInput: (hageView) => {
+      iframe.contentWindow = {hageView, addEventListener: noop, removeEventListener: noop};
+      for (const fn of loads) fn();
+    },
+  };
+}
+
+test("a cold open that never takes input sends one failed trace record when its wait ends", async () => {
+  const page = openPage({url: "/conversation/k/", trace: {openId: "0123456789ab", boot: "b1"}});
+  await page.settle();
+  page.drawPanel();
+  await page.settle();
+  const waits = page.timers.filter((t) => t.ms === 90e3);
+  assert.equal(waits.length, 1);
+  waits[0].fn();
+  await page.settle();
+  assert.deepEqual(page.traces().map(({openId, outcome, reason}) => ({openId, outcome, reason})),
+    [{openId: "0123456789ab", outcome: "failed", reason: "new-tab"}]);
+});
+
+test("a view that takes input after its wait failed sends a ready record too, once (#1186)", async () => {
+  const page = openPage({url: "/conversation/k/", trace: {openId: "0123456789ab", boot: "b1"}});
+  await page.settle();
+  page.drawPanel();
+  await page.settle();
+  page.timers.filter((t) => t.ms === 90e3)[0].fn();
+  await page.settle();
+  const listeners = [];
+  const hageView = {phase: "ready", draft: "", reason: "", trace: {marks: {firstKey: 97.5}}, seed() {}, on: (fn) => listeners.push(fn)};
+  page.takeInput(hageView);
+  await page.settle();
+  for (const changed of listeners) changed();
+  await page.settle();
+  assert.deepEqual(page.traces().map(({openId, outcome, reason}) => ({openId, outcome, reason})),
+    [{openId: "0123456789ab", outcome: "failed", reason: "new-tab"},
+      {openId: "0123456789ab", outcome: "ready", reason: "new-tab"}]);
+});

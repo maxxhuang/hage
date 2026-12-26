@@ -822,8 +822,9 @@ one session or all). A resume in a terminal also ends it: the sweep clears the m
 the session's process started after the stop. A conversation continued outside hage after the
 stop ends it too, also when that run ended before the daemon saw it: the next daemon start, or
 the next sweep, clears the mark when the conversation was written after the stop, later than the
-stopped agent still writes (its resume linger and 3 s). For an agent that keeps every session in
-one store, only a write by that session counts, not one by another session of the store. A start
+stopped agent still writes (its resume linger and 3 s, counted from the end of the agent's stop).
+For an agent that keeps every session in one store, only a write by that session counts, not one
+by another session of the store. A start
 clears it before it resumes anything, so `hage update` does not resume such a session. After a
 crash, the mark is dated at the last heartbeat (the daemon touches its lock file every 15 s), so a
 conversation written more than about 30 s after that heartbeat clears it at the next start, and an
@@ -848,7 +849,8 @@ setting says (see "Upgrade").
 `daemon.stopped` in the home, which keeps every command from starting the daemon until
 `hage daemon start` (see "Start, stop and status").
 
-A cursor-agent session that hage stops ends the `worker-server` that its `cursor-agent acp`
+A cursor-agent session that hage stops first cancels a running turn and waits up to 10 seconds
+for its end, as opencode does. Then it ends the `worker-server` that its `cursor-agent acp`
 started for its folder, and the language server that the worker started. A worker that another
 cursor-agent in the same folder still uses is left running, and ends when the last of them stops.
 A driven session whose `cursor-agent acp` dies without a stop (a crash, a kill) leaves its worker
@@ -5398,8 +5400,10 @@ The page also acts:
   passes it to its `hage acp-proxy`, and both append their marks to
   `~/.hage/trace/marks/<open id>.jsonl` from a thread. The page posts its own marks
   (`POST /api/conversation/trace`, token needed) at the first keystroke, 10 s after Toad takes
-  input, at a failure, or when the view ends first; 2 s later hage web joins all marks into the
-  record and removes the marks file. A record has `marks` (ms from the click: `click`, `fleet`, `post`,
+  input, at a failure (a view that has not taken input within 90 s fails, as a stuck open does), or when the view ends first; 2 s later hage web joins all marks into the
+  record and removes the marks file. A view that takes input after its failure sends one more
+  record, `ready`, after the failed one: it is sent at the view's first key, the only path that
+  sends a record after a failure, so the stuck time and the late ready both show (#1186). A record has `marks` (ms from the click: `click`, `fleet`, `post`,
   `webPost`, `attach`, `spawn`, `listens`, `reply`, `replied`, `recentShown`,
   `iframe`, `iframeLoad`, `socketOpen`, `webSocket`, `appStart`, `appImports`, `firstData`,
   `appPaint`, `proxyStart`, `proxyAttach`, `marksReady`, `replayRequest`, `replayReply`,

@@ -227,6 +227,9 @@ class Open:
     view: str = "new"
     # A view of the session was kept when the open came: a `new-tab` or `reload` is only real with one (#796).
     kept: bool = False
+    # A failed open stays for one ready record: its view may still take input (#1186).
+    failed: bool = False
+    cause: dict[str, Any] | None = None
 
     def mark(self, name: str, at: float | None = None) -> None:
         self.marks.setdefault(name, time.time() if at is None else at)
@@ -277,9 +280,13 @@ class OpenTrace:
         boot: str | None = None,
         cause: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        opened = self.opens.pop(open_id, None) if valid_open_id(open_id) else None
-        if opened is None:
+        opened = self.get(open_id)
+        if opened is None or (opened.failed and outcome != "ready"):
             return None
+        if outcome == "failed":
+            opened.failed = True
+        else:
+            self.opens.pop(open_id)
         marks = dict(opened.marks)
         extra: dict[str, Any] = {}
         path = self.directory / "marks" / f"{open_id}.jsonl"
@@ -288,6 +295,8 @@ class OpenTrace:
                 with contextlib.suppress(ValueError, TypeError, KeyError):
                     entry = json.loads(line)
                     marks.setdefault(entry["mark"], float(entry["at"]))
+                    if outcome == "failed":
+                        opened.mark(entry["mark"], float(entry["at"]))
                     if entry["mark"] == "replayReply":
                         extra["replay"] = {
                             k: v for k, v in entry.items() if k not in ("mark", "at", "by")
@@ -304,11 +313,16 @@ class OpenTrace:
         record = assemble(opened, marks, reason, outcome)
         record.update(extra)
         if cause is not None:
-            record["recycled"] = cause
+            opened.cause = cause
+        if opened.cause is not None:
+            record["recycled"] = opened.cause
         self._append("opens.jsonl", record)
         return record
 
     def marked(self, open_id: str, name: str) -> bool:
+        opened = self.get(open_id)
+        if opened is not None and name in opened.marks:
+            return True
         path = self.directory / "marks" / f"{open_id}.jsonl"
         with contextlib.suppress(OSError):
             return any(f'"mark": "{name}"' in line for line in path.read_text().splitlines())
