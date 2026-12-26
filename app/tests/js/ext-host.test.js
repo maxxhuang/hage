@@ -2558,7 +2558,7 @@ test("a side column's ctx gives reserved(): the room core keeps beside it, read 
   room = 524;
   host.sweep();
   assert.deepEqual(seen, [916, 524]);
-  assert.equal(ExtHost.API_LEVEL, 139);
+  assert.equal(ExtHost.API_LEVEL, 140);
 });
 
 test("only one side column: a second extension's is a fault, and a mount that throws gives no room", async () => {
