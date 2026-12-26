@@ -1584,6 +1584,8 @@ class Daemon:
         self._replay_modes: OrderedDict[tuple[str, int, bool], tuple[int, bool]] = OrderedDict()
         # Each agent session's file hage reads (`_read_path`), with when it was looked up.
         self._read_paths: dict[tuple[str, str | None], tuple[str | None, float]] = {}
+        self._looking: set[tuple[str, str | None]] = set()
+        self._look_tasks: set[asyncio.Task[None]] = set()
         # A store-backed session's position, as `_fresh_size` read it off the loop (#869).
         self._sizes: dict[str, int | None] = {}
         self._size_locks: dict[str, asyncio.Lock] = {}
@@ -7948,13 +7950,16 @@ class Daemon:
         A store is never recorded as the row's transcript: replay and the journal count bytes.
         Found once per session: the agent's glob runs on a miss only, and a miss is looked for
         again after a while. `look=False` reads only what is found already (#780 concern 30).
-        On the loop a miss is not looked for: the sweep looks again off it (#1170)."""
+        On the loop a miss returns None and is looked for in a task off the loop (#1170)."""
         if row.transcript_path:
             return row.transcript_path
         held, path = self._held_read_path(row)
         if held:
             return path
-        if not look or _on_loop():
+        if not look:
+            return None
+        if _on_loop():
+            self._look_later(row)
             return None
         at = time.monotonic()
         return self._remember_read_path(row, self._look_for(row), at)
@@ -7989,6 +7994,27 @@ class Daemon:
         with contextlib.suppress(UnknownSession):
             row = self.store.get(session_id)
             self._read_paths.pop((row.agent_type, row.agent_session_id), None)
+
+    def _look_later(self, row: Any) -> None:
+        """Looks for the row's file in a task off the loop, once at a time per session (#1170)."""
+        key = (row.agent_type, row.agent_session_id)
+        if key in self._looking:
+            return
+        self._looking.add(key)
+        task = asyncio.get_running_loop().create_task(self._look_off_loop(row))
+        self._look_tasks.add(task)
+        task.add_done_callback(self._look_tasks.discard)
+
+    async def _look_off_loop(self, row: Any) -> None:
+        key = (row.agent_type, row.agent_session_id)
+        try:
+            await self._warm_read_paths([row])
+            if self.store.find_binding(*key) is None:
+                self._read_paths.pop(key, None)
+        except Exception:  # noqa: BLE001 - the next read on the loop looks again
+            log.exception("the file of %s was not looked for", row.session_id)
+        finally:
+            self._looking.discard(key)
 
     async def _forget_gone_read_paths(self, keys: list[tuple[str, str | None]]) -> None:
         """Drops the held found paths of `keys` whose file is gone, so the next read looks again.

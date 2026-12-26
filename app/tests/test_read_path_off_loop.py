@@ -253,3 +253,28 @@ async def test_forgetting_a_session_drops_its_read_path(paths, tmp_path):
         assert key in d._read_paths
         await call(paths, "session.forget", {"sessionId": row.session_id})
         assert key not in d._read_paths, "the removed session's read path is dropped"
+
+
+async def test_a_loop_miss_is_looked_for_off_the_loop_and_the_next_read_holds_it(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    adapter = FakeAdapter()
+    loop = threading.get_ident()
+    looks: list[int] = []
+
+    def looking(chat: str) -> str | None:
+        looks.append(threading.get_ident())
+        return str(store) if store.exists() else None
+
+    adapter.read_path_for = looking
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        d._read_paths.clear()
+        store.write_bytes(b"")
+        assert d._read_path(row) is None, "the loop read does not wait for the look"
+        await until(
+            lambda: d._held_read_path(row) == (True, str(store)),
+            "the scheduled look to hold the file",
+        )
+        assert d._read_path(row) == str(store)
+    assert looks, "the look ran"
+    assert loop not in looks
