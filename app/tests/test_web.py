@@ -1956,6 +1956,48 @@ async def test_the_list_asks_for_skills_unless_the_setting_is_off(paths, daemon,
     assert "skills" not in off
 
 
+async def test_the_list_asks_for_skills_while_a_loaded_extension_declares_it_needs_them(
+    paths, adapter
+):
+    adapter.skill_list = [
+        {
+            "name": "tdd",
+            "short": "tdd",
+            "origin": "model",
+            "at": 5.0,
+            "turn": None,
+            "subagentId": None,
+            "subagentLabel": None,
+        }
+    ]
+    folder = paths.home / "extensions" / "beads"
+    folder.mkdir(parents=True)
+    (folder / "page.js").write_text("export default function register(hage) {}\n")
+    manifest = {
+        "id": "beads",
+        "name": "Beads",
+        "description": "a page half that reads skill uses",
+        "api": 141,
+        "page": "page.js",
+        "sessionData": ["skills"],
+    }
+    (folder / "extension.json").write_text(json.dumps(manifest))
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+
+        async def row(b) -> dict:
+            reply = await b.post("/api/rpc", json={"method": "session.list"}, headers=TOKEN)
+            return reply.json()["result"]["sessions"][0]
+
+        async with browser(paths) as b:
+            await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+            declared = await row(b)
+            await call(paths, "extensions.setOn", {"id": "beads", "on": False})
+            switched_off = await row(b)
+    assert declared["skills"] == adapter.skill_list
+    assert "skills" not in switched_off
+
+
 async def test_the_list_asks_for_plan_progress(paths, daemon, adapter):
     adapter.plan_found = {
         "done": 0,

@@ -490,3 +490,26 @@ def test_a_number_setting_may_take_a_step_that_its_range_and_default_keep(paths:
     off = write_ext(home, "off", settings=[{**cut, "step": 5, "default": 52}])
     with pytest.raises(BadManifest, match="default is not on the step"):
         read_manifest(off, "local")
+
+
+def test_a_manifest_declares_the_session_data_it_needs(paths: Paths):
+    from hage.extension_host import BadManifest, read_manifest
+
+    home = paths.home / "extensions"
+    ok = write_ext(home, "beads", api=API_LEVEL, sessionData=["skills", "skills"])
+    assert read_manifest(ok, "local").session_data == ("skills",)
+    assert read_manifest(write_ext(home, "plain", api=API_LEVEL), "local").session_data == ()
+    for name, body in (
+        ("other", {"api": API_LEVEL, "sessionData": ["subagents"]}),
+        ("text", {"api": API_LEVEL, "sessionData": "skills"}),
+        ("older", {"api": 140, "sessionData": ["skills"]}),
+    ):
+        with pytest.raises(BadManifest, match="sessionData"):
+            read_manifest(write_ext(home, name, **body), "local")
+
+
+def test_a_row_names_its_session_data(paths: Paths):
+    write_ext(paths.home / "extensions", "beads", api=API_LEVEL, sessionData=["skills"])
+    host = host_for(paths)
+    host.load()
+    assert [r["sessionData"] for r in host.rows()] == [["skills"]]

@@ -88,6 +88,10 @@ QUEUE_ONLY_LEVEL = 24
 # From this level extension.json may declare `access`: the access level of each command verb
 # and RPC method for an agent caller (#463). Undeclared is refused for an agent caller.
 ACCESS_LEVEL = 58
+# From this level extension.json may declare `"sessionData": ["skills"]`: `session.list` carries the
+# named data while the extension is loaded, with or without the setting that shows it (#1217).
+SESSION_DATA_LEVEL = 141
+SESSION_DATA = ("skills",)
 # From this level `hage.on_stop` and `hage.daemon_status` exist, and `hage.agent_api`
 # exports the schedule time helpers (`cron_fire_times`, `parse_cron`, `local_zone`, `span`).
 STOP_LEVEL = 101

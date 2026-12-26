@@ -44,6 +44,8 @@ from .extension_api import (
     ORIGIN_PREPARED_REPLY,
     QUEUE_LEVEL,
     QUEUE_ONLY_LEVEL,
+    SESSION_DATA,
+    SESSION_DATA_LEVEL,
     TONES,
     Call,
     DoctorFeature,
@@ -284,6 +286,8 @@ class Manifest:
     # and RPC method → level. Undeclared is refused for an agent caller.
     access_commands: dict[str, str | dict[str, str]] = field(default_factory=dict)
     access_methods: dict[str, str] = field(default_factory=dict)
+    # The `session.list` data it needs while loaded (API level 141): "skills".
+    session_data: tuple[str, ...] = ()
 
 
 def _whole(value: Any) -> bool:
@@ -416,6 +420,11 @@ def read_manifest(folder: Path, source: str) -> Manifest:
     if "access" in raw and raw["api"] < ACCESS_LEVEL:
         raise BadManifest(f"access needs api {ACCESS_LEVEL} or more")
     access_commands, access_methods = _access(raw.get("access", {}), commands)
+    session_data = raw.get("sessionData", [])
+    if not isinstance(session_data, list) or not all(d in SESSION_DATA for d in session_data):
+        raise BadManifest(f"sessionData is a list of: {', '.join(SESSION_DATA)}")
+    if "sessionData" in raw and raw["api"] < SESSION_DATA_LEVEL:
+        raise BadManifest(f"sessionData needs api {SESSION_DATA_LEVEL} or more")
     return Manifest(
         id=folder.name,
         name=raw["name"],
@@ -435,6 +444,7 @@ def read_manifest(folder: Path, source: str) -> Manifest:
         agents=tuple(agents),
         access_commands=access_commands,
         access_methods=access_methods,
+        session_data=tuple(dict.fromkeys(session_data)),
     )
 
 
@@ -1773,6 +1783,7 @@ class ExtensionHost:
             "extractors": self._extractors(r.id),
             "commands": dict(m.commands) if m else {},
             "agents": list(m.agents) if m else [],
+            "sessionData": list(m.session_data) if m else [],
             "restartNeeded": self.restart_needed(r),
         }
 

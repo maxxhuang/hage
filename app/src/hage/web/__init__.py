@@ -454,6 +454,18 @@ def create_app(
         finally:
             await client.close()
 
+    # Whether a loaded extension declares it needs this `session.list` data (`sessionData` in its
+    # manifest). An unreachable daemon says "no": the read that follows reports it.
+    async def extensions_need(data: str) -> bool:
+        try:
+            listed = await call_daemon("extensions.list", None)
+        except Refused:
+            return False
+        return any(
+            e["status"] == "loaded" and data in e.get("sessionData", ())
+            for e in listed["extensions"]
+        )
+
     # An extension's files (its page half, icons, assets), only while the daemon lists it as
     # loaded or still runs an agent it registered (an adapter extension switched off stays
     # until the restart), and only from the folder it found: a local copy that shadows a
@@ -606,7 +618,7 @@ def create_app(
             # Reading them costs a read of each live session's subagents on every poll.
             if saved["subagentsTree"] != "off":
                 params = {**params, "subagents": True}
-            if saved["skillsTree"] != "off":
+            if saved["skillsTree"] != "off" or await extensions_need("skills"):
                 params = {**params, "skills": True}
             params = {**params, "plan": True}
         # The move ends the process first: without Herdr nothing could take the conversation.
