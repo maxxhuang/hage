@@ -32,9 +32,9 @@ class InstallWrite(StrEnum):
     CURRENT = "current"
 
 
-def file_kind(state: dict[str, Any]) -> HookFileKind:
-    """A state without the key reads as a shim."""
-    return HookFileKind(state.get("kind", HookFileKind.SHIM))
+def file_kind(state: dict[str, Any]) -> str:
+    """A state without the key reads as a shim; a kind this file does not name passes through."""
+    return state.get("kind", HookFileKind.SHIM)
 
 
 def copy_shim(target: Path) -> None:

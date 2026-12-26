@@ -2233,8 +2233,8 @@ _WRITTEN = {
 }
 
 
-def _count(count: int, noun: str) -> str:
-    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+def _count(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
 
 
 async def _hook(client: Client, args: Any) -> None:
@@ -2252,7 +2252,8 @@ async def _hook(client: Client, args: Any) -> None:
         return
     if args.hook_command == "install":
         result = await client.call("hook.install", {"agent": args.agent})
-        if written := result.get("written"):
+        written = result["written"]
+        if written is not None:
             print(f"installed: {result['shim']} {_WRITTEN[InstallWrite(written)]}")
         else:
             print(f"installed: {result['shim']}")
@@ -2274,7 +2275,7 @@ async def _hook(client: Client, args: Any) -> None:
             if not result["removed"]:
                 continue
             print(
-                f"{agent}: {_count(result['removed'], 'dead hook entry')} removed"
+                f"{agent}: {_count(result['removed'], 'dead hook entry', 'dead hook entries')} removed"
                 + (f" (backup {result['backup']})" if result["backup"] else "")
             )
             for home in result["homes"]:
@@ -2282,7 +2283,7 @@ async def _hook(client: Client, args: Any) -> None:
         return
     result = await client.call("hook.uninstall", {"agent": args.agent})
     print(
-        f"{_count(result['removed'], 'hook entry')} removed"
+        f"{_count(result['removed'], 'hook entry', 'hook entries')} removed"
         + (f", {file_kind(result['state'])} deleted" if result["shim"] else "")
         + (", skill removed" if result.get("skill") else "")
         + (f" (backup {result['backup']})" if result["backup"] else "")

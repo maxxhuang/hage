@@ -71,6 +71,7 @@ from .adapters.files import FileSource
 from .adapters.hook_files import (
     STARTED_ENV,
     HookFileKind,
+    InstallWrite,
     backup,
     copy_shim,
     read_json,
@@ -343,6 +344,7 @@ __all__ = [
     "copy_shim",
     "STARTED_ENV",
     "HookFileKind",
+    "InstallWrite",
     "read_json",
     "shim_current",
     "write_json",

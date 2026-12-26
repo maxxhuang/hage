@@ -4226,7 +4226,7 @@ class Daemon:
         part = self._hook_part(params)
         result = part.install(self.paths.home, self.paths.socket)
         skill = s.install(self.paths.home) if (s := _skill_of(part)) else None
-        return {**result, "skill": skill, "state": self._hook_state(part)}
+        return {"written": None, **result, "skill": skill, "state": self._hook_state(part)}
 
     async def _rpc_hook_uninstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         part = self._hook_part(params, off_too=True)
