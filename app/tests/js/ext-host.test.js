@@ -540,33 +540,42 @@ test("session.edge needs a draw function; press, card and measure are functions 
 // ---------------------------------------------------------------- the corner anchor (P10), level 141
 
 const FACE = {l: 10, t: 4, r: 550, b: 120, w: 540};
-const seatsOf = (layout) => layout.seats.map(({mark, cx, cy}) => [mark, cx, cy]);
+const round2 = (v) => Math.round(v * 100) / 100;
+const seatsOf = (layout) => layout.seats.map(({mark, cx, cy}) => [mark, cx, round2(cy)]);
 const names = (n) => Array.from({length: n}, (_, i) => `m${i}`);
 
 test("cornerLayout seats the marks from the corner inwards along the top border, or the bottom one", () => {
   const layout = (corner, more = {}) => ExtHost.cornerLayout({at: FACE, sc: 1, corner, marks: ["a", "b", "c"], ...more});
-  assert.deepEqual(seatsOf(layout("top-left")), [["a", 23, 4], ["b", 41, 4], ["c", 59, 4]]);
-  assert.deepEqual(seatsOf(layout("top-right")), [["a", 537, 4], ["b", 519, 4], ["c", 501, 4]]);
-  assert.deepEqual(seatsOf(layout("bottom-left")), [["a", 23, 120], ["b", 41, 120], ["c", 59, 120]]);
-  assert.deepEqual(seatsOf(layout("bottom-right")), [["a", 537, 120], ["b", 519, 120], ["c", 501, 120]]);
+  // A seat is 6.5 in radius and straddles the border, a third of it inside: its centre is r/3 outside the border.
+  assert.deepEqual(seatsOf(layout("top-left")), [["a", 22, 1.83], ["b", 38, 1.83], ["c", 54, 1.83]]);
+  assert.deepEqual(seatsOf(layout("top-right")), [["a", 538, 1.83], ["b", 522, 1.83], ["c", 506, 1.83]]);
+  assert.deepEqual(seatsOf(layout("bottom-left")), [["a", 22, 122.17], ["b", 38, 122.17], ["c", 54, 122.17]]);
+  assert.deepEqual(seatsOf(layout("bottom-right")), [["a", 538, 122.17], ["b", 522, 122.17], ["c", 506, 122.17]]);
   assert.equal(layout("top-left").more, null);
-  // The seats scale: twice the pitch and twice the first seat's distance.
-  assert.deepEqual(seatsOf(layout("top-left", {sc: 2})).map(([, cx]) => cx), [36, 72, 108]);
+  // The seats scale: twice the pitch, the first seat's distance and the offset from the border.
+  assert.deepEqual(seatsOf(layout("top-left", {sc: 2})).map(([, cx, cy]) => [cx, cy]), [[34, -0.33], [66, -0.33], [98, -0.33]]);
+  // Only about a third of the disc is inside the card, so it clears the card's text below the border.
+  for (const sc of [1, 1.14]) {
+    const [top] = ExtHost.cornerLayout({at: FACE, sc, corner: "top-left", marks: ["a"]}).seats;
+    const [bottom] = ExtHost.cornerLayout({at: FACE, sc, corner: "bottom-left", marks: ["a"]}).seats;
+    assert.ok(top.cy + 6.5 * sc - FACE.t < 2.5 * 6.5 * sc / 3 && top.cy + 6.5 * sc - FACE.t > 0);
+    assert.ok(Math.abs((FACE.b - (bottom.cy - 6.5 * sc)) - (top.cy + 6.5 * sc - FACE.t)) < 1e-9, "a bottom seat mirrors a top one");
+  }
   assert.deepEqual(ExtHost.CORNERS, ["top-left", "top-right", "bottom-left", "bottom-right"]);
 });
 
 test("cornerLayout takes half the border at most, and the last seat that fits is +N", () => {
   const closed = (n, more = {}) => ExtHost.cornerLayout({at: FACE, sc: 1, corner: "top-left", marks: names(n), ...more});
-  // A 540 wide face has 14 seats in its first half (the last one ends at 264.5 of 270).
-  assert.equal(closed(14).seats.length, 14);
-  assert.equal(closed(14).more, null);
+  // A 540 wide face has 16 seats in its first half (the last one ends at 268.5 of 270).
+  assert.equal(closed(16).seats.length, 16);
+  assert.equal(closed(16).more, null);
   const over = closed(20);
-  assert.equal(over.seats.length, 13);
-  assert.deepEqual(over.more, {n: 7, cx: 257, cy: 4});
-  assert.deepEqual(closed(15).more, {n: 2, cx: 257, cy: 4});
+  assert.equal(over.seats.length, 15);
+  assert.deepEqual([over.more.n, over.more.cx, round2(over.more.cy)], [5, 262, 1.83]);
+  assert.equal(closed(17).more.n, 2);
   // A face too narrow for one seat still has one: +N alone.
   const narrow = ExtHost.cornerLayout({at: {...FACE, w: 20}, sc: 1, corner: "top-right", marks: names(3)});
-  assert.deepEqual([narrow.seats.length, narrow.more], [0, {n: 3, cx: 537, cy: 4}]);
+  assert.deepEqual([narrow.seats.length, narrow.more.n, narrow.more.cx], [0, 3, 538]);
   assert.equal(ExtHost.cornerLayout({at: {...FACE, w: 20}, sc: 1, corner: "top-right", marks: names(1)}).seats.length, 1);
   assert.deepEqual(closed(0).seats, []);
 });
@@ -578,8 +587,8 @@ test("an expanded corner shows every mark at the collapsed pitch, so a seat does
   assert.equal(full.more, null);
   assert.deepEqual(seatsOf(full).slice(0, closed.seats.length), seatsOf(closed));
   const pitch = full.seats[0].cx - full.seats[1].cx;
-  assert.ok(full.seats.every((p, i) => Math.abs(p.cx - (550 - 19.5 - i * pitch)) < 1e-9));
-  assert.equal(pitch, 27);
+  assert.ok(full.seats.every((p, i) => Math.abs(p.cx - (550 - 18 - i * pitch)) < 1e-9));
+  assert.equal(pitch, 24);
 });
 
 const SEAT = (m) => ({key: m, icon: m.toUpperCase(), title: `the ${m} mark`});
@@ -610,7 +619,7 @@ test("corner marks of every registration are ordered by order, and equal orders 
   const row = marksIn(left, "xcol");
   assert.deepEqual(row.map((m) => m.dataset.mark), ["b1", "a1", "b2"]);
   assert.deepEqual(row.map((m) => [m.dataset.ext, m.dataset.reg]), [["b", "y"], ["a", "x"], ["b", "z"]]);
-  assert.deepEqual(row.map(cxOf), [23, 41, 59]);
+  assert.deepEqual(row.map(cxOf), [22, 38, 54]);
   assert.ok(cxOf(marksIn(right, "xcol")[0]) > row.map(cxOf).at(-1), "the right corner is seated from the right edge");
   // A character is SVG text in the host's seat; no row overflows, so no second row.
   assert.deepEqual(find(row[0], cls("xmark-glyph")).map((n) => n.text), ["B"]);
@@ -627,7 +636,7 @@ test("a corner with nothing to show draws no group; a function icon is drawn in 
   assert.deepEqual(find(g, cls("xcorner")).map((n) => n.dataset.corner), ["bottom-right"]);
   const [icon] = find(g, cls("xmark-icon"));
   assert.equal(icon.kids.length, 2);
-  assert.match(icon.attrs.transform, /^translate\(.+\) scale\(0\.95\)$/);
+  assert.match(icon.attrs.transform, /^translate\(.+\) scale\(0\.82\)$/);
 });
 
 test("a corner that overflows has the collapsed row with +N and the whole row at the same seats", async () => {
@@ -636,11 +645,11 @@ test("a corner that overflows has the collapsed row with +N and the whole row at
   }}});
   const [corner] = find(draw(), cls("xcorner"));
   const closed = marksIn(corner, "xcol"), full = marksIn(corner, "xexp");
-  // 270 wide: seven seats in the first half, six marks and +N.
-  assert.deepEqual(closed.map((m) => m.dataset.mark ?? `+${m.dataset.more}`), [...names(6), "+4"]);
+  // 270 wide: eight seats in the first half, seven marks and +N.
+  assert.deepEqual(closed.map((m) => m.dataset.mark ?? `+${m.dataset.more}`), [...names(7), "+3"]);
   assert.deepEqual(full.map((m) => m.dataset.mark), names(10));
-  assert.deepEqual(full.slice(0, 6).map(cxOf), closed.slice(0, 6).map(cxOf));
-  assert.equal(cxOf(closed[6]), cxOf(full[6]));
+  assert.deepEqual(full.slice(0, 7).map(cxOf), closed.slice(0, 7).map(cxOf));
+  assert.equal(cxOf(closed[7]), cxOf(full[7]));
   const radius = (m) => find(m, (n) => n.tag === "circle")[0].attrs.r;
   assert.deepEqual(new Set([...full, ...closed].map(radius)).size, 1);
   // The whole row's backing starts where the hit area does and reaches past it.
@@ -651,7 +660,7 @@ test("a corner that overflows has the collapsed row with +N and the whole row at
   assert.equal(corner.attrs.class, "xcorner");
 });
 
-test("a pointer on a corner opens its row, off it closes the row, and a redraw keeps the row open", async () => {
+test("a pointer on a corner opens its row, off it closes the row, and a redraw keeps the row open", async (t) => {
   const {host, draw} = await cornerNode({regs: {a: (hage) => {
     hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
   }}});
@@ -664,6 +673,10 @@ test("a pointer on a corner opens its row, off it closes the row, and a redraw k
   assert.ok(cls("open")(corner));
   const [again] = find(draw(), cls("xcorner"));
   assert.ok(cls("open")(again), "a redraw under the pointer keeps the row open");
+  // A pointer at rest keeps it open past the next polls: only a pointerout closes it.
+  const later = Date.now() + 6000;
+  t.mock.method(Date, "now", () => later);
+  assert.ok(cls("open")(find(draw(), cls("xcorner"))[0]), "a redraw after the pointer has rested a while keeps it open");
   host.hover(first, false, null);
   assert.ok(!cls("open")(corner));
   assert.ok(!cls("open")(find(draw(), cls("xcorner"))[0]));
@@ -676,19 +689,21 @@ test("a press on +N pins the row until Esc or a press outside it; a press in it 
   const pinned = () => find(draw(), cls("xcorner"))[0];
   const [corner] = find(draw(), cls("xcorner"));
   const [more] = marksIn(corner, "xcol").slice(-1);
-  assert.match(host.edgePart(more).card().map((n) => n.textContent).join(" "), /\+4 more/);
+  assert.match(host.edgePart(more).card().map((n) => n.textContent).join(" "), /\+3 more.*backing/);
   assert.equal(host.edgePart(more).press({}), true);
   assert.equal(pinned().attrs.class, "xcorner open pinned");
   // Off the corner a pinned row stays.
   host.hover(more, false, null);
   assert.ok(cls("pinned")(pinned()));
-  const inside = marksIn(pinned(), "xexp")[0], plate = find(draw(), cls("plate"))[0];
+  const shown = pinned(), inside = marksIn(shown, "xexp")[0], plate = find(draw(), cls("plate"))[0];
   host.pressed({target: inside});
   assert.ok(cls("pinned")(pinned()));
   assert.equal(did.redraws, 0);
+  const drawn = pinned();
   host.pressed({target: plate});
   assert.equal(pinned().attrs.class, "xcorner");
-  assert.equal(did.redraws, 1);
+  assert.equal(drawn.attrs.class, "xcorner", "the drawn group is unpinned in place");
+  assert.equal(did.redraws, 0, "a press that unpins does not redraw ahead of core's drag of the same press");
   host.edgePart(more).press({});
   assert.ok(cls("pinned")(pinned()));
   const esc = {key: "Escape", prevented: false, preventDefault() { this.prevented = true; }};
@@ -709,6 +724,71 @@ test("a press on a mark with no press action pins an overflowing row, and does n
   assert.equal(host.edgePart(marksIn(left, "xcol")[0]).press({}), true);
   assert.ok(cls("pinned")(find(draw(), cls("xcorner"))[0]));
   assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[1]));
+});
+
+test("a corner that fits is never open: its marks stay drawn and pressable under the pointer", async () => {
+  const pressed = [];
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("lone", {corner: "top-right", order: 0, marks: () => [SEAT("a1")], press: (x, key) => pressed.push(key)});
+    hage.session.corner("start", {corner: "top-left", order: 0, marks: () => [SEAT("s1")]});
+  }}});
+  const [left, right] = find(draw(), cls("xcorner"));
+  assert.equal(right.dataset.corner, "top-right");
+  for (const corner of [left, right]) {
+    const [mark] = marksIn(corner, "xcol");
+    host.hover(mark, true);
+    assert.equal(corner.attrs.class, "xcorner");
+    assert.equal("over" in corner.dataset, false, "a corner that fits carries no overflow flag");
+    host.hover(mark, false, null);
+  }
+  const [mark] = marksIn(right, "xcol");
+  host.hover(mark, true);
+  assert.equal(find(find(draw(), cls("xcorner"))[0], cls("xcol")).length, 1);
+  assert.equal(find(draw(), cls("xcorner"))[0].attrs.class, "xcorner");
+  assert.equal(host.edgePart(mark).press({}), true);
+  assert.deepEqual(pressed, ["a1"]);
+  // A press on a mark with no action of its own pins nothing when the corner fits.
+  assert.equal(host.edgePart(marksIn(left, "xcol")[0]).press({}), false);
+  assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[0]));
+});
+
+test("a pointer that went to another part of the page clears a row held open by a pointerout that never came", async () => {
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const [corner] = find(draw(), cls("xcorner"));
+  host.hover(marksIn(corner, "xcol")[0], true);
+  assert.ok(cls("open")(find(draw(), cls("xcorner"))[0]));
+  host.hover(find(draw(), cls("plate"))[0], true);
+  assert.ok(!cls("open")(find(draw(), cls("xcorner"))[0]));
+});
+
+test("a press on the backing of the open row pins it; a press on a mark of an overflowing corner with no action pins it too", async () => {
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT)});
+  }}});
+  const [corner] = find(draw(), cls("xcorner"));
+  const [pill] = find(corner, cls("xpill")), [hit] = find(corner, cls("xhit"));
+  const part = host.edgePart(pill);
+  assert.match(part.card().map((n) => n.textContent).join(" "), /Keep the row open.*Press here/, "a card, so the plate's hover preview does not open over the row");
+  assert.equal(part.press({}), true);
+  assert.equal(find(draw(), cls("xcorner"))[0].attrs.class, "xcorner open pinned");
+  // A press inside the pinned corner keeps it; one outside lets it go.
+  host.pressed({target: pill});
+  assert.ok(cls("pinned")(find(draw(), cls("xcorner"))[0]));
+  host.pressed({target: find(draw(), cls("plate"))[0]});
+  assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[0]));
+  assert.equal(host.edgePart(hit).press({}), true, "the collapsed row's hit area is the backing for a pointer that does not hover");
+  host.pressed({target: find(draw(), cls("plate"))[0]});
+  assert.equal(host.edgePart(marksIn(find(draw(), cls("xcorner"))[0], "xexp")[0]).press({}), true);
+  assert.ok(cls("pinned")(find(draw(), cls("xcorner"))[0]));
+});
+
+test("a mark the extension flags as a signal has the signal class", async () => {
+  const {draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("x", {corner: "top-left", order: 0, marks: () => [{...SEAT("a1"), signal: true}, SEAT("a2"), {...SEAT("a3"), signal: "yes"}]});
+  }}});
+  assert.deepEqual(marksIn(find(draw(), cls("xcorner"))[0], "xcol").map((m) => cls("sig")(m)), [true, false, false]);
 });
 
 test("a corner mark's press and card go to its registration, with a card of its title as the default", async () => {

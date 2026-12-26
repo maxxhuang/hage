@@ -260,9 +260,14 @@ Preconditions: the baseline in `README.md`.
   extensions reload`, and `"$VH" restart-web` after a change to the page scripts. From the skill
   folder `node scripts/corner_anchor_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" ca`: real mouse
   events over the review node's top-left corner (the row opens on hover with the first mark at the
-  same spot, a far mark's card, a press on "+N" pins it past a move away, Esc and a press outside
+  same spot, a far mark's card, a press on the open row's backing pill pins it past a move away, a lone mark stays drawn under a hover, a rest of 5 s keeps the row open, Esc and a press outside
   close it, a press on a mark runs its `press` and drags nothing), the eraser's card and press, the
   start mark's card with the parent's name, then Lanes and the Ledger at Card details Full.
+  The press on the eraser wipes that session's loose end for good: give each run its own offer session
+  and name it in `PICK=<name>` (default `pick2`). `PART=drag node scripts/corner_anchor_shots.mjs "$PORT"
+  "<fresh chrome dir>" "$EVIDENCE" drag` pins the row with a press on its pill, then presses on the
+  `PICK` node and drags it: the corner unpins and the plate moves by the drag. Use a fresh Chrome
+  profile for each run: a plate preview panel that a hover opened covers the corner.
   `node scripts/corner_anchor_toggle.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" <state>` counts
   the marks after `hage extensions off session-node`, `on` and `reload`: none while off, one of
   each (no duplicates) after.

@@ -798,6 +798,16 @@ test("a child has the start mark first on the top-left corner, with its words an
   }
 });
 
+test("the start mark takes the signal colour only for a child that waits on you, as the old badge did", async () => {
+  const host = await hostWith();
+  const sig = (x) => cls("sig")(find(corner(drawn(host, x).g, "top-left"), cls("xmark"))[0]);
+  const kid = {id: "s_k", parentId: "s_p", start: "fork"};
+  assert.equal(sig(session({...kid, attention: "you", mark: "sig", waitsOnYou: true})), true);
+  assert.equal(sig(session({...kid, mark: "sig", unsentPrompt: true})), false, "a first prompt not sent is red on the plate, not on the mark");
+  assert.equal(sig(session({...kid, mark: "sig", state: "turn cut by a daemon stop"})), false);
+  assert.equal(sig(session(kid)), false);
+});
+
 test("a session that began on its own has no start mark, and neither has a plain node", async () => {
   const kid = session({id: "s_k", parentId: "s_p", start: "fork"});
   const host = await hostWith({sessions: [session({id: "s_p"}), kid]});

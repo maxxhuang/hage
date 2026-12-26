@@ -477,7 +477,8 @@ export default function register(hage) {
   }, {public: true});
   hage.session.corner("start", {
     corner: "top-left", order: 0,
-    marks: (x) => (x.start ? [{key: "start", icon: startOf(x)[1], title: startOf(x)[0]}] : []),
+    // A child that waits on you (an open ask) has its start mark in the signal colour.
+    marks: (x) => (x.start ? [{key: "start", icon: startOf(x)[1], title: startOf(x)[0], signal: x.waitsOnYou}] : []),
     card: (x, key, ctx) => {
       const parent = x.parentId && ctx.session(x.parentId);
       return [ctx.html("b", {text: startOf(x)[0]}),

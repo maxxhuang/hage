@@ -890,13 +890,14 @@ button.xstatus.xpress:hover,button.xstatus.xpress:focus-visible{background:var(-
 /* A pressable part on a node (an edge part, a pressable badge) grows from its own centre: the host's spring sets the scale. */
 .xedge .xpart,.xcorner .xpart,.xbadge.xpress{transform-box:fill-box;transform-origin:center}
 .xedge .xpart,.xcorner .xpart{cursor:pointer}
-/* The corner anchor: a mark is a seat and its icon. A corner that overflows has a second, whole row, shown while it is open (hovered or pinned). */
+/* The corner anchor: a mark is a seat and its icon. A corner that overflows has a second, whole row, shown while it is open (hovered or pinned); a corner that fits is never open. */
 .xcorner .xexp,.xcorner.open .xcol{display:none}
 .xcorner.open .xexp{display:block}
 .xhit{fill:transparent}
-.xpill{fill:var(--card);stroke:var(--rule);stroke-width:.75;filter:drop-shadow(0 2px 5px var(--shadow))}
+.xpill{cursor:pointer;fill:var(--card);stroke:var(--rule);stroke-width:.75;filter:drop-shadow(0 2px 5px var(--shadow))}
 .xmark-seat{fill:var(--card);stroke:var(--ink-soft);stroke-width:1.2}
 .xmark:hover .xmark-seat{stroke:var(--ink)}
+.xmark.sig .xmark-seat{stroke:var(--signal)}
 .xmark-icon{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
 .xmark-glyph{fill:var(--ink);font-family:var(--sf);font-weight:600}
 .xmore .xmark-seat{fill:var(--wash)}

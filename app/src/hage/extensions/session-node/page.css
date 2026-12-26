@@ -4,8 +4,6 @@
 .ext-session-node .clear-line{stroke:var(--ink-faint);stroke-width:.9;stroke-linecap:round}
 .ext-session-node[data-mark="clear"]:hover .clear-body{stroke:var(--ink)}
 .ext-session-node[data-mark="clear"]:hover .clear-tip{fill:var(--ink);stroke:var(--ink)}
-/* A child that waits on you: its start mark takes the signal colour. */
-.plate-sig .ext-session-node[data-mark="start"] .xmark-seat{stroke:var(--signal)}
 @keyframes clear-scrub{
   0%,100%{transform:translateX(0)}20%{transform:translateX(calc(var(--reach) * -1))}
   40%{transform:translateX(var(--reach))}60%{transform:translateX(calc(var(--reach) * -.7))}

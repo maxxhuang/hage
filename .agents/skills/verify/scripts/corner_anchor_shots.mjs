@@ -37,6 +37,7 @@ const state = (sid, corner) => js(`(() => { const c = document.querySelector('.x
   return {cls: c.getAttribute('class'), collapsed: vis('.xcol'), expanded: vis('.xexp')}; })()`);
 const card = () => js(`(() => { const c = document.getElementById('card'); return c && !c.hidden ? c.textContent : null; })()`);
 const report = {};
+const pickName = process.env.PICK || "pick2";
 const sid = (name) => js(`(async () => { const r = await fetch('/api/rpc', {method: 'POST', headers: {'content-type': 'application/json', 'X-Hage-Token': document.querySelector('meta[name=hage-token]').content},
   body: JSON.stringify({method: 'session.list', params: {tempCwd: 'show'}})}); return (await r.json()).result.sessions.find((s) => s.name === ${JSON.stringify(name)})?.sessionId; })()`);
 try {
@@ -44,8 +45,36 @@ try {
   await send("Emulation.setDeviceMetricsOverride", {width: 1500, height: 1000, deviceScaleFactor: 1, mobile: false});
   await send("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   await sleep(7000);
-  const review = await sid("review"), pick = await sid("pick2");
+  const review = await sid("review"), pick = await sid(pickName);
   report.sessions = {review, pick};
+  if (process.env.PART === "drag") {
+    // A fresh profile: pin the row with a press on its backing pill, then press on another node and drag it. The press
+    // unpins in place, so the same press still takes the node it landed on.
+    const more3 = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmore circle`, true);
+    await mouse("mouseMoved", more3.x, more3.y); await sleep(400);
+    const rim3 = await js(`(() => { const r = document.querySelector('.xcorner[data-sid="${review}"][data-corner="top-left"] .xpill').getBoundingClientRect();
+      return {x: r.x + r.width / 2, y: r.bottom - 1.2}; })()`);
+    await mouse("mouseMoved", rim3.x, rim3.y); await sleep(300);
+    await mouse("mousePressed", rim3.x, rim3.y); await mouse("mouseReleased", rim3.x, rim3.y); await sleep(600);
+    report.pinnedBeforeDrag = (await state(review, "top-left")).cls;
+    await mouse("mouseMoved", rim3.x + 250, rim3.y + 350); await sleep(500);
+    report.pinnedAwayFromRow = (await state(review, "top-left")).cls;
+    const plateRect = () => js(`(() => { const r = document.querySelector('g.leafg[data-key="${pick}"] rect.plate').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; })()`);
+    const plate0 = await plateRect();
+    const grab = {x: plate0.x + plate0.w * 0.5, y: plate0.y + plate0.h * 0.8};
+    await mouse("mouseMoved", grab.x, grab.y); await sleep(200);
+    await mouse("mousePressed", grab.x, grab.y);
+    report.cornerRightAfterPress = (await state(review, "top-left")).cls;
+    for (let i = 1; i <= 6; i++) { await mouse("mouseMoved", grab.x + 10 * i, grab.y + 7 * i); await sleep(40); }
+    await mouse("mouseReleased", grab.x + 60, grab.y + 42); await sleep(800);
+    const plate1 = await plateRect();
+    report.dragAfterUnpin = {from: plate0, to: plate1, moved: [Math.round(plate1.x - plate0.x), Math.round(plate1.y - plate0.y)]};
+    await shot("dragged");
+    writeFileSync(`${outDir}/${prefix}-report.json`, JSON.stringify(report, null, 2));
+    console.log(JSON.stringify(report, null, 2));
+    ws.close(); chrome.kill();
+    process.exit(0);
+  }
   const closed = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=gA] circle`, true);
   report.closed = await state(review, "top-left");
   await shot("constellation");
@@ -53,6 +82,9 @@ try {
   await mouse("mouseMoved", closed.x - 30, closed.y - 30); await sleep(200);
   await mouse("mouseMoved", closed.x, closed.y); await sleep(500);
   report.hoverA = {state: await state(review, "top-left"), card: await card()};
+  // A pointer at rest on the row keeps it open across several polls (render every ~2 s).
+  await sleep(5000);
+  report.rest5s = await state(review, "top-left");
   const open = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xexp .xmark[data-mark=gA] circle`);
   report.sameSpot = {closed, open};
   await shot("hover-a", {x: closed.x - 40, y: closed.y - 40, width: 420, height: 90});
@@ -64,9 +96,19 @@ try {
   // Off the corner: the row closes.
   await mouse("mouseMoved", far.x, far.y + 150); await sleep(400);
   report.after = await state(review, "top-left");
-  // A press on +N pins; off the corner it stays; Esc closes.
+  // With a mouse, hover puts a mark under every seat, so the pin handle is the row's backing pill: a press on its
+  // lower rim (below the seats, above its border) pins; off the corner it stays; Esc closes.
   const more = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmore circle`);
-  await mouse("mousePressed", more.x, more.y); await mouse("mouseReleased", more.x, more.y); await sleep(600);
+  const rim = async () => {
+    const at = await js(`(() => { const r = document.querySelector('.xcorner[data-sid="${review}"][data-corner="top-left"] .xpill').getBoundingClientRect();
+      return {x: r.x + r.width / 2, y: r.bottom - 1.2}; })()`);
+    await mouse("mouseMoved", at.x, at.y); await sleep(300);
+    return at;
+  };
+  await mouse("mouseMoved", more.x, more.y); await sleep(400);
+  const rim1 = await rim();
+  await mouse("mousePressed", rim1.x, rim1.y); await mouse("mouseReleased", rim1.x, rim1.y); await sleep(600);
+  report.pillPress = {at: rim1, pinned: (await state(review, "top-left")).cls, pressed: await js("window.__pressed || null")};
   await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
   report.pinned = await state(review, "top-left");
   await shot("pinned");
@@ -74,7 +116,9 @@ try {
   report.escaped = await state(review, "top-left");
   // Pin again, then press outside the corner.
   await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(300);
-  await mouse("mousePressed", more.x, more.y); await mouse("mouseReleased", more.x, more.y); await sleep(600);
+  await mouse("mouseMoved", more.x, more.y); await sleep(400);
+  const rim2 = await rim();
+  await mouse("mousePressed", rim2.x, rim2.y); await mouse("mouseReleased", rim2.x, rim2.y); await sleep(600);
   report.pinnedAgain = (await state(review, "top-left")).cls;
   await mouse("mousePressed", more.x + 400, more.y + 300); await mouse("mouseReleased", more.x + 400, more.y + 300); await sleep(600);
   report.outside = (await state(review, "top-left")).cls;
@@ -82,6 +126,7 @@ try {
   const g2 = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=gB] circle`);
   const before = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=gB] circle`);
   await mouse("mouseMoved", g2.x, g2.y); await sleep(200);
+  report.markPressAt = {at: g2, state: await state(review, "top-left"), under: await js(`(() => { const e = document.elementFromPoint(${g2.x}, ${g2.y}); const out = []; for (let n = e; n && out.length < 6; n = n.parentNode) out.push(n.tagName + '.' + (n.getAttribute && n.getAttribute('class'))); return out; })()`)};
   await mouse("mousePressed", g2.x, g2.y); await mouse("mouseMoved", g2.x + 30, g2.y + 30); await mouse("mouseReleased", g2.x + 30, g2.y + 30); await sleep(500);
   const afterPress = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmark[data-mark=gB] circle`);
   report.markPress = {pressed: await js("window.__pressed || null"), moved: [before.x, before.y, afterPress.x, afterPress.y]};
@@ -90,6 +135,7 @@ try {
   if (bead) {
     await mouse("mouseMoved", bead.x, bead.y); await sleep(500);
     report.clearCard = await card();
+    report.clearHoverState = await state(pick, "top-right");
     await shot("clear-hover", {x: bead.x - 60, y: bead.y - 30, width: 300, height: 120});
     await mouse("mousePressed", bead.x, bead.y); await mouse("mouseReleased", bead.x, bead.y); await sleep(3000);
     report.clearAfter = await state(pick, "top-right");

@@ -14,8 +14,10 @@ decided:
   **corner marks** as data (a key, an icon, a title, an `order`); hage places them in one row along
   the top or bottom border, from the corner inwards, lowest `order` nearest the corner.
 - **hage owns the overflow.** Each corner uses at most half of its border. The last seat that fits
-  shows "+N"; hovering the corner expands the full row over the border, at the same bead spacing
-  and size, and a press on "+N" pins it.
+  shows "+N"; hovering a corner that overflows expands the full row over the border, at the same bead
+  spacing and size, and a press on the row's backing pins it. A corner that fits never opens.
+- **A seat straddles the border.** Its disc lies mostly outside the card (a third of it inside,
+  mirrored below the bottom border), so no mark covers the card's title or status line.
 - **A corner mark is never placed by its extension.** Node edges stay for marks that are not at a
   corner (subagent beads, the skills rail) until a corner fits them.
 
