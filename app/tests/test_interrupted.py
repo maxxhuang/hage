@@ -112,6 +112,51 @@ async def test_a_stop_longer_than_the_write_grace_keeps_the_mark_dated_at_its_en
         assert row["interrupted"]["turnCut"] is True
 
 
+async def test_two_sessions_stop_at_once_and_each_mark_is_dated_at_its_own_stop(paths: Paths):
+    """Each stop waits on its own gate: both must be in flight before either returns, and a stop
+    that fails does not hold up the other. Each mark is dated after its own release."""
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        sids, agents = [], []
+        for _ in range(2):
+            sids.append(await _new(paths))
+            agents.append(adapter.created[-1])
+        began = {sid: asyncio.Event() for sid in sids}
+        release = {sid: asyncio.Event() for sid in sids}
+        released_at: dict[str, float] = {}
+
+        def slow_stop(sid: str, fails: bool):
+            async def stop() -> None:
+                began[sid].set()
+                await release[sid].wait()
+                if fails:
+                    raise ConnectionError("Connection closed")
+
+            return stop
+
+        agents[0].stop = slow_stop(sids[0], fails=True)
+        agents[1].stop = slow_stop(sids[1], fails=False)
+
+        stopping = asyncio.create_task(d.shutdown())
+        try:
+            await until(lambda: all(e.is_set() for e in began.values()), what="both stops began")
+            for sid in sids:
+                released_at[sid] = time.time()
+                release[sid].set()
+                await until(
+                    lambda sid=sid: d.store.get(sid).interrupted["at"] >= released_at[sid],
+                    what="the stop's mark",
+                )
+        finally:
+            for event in release.values():
+                event.set()
+            await stopping
+
+        first_at = d.store.get(sids[0]).interrupted["at"]
+        second_at = d.store.get(sids[1]).interrupted["at"]
+        assert released_at[sids[0]] <= first_at <= released_at[sids[1]] <= second_at
+
+
 async def test_a_session_a_person_stops_while_the_daemon_stops_is_not_marked(paths: Paths):
     """The server still takes requests while it stops: Resume all must not start it again."""
     adapter = FakeAdapter()
