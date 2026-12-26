@@ -5398,7 +5398,7 @@ The page also acts:
   passes it to its `hage acp-proxy`, and both append their marks to
   `~/.hage/trace/marks/<open id>.jsonl` from a thread. The page posts its own marks
   (`POST /api/conversation/trace`, token needed) at the first keystroke, 10 s after Toad takes
-  input, at a failure, or when the view ends first; 2 s later hage web joins all marks into the
+  input, at a failure (a view that has not taken input within 90 s fails, as a stuck open does), or when the view ends first; 2 s later hage web joins all marks into the
   record and removes the marks file. A record has `marks` (ms from the click: `click`, `fleet`, `post`,
   `webPost`, `attach`, `spawn`, `listens`, `reply`, `replied`, `recentShown`,
   `iframe`, `iframeLoad`, `socketOpen`, `webSocket`, `appStart`, `appImports`, `firstData`,
