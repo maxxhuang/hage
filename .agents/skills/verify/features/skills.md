@@ -58,6 +58,11 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   write `{"tempDirs": "show", "skillsTree": "off"}` into `$HV_ROOT/h/web-settings.json` first and the report has `rail: 0` with the beads still drawn.
   `EXT=skill-beads node .agents/skills/verify/scripts/corner_anchor_toggle.mjs ...` counts its marks after `hage extensions off skill-beads`, `on` and `reload`.
   Reset the rules with `"$VH" rpc settings.set '{"extensions":{"skill-beads":{"rules":""}}}'`. Restart hage web after a change to the page scripts.
+- **Skill beads past the fold, and a live session.** A session `many` with twelve prompts `skill:human:s01` .. `s12` and the saved rules
+  `[{"pattern":"^s01$","icon":"A"}, … {"pattern":"^s12$","icon":"L"}]` (one `settings.set` call with the list as a JSON string): the corner shows
+  eight beads and `+4`. With `VH` and `HV_ROOT` exported, `node .agents/skills/verify/scripts/skill_beads_fold_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" fold`
+  hovers the corner, presses the last bead (it sits only in the expanded row) and moves the pointer away: the card stays at its bead and the row
+  stays open across four polls, while a prompt every ~3 s (`LIVE=off` skips them) makes the session change under the card; Esc closes the card and the row.
 
 ## Gotchas
 

@@ -260,6 +260,19 @@ test("the pinned card shows a new use after a redraw, and closes when its bead i
   assert.equal(w.field.body.kids.length, 0);
 });
 
+test("moving a rule while its card is pinned closes the card instead of showing another rule's", async () => {
+  const x = session({skills: TDD});
+  const w = await world({rules: RULES, sessions: [x]});
+  const [, p] = w.marks();
+  w.pressOn(p);
+  assert.equal(texts(w.field.body.kids[0], "sb-rule")[0], "pstack:.*");
+  // Swapped: rule-1 is now the grilling rule, which has a bead too.
+  w.host.settingsValues({"skill-beads": {rules: rulesText([{pattern: "pstack:.*", icon: "P"}, {pattern: "grill.*", icon: "G"}])}});
+  w.node();
+  w.host.sweep();
+  assert.equal(w.field.body.kids.length, 0);
+});
+
 test("the pinned card stays under its bead when a redraw keeps the page's element, and when it replaces it", async () => {
   const x = session({skills: TDD});
   const w = await world({rules: RULES, sessions: [x]});
@@ -440,6 +453,46 @@ test("a refused save says so in the tab and keeps what was typed", async () => {
   await settle();
   assert.match(texts(root, "sb-note")[0], /^Not saved: rules is text/);
   assert.equal(inputs(root).patterns[0].attrs.value, "grilled");
+});
+
+test("a refused save keeps what was typed when the tab draws again", async () => {
+  const w = await world({rules: RULES, failSave: "rules is text"});
+  const page = w.tab(), root = page.draw();
+  const row = find(root, cls("sb-row"))[0];
+  type(inputs(root).patterns[0], "grilled");
+  inputs(root).patterns[0].attrs.onchange();
+  await settle();
+  page.draw();
+  assert.equal(find(root, cls("sb-row"))[0], row, "the rows are not built again");
+  assert.equal(inputs(root).patterns[0].attrs.value, "grilled");
+  // The next try saves it again.
+  inputs(root).patterns[0].attrs.onchange();
+  await settle();
+  assert.match(texts(root, "sb-note")[0], /^Not saved/);
+});
+
+test("a saved text that is not in the tab's own form does not rebuild the rows at each draw", async () => {
+  const messy = '[ {"icon": "G", "pattern": "grill.*"} ]';
+  const w = await world({rules: messy});
+  const page = w.tab(), root = page.draw();
+  const row = find(root, cls("sb-row"))[0];
+  page.draw();
+  page.draw();
+  assert.equal(find(root, cls("sb-row"))[0], row);
+  assert.deepEqual(inputs(root).patterns.map((p) => p.attrs.value), ["grill.*"]);
+});
+
+test("a saved text that is not a list is shown in the tab, until a rule is saved over it", async () => {
+  const w = await world({rules: "{oops"});
+  const page = w.tab(), root = page.draw();
+  assert.match(texts(root, "sb-error")[0], /not valid JSON.*replaces it/);
+  find(root, cls("sb-add"))[0].attrs.onclick();
+  const {patterns} = inputs(root);
+  type(patterns[0], "grill");
+  patterns[0].attrs.onchange();
+  await settle();
+  assert.equal(texts(root, "sb-error")[0], "");
+  assert.deepEqual(settingBodies(w).at(-1), rulesText([{pattern: "grill", icon: ""}]));
 });
 
 test("rules saved elsewhere show when the tab draws again; the tab's own save does not rebuild its rows", async () => {

@@ -10,7 +10,9 @@ const SAVE_MS = 600;
 export function beadsTab(hage) {
   return {key: "rules", title: "Skill beads", mount: (root, ctx) => {
     const h = ctx.html;
-    let list = readList(hage.settings.get("rules"));
+    // `seen` is the last value read from the setting, as stored; `saved` is the list as this tab writes it.
+    let seen = hage.settings.get("rules");
+    let list = readList(seen);
     let saved = writeList(list);
     let timer = null;
     let name = "";
@@ -20,18 +22,28 @@ export function beadsTab(hage) {
     const rowsEl = h("div", {class: "sb-rules"});
     const empty = h("p", {class: "sb-empty", text: "No beads show. Add a rule to give a skill a bead."});
     const note = h("p", {class: "sb-note"});
+    const stored = h("p", {class: "sb-error", role: "alert"});
     const tryResult = h("p", {class: "sb-try-result"});
     const say = (text) => note.replaceChildren(text);
+    // A stored value that is not a list shows no rule: say so, because the first save replaces it.
+    const showStored = (raw) => {
+      const bad = parseRules(raw).errors.find((e) => e.index < 0);
+      stored.replaceChildren(bad ? `${bad.message} The first rule you save replaces it.` : "");
+    };
 
     const save = () => {
       clearTimeout(timer);
       timer = null;
       const raw = writeList(list);
       if (raw === saved) return Promise.resolve();
+      const before = saved;
       saved = raw;
       inflight++;
       return hage.settings.set("rules", raw)
-        .then(() => say("Saved."), (err) => say(`Not saved: ${err.message || err}`))
+        .then(() => { seen = raw; showStored(raw); say("Saved."); }, (err) => {
+          if (saved === raw) saved = before;
+          say(`Not saved: ${err.message || err}`);
+        })
         .finally(() => { inflight--; });
     };
     const later = () => { clearTimeout(timer); timer = setTimeout(save, SAVE_MS); };
@@ -90,7 +102,7 @@ export function beadsTab(hage) {
 
     root.append(
       h("p", {text: "A skill bead is a small icon on a session node's top-left corner. Each rule has a pattern, a regular expression that matches the full skill name (such as pstack:tdd) in any letter case, and an icon. The first rule that matches a skill decides, and a skill that no rule matches has no bead. A session shows one bead for each rule that matched, in the order below."}),
-      rowsEl, empty,
+      stored, rowsEl, empty,
       h("button", {type: "button", class: "sb-add", text: "Add a rule", onclick: () => edit(() => { list.push({pattern: "", icon: ""}); })}),
       note,
       h("h4", {text: "Try a skill name"}), tryBox, tryResult,
@@ -98,14 +110,17 @@ export function beadsTab(hage) {
       h("p", {text: "A letter, a symbol or an emoji: the first character is the icon. Or a named glyph, written with a colon. With no icon, the bead shows the first letter of the skill's name."}),
       glyphs);
     draw();
+    showStored(seen);
 
     return {
       // Rules that this tab did not save (another page did): read the list again.
       update: () => {
         const now = hage.settings.get("rules");
-        if (now === saved || timer || inflight) return;
+        if (now === seen || now === saved || timer || inflight) return;
+        seen = now;
         list = readList(now);
         saved = writeList(list);
+        showStored(now);
         draw();
       },
       dispose: () => { if (timer) void save(); },

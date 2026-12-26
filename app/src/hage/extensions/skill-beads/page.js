@@ -22,8 +22,9 @@ export default function register(hage) {
   const shown = {sid: null, key: null};
   const pop = hage.layer({key: "card", kind: "popover", mount: (el, ctx) => {
     const fill = (c) => {
-      const {sid, key} = c.args, session = c.session(sid), bead = session && beadOf(session, key);
-      if (!bead) { c.close(); return; }
+      const {sid, key, pattern} = c.args, session = c.session(sid), bead = session && beadOf(session, key);
+      // A key is the rule's place in the list: moving a rule must not turn the card into another rule's.
+      if (!bead || bead.rule.pattern !== pattern) { c.close(); return; }
       el.replaceChildren(...cardBody(c, bead, {pinned: true}));
     };
     fill(ctx);
@@ -42,7 +43,7 @@ export default function register(hage) {
     press: (session, key, _ev, ctx) => {
       if (pop.isOpen() && shown.sid === session.id && shown.key === key) { pop.close(); return; }
       Object.assign(shown, {sid: session.id, key});
-      pop.open({sid: session.id, key}, {anchor: () => ctx.mark(key)});
+      pop.open({sid: session.id, key, pattern: beadOf(session, key)?.rule.pattern}, {anchor: () => ctx.mark(key)});
     },
   });
 

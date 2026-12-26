@@ -52,9 +52,10 @@ export function beadsFor(uses, rules) {
     if (use.origin && !s.origins.includes(use.origin)) s.origins.push(use.origin);
     skills.set(key, s);
   }
-  const beads = new Map();
-  for (const s of skills.values()) {
+  const beads = new Map(), ruleOf = new Map();
+  for (const [key, s] of skills) {
     const rule = matchRule(s.name, rules);
+    ruleOf.set(key, rule);
     if (!rule) continue;
     if (!beads.has(rule)) beads.set(rule, {rule, icon: rule.icon, skills: [], uses: 0, all: []});
     const bead = beads.get(rule);
@@ -63,7 +64,7 @@ export function beadsFor(uses, rules) {
   }
   // Every use of a bead's skills, oldest first, for the pinned card.
   for (const use of uses || []) {
-    const skill = skills.get(skillKey(use)), rule = skill && matchRule(skill.name, rules);
+    const rule = ruleOf.get(skillKey(use));
     if (rule) beads.get(rule).all.push(use);
   }
   return rules.filter((r) => beads.has(r)).map((r) => {
