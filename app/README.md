@@ -848,7 +848,8 @@ setting says (see "Upgrade").
 `daemon.stopped` in the home, which keeps every command from starting the daemon until
 `hage daemon start` (see "Start, stop and status").
 
-A cursor-agent session that hage stops ends the `worker-server` that its `cursor-agent acp`
+A cursor-agent session that hage stops first cancels a running turn and waits up to 10 seconds
+for its end, as opencode does. Then it ends the `worker-server` that its `cursor-agent acp`
 started for its folder, and the language server that the worker started. A worker that another
 cursor-agent in the same folder still uses is left running, and ends when the last of them stops.
 A driven session whose `cursor-agent acp` dies without a stop (a crash, a kill) leaves its worker
