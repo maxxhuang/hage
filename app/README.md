@@ -211,7 +211,7 @@ the asks it made end; another process that holds the same session (omp resumed i
 keeps its own asks open. An ask also ends when the process that asked ends, also when no
 session names that process (the private server of a standalone OpenCode TUI). An omp or
 pi process keeps the extension it loaded at its start: after an upgrade, restart it to get the
-new one. While the file is old, `hage doctor` says "hage extension out of date; reinstall" on
+new one. While the file is old, `hage doctor` says "hage's extension is out of date; reinstall" on
 the check `omp-channel` or `pi-channel`; while a running process has the old one loaded, that
 check names its pid and says "restart the agent process". Only live delivery needs the new
 file: steer, asks, liveness and standing text still work with the old one. The agy hook also gates the agy sessions that hage starts. With the hook installed, hage starts
