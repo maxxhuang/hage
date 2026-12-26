@@ -441,7 +441,9 @@ records; `hage.call` inside it throws.
   along the top or bottom border, lowest `order` nearest the corner (the start mark is 0), folds
   an overflowing row to "+N" and opens it on hover (a row that fits never opens). A mark with
   `signal: true` has the signal colour. Give `card(session, key, ctx)` and
-  `press(session, key, e, ctx)` as for an edge part. Marks that are not at a corner stay edges.
+  `press(session, key, e, ctx)` as for an edge part. To pin a popover under a mark, open the layer
+  with `{anchor: () => ctx.mark(key)}`: the host gives the mark's element of the last draw (`skill-beads`
+  does). Marks that are not at a corner stay edges.
 - **Marks on the node's border are `hage.session.edge`** (level 25), not a wrap: a wrap draws
   the face, and an edge is drawn outside every wrap. Draw from the face box `at`; return a
   `measure` only for space under the face (the Rail), as beads and a Tab sit on the border.

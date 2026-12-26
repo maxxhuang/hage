@@ -283,7 +283,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   node's border are a `hage.session.edge`
   (the built-in `subagents` draws its marks there; the host draws each edge outside the drawer),
   except a mark at a corner: that is `hage.session.corner` (level 141), data the host lays out
-  (`session-node` gives the start mark and the clear bead, `scheduler` its clock; ADR 0016).
+  (`session-node` gives the start mark and the clear bead, `scheduler` its clock, `skill-beads` the skill beads; ADR 0016).
   An edge that needs room on the node's right (the built-in `skills`' Rail) takes `side: "right"`
   (level 31): the node's box widens and the face keeps its width. Core code that draws a line to
   a node, or lifts it, meets the face (`lift`/`shift` in `fleet.js`), never the box centre or its

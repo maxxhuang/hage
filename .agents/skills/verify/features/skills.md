@@ -1,6 +1,6 @@
 # Skill uses
 
-hage reads the skills that a session loaded from the agent's own record: the person's slash command or `$name`, the model's own load, and a scheduled prompt. `hage skills <session>` prints one line per use in time order, and `session.skills` gives the same list to the page. In hage web the built-in `skills` extension draws a Rail or Tab on each session node's right edge, a timeline card, and a **skills** section in the panel.
+hage reads the skills that a session loaded from the agent's own record: the person's slash command or `$name`, the model's own load, and a scheduled prompt. `hage skills <session>` prints one line per use in time order, and `session.skills` gives the same list to the page. In hage web the built-in `skills` extension draws a Rail or Tab on each session node's right edge, a timeline card, and a **skills** section in the panel. The built-in `skill-beads` extension draws one bead on the node's top-left corner for each skill icon rule that matched.
 
 ## Sub-features
 
@@ -14,6 +14,10 @@ hage reads the skills that a session loaded from the agent's own record: the per
 - `skills-card`: a press on a pill or the tab opens the timeline card; a row opens to each use.
 - `skills-setting`: Skills on the node Off shows no mark and `session.list` has no `skills`; Recent shows the newest turn's skills.
 - `skills-panel`: the panel's Activity tab has a **skills (N)** row only when the session has a use.
+- `skill-beads-tab`: Settings -> Skill beads says that no beads show with no rules; rows add, remove and move, show a live preview and an error line for a bad pattern, and save; Try a skill name says which rule matches.
+- `skill-beads-node`: a session that used a skill that a rule matches has one bead for the rule, after the start mark, in the Constellation and in the Lanes and the Ledger at Full; none on a plain session.
+- `skill-beads-card`: hovering a bead shows the pattern and the skills with count, first and last use and origins; a press pins the card with every use; Esc or a press outside closes it.
+- `skill-beads-rail-off`: with Skills on the node Off the beads stay and the Rail is gone, because the extension declares `sessionData`.
 
 ## How to get to it (user POV)
 
@@ -45,6 +49,16 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   without `skills`: no row has `skills`. hage web keeps a caller's `"skills":true`, so do not send it here.
 - **A press.** `shot` cannot click. Drive headless Chrome over its debugging port (press the element `g.skn` or `g.skx` with `Input.dispatchMouseEvent`) and capture with `Page.captureScreenshot`; `rpc` shows the data the press reads.
 
+- **Skill beads.** Sessions `skilled` (prompts `skill:human:grilling`, then `skill:model:<plugin path>/pstack/1.0/skills/tdd/SKILL.md`, `.../why/...`, `.../tdd/...` again, and a `tools` plugin `wayfinder`),
+  `lead` with its child `review` (`--parent lead --start blank`, prompt `skill:human:grilling`) and `plain`. With no saved rules
+  run `node .agents/skills/verify/scripts/skill_beads_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" <prefix>`: real mouse and keyboard input
+  writes two rules and a bad one in the tab (a shot of the empty tab and the filled one), removes and moves rows, checks the saved
+  `skill-beads.rules` text after each, then hovers a bead (card), presses it (pinned card, with polls and a pointer move), closes it with Esc
+  and with a press outside, and reads the corner marks in the Lanes and the Ledger at Full. `STEP=off` skips the tab part and reuses the saved rules:
+  write `{"tempDirs": "show", "skillsTree": "off"}` into `$HV_ROOT/h/web-settings.json` first and the report has `rail: 0` with the beads still drawn.
+  `EXT=skill-beads node .agents/skills/verify/scripts/corner_anchor_toggle.mjs ...` counts its marks after `hage extensions off skill-beads`, `on` and `reload`.
+  Reset the rules with `"$VH" rpc settings.set '{"extensions":{"skill-beads":{"rules":""}}}'`. Restart hage web after a change to the page scripts.
+
 ## Gotchas
 
 - The fake agent only fakes the agent binary. A claim about what a real agent records needs a real
@@ -52,3 +66,4 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
 - A session with a transcript and no skill use prints `no skill uses`.
 - The daemon keeps a transcript miss for 5 s. A `hage skills` within 5 s after `no transcript yet` can
   print it again after the first turn: wait more than 5 s.
+- The web bridge keeps the answer to "does a loaded extension declare `sessionData`" for up to 30 s after a change made with the CLI (`hage extensions off`); a toggle through hage web (`extensions.setOn`) updates it at once.

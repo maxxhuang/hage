@@ -1,6 +1,7 @@
 // Corner anchor (#1217), concern 12: <port> <chrome profile dir> <out dir> <state>.
 // Loads the page and counts the start and clear marks and the corner groups; the walk runs it with
-// session-node on, off, and on again, and a reload keeps one of each mark per session.
+// session-node on, off, and on again, and a reload keeps one of each mark per session. With EXT=<id> it also
+// counts that extension's marks (skill-beads).
 import {launchChrome} from "./chrome.mjs";
 import {writeFileSync} from "node:fs";
 const [port, chromeDir, outDir, state] = process.argv.slice(2);
@@ -24,6 +25,7 @@ try {
   const count = (sel) => js(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
   const out = {state, start: await count(".xmark[data-mark=start]"), clear: await count(".xmark[data-mark=clear]"),
     corners: await count(".xcorner"),
+    ...(process.env.EXT ? {[process.env.EXT]: await count(`.xmark[data-ext="${process.env.EXT}"]`)} : {}),
     duplicates: await js(`(() => { const seen = new Set(); let dup = 0; for (const m of document.querySelectorAll('.xcol .xmark')) {
       const k = m.closest('.xcorner').dataset.sid + m.closest('.xcorner').dataset.corner + m.dataset.ext + m.dataset.reg + (m.dataset.mark || m.dataset.more);
       if (seen.has(k)) dup++; seen.add(k); } return dup; })()`)};
