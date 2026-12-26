@@ -1910,8 +1910,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   own parts beside the column (see the `hage.side` row).
   Level 139 adds `SteerResult` and `steer_result_of` to `hage.agent_api`: a steer's answer
   (`injected`, `refused` or `idle`) and the mapping of a `_session/steering` reply to it.
-  Level 140 adds `HookFileKind` to `hage.agent_api`: the name of an agent hook's one file
-  (`shim`, `extension` or `plugin`), which the state of each hook gives as its `kind`.
+  Level 140 adds `HookFileKind` and `InstallWrite` to `hage.agent_api`: the name of an agent
+  hook's one file (`shim`, `extension` or `plugin`), which the state of each hook gives as its
+  `kind`, and what an install did to that file (`created`, `rewritten` or `current`).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.

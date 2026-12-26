@@ -479,7 +479,10 @@ def _channel(agent: str, state: dict[str, Any], paths: Paths) -> Found:
         return Found("missing", looked_for, reason="hage's extension is not installed")
     if state.get("stale"):
         return Found(
-            "too old", looked_for, state["shim"], reason="hage extension out of date; reinstall"
+            "too old",
+            looked_for,
+            state["shim"],
+            reason=f"hage's {file_kind(state)} is out of date; reinstall",
         )
     return Found("ok", looked_for, state["shim"])
 

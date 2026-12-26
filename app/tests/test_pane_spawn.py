@@ -159,6 +159,19 @@ async def test_a_pane_that_never_started_leaves_no_row(daemon: Daemon, paths: Pa
     assert await rows(paths) == []
 
 
+async def test_a_pane_that_never_started_drops_the_read_path_it_held(daemon: Daemon, paths: Paths):
+    made = await in_pane(paths)
+    row = daemon.store.get(made["sessionId"])
+    key = (row.agent_type, row.agent_session_id)
+    daemon._read_paths[key] = (None, time.monotonic())
+    await call(
+        paths,
+        "session.paneStarted",
+        {"sessionId": made["sessionId"], "error": "herdr is not running"},
+    )
+    assert key not in daemon._read_paths
+
+
 async def test_a_pane_that_never_started_keeps_its_row_while_ps_does_not_answer(
     paths: Paths, adapter: FakeAdapter
 ):
