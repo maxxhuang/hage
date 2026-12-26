@@ -1115,7 +1115,7 @@ async def agy_p(
 
 class AgyRun:
     def __init__(self, rig: Rig, prompt: str) -> None:
-        fd, name = tempfile.mkstemp(prefix="hgat-agy-", suffix=".out")
+        fd, name = tempfile.mkstemp(prefix="agy-", suffix=".out", dir=rig.paths.home)
         self.out = Path(name)
         try:
             self.proc = subprocess.Popen(
@@ -1153,7 +1153,6 @@ class AgyRun:
     def stop(self) -> None:
         self.track()
         kill_exact(self.tree)
-        self.out.unlink(missing_ok=True)
 
 
 @contextlib.asynccontextmanager
