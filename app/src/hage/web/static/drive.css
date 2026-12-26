@@ -51,7 +51,7 @@
 .drive.dv-float{position:fixed;z-index:84;padding:6px 8px}
 
 /* Composer: a bar along the bottom of the page */
-#dv-bar{position:fixed;z-index:90;left:50%;transform:translateX(-50%);bottom:18px;width:min(860px,calc(100vw - 32px));
+#dv-bar{position:fixed;z-index:90;left:50%;transform:translateX(-50%);bottom:18px;width:min(860px,calc(100% - 32px));
   border-radius:var(--r-l);padding:10px 12px}
 #dv-bar .dv-in{min-height:48px;font-size:14px}
 .dv-empty{color:var(--ink-faint);font-size:12.5px;padding:4px 2px}
