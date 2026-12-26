@@ -2008,6 +2008,58 @@ async def test_the_list_asks_for_skills_while_a_loaded_extension_declares_it_nee
     assert "skills" not in switched_off
 
 
+async def test_a_list_read_that_began_before_a_toggle_does_not_keep_its_old_answer(
+    paths, daemon, adapter, monkeypatch
+):
+    adapter.skill_list = [
+        {
+            "name": "tdd",
+            "short": "tdd",
+            "origin": "model",
+            "at": 5.0,
+            "turn": None,
+            "subagentId": None,
+            "subagentLabel": None,
+        }
+    ]
+    real, reached, gate = web.Client, asyncio.Event(), asyncio.Event()
+
+    class Held:
+        def __init__(self, inner):
+            self.inner = inner
+
+        @classmethod
+        async def connect(cls, paths):
+            return cls(await real.connect(paths))
+
+        async def call(self, method, params, on_notification=None):
+            result = await self.inner.call(method, params, on_notification)
+            if method == "extensions.list" and not reached.is_set():
+                reached.set()
+                await gate.wait()
+            return result
+
+        async def close(self):
+            await self.inner.close()
+
+    monkeypatch.setattr(web, "Client", Held)
+    await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+
+    async def row(b) -> dict:
+        reply = await b.post("/api/rpc", json={"method": "session.list"}, headers=TOKEN)
+        return reply.json()["result"]["sessions"][0]
+
+    async with browser(paths) as b:
+        await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+        slow = asyncio.create_task(row(b))
+        await asyncio.wait_for(reached.wait(), 10)
+        await switch(b, "skill-beads", False)
+        gate.set()
+        await slow
+        after = await row(b)
+    assert "skills" not in after
+
+
 async def test_the_list_asks_for_plan_progress(paths, daemon, adapter):
     adapter.plan_found = {
         "done": 0,

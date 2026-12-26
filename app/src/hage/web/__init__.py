@@ -457,25 +457,27 @@ def create_app(
     # Whether a loaded extension declares it needs this `session.list` data (`sessionData` in its
     # manifest). The poll asks every ~2 s, so the answer is kept until the extension set changes
     # through this server (a toggle or a reload) or, for a change made elsewhere, 30 seconds pass.
-    # An unreachable daemon says "no", unkept: the read that follows reports it.
-    needed_data: dict[str, Any] = {"at": 0.0, "data": frozenset()}
+    # An unreachable daemon says "no", unkept: the read that follows reports it. `gen` counts the
+    # changes made here: a list read that began before one must not keep its answer.
+    needed_data: dict[str, Any] = {"at": 0.0, "data": frozenset(), "gen": 0}
 
     async def extensions_need(data: str) -> bool:
-        if time.monotonic() - needed_data["at"] >= 30:
-            try:
-                listed = await call_daemon("extensions.list", None)
-            except Refused:
-                return False
-            needed_data.update(
-                at=time.monotonic(),
-                data=frozenset(
-                    d
-                    for e in listed["extensions"]
-                    if e["status"] == "loaded"
-                    for d in e.get("sessionData", ())
-                ),
-            )
-        return data in needed_data["data"]
+        if time.monotonic() - needed_data["at"] < 30:
+            return data in needed_data["data"]
+        gen = needed_data["gen"]
+        try:
+            listed = await call_daemon("extensions.list", None)
+        except Refused:
+            return False
+        needs = frozenset(
+            d
+            for e in listed["extensions"]
+            if e["status"] == "loaded"
+            for d in e.get("sessionData", ())
+        )
+        if gen == needed_data["gen"]:
+            needed_data.update(at=time.monotonic(), data=needs)
+        return data in needs
 
     # An extension's files (its page half, icons, assets), only while the daemon lists it as
     # loaded or still runs an agent it registered (an adapter extension switched off stays
@@ -641,7 +643,7 @@ def create_app(
             return r.response
         finally:
             if method in ("extensions.setOn", "extensions.reload"):
-                needed_data["at"] = 0.0
+                needed_data.update(at=0.0, gen=needed_data["gen"] + 1)
         if method in ("session.new", "session.moveToHerdr") and result.get("runsIn") == "pane":
             return await into_pane(result)
         if method == "session.list":
