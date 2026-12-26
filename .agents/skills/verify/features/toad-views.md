@@ -91,10 +91,13 @@ history does not change.
   open id; a second tab on the same session gets its own view; `HAGE_CONV_SPARE=0` turns it off.
   Its gate (keep the spare only if it saves >= 0.4 s p50 on the small session): two instances, one with
   `HAGE_CONV_SPARE=0`; `conversation_trace.mjs` with the small session and a filler session, one
-  call per open, a 35 s gap (the server's idle grace).
+  call per open, a 35 s gap (the server's idle grace). A rapid switch is proven by
+  `scripts/conversation_rapid.mjs` (see "Driving it with vh").
 - `toad-open-trace` (#742): with `HAGE_TRACE_OPENS=1`, each Conversation open writes one record
   to `$HAGE_HOME/trace/opens.jsonl` with the marks of the page, hage web, the Toad app and the
-  proxy, and the reason the view was cold; without it, no `trace/` folder appears.
+  proxy, and the reason the view was cold; without it, no `trace/` folder appears. An open that
+  takes no input in 90 s is sent with outcome `failed`; a late ready then sends a second `ready`
+  record for the same open (#1186).
 - `conversation-recent` (#562): the recent-text read asks `session.watch` for at most
   `RECENT_BYTES` (256 KB) and stops when the browser leaves the view first.
 - `toad-load-look`: the recent text looks as Toad will show it, so the hard cut to Toad does not
@@ -137,7 +140,9 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
   `PYTHONPATH=app/src/hage/web/toad_patch "$(head -1 "$(command -v toad)" | cut -c3-)" .agents/skills/verify/scripts/toad_tool_cards.py "$S" "$EVIDENCE" "Exact input 559, with a comma"`.
   `toad-cards.json` has `builtWhileClosed: 0` and `loadingAtOpen: true` for each card,
   `openTail` ends in `line 2000\nOUTPUT_END`, and `receivedPrompt` is a list that holds the typed text. The
-  fake codex's log (`$HV_ROOT/fake-codex.jsonl`) has that text in one `turn/start`.
+  fake codex's log (`$HV_ROOT/fake-codex.jsonl`) has that text in one `turn/start`. When the log lacks
+  it, the script falls back to `hage watch`, and `receivedPrompt` is the string
+  `"hage watch: the prompt once"`.
 - **Refill after a restart.** Create sessions A, B, C, a refill click session and a control click
   session (`vh hage new` and one `vh hage prompt` each). Then `VH=<worktree>/.agents/skills/verify/scripts/vh HV_ROOT=... node
   .agents/skills/verify/scripts/conversation_refill.mjs <port> <chrome dir> <evidence dir>
@@ -224,6 +229,13 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
   `#0c181f` against `#282a36`, Menlo 12px/17.4px against a 9x21 cell, delta `[-11, 179.6]`.
 - **Typed input.** `conversation_input.mjs` sets **Kept conversations** to 3 for its evicted
   step.
+- **Rapid switch (#745).** `"$VH" up --env HAGE_TRACE_OPENS=1`, three `echo:` sessions A, B, C
+  whose replies hold `SMALLTOKEN`, `MIDTOKEN` and `DDTOKEN`, then
+  `node .agents/skills/verify/scripts/conversation_rapid.mjs "$PORT" <chrome dir> "$EVIDENCE/rapid" "$HV_ROOT/fake-codex.jsonl" "$HV_ROOT/h/trace/opens.jsonl" A B C`.
+  It clicks A, B and C with no waits. It checks that A took the spare and B, C came up
+  `server: new` with `missing: 0`, that each view shows only its own token, and that a typed
+  `say:rapid-…` reaches each session once. It writes `input.json` (the same name as
+  `conversation_input.mjs`: give each its own folder) and exits 1 when a check fails.
 - **Click focus after a grip press (#1027).** One `echo:` session, then
   `node .agents/skills/verify/scripts/conversation_click_focus.mjs "$PORT" <chrome dir> "$EVIDENCE/click-focus" "$HV_ROOT/fake-codex.jsonl" <sid>`.
   It runs three scenarios, each in a fresh page with a control click first: `right` (a
@@ -286,6 +298,8 @@ the reference values for `MODE=workload` and `MODE=pressure` in **Kept views and
 - Toad runs a prompt that starts with a shell word (`echo:…`) as a shell command, in Toad's
   project folder. Type `say:<text>` (the fake codex answers it, and Toad does not run it), and
   check the fake agent's log, not the screen.
+- `#hage:ready` and the trace's `told` wait for the first replayed paint (#1166, #1185). Do not
+  order `told` against `keyTaken`.
 - Toad's own `tools.expand` setting `fail` or `success` closes an open card when an update
   changes its status. hage sets `never`. Use `never` to prove an update to an open card.
 - `tests/test_toad_tool_details.py` compares the patched Toad with Toad without the patch, card by

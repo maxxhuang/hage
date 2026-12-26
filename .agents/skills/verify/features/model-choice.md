@@ -13,8 +13,11 @@ reports when it is known, with a mark when the stated value is applying, held or
   applies a change at once, or holds it for the end of the running turn. On a stopped session it
   stores the change for the next resume: `(applies when the session resumes)`.
 - `models-reported`: `hage ls` (`MODEL` column), `hage ls --json` and `hage config <session>`
-  show the reported model and the stated one, with `*` (stated, not taken) or `>` (applying or
-  held).
+  show the reported model and the stated one. Only `hage ls` prints a mark: `*` (stated, not
+  taken) or `>` (applying or held). `hage config <session>` puts a note in its `reported:` line
+  (`(<age>; differs from stated)` or `(<age>; applying: model=…)`) and prints a held change on
+  its own line, `held for the end of the running turn: …`. `hage ls --json` carries the raw
+  `config`, `reported` and `heldConfig`, with no mark.
 - `models-resume`: `hage resume <session> --model <id> --effort <e>` (`session.resume`) resumes
   with that config and stores it; without the flags the resume states the stored model, else the
   model the session last reported. `--model` and `--effort` are refused on a live session and with
@@ -22,7 +25,9 @@ reports when it is known, with a mark when the stated value is applying, held or
 - `models-spawn-picker`: hage web's spawn form offers the catalog in a sheet, a popover and the
   composer, a typed id, and a refresh.
 - `models-live-popover`: the model popover on a session panel's header applies a change, holds it
-  during a turn, and is read only where hage cannot change it. While it is open, its status line
+  during a turn, and is read only where hage cannot change it. Its status line says `Applied.`,
+  the turn-held line, or `Saved: it applies when the session resumes.` for a session that is not
+  live. While the popover is open, the status line
   follows each poll: the turn line goes when the held change applies and comes when another client
   holds one (#972). A stopped session's conversation
   slot has a **Model & effort** button that saves a change for the next resume.
@@ -73,7 +78,7 @@ model runs `gpt-fake/medium`.
   session`; `"$VH" hage resume "$S" --model gpt-plain` on a live session fails with `is live`.
   A plain `"$VH" hage resume "$S"` after a stop states the stored `gpt-6-luna`.
 - **Reported.** `"$VH" record mc-show "$VH" hage config "$S"` prints `stated:` (as `effort=… model=…`) and `reported:`.
-  `"$VH" hage ls --json --temp` carries the raw `config`, `configAt` and `reported` on each row of `sessions`.
+  `"$VH" hage ls --json --temp` carries the raw `config`, `configAt`, `reported` and `heldConfig` on each row of `sessions`.
 - **Spawn picker.** `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/spawn_picker_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" "$HV_ROOT/work"`.
 - **Live popover.** Make an idle codex session, a busy one (`slow`) and an agy session, then
   `timeout 180 node .agents/skills/verify/scripts/live_pick_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" light <idle> <busy> <agy>`.

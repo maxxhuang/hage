@@ -124,8 +124,8 @@ Proof standards:
   A claim about how a real agent behaves needs `--agents real`, or else say that it is not proven.
 
 `down` copies `h/daemon.log` (the daemon's log), `daemon.out`, `web.out` and the fake agents' logs to `<evidence>/logs/`. It also
-writes `live-daemon.txt`, the live daemon's PID at `up` and at `down`. The two must be the
-same.
+writes `logs/live-daemon.txt`, the live daemon's PID at `up` and at `down`
+(`live daemon at up: N; at down: N`). The two must be the same.
 
 ## Cleanup
 

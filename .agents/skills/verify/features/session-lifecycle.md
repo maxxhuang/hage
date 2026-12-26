@@ -11,6 +11,8 @@ A user creates an agent session that hage drives. They prompt it and watch its t
 - `watch`: `hage watch --no-follow` replays the journal.
 - `stop`: the session ends `exited-clean` and stays resumable.
 - `resume`: a new process continues the same conversation, and the next prompt is answered.
+- `implicit resume`: `hage prompt` to a stopped, resumable session resumes it first and prints
+  `(resumed: a new agent process is continuing this conversation)`.
 - `forget`: hage retains metadata outside the fleet; native files stay untouched.
 - `restore`: `hage unforget` restores the original id without starting an agent process.
 - `after a close` (#706): in the ⌘K Palette, Archived, Forgotten and On disk hits have
@@ -25,8 +27,9 @@ A user creates an agent session that hage drives. They prompt it and watch its t
 
 ## How to get to it (user POV)
 
-- CLI: `hage new`, `hage prompt`, `hage watch`, `hage stop`, `hage resume`, `hage forget`,
-  `hage forgotten`, `hage unforget`, `hage inventory`.
+- CLI: `hage new`, `hage prompt`, `hage watch`, `hage activity`, `hage read`, `hage stop`,
+  `hage resume`, `hage forget`, `hage forgotten`, `hage unforget`, `hage archive` / `unarchive`,
+  `hage inventory`, `hage inventory adopt`.
 - Page: **New session**, then the panel's prompt box, **Stop session…** and **Close session…**.
   The page sends `session.new`, `session.prompt`, `session.stop` and `session.forget`.
 - Page, after a close: the ⌘K Palette (State Archived, Forgotten and On disk; see `search.md`),
@@ -42,7 +45,8 @@ Preconditions: the baseline in `README.md`.
   "$HV_ROOT/home"` exits 1 with `agy has no mode 'default'; it offers: accept-edits, plan`.
   On a fresh instance, `"$VH" hage ls --temp --json | jq '.sessions | length'` prints `0`.
 - **Create.** `"$VH" record lc-new "$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name lc-demo`.
-  The exit code is 0, and the last line is `s_…`. Keep it as `S`.
+  The exit code is 0. The `s_…` id is on stdout, printed first; `name=` and `agent=` go to
+  stderr. Take `S` with `grep '^s_'`.
 - **Prompt.** `"$VH" record lc-prompt "$VH" hage prompt "$S" "echo:lifecycle one"`. The output
   has `stopReason=end_turn`.
 - **Watch.** `"$VH" record lc-watch "$VH" hage watch "$S" --no-follow`. It shows
@@ -52,6 +56,9 @@ Preconditions: the baseline in `README.md`.
 - **Resume.** `"$VH" record lc-resume "$VH" hage resume "$S"` prints `a new process is
   continuing this conversation`. Then `"$VH" hage prompt "$S" "echo:lifecycle two"` ends with
   `end_turn`, and `"$VH" hage ls --temp` shows `$S` as `live`.
+- **Implicit resume.** `"$VH" hage stop "$S"`, then `"$VH" record lc-implicit-resume "$VH" hage
+  prompt "$S" "echo:lifecycle three"`. It prints `(resumed: a new agent process is continuing
+  this conversation)`.
 - **Page view.** `"$VH" shot lc-fleet / 6000`. Open the PNG. The `lc-demo` node is on the
   page, in the Unassigned task.
 - **Forget.** `"$VH" hage stop "$S"`, then `"$VH" hage forget "$S"`. It prints `forgotten (the
@@ -93,7 +100,8 @@ Preconditions: the baseline in `README.md`.
   Undo shows.
 
 - **Daemon log.** `$HV_ROOT/h/daemon.log` has `INFO hage.daemon: listening on`, and
-  `$HV_ROOT/daemon.out` is empty. `"$VH" hage doctor` ends with `daemon log: $HV_ROOT/h/daemon.log`.
+  `$HV_ROOT/daemon.out` is empty. `"$VH" hage doctor` has the line `daemon log: $HV_ROOT/h/daemon.log` (not with `--problems`;
+  a failed required check prints a note after it).
   Prompt a session about 25 times with 20 kB of `echo:` text, then open raw `session.watch`
   connections to `$HV_ROOT/h/daemon.sock` with `replay: true` and abort each after the first
   bytes. This is the one exception to the SKILL.md rule against direct socket calls: it needs

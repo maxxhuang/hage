@@ -10,12 +10,17 @@ While no socket is open, the page uses the HTTP routes (`POST /api/rpc`, `GET /a
 
 - `page-socket-calls`: a call on the socket gets the status and body that `POST /api/rpc` gives,
   a refused method (403) and a daemon error (502) included; the page throws the same error.
+  A call with no `method` gets status 422, and the socket stays open. At most 6 calls of one
+  socket run at once.
 - `page-socket-guard`: another Origin, a wrong Host, and a wrong or missing token in the first
-  message are refused (HTTP 403 at the handshake, or close 1008).
+  message are refused (HTTP 403 at the handshake, or close 1008). A socket that sends no token
+  within 10 s is also closed with 1008.
 - `page-socket-streams`: the extension events and a journal follow come on the socket; a closed
   socket leaves no watch in the daemon; a `hage web` stop ends the socket at once.
 - `page-socket-drop`: a call in flight when the socket drops fails as "hage web is not answering"
   and is not sent again; the page opens a new socket with a backoff and uses HTTP meanwhile.
+  The backoff is 500, 1000, 2000, 5000, then 10000 ms, and starts again after a `ready`. An open
+  follow ends with `{error: "bridge-gone", message: "the stream broke"}`.
 - `page-socket-slow-polls`: with the polls slowed to 6 s, an open's slowest open-critical request
   (the open POST, the frame document, its assets) takes at most 1 s, and ready stays within
   about 2 s of a run with no delay.
@@ -37,9 +42,11 @@ tab on a busy machine: Toad shows without a wait for the polls.
 - By hand: run `source "$HV_ROOT/instance.env"` for `PORT` and `TOKEN`, make a codex session and
   prompt it once. With `"$PY"` (the app venv has `websockets`), connect to
   `ws://127.0.0.1:$PORT/api/page/ws` with `origin="http://127.0.0.1:$PORT"`. Send `{"token":…}`:
-  the reply is `{"ready": true}`. `{"id":1,"method":"session.list","params":{"tempCwd":"show"}}` gets
-  `{"id":1,"result":…}`; `{"id":2,"method":"nope.x"}` gets `"status":403` with
-  `nope.x is not forwarded by hage web`; `{"follow":7,"sessionId":<sid>,"since":0}` gets
+  the reply is `{"ready": true}`. Send `{"subscribe":"events"}` to get the extension events;
+  no event comes before it. `{"id":1,"method":"session.list","params":{"tempCwd":"show"}}` gets
+  `{"id":1,"result":…}`; `{"id":2,"method":"nope.x"}` gets
+  `{"id":2,"status":403,"body":{"detail":"nope.x is not forwarded by hage web"}}`; a call with no
+  `method` gets `{"id":…,"status":422,…}` and the socket stays open; `{"follow":7,"sessionId":<sid>,"since":0}` gets
   `{"follow":7,"line":…}` lines. The same connect with `origin="http://evil.example"` fails with
   HTTP 403, and a first message `{"token":"guess"}` closes the socket with 1008.
 - `page-socket-slow-polls`: run `source "$HV_ROOT/instance.env"` for `PORT` and `EVIDENCE`. Make five fake codex sessions with one turn each
@@ -49,9 +56,11 @@ tab on a busy machine: Toad shows without a wait for the polls.
   `uv run --no-project --with aiohttp python scripts/slow_polls_proxy.py <p0> "$PORT" 0` and
   `uv run --no-project --with aiohttp python scripts/slow_polls_proxy.py <p6> "$PORT" 6`. The
   6 s proxy delays `^/api/(rpc|sessions/|events)` and each message the page sends on its socket.
+  An optional 4th argument replaces that path pattern. `SLOW_MESSAGE` (a regex) slows only the
+  socket messages that match it, and `SLOW_UNLESS` (a regex) lets a matching message pass.
   Then alternate, a fresh session each run:
   `node scripts/conversation_slow_polls.mjs <p0|p6> "$HV_ROOT/chrome-<n>" <sid> > "$EVIDENCE/slow-<n>.txt"`.
-  Its last line gives `readyMs`, `slowestOpenMs`, `heldAtIdle` (must be empty), `socketCalls`
+  An optional 4th argument sets the idle wait in ms (default 8000). Its last line gives `readyMs`, `slowestOpenMs`, `heldAtIdle` (must be empty), `socketCalls`
   (the page's calls by method) and `httpRpc`. Stop the proxies by their PIDs before `"$VH" down`.
 - Reference values: #839 measured ready 28 s and an open request of 6.1 s on the 6 s proxy before
   the socket, 0.45 s and 25 ms after. The repository history has no commit from before #839, so

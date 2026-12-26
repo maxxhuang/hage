@@ -5,6 +5,7 @@
 ## Sub-features
 
 - `uninstall-dry-run`: the plan lists the claude hook entry, the shim and the claude skill file; all stay on disk and the daemon still answers.
+- `uninstall-dry-run-purge`: `hage uninstall --dry-run --purge` prints `remove  <HAGE_HOME> (--purge)` in place of `kept    <HAGE_HOME> (sessions and the store; --purge removes it)`.
 - `uninstall-unmanaged`: a real run of a hage that uv did not install refuses before it changes anything.
 - `uninstall-run`: a real run stops `hage web` and the daemon, removes the listed entries, and keeps the hage home. It needs a uv tool install (see Gotchas).
 - `uninstall-tool`: in the default home, the tool is removed with `uv tool uninstall hage`. It needs a uv tool install in a home that is the default.
@@ -18,9 +19,10 @@
 Preconditions: the baseline in `README.md`.
 
 - Install the claude hook: `"$VH" hage hook install --agent claude`. It writes into the scratch `HOME`.
-- Record the plan: `"$VH" record uninstall-dry-run "$VH" hage uninstall --dry-run`. The output names the claude settings file, the shim under `$HV_ROOT/h` and the claude skill file, and it says that the tool is kept. `"$VH" hage hook status` must still say `claude: available — …`: check for `available` (the removed state says `not installed`, which also holds the word `installed`).
+- Record the plan: `"$VH" record uninstall-dry-run "$VH" hage uninstall --dry-run`. The output names the claude settings file, the shim under `$HV_ROOT/h` and the claude skill file, and it says that the tool is kept. The lines are `stop    hage web (pid N)`, `stop    the daemon (pid N)`, `entry    <home>/.claude/settings.json`, `remove   <h>/claude-permission-request.py`, `remove   <home>/.claude/skills/hage/SKILL.md`, `kept    the hage tool: only the default home (~/.hage) removes it`, `kept    <home>/.local/state/hage (the cost ledger, shared by every home)` and `dry run: nothing changed`.
+- Record `"$VH" record uninstall-dry-run-purge "$VH" hage uninstall --dry-run --purge`: the home line is `remove  <HAGE_HOME> (--purge)`. The home stays. `"$VH" hage hook status` must still say `claude: available — …`: check for `available` (the removed state says `not installed`, which also holds the word `installed`).
 - LaunchAgents in the plan: with a scratch `$LA` folder and the fake `launchctl` (see `daemon-launchd.md`), and placeholders `$LA/com.hage.web.plist` and `$LA/com.hage.daemon.plist`, `"$VH" record uninstall-dry-run-launchd "$VH" hage uninstall --dry-run` names neither `com.hage.web` nor `com.hage.daemon`: a LaunchAgent serves the default home only, and the instance is another home (#920). Both placeholders stay and `$HV_ROOT/launchctl.calls` does not exist. The plan lines of the default home (`unload  launchd job com.hage.web (the web LaunchAgent)`, then `remove  <plist>`) are proven by `app/tests/test_uninstall.py`.
-- Record the refusal: `"$VH" record uninstall-refused-unmanaged "$VH" hage uninstall --yes`. The instance runs from a `uv sync` venv with no uv receipt, so the exit code is 1, and the claude settings file still holds the hage entry.
+- Record the refusal: `"$VH" record uninstall-refused-unmanaged "$VH" hage uninstall --yes`. The instance runs from a `uv sync` venv with no uv receipt, so stderr says `hage uninstall: this hage was not installed by uv, so hage cannot remove it. Remove it with the tool that installed it.`, the exit code is 1, and the claude settings file still holds the hage entry. The refusal comes before the `--yes` gate.
 
 ## Gotchas
 
