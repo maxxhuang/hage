@@ -211,7 +211,7 @@ async def test_an_extension_hook_says_what_it_did_to_its_one_file(
         await _main([*home, "hook", "status"])
         assert f"  {kind:<10}{target}" in capsys.readouterr().out
         await _main([*home, "hook", "uninstall", "--agent", agent])
-        assert f"1 hook entries removed, {kind} deleted" in capsys.readouterr().out
+        assert f"1 hook entry removed, {kind} deleted" in capsys.readouterr().out
 
 
 async def test_a_hook_part_whose_state_has_no_kind_reads_as_a_shim(capsys):
@@ -233,3 +233,12 @@ async def test_a_hook_part_whose_state_has_no_kind_reads_as_a_shim(capsys):
     assert "installed but the shim is missing" in capsys.readouterr().out
     await _hook(Client(), SimpleNamespace(hook_command="uninstall", agent="ext"))
     assert "shim deleted" in capsys.readouterr().out
+
+
+async def test_hook_prune_counts_one_dead_entry_in_the_singular(capsys):
+    class Client:
+        async def call(self, method, params=None):
+            return {"pruned": {"claude": {"removed": 1, "backup": None, "homes": ["/h"]}}}
+
+    await _hook(Client(), SimpleNamespace(hook_command="prune", agent="claude"))
+    assert "claude: 1 dead hook entry removed" in capsys.readouterr().out

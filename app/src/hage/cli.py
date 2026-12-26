@@ -31,6 +31,7 @@ from . import (
 )
 from . import update as hage_update
 from .adapters.base import SESSION_ID_ENV
+from .adapters.hook_files import InstallWrite, file_kind
 from .client import (  # noqa: F401 - re-exported
     Client,
     DaemonUnreachable,
@@ -2226,10 +2227,14 @@ def _doctor_extensions(
 
 
 _WRITTEN = {
-    "created": "(created)",
-    "rewritten": "(rewritten)",
-    "current": "(already current)",
+    InstallWrite.CREATED: "(created)",
+    InstallWrite.REWRITTEN: "(rewritten)",
+    InstallWrite.CURRENT: "(already current)",
 }
+
+
+def _count(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 async def _hook(client: Client, args: Any) -> None:
@@ -2238,7 +2243,7 @@ async def _hook(client: Client, args: Any) -> None:
             print(f"{agent}: {_hook_line(agent, state)}")
             print(f"  settings  {state['settings']}")
             print(
-                f"  {state.get('kind', 'shim'):<10}{state['shim']}"
+                f"  {file_kind(state):<10}{state['shim']}"
                 + ("" if state["shimPresent"] else "  (missing)")
                 + ("  (stale — reinstall)" if state["stale"] else "")
             )
@@ -2247,8 +2252,8 @@ async def _hook(client: Client, args: Any) -> None:
         return
     if args.hook_command == "install":
         result = await client.call("hook.install", {"agent": args.agent})
-        if "written" in result:
-            print(f"installed: {result['shim']} {_WRITTEN[result['written']]}")
+        if written := result.get("written"):
+            print(f"installed: {result['shim']} {_WRITTEN[InstallWrite(written)]}")
         else:
             print(f"installed: {result['shim']}")
             print(
@@ -2269,7 +2274,7 @@ async def _hook(client: Client, args: Any) -> None:
             if not result["removed"]:
                 continue
             print(
-                f"{agent}: {result['removed']} dead hook entries removed"
+                f"{agent}: {_count(result['removed'], 'dead hook entry')} removed"
                 + (f" (backup {result['backup']})" if result["backup"] else "")
             )
             for home in result["homes"]:
@@ -2277,8 +2282,8 @@ async def _hook(client: Client, args: Any) -> None:
         return
     result = await client.call("hook.uninstall", {"agent": args.agent})
     print(
-        f"{result['removed']} hook entries removed"
-        + (f", {result['state'].get('kind', 'shim')} deleted" if result["shim"] else "")
+        f"{_count(result['removed'], 'hook entry')} removed"
+        + (f", {file_kind(result['state'])} deleted" if result["shim"] else "")
         + (", skill removed" if result.get("skill") else "")
         + (f" (backup {result['backup']})" if result["backup"] else "")
     )
@@ -2305,7 +2310,7 @@ def _hook_line(agent: str, state: dict[str, Any]) -> str:
             return "not installed — a session started outside hage shows only what its files hold"
         return "not installed — prompts stay in their own terminal"
     if not state.get("shimPresent"):
-        return f"installed but the {state.get('kind', 'shim')} is missing — reinstall"
+        return f"installed but the {file_kind(state)} is missing — reinstall"
     if state.get("problem"):
         return f"NOT TRUSTED — {state['problem']}"
     if state.get("reach") == "liveness":

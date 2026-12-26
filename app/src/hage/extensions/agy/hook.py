@@ -16,6 +16,7 @@ from typing import Any
 from hage.agent_api import (
     AgentSkill,
     HookCall,
+    HookFileKind,
     HookPart,
     ReportedModel,
     backup,
@@ -169,7 +170,7 @@ def state(home: Path) -> dict[str, Any]:
     return {
         "installed": installed,
         "shim": str(target),
-        "kind": "shim",
+        "kind": HookFileKind.SHIM,
         "shimPresent": target.exists(),
         "standing": standing,
         "stale": target.exists() and (not shim_current(target) or not standing),

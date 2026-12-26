@@ -22,6 +22,7 @@ from typing import Any
 from hage.agent_api import (
     Ending,
     HookCall,
+    HookFileKind,
     HookPart,
     OperationUnavailable,
     backup,
@@ -352,7 +353,7 @@ def state(home: Path) -> dict[str, Any]:
     return {
         "installed": installed,
         "shim": str(target),
-        "kind": "shim",
+        "kind": HookFileKind.SHIM,
         "shimPresent": target.exists(),
         "stale": target.exists() and not shim_current(target),
         "trust": trust,

@@ -1367,7 +1367,7 @@ when the agent has no hook). Put the class in the agent's `hook.py` (`ClaudeHook
 `extensions/claude/hook.py`, `AgyHook` in `extensions/agy/hook.py`; omp, pi and opencode subclass `ExtensionHookPart`). It must
 implement `read`, `install`, `uninstall` and `state`; every other member has the default of an
 agent that lacks it, so override only what the agent has. `state()` names the hook's file with
-`kind` (`shim`, `extension` or `plugin`); the doctor, `hage hook status` and `hage hook uninstall`
+`kind`, a `HookFileKind` (`shim`, `extension` or `plugin`); the doctor, `hage hook status` and `hage hook uninstall`
 print it. The part is pure (no store, no daemon) and never decides: `HookCall.action` is the plan. Test it alone with recorded payloads
 (`tests/test_hook_parts.py`). The daemon only routes a hook event; every open ask, its waiter and
 each way it ends live in the Ask module (`app/src/hage/asks.py`), which also reads the part's

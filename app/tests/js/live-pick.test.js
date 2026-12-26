@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const {FakeNode} = require("./fake-dom.js");
 
 const STATIC = path.join(__dirname, "../../src/hage/web/static");
 
@@ -55,7 +56,7 @@ function page({sessions = [row()], status = "applied", refuse = null, live = tru
       return {ok: false, status: 409, json: async () => ({error: "refused", message: e.message})};
     }
   };
-  const ctx = {document: stub(), console, URLSearchParams, URL, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0,
+  const ctx = {document: stub(), FakeNode, console, URLSearchParams, URL, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0,
     setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {},
     requestAnimationFrame: () => 0, fetch, localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
     location: stub(), navigator: stub(), matchMedia: () => stub(), getComputedStyle: () => stub(), addEventListener() {},
@@ -81,29 +82,8 @@ const sent = (p) => p.calls.filter(([m]) => m === "session.setConfig").map(([, p
 
 const TURN_HELD = "A turn runs: the change applies from the next turn.";
 
-// The popover's root as a small DOM: a part keeps its parent, so the page can swap it in place.
-class FakeNode {
-  constructor(tag) { Object.assign(this, {tag, attrs: {}, dataset: {}, style: {}, kids: [], parent: null, textContent: ""}); }
-  setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith("data-")) this.dataset[k.slice(5)] = String(v); }
-  removeAttribute(k) { delete this.attrs[k]; }
-  addEventListener() {}
-  descendants() { return this.kids.flatMap((k) => [k, ...k.descendants()]); }
-  matches(sel) { return sel.startsWith(".") ? (this.attrs.class || "").split(" ").includes(sel.slice(1)) : this.attrs[sel.slice(1, -1)] !== undefined; }
-  querySelectorAll(sel) { return this.descendants().filter((n) => n.matches(sel)); }
-  querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
-  detach() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; return this; }
-  append(...nodes) { for (const n of nodes) { n.detach(); n.parent = this; this.kids.push(n); } }
-  replaceChildren(...nodes) { for (const k of this.kids) k.parent = null; this.kids = []; this.append(...nodes); }
-  replaceWith(n) { const {parent} = this, at = parent.kids.indexOf(this); this.detach(); n.detach(); n.parent = parent; parent.kids.splice(at, 0, n); }
-  after(n) { const {parent} = this, at = parent.kids.indexOf(this); n.detach(); n.parent = parent; parent.kids.splice(at + 1, 0, n); }
-  remove() { this.detach(); }
-  isEqualNode(o) { return this.outer() === o.outer(); }
-  outer() { return `${this.tag}${JSON.stringify(this.attrs)}${this.textContent}(${this.kids.map((k) => k.outer()).join("")})`; }
-}
-
 // Points the page's #livepick at a FakeNode root; returns the root.
 function popoverRoot(p) {
-  p.run(FakeNode.toString());
   return p.run(`(() => { const root = new FakeNode("div");
     document.getElementById = (id) => (id === "livepick" ? root : null);
     document.createElement = (tag) => new FakeNode(tag);
@@ -259,9 +239,8 @@ test("card G's Full ≈ text takes the Description uncut by Text length", () => 
 });
 
 function recordDrawnElements(p) {
-  p.run(`document.createElement = (tag) => ({tag, attrs: {}, kids: [], textContent: "", dataset: {}, style: {},
-    setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() {}, append(k) { this.kids.push(k); }});
-    document.createTextNode = (text) => ({textContent: text, kids: []});`);
+  p.run(`document.createElement = (tag) => new FakeNode(tag);
+    document.createTextNode = (text) => Object.assign(new FakeNode("#text"), {textContent: text});`);
 }
 
 const chips = (p) => p.json(`(() => { const out = [];
