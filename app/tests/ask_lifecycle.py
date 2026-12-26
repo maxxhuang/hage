@@ -255,20 +255,35 @@ class Rig:
         limit: float | None = None,
         after: set[str] = frozenset(),
         reply: Callable[[], Awaitable[str]] | None = None,
+        turn: asyncio.Task | None = None,
+        ended: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
+        """The first ask not in `after`. The wait also ends when `turn` is done or `ended()` is
+        true, and the reply then decides the skip or the failure."""
         limit = ASK_LIMIT if limit is None else limit
         deadline = time.monotonic() + limit
-        while time.monotonic() < deadline:
+        while True:
+            # Read the end first: an ask that lands before the end is in the pending query after it.
+            over = (turn is not None and turn.done()) or (ended is not None and ended())
             fresh = [a for a in await self.pending() if a["askId"] not in after]
             if fresh:
                 return await self.rpc("ask.show", {"askId": fresh[0]["askId"]})
+            if over or time.monotonic() >= deadline:
+                break
             await asyncio.sleep(0.2)
+        failed_turn = turn is not None and turn.done() and not turn.cancelled() and turn.exception()
         shown = ""
         if reply:
             text = await reply()
             skip_on_refusal(text)
             shown = f"\nreply:\n{text}"
-        pytest.fail(f"no ask reached the test daemon within {limit:g} s{shown}", pytrace=False)
+        if failed_turn:
+            when = "its turn ended with an error"
+        elif over:
+            when = "the turn or run ended with no ask"
+        else:
+            when = f"within {limit:g} s"
+        pytest.fail(f"no ask reached the test daemon: {when}{shown}", pytrace=False)
 
     async def show(self, ask_id: str) -> dict[str, Any]:
         return await self.rpc("ask.show", {"askId": ask_id})

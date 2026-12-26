@@ -66,7 +66,7 @@ button{font:inherit}
 /* ---- chrome ---- */
 .top{
   display:flex;align-items:baseline;gap:20px;flex-wrap:wrap;
-  width:var(--mainw);min-width:520px;max-width:calc(100vw - 32px);margin:0 auto;
+  width:var(--mainw);min-width:520px;max-width:calc(100% - 32px);margin:0 auto;
   padding:20px 0 14px;border-bottom:1px solid var(--rule);
 }
 .top h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.022em}
@@ -85,7 +85,7 @@ button{font:inherit}
 .top.folded{padding:8px 0 7px}
 .warn{color:var(--ink-soft);font-size:12.5px}
 .warn.sig{color:var(--failure)}
-.wrap{position:relative;width:var(--mainw);min-width:520px;max-width:calc(100vw - 32px);margin:0 auto;padding:0 0 80px}
+.wrap{position:relative;width:var(--mainw);min-width:520px;max-width:calc(100% - 32px);margin:0 auto;padding:0 0 80px}
 body.stale .wrap > :not(.callout):not(.waits-strip){opacity:.45}
 
 /* the one loud thing */
@@ -298,7 +298,7 @@ g.cluster .lin:not(.sig){stroke:var(--hue);stroke-opacity:.8;stroke-linecap:roun
 .legend .edge-key .tether{stroke:var(--tint);stroke-opacity:1}
 
 /* ---------- one session, in full ---------- */
-.card{position:fixed;z-index:80;width:380px;max-width:calc(100vw - 24px);padding:11px 13px;font-size:12.5px;pointer-events:none}
+.card{position:fixed;z-index:80;width:380px;max-width:calc(100% - 24px);padding:11px 13px;font-size:12.5px;pointer-events:none}
 /* glass: what floats over the page. A blur of what is under it, a hairline, a light top edge, depth by shadow. */
 .card,.ctx,.spawn-popover,.live-pick,.sheet,.spawn-composer,.dialog,#dv-bar,.drive.dv-float{
   background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:0;border-radius:var(--r-m);
@@ -324,7 +324,7 @@ select.pick{max-width:22ch}
 .filing{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:9px;
   border-top:.5px solid var(--rule-soft);font-size:12px;color:var(--ink-soft)}
 
-.sheet{position:fixed;z-index:90;top:8px;right:8px;bottom:8px;width:440px;max-width:calc(100vw - 16px);overflow:auto;
+.sheet{position:fixed;z-index:90;top:8px;right:8px;bottom:8px;width:440px;max-width:calc(100% - 16px);overflow:auto;
   padding:16px 18px 40px;font-size:13px;display:flex;flex-direction:column;gap:10px}
 .sheet[hidden]{display:none}
 :is(.sheet,.task-form) .sh{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:.5px solid var(--rule)}
@@ -448,7 +448,7 @@ img.agicon{width:15px;height:15px;flex:none}
 .glyph-disc.agicon{width:15px;height:15px;border-radius:50%;color:var(--on-brand);display:inline-grid;place-items:center;font-size:9px}
 
 /* ---------- the context panel: the selected session, beside it ---------- */
-.ctx{position:fixed;z-index:85;width:400px;max-width:calc(100vw - var(--xside-w, 0px) - 16px);max-height:min(72vh,680px);
+.ctx{position:fixed;z-index:85;width:400px;max-width:calc(100% - var(--xside-w, 0px) - 16px);max-height:min(72vh,680px);
   display:flex;flex-direction:column;padding:0 0 4px;font-size:12.5px;will-change:transform,opacity}
 .ctx-ghost{pointer-events:none}
 .ctx[hidden]{display:none}
@@ -488,7 +488,7 @@ img.agicon{width:15px;height:15px;flex:none}
 .ctx-docked{top:0;right:0;bottom:0;width:420px;max-height:none;border-radius:0;
   box-shadow:inset .5px 0 0 var(--rule),-12px 0 40px var(--shadow-soft);padding-top:6px}
 .ctx-docked .bar{border-radius:0}
-body.docked .top,body.docked .wrap{margin-left:28px;margin-right:0;width:calc(100vw - 420px - 56px);
+body.docked .top,body.docked .wrap{margin-left:28px;margin-right:0;width:calc(100% - 420px - 56px);
   min-width:0;max-width:none}
 
 /* floating: stays where you put it */
@@ -500,7 +500,7 @@ body.docked .top,body.docked .wrap{margin-left:28px;margin-right:0;width:calc(10
   .ctx:not(.ctx-inline){top:auto !important;left:0 !important;right:var(--xside-w,0px);bottom:0;width:auto;max-width:none;
     max-height:55vh;border-radius:var(--r-l) var(--r-l) 0 0}
   .ctx-anchored::before{display:none}
-  body.docked .top,body.docked .wrap{margin:0 auto;width:calc(100vw - 32px)}
+  body.docked .top,body.docked .wrap{margin:0 auto;width:calc(100% - 32px)}
   body.ctx-open .wrap{padding-bottom:58vh}
 }
 
@@ -668,12 +668,12 @@ button.act.closer{margin-left:auto}
 .spawn-form .spawn-error{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .spawn-form .row{display:flex;align-items:center;gap:8px}
 .spawn-sheet{display:flex;flex-direction:column;gap:14px}
-.spawn-popover{position:fixed;z-index:95;width:380px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:9px;
+.spawn-popover{position:fixed;z-index:95;width:380px;max-width:calc(100% - 16px);display:flex;flex-direction:column;gap:9px;
   padding:10px 12px 12px}
 .spawn-popover .bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:.5px solid var(--rule-soft)}
 .spawn-popover .more summary{cursor:pointer;font-size:12px;color:var(--ink-soft)}
 .spawn-popover .more[open]{display:flex;flex-direction:column;gap:9px}
-.spawn-composer{position:fixed;z-index:95;left:50%;transform:translateX(-50%);bottom:24px;width:min(900px,calc(100vw - 32px));
+.spawn-composer{position:fixed;z-index:95;left:50%;transform:translateX(-50%);bottom:24px;width:min(900px,calc(100% - 32px));
   display:flex;flex-direction:column;gap:8px;border-radius:var(--r-l);padding:10px 12px}
 .spawn-composer .crow{display:flex;align-items:center;gap:8px}
 .spawn-composer .crow:first-child{justify-content:space-between}
@@ -718,7 +718,7 @@ select.pick.mp-msel{flex:1;min-width:0;max-width:none}
 .mp-cline .mp-typed{flex:1;min-width:240px}
 /* the live model popover on a panel header's agent icon (#597) */
 #livepick[hidden]{display:none}
-.live-pick{position:fixed;z-index:96;width:360px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px}
+.live-pick{position:fixed;z-index:96;width:360px;max-width:calc(100% - 16px);display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px}
 .live-pick .bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:.5px solid var(--rule-soft)}
 .live-pick .lp-title{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
 .live-pick .lp-title b{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -762,7 +762,7 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 :root[data-layout="glass"] .wrap{padding-top:6px}
 
 /* ---- Three panes: a sidebar, the list, and an inspector that slides in from the right ---- */
-:root[data-layout="panes"]{--side:276px;--panes-list:320px;--panes-panel:320px;--panel-space:calc(100vw - var(--side) - var(--xside-w,0px));--panel-room:calc(var(--panel-space) - var(--panes-list))}
+:root[data-layout="panes"]{--side:276px;--panes-list:320px;--panes-panel:320px;--panel-space:calc(100% - var(--side) - var(--xside-w,0px));--panel-room:calc(var(--panel-space) - var(--panes-list))}
 :root[data-layout="panes"] #root{margin-left:var(--side);margin-right:calc(var(--ctx-room,0px) + var(--xside-w,0px))}
 :root[data-layout="panes"] .side{position:fixed;z-index:70;left:0;top:0;bottom:0;width:var(--side);overflow:auto;
   padding:18px 12px 32px;display:flex;flex-direction:column;gap:6px;
@@ -802,6 +802,10 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 /* the inspector: full height on the right; #root's right margin follows it frame by frame */
 :root[data-layout="panes"] .ctx-docked{width:min(var(--panel-space),max(var(--panes-panel),min(420px,var(--panel-room))));border-radius:0;padding-top:8px;background:var(--glass-thick)}
 :root[data-layout="panes"] .ctx-docked.panel-wide{width:min(var(--panel-space),max(var(--panes-panel),min(var(--conv-w,980px),var(--panel-room))))}
+/* below 1100 px the inspector keeps 240 px, so the list keeps room beside it */
+@media (width < 1100px){
+  :root[data-layout="panes"]{--panes-panel:240px}
+}
 /* a narrow window makes the inspector a bottom sheet, which takes no width from the list */
 @media (max-width:900px){
   :root[data-layout="panes"] #root{margin-right:var(--xside-w,0px)}
@@ -812,7 +816,7 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 /* ---- Focus + sheet: a large title, waiting sessions as cards, two-line rows, a bottom sheet ---- */
 /* the Ledger is a reading column; the Constellation takes the window's width */
 :root[data-layout="focus"]{--mainw:min(1180px,94vw)}
-:root[data-layout="focus"] body[data-view="constellation"]{--mainw:calc(100vw - 48px)}
+:root[data-layout="focus"] body[data-view="constellation"]{--mainw:calc(100% - 48px)}
 :root[data-layout="focus"] body[data-view="constellation"] .top,:root[data-layout="focus"] body[data-view="constellation"] .wrap{min-width:0}
 :root[data-layout="focus"] #root > .top{border:0;padding:20px 0 8px;gap:4px 14px}
 :root[data-layout="focus"] #root > .top.folded{padding-top:8px}
@@ -840,7 +844,7 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 :root[data-layout="focus"] body:not([data-view="constellation"]).ctx-open .wrap{padding-bottom:55vh}
 /* the sheet: pinned to the bottom, dragged by its bar, rests at half or full height */
 :root[data-layout="focus"] .ctx.ctx-sheet{position:fixed;top:auto !important;left:0 !important;right:0;bottom:0;margin:0 auto;
-  width:min(max(760px,72vw),calc(100vw - 16px));max-width:none;height:92vh;max-height:none;z-index:110;
+  width:min(max(760px,72vw),calc(100% - 16px));max-width:none;height:92vh;max-height:none;z-index:110;
   border-radius:var(--r-l) var(--r-l) 0 0;padding:0 0 4px;font-size:13px;
   box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 -10px 40px var(--shadow)}
 :root[data-layout="focus"] .ctx-sheet .bar{cursor:grab;touch-action:none;padding:20px 18px 8px;position:relative;user-select:none;-webkit-user-select:none}
@@ -848,7 +852,7 @@ button.agpick:hover,button.agpick:focus-visible{box-shadow:0 0 0 2px var(--slate
 :root[data-layout="focus"] .ctx-sheet .bar::before{content:"";position:absolute;left:50%;top:7px;width:38px;height:5px;margin-left:-19px;
   border-radius:3px;background:var(--rule)}
 :root[data-layout="focus"] .ctx-sheet .cbody{padding:0 18px 18px}
-:root[data-layout="focus"] .ctx-sheet.panel-wide{width:min(var(--conv-w,980px),calc(100vw - 16px));height:92vh;max-height:none}
+:root[data-layout="focus"] .ctx-sheet.panel-wide{width:min(var(--conv-w,980px),calc(100% - 16px));height:92vh;max-height:none}
 :root[data-layout="focus"] .ctx-sheet .conv-slot{height:auto;min-height:120px}
 :root[data-layout="focus"] .conv-host{z-index:111}
 .sheet-scrim{position:fixed;inset:0;z-index:105;background:var(--scrim);opacity:0;pointer-events:none}
@@ -898,7 +902,7 @@ button.xstatus.xpress:hover,button.xstatus.xpress:focus-visible{background:var(-
   box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 18px 50px var(--shadow);outline:none}
 .xlayer-box > .xmount{display:flex;flex-direction:column;min-height:0;flex:1}
 /* A popover: a box next to its anchor, placed once at open. Over a modal too (z 120). */
-.xlayer-popover{position:fixed;z-index:121;max-width:min(420px,calc(100vw - 16px));max-height:min(60vh,520px);overflow:auto;
+.xlayer-popover{position:fixed;z-index:121;max-width:min(420px,calc(100% - 16px));max-height:min(60vh,520px);overflow:auto;
   color:var(--ink);background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
   border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 10px 30px var(--shadow);padding:10px 12px}
 /* A wire between two Constellation nodes, from an extension: its tone, its line, a bead with a count. */
@@ -945,17 +949,17 @@ tr.flight-wash > td{animation:flight-wash 1.4s cubic-bezier(.2,.7,.3,1) both;ani
 .xview{position:relative;z-index:0}
 .xside{position:fixed;z-index:87;top:0;right:0;bottom:0;width:var(--xside-w,0px);overflow:hidden}
 .xside > .xmount-side{height:100%}
-body.with-side .top,body.with-side .wrap{margin-left:24px;margin-right:auto;width:calc(100vw - var(--xside-w) - 48px);
+body.with-side .top,body.with-side .wrap{margin-left:24px;margin-right:auto;width:calc(100% - var(--xside-w) - 48px);
   min-width:0;max-width:none}
-body.with-side.docked .top,body.with-side.docked .wrap{width:calc(100vw - var(--xside-w) - 420px - 56px)}
+body.with-side.docked .top,body.with-side.docked .wrap{width:calc(100% - var(--xside-w) - 420px - 56px)}
 body.with-side .ctx-docked{right:var(--xside-w)}
-body.with-side #dv-bar,body.with-side .spawn-composer{left:calc((100vw - var(--xside-w)) / 2);
-  width:min(860px,calc(100vw - var(--xside-w) - 32px))}
+body.with-side #dv-bar,body.with-side .spawn-composer{left:calc((100% - var(--xside-w)) / 2);
+  width:min(860px,calc(100% - var(--xside-w) - 32px))}
 
 /* A toast (level 108): a status line at the bottom centre, on body; the newest is at the bottom. */
-.xtoasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:125;display:flex;flex-direction:column;
+.xtoasts{position:fixed;left:50%;bottom:24px;width:calc(100% - 32px);transform:translateX(-50%);z-index:125;display:flex;flex-direction:column;
   align-items:center;gap:8px;pointer-events:none}
-.xtoast{pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:min(560px,calc(100vw - 32px));padding:9px 14px;
+.xtoast{pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:min(560px,100%);padding:9px 14px;
   color:var(--ink);font-size:13px;background:var(--glass-thick);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
   border-radius:var(--r-m);box-shadow:0 0 0 .5px var(--hair),inset 0 1px 0 var(--glass-edge),0 10px 30px var(--shadow)}
 .xtoast.kind-error{color:var(--caution)}

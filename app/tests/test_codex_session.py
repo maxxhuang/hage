@@ -300,6 +300,21 @@ async def test_a_steer_while_the_turn_starts_joins_it(tmp_path, requests):
         await session.stop()
 
 
+async def test_a_steer_that_finds_the_turn_ended_reports_no_turn_running(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_END_ON_STEER", "1")
+    session, _ = await created(tmp_path)
+    try:
+        turn = asyncio.ensure_future(session.prompt("slow"))
+        await until(lambda: len(sent(requests, "turn/start")) == 1)
+        await until(lambda: session.in_turn)
+        assert await session.steer("late") == "idle"
+        assert await turn == "cancelled"
+    finally:
+        await session.stop()
+
+
 async def test_a_steer_into_a_turn_codex_never_names_is_refused(tmp_path, requests, monkeypatch):
     monkeypatch.setenv("FAKE_CODEX_HOLD_TURN_START", "1")
     monkeypatch.setattr("hage.extensions.codex.session.TURN_ID_WAIT", 0.2)
@@ -312,6 +327,23 @@ async def test_a_steer_into_a_turn_codex_never_names_is_refused(tmp_path, reques
     finally:
         await session.stop()
     assert await turn == "cancelled"
+
+
+async def test_a_steer_refused_for_an_id_mismatch_leaves_the_turn_running(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_STEER_MISMATCH", "1")
+    session, _ = await created(tmp_path)
+    try:
+        turn = asyncio.ensure_future(session.prompt("slow"))
+        await until(lambda: len(sent(requests, "turn/start")) == 1)
+        await until(lambda: session.in_turn)
+        assert await session.steer("early") == "refused"
+        assert session.in_turn
+        await session.cancel()
+        assert await turn == "cancelled"
+    finally:
+        await session.stop()
 
 
 async def test_cancel_interrupts_only_a_running_turn(tmp_path, requests):
@@ -733,6 +765,27 @@ async def test_the_daemon_creates_steers_cancels_and_resumes(paths, adapter, tmp
         assert resumed["agentSessionId"] == made["agentSessionId"]
         await call(paths, "session.stop", {"sessionId": sid})
     assert sent(requests, "thread/resume")[0]["threadId"] == made["agentSessionId"]
+
+
+async def test_a_prompt_whose_steer_finds_the_turn_ended_is_started(
+    paths, adapter, tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_END_ON_STEER", "1")
+    async with daemon_with_codex(paths, adapter, tmp_path) as d:
+        made = await call(paths, "session.new", {"agent": "codex", "cwd": str(tmp_path)})
+        sid = made["sessionId"]
+        turn = asyncio.create_task(
+            call(paths, "session.prompt", {"sessionId": sid, "text": "slow"})
+        )
+        await until(
+            lambda: (
+                d.live[sid].agent._running is not None and d.live[sid].agent._running.id is not None
+            )
+        )
+        sent_as = await call(paths, "session.prompt", {"sessionId": sid, "text": "echo:next"})
+        assert sent_as["sent"] == "started"
+        assert (await turn)["stopReason"] == "cancelled"
+        await call(paths, "session.stop", {"sessionId": sid})
 
 
 async def test_a_steer_waiting_for_the_turn_id_fails_its_prompt_when_the_session_stops(

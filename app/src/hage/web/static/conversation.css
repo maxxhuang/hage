@@ -14,12 +14,12 @@
   background:linear-gradient(var(--signal-wash),var(--signal-wash)),var(--panel)}
 
 /* --conv-w and --conv-h: Settings → Session panel, or this browser's drag (conversation.js) */
-.ctx.panel-wide:not(.ctx-inline){width:min(var(--conv-w,980px),calc(100vw - 32px));height:min(var(--conv-h,640px),calc(100vh - 32px));max-height:calc(100vh - 32px)}
-.ctx.ctx-docked.panel-wide{width:min(var(--conv-w,980px),calc(100vw - 120px));height:auto;max-height:none}
+.ctx.panel-wide:not(.ctx-inline){width:min(var(--conv-w,980px),calc(100% - 32px));height:min(var(--conv-h,640px),calc(100vh - 32px));max-height:calc(100vh - 32px)}
+.ctx.ctx-docked.panel-wide{width:min(var(--conv-w,980px),calc(100% - 120px));height:auto;max-height:none}
 .ctx.panel-wide:not(.conv-wide) .cbody{flex:1 1 auto}
 .ctx-inline.panel-wide{height:var(--conv-h,640px)}
 .ctx-inline.panel-wide:not(.conv-wide) .cbody{overflow:auto}
-body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100vw - min(var(--conv-w,980px),calc(100vw - 120px)) - 56px)}
+body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100% - min(var(--conv-w,980px),calc(100% - 120px)) - 56px)}
 .ctx-inline.panel-wide{position:relative}
 
 /* the slot gives way before the head (an ask, an open section) does, down to its min-height */
@@ -60,7 +60,7 @@ body.conv-resizing .conv-host{pointer-events:none}
 @media (max-width:900px){
   .ctx.panel-wide:not(.ctx-inline){width:auto;height:auto;max-height:85vh}
   :root[data-layout="panes"] .ctx-docked.panel-wide{width:auto}
-  body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100vw - 32px)}
+  body.docked.conv-open .top,body.docked.conv-open .wrap{width:calc(100% - 32px)}
   .conv-slot{height:55vh}
   .conv-grip{display:none}
 }

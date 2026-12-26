@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -227,6 +228,26 @@ async def test_an_on_disk_session_with_no_path_is_read_at_its_member_path(paths:
         read = await d._disk_read("fake", "ses_a", None, 10_000)
     assert read["path"] == member(store)
     assert [m["text"] for m in read["messages"]] == ["hi"]
+
+
+async def test_the_store_lookup_of_an_on_disk_read_runs_off_the_loop(paths: Paths, tmp_path):
+    store = tmp_path / "store.db"
+    store.write_bytes(b"store")
+    adapter = FakeAdapter()
+    adapter.inventory_sessions = lambda: iter([Discovered("ses_a", None, "/work/example", 1.0)])
+    looked_on: list[int] = []
+
+    def read_path_for(key: str) -> str:
+        looked_on.append(threading.get_ident())
+        return member(store, key)
+
+    adapter.read_path_for = read_path_for
+    adapter.records[member(store)] = [ASSISTANT_TEXT]
+    async with running_daemon(paths, adapter) as d:
+        await inventory(paths)
+        read = await d._disk_read("fake", "ses_a", None, 10_000)
+    assert read["path"] == member(store)
+    assert looked_on and threading.get_ident() not in looked_on
 
 
 async def test_a_member_the_store_does_not_hold_keeps_its_stop_mark(paths: Paths, tmp_path):

@@ -916,13 +916,16 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 136 adds `PaneStart.env` (variables for the pane's shell), `AgentAdapter.pane_views_shared_writer`
   and `AgentAdapter.pane_views_writer(handle)`: a move of a shared writer's session to a pane ends
   nothing when the pane only views it, and `AgentAdapter.own_terminal_beats_shared` (#1021).
+  `AgentAdapter.pane_views_writer(handle)` and `AgentAdapter.own_terminal_beats_shared` came later at
+  this level, with the OpenCode move to Herdr and the OpenCode writer fix (#1021): a level-136 hage
+  built before them lacks them.
   Level 137 adds `hage.transcripts.written(agent, path)`: the session's last write (`writtenAt`,
   its own time for a member path) and whether a turn runs in it (`busy`, from
   `AgentAdapter.member_busy(path)`). The On disk writer check uses it (concern 34).
   Level 138 adds `reserved()` to the side column's ctx (`hage.side`): the px at the right edge that
   core keeps for its own parts beside the column (Three panes: the sidebar, the list's 320 px and
-  the inspector's 320 px; else 0), read live. The column's `update(ctx)` runs after each draw, so a
-  layout switch reaches it at once.
+  the inspector's floor, 320 px or 240 px below 1100 px wide; else 0), read live. The column's
+  `update(ctx)` runs after each draw, so a layout switch reaches it at once.
   Level 139 adds `SteerResult` and `steer_result_of` to `hage.agent_api`: a steer's answer
   (`injected`, `refused` or `idle`) and the mapping of a `_session/steering` reply to it.
   Level 140 adds `HookFileKind` and `InstallWrite` to `hage.agent_api`: the name of an agent

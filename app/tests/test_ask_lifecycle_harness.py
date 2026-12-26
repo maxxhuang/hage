@@ -385,3 +385,73 @@ def test_a_failed_agy_start_leaves_no_output_file(idle_rig, tmp_path: Path, monk
     with pytest.raises(OSError):
         test_ask_lifecycle.AgyRun(idle_rig, "hi")
     assert list(idle_rig.paths.home.iterdir()) == []
+
+
+async def test_an_acp_turn_that_ends_with_an_error_ends_the_ask_wait_at_once(
+    idle_rig, monkeypatch
+) -> None:
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
+
+    async def rpc(method: str, params: dict | None = None) -> dict:
+        if method == "session.prompt":
+            raise RemoteError(-32000, "the agent crashed")
+        return {"updates": []}
+
+    monkeypatch.setattr(idle_rig, "rpc", rpc)
+    acp = test_ask_lifecycle.Acp(idle_rig, "claude", None, "s1")
+
+    async with asyncio.timeout(30):
+        with pytest.raises(pytest.fail.Exception, match="the agent crashed"):
+            await acp.ask("touch a1.txt")
+
+
+async def returns_at_once() -> None:
+    """A turn that ends normally with no ask."""
+
+
+async def test_a_turn_that_returns_with_no_ask_ends_the_wait_at_once(idle_rig, monkeypatch) -> None:
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
+    turn = asyncio.ensure_future(returns_at_once())
+
+    with pytest.raises(pytest.fail.Exception, match="ended with no ask"):
+        await idle_rig.the_ask(turn=turn)
+
+
+async def test_an_agy_run_that_exits_with_no_ask_ends_the_wait_at_once(
+    idle_rig, monkeypatch
+) -> None:
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
+
+    with pytest.raises(pytest.fail.Exception, match="ended with no ask"):
+        await idle_rig.the_ask(ended=lambda: True)
+
+
+async def test_a_turn_that_returns_with_no_ask_skips_on_a_quota_reply(
+    idle_rig, monkeypatch
+) -> None:
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 60.0)
+    turn = asyncio.ensure_future(returns_at_once())
+
+    with pytest.raises(pytest.skip.Exception, match="the agent's model refused"):
+        await idle_rig.the_ask(turn=turn, reply=reply_of("API Error: Claude usage limit reached"))
+
+
+async def test_an_ask_that_lands_as_the_turn_ends_is_still_shown(idle_rig, monkeypatch) -> None:
+    turn: asyncio.Future = asyncio.get_running_loop().create_future()
+    queries = []
+
+    async def pending() -> list[dict]:
+        queries.append(None)
+        if len(queries) == 1:
+            # The ask lands and the turn ends while the first query is in flight.
+            turn.set_result(None)
+            return []
+        return [{"askId": "a1"}]
+
+    async def show(method: str, params: dict | None = None) -> dict:
+        return {"askId": "a1", "state": "pending"}
+
+    monkeypatch.setattr(idle_rig, "pending", pending)
+    monkeypatch.setattr(idle_rig, "rpc", show)
+
+    assert (await idle_rig.the_ask(turn=turn))["askId"] == "a1"

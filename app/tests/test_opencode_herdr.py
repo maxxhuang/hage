@@ -3,6 +3,7 @@ Herdr 0.9.3 (`docs/research/opencode-herdr.md`)."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shlex
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pytest
 from conftest import FakeAdapter, call, running_daemon
+from waits import until_sync
 
 from hage.agent_api import OperationUnavailable
 from hage.cli import RemoteError
@@ -423,7 +425,18 @@ def test_a_login_shell_that_times_out_is_killed_with_all_it_started(
 ):
     monkeypatch.setattr(opencode_adapter, "SHELL_TIMEOUT", 0.5)
     kid = tmp_path / "kid"
-    login_shell(f"sleep 30 &\necho $! > {q(kid)}\nwait")
+    # A slow start under load: the timeout must not run while the shell is still starting.
+    login_shell(f"sleep 1\nsleep 30 &\necho $! > {q(kid)}\nwait")
+    real_popen = subprocess.Popen
+
+    class ClockStartsWithKid(real_popen):
+        def wait(self, timeout=None):
+            if timeout is not None:
+                with contextlib.suppress(pytest.fail.Exception):
+                    until_sync(lambda: kid.exists() and kid.read_text().endswith("\n"), 10, "kid")
+            return super().wait(timeout=timeout)
+
+    monkeypatch.setattr(subprocess, "Popen", ClockStartsWithKid)
     assert login_shell_config_home() is None
     assert gone(int(kid.read_text()))
     assert list((tmp_path / "tmp").iterdir()) == []

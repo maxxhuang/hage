@@ -11,6 +11,7 @@ import httpx2
 import pytest
 import websockets
 from conftest import call
+from waits import until
 
 from hage import web
 
@@ -59,11 +60,9 @@ class Page:
         return r["result"].get("value")
 
     async def until(self, expression: str, limit: float = 20.0):
-        for _ in range(int(limit / 0.1)):
-            if value := await self.js(expression):
-                return value
-            await asyncio.sleep(0.1)
-        raise AssertionError(f"never true: {expression}")
+        return await until(
+            lambda: self.js(expression), seconds=limit, what=f"the page check {expression}"
+        )
 
     async def mouse(self, kind: str, x: float, y: float, held: bool) -> None:
         await self.send(
@@ -141,8 +140,7 @@ async def panel_page(paths, tmp_path: Path, placement: str, extra: dict | None =
     server, url = web.build_server(paths, port=free_port())
     serving = asyncio.create_task(server.serve())
     try:
-        while not server.started:
-            await asyncio.sleep(0.01)
+        await until(lambda: server.started, seconds=20, what="the web server")
         async with httpx2.AsyncClient(base_url=url) as b:
             token = re.search(r'name="hage-token" content="([^"]*)"', (await b.get("/")).text)[1]
             put = await b.put(
@@ -270,3 +268,14 @@ async def test_a_floating_conversation_panel_keeps_its_spot_and_size_after_a_tab
         grips = await page.js("document.querySelectorAll('#ctx > .conv-grip').length")
     assert back == placed
     assert grips > 0
+
+
+async def test_page_until_fails_with_the_suite_wait_message_when_never_true():
+    page = Page(None)
+
+    async def never(expression: str) -> None:
+        return None
+
+    page.js = never
+    with pytest.raises(pytest.fail.Exception, match="did not come true within 0.2 s"):
+        await page.until("false", limit=0.2)

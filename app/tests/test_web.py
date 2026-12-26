@@ -954,12 +954,18 @@ def panes_inspector_blocks(css: str, selector: str) -> list[dict[str, str]]:
 async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
     async with browser(paths) as b:
         css = (await b.get("/static/style.css")).text
-    [root] = panes_inspector_blocks(css, ':root[data-layout="panes"]')
+    root, below_1100 = panes_inspector_blocks(css, ':root[data-layout="panes"]')
     assert "var(--xside-w,0px)" in root.get("--panel-space", ""), (
         "the panel space subtracts the rail, so the list keeps 320 px beside it"
     )
+    assert root.get("--panel-space", "").startswith("calc(100% -"), (
+        "the panel space is the layout width, which leaves out a classic scrollbar"
+    )
     assert root.get("--panes-list") == "320px" and root.get("--panes-panel") == "320px", (
-        "the list's and the inspector's 320 px are the one place the Three panes room is set"
+        "the list's 320 px and the inspector's 320 px floor are set here"
+    )
+    assert below_1100.get("--panes-panel") == "240px", (
+        "below 1100 px the inspector's floor is 240 px, so the list keeps room beside it"
     )
     assert root.get("--panel-room") == "calc(var(--panel-space) - var(--panes-list))", (
         "the panel room is the space less the list's 320 px"
@@ -971,6 +977,35 @@ async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
         ), (
             f"the {name} inspector keeps a 320 px floor, and never runs past the sidebar and the rail"
         )
+
+
+def test_no_layout_sheet_is_sized_by_100vw():
+    """100vw counts a classic scrollbar, so a box sized by it runs under the bar (#1196). The
+    glass bleeds stay: they reach past `#root`, which clips them at its own edge."""
+    from pathlib import Path
+
+    pkg = Path(web.__file__).parent.parent
+    sheets = sorted(
+        path
+        for pattern in (
+            "web/static/**/*.css",
+            "extensions/*/page*.css",
+            "extensions/*/page/**/*.css",
+        )
+        for path in pkg.glob(pattern)
+    )
+    # The card's containing block is its shrink-to-fit popover, so 100% would not reach the viewport.
+    exempt = {"extensions/agent-messages/page.css": "max-width:calc(100vw - 16px)"}
+    assert sheets, "no layout sheets found: the glob is wrong"
+    offenders = []
+    for sheet in sheets:
+        name = sheet.relative_to(pkg).as_posix()
+        css = re.sub(r"inset:(?:0|100%) -100vw", "", sheet.read_text())
+        if name in exempt:
+            css = css.replace(exempt[name], "")
+        if "100vw" in css:
+            offenders.append(name)
+    assert not offenders, f"sized by 100vw, use 100% (#1196): {offenders}"
 
 
 async def test_the_narrow_three_panes_inspector_is_a_sheet_across_the_rail(paths):

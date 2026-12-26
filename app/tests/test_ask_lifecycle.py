@@ -625,8 +625,8 @@ class Acp:
         return await session_reply(self.rig, self.session_id, self.turns)
 
     async def ask(self, text: str, after: set[str] = frozenset()) -> dict[str, Any]:
-        self.prompt(text)
-        return await self.rig.the_ask(after=after, reply=self.reply)
+        turn = self.prompt(text)
+        return await self.rig.the_ask(after=after, reply=self.reply, turn=turn)
 
     async def answer(self, ask: dict[str, Any], kind: str) -> None:
         await self.rig.rpc(
@@ -1140,6 +1140,9 @@ class AgyRun:
         """What agy has printed so far."""
         return self.out.read_text(errors="replace")
 
+    def exited(self) -> bool:
+        return self.proc.poll() is not None
+
     async def done(self, limit: float = DONE_LIMIT) -> str:
         deadline = time.monotonic() + limit
         while self.proc.poll() is None and time.monotonic() < deadline:
@@ -1174,7 +1177,7 @@ def agy_prompt(command: str) -> str:
 
 async def test_S28_P_agy_allow(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p1.txt")) as run:
-        ask = await rig.the_ask(reply=run.reply)
+        ask = await rig.the_ask(reply=run.reply, ended=run.exited)
         await rig.rpc(
             "ask.answer", {"askId": ask["askId"], "kind": "allow_once", "answeredBy": "harness"}
         )
@@ -1185,7 +1188,7 @@ async def test_S28_P_agy_allow(rig, record):
 
 async def test_S28_P_agy_deny(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p2.txt")) as run:
-        ask = await rig.the_ask(reply=run.reply)
+        ask = await rig.the_ask(reply=run.reply, ended=run.exited)
         await rig.rpc(
             "ask.answer", {"askId": ask["askId"], "kind": "reject_once", "answeredBy": "harness"}
         )
@@ -1197,7 +1200,7 @@ async def test_S28_P_agy_deny(rig, record):
 
 async def test_S30_P_agy(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p30.txt")) as run:
-        ask = await rig.the_ask(reply=run.reply)
+        ask = await rig.the_ask(reply=run.reply, ended=run.exited)
         run.track()
         start = time.monotonic()
         run.proc.kill()
@@ -1213,7 +1216,7 @@ async def test_S31_P_agy(rig, record):
         agy_p(rig, ["run_command"], hook_timeout=8),
         agy_run(rig, agy_prompt("touch p31.txt")) as run,
     ):
-        ask = await rig.the_ask(reply=run.reply)
+        ask = await rig.the_ask(reply=run.reply, ended=run.exited)
         start = time.monotonic()
         closed, _ = await rig.until_closed(ask["askId"], 8 + T)
         # agy blocks the call when its hook times out (measured, 1.3.2).
@@ -1237,7 +1240,7 @@ async def test_S43_P_agy(rig, record):
         agy_p(rig, ["run_command"], deadline=10),
         agy_run(rig, agy_prompt("touch p43.txt")) as run,
     ):
-        ask = await rig.the_ask(reply=run.reply)
+        ask = await rig.the_ask(reply=run.reply, ended=run.exited)
         start = time.monotonic()
         closed, _ = await rig.until_closed(ask["askId"], 10 + T)
         expect(record, closed, time.monotonic() - start - 10, "cancelled", ended_by="policy")
@@ -1281,7 +1284,7 @@ async def test_S49_P_agy_created(rig, record):
             rig.rpc("session.prompt", {"sessionId": sid, "text": agy_prompt("touch p49.txt")})
         )
         try:
-            ask = await rig.the_ask(reply=lambda: session_reply(rig, sid, [turn]))
+            ask = await rig.the_ask(reply=lambda: session_reply(rig, sid, [turn]), turn=turn)
             agys = [cmd for cmd in descendants(os.getpid()).values() if "stream-json" in cmd]
             assert agys and all(agy_policy.SKIP_FLAG in cmd for cmd in agys), agys
             assert ask["sessionId"] == sid and ask["deadlineAt"] is None, ask
