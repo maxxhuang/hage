@@ -45,7 +45,7 @@ export function mount(body, ctx, base) {
   function paint(model) {
     const groups = groupCards(model.shownSchedules, nameMap(ctx.tasks(), (t) => t.name),
       nameMap(ctx.sessions(), core.sessionLabel));
-    grid.replaceChildren(...readErrorNotes(model), ...(groups.length ? groups : [{label: "", items: []}]).map((g) => h("section", {class: "sc-card-group"},
+    grid.replaceChildren(...readErrorNotes(model), ...groups.map((g) => h("section", {class: "sc-card-group"},
       g.label ? h("h4", {text: g.label, title: g.hint}) : null,
       g.items.map((s) => {
         const at = s.next == null ? "—" : `${clock(s.next * 1000, s.when.zone)} · ${rel(s.next * 1000, model.now * 1000)}`;

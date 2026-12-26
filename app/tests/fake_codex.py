@@ -17,7 +17,8 @@ or a read of a `SKILL.md`); `fail:<code>:<message>` ends the turn `failed` with 
 into it; `job:<id>:<command>` writes an `exec_command` past its `yield_time_ms` (a background
 job that runs on after the turn) and `jobend:<id>:<code>` the poll that sees its exit. A
 `turn/interrupt` while idle gets no reply, as codex's does. `FAKE_CODEX_END_ON_STEER` ends the
-running turn as a `turn/steer` arrives, and refuses the steer before the turn's end is sent. Each
+running turn as a `turn/steer` arrives, and refuses the steer before the turn's end is sent.
+`FAKE_CODEX_STEER_MISMATCH` refuses every `turn/steer` with an id mismatch while the turn runs. Each
 request is appended as one JSON line to `FAKE_CODEX_LOG`. As codex does, the first turn writes
 the thread's rollout, below `FAKE_CODEX_HOME`; in a folder with `.git/HEAD`, it starts
 with a `session_meta` that names the branch.
@@ -554,8 +555,10 @@ async def handle(message: dict) -> None:
         running = active.get(params["threadId"])
         if running is None:
             send({"id": call_id, "error": {"code": -32600, "message": "no active turn to steer"}})
-        elif running != params["expectedTurnId"]:
-            send({"id": call_id, "error": {"code": -32600, "message": "expected active turn id"}})
+        elif running != params["expectedTurnId"] or os.environ.get("FAKE_CODEX_STEER_MISMATCH"):
+            # The turn keeps running: codex refuses the steer, not the turn.
+            message = f"expected active turn id `{params['expectedTurnId']}` but found `{running}`"
+            send({"id": call_id, "error": {"code": -32600, "message": message}})
         elif os.environ.get("FAKE_CODEX_END_ON_STEER"):
             # The turn ends while the steer is in flight: the refusal comes before its end.
             del active[params["threadId"]]

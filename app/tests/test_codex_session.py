@@ -329,6 +329,23 @@ async def test_a_steer_into_a_turn_codex_never_names_is_refused(tmp_path, reques
     assert await turn == "cancelled"
 
 
+async def test_a_steer_refused_for_an_id_mismatch_leaves_the_turn_running(
+    tmp_path, requests, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CODEX_STEER_MISMATCH", "1")
+    session, _ = await created(tmp_path)
+    try:
+        turn = asyncio.ensure_future(session.prompt("slow"))
+        await until(lambda: len(sent(requests, "turn/start")) == 1)
+        await until(lambda: session.in_turn)
+        assert await session.steer("early") == "refused"
+        assert session.in_turn
+        await session.cancel()
+        assert await turn == "cancelled"
+    finally:
+        await session.stop()
+
+
 async def test_cancel_interrupts_only_a_running_turn(tmp_path, requests):
     session, _ = await created(tmp_path)
     try:

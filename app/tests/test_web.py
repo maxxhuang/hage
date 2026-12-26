@@ -979,6 +979,25 @@ async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
         )
 
 
+def test_no_layout_sheet_is_sized_by_100vw():
+    """100vw counts a classic scrollbar, so a box sized by it runs under the bar (#1196). The
+    glass bleeds stay: they reach past `#root`, which clips them at its own edge."""
+    from pathlib import Path
+
+    pkg = Path(web.__file__).parent.parent
+    for name in ("web/static/style.css", "web/static/conversation.css"):
+        css = re.sub(r"inset:(?:0|100%) -100vw", "", (pkg / name).read_text())
+        assert "100vw" not in css, f"{name} sizes a box by 100vw: use 100% (#1196)"
+
+
+def test_the_inspector_breakpoint_has_no_gap_at_fractional_widths():
+    from pathlib import Path
+
+    css = (Path(web.__file__).parent / "static/style.css").read_text()
+    assert "@media (max-width:1099px)" not in css, "max-width:1099px leaves a gap above 1099 px"
+    assert "@media (width < 1100px)" in css
+
+
 async def test_the_narrow_three_panes_inspector_is_a_sheet_across_the_rail(paths):
     async with browser(paths) as b:
         css = (await b.get("/static/style.css")).text
