@@ -2,7 +2,7 @@
   "id": "omp",
   "name": "omp",
   "description": "The omp (oh-my-pi) coding agent: hage drives it over `omp acp`, and sees and steers an omp it did not start through hage's omp extension. A change takes effect at the next daemon start.",
-  "api": 90,
+  "api": 141,
   "daemon": "daemon.py",
   "agents": ["omp"]
 }
