@@ -30,7 +30,7 @@ from hage.extensions.omp import hook as omp_hook
 from hage.extensions.omp.adapter import OmpAdapter
 from hage.extensions.pi import hook as pi_hook
 from hage.install import InstallChannel
-from hage.paths import Paths
+from hage.paths import Paths, is_default_home
 from hage.store import SCHEMA_VERSION
 
 REQUIRED_BINARIES = (
@@ -937,6 +937,17 @@ def test_the_web_launch_agent_names_the_python_it_runs_when_that_is_another_hage
     found = preflight._web_launch_agent(Paths(home))
     assert found.state == "broken"
     assert "/old/venv/bin/python" in found.reason
+
+
+def test_the_web_launch_agent_of_the_default_home_is_not_applicable_to_another_home(
+    home, fake_launch_agent, monkeypatch
+):
+    monkeypatch.setattr(launch_agent, "serves", is_default_home)
+    web_plist(fake_launch_agent.folder)
+    found = preflight._web_launch_agent(Paths(home))
+    assert found.state == "not applicable"
+    assert found.reason == "a LaunchAgent serves the default home only"
+    assert fake_launch_agent.calls() == []
 
 
 def test_the_web_launch_agent_feature_is_optional_and_off_until_a_plist_exists(

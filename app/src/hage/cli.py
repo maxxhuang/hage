@@ -1177,6 +1177,9 @@ async def _install_launch_agent(paths: Paths, client: Client, *, force: bool = F
 async def _uninstall_launch_agent(paths: Paths) -> int:
     """Unload the job, then remove its plist. A daemon that is up first checks the caller (an agent
     may not uninstall). None is started: with no daemon, no agent session it drives can run this."""
+    if not launch_agent.serves(paths.home):
+        print(f"hage daemon uninstall: {launch_agent.DEFAULT_HOME_ONLY}", file=sys.stderr)
+        return 1
     if await ping(paths) is not None:
         client = await connect_or_start(paths)
         client.facts = await _caller_facts(client)

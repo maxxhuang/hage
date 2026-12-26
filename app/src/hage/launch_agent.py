@@ -22,6 +22,7 @@ from .paths import is_default_home
 LABEL = "com.hage.daemon"
 WEB_LABEL = "com.hage.web"
 AGENTS_DIR_ENV = "HAGE_LAUNCH_AGENTS_DIR"
+DEFAULT_HOME_ONLY = "a LaunchAgent serves the default home (~/.hage) only"
 LAUNCHCTL_LIMIT = 10.0
 # `launchctl` exits with this when no job of the label is loaded.
 NOT_LOADED = 113

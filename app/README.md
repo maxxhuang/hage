@@ -400,6 +400,8 @@ files.
 - The LaunchAgent of `hage web` (`hage web install`, see "Run the daemon under launchd") is unloaded
   and its plist removed before `hage web` stops, so launchd does not start it again.
   The stopped-on-purpose marks `daemon.stopped` and `web.stopped` are removed too.
+- Both LaunchAgents serve the default home only: `hage uninstall` of another home does not list,
+  unload or remove them.
 - A LaunchAgent that you wrote by hand under another label, or in another folder, restarts
   `hage web` when it stops. Unload it yourself with `launchctl bootout` before `hage web stop`.
   `hage uninstall` does not touch it.
@@ -550,7 +552,8 @@ that differ. `hage daemon install --force` replaces it and keeps the old file as
 a shell with the same `PATH` and agent paths writes the same plist again with no change.
 `hage daemon uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 
-The install serves the default home (`~/.hage`) only. It stops a daemon that you started by hand,
+The install serves the default home (`~/.hage`) only, and so does `hage daemon uninstall`: for
+another home it refuses and changes nothing. The install stops a daemon that you started by hand,
 and the sessions that daemon drives end, as at any daemon stop: run it when no turn runs. An
 agent session cannot run it.
 
@@ -566,6 +569,8 @@ is not replaced without `--force` (the old file is kept as `com.hage.web.plist.b
 serves the default home only, and an agent session cannot run it. It unloads the job, stops a
 `hage web` that you started by hand on the same port, loads the job, and waits until the web
 answers. `hage web uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
+For another home, `hage web uninstall` refuses and changes nothing, and the `hage doctor` check of
+the web LaunchAgent is not applicable.
 Linux has no `hage web install`; keep `hage web` up there with a systemd user unit.
 
 For a daemon plist that you write yourself, write one in `~/Library/LaunchAgents/`, with

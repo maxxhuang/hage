@@ -4279,9 +4279,7 @@ class Daemon:
         if not launch_agent.supported():
             raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, "a LaunchAgent is macOS only")
         if not launch_agent.serves(self.paths.home):
-            raise jsonrpc.RpcError(
-                jsonrpc.INVALID_PARAMS, "a LaunchAgent serves the default home (~/.hage) only"
-            )
+            raise jsonrpc.RpcError(jsonrpc.INVALID_PARAMS, launch_agent.DEFAULT_HOME_ONLY)
         agent_env = params.get("agentEnv") or {}
         if not isinstance(agent_env, dict) or not all(
             isinstance(v, str) for v in agent_env.values()

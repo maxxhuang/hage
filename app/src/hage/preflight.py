@@ -715,6 +715,10 @@ def _install(paths: Paths) -> Found:
 
 def _web_launch_agent(paths: Paths) -> Found:
     looked_for = f"the web LaunchAgent, {launch_agent.WEB_LABEL}"
+    if not launch_agent.serves(paths.home):
+        return Found(
+            "not applicable", looked_for, reason="a LaunchAgent serves the default home only"
+        )
     plist = launch_agent.plist_path(launch_agent.WEB_LABEL)
     if not plist.exists():
         return Found("not applicable", looked_for, reason="none installed")

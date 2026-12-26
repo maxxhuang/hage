@@ -1,13 +1,11 @@
 # Daemon LaunchAgent
 
-`hage daemon install` (macOS) writes a LaunchAgent plist into `HAGE_LAUNCH_AGENTS_DIR` and loads it, so launchd keeps the daemon up (#764). `hage daemon uninstall` unloads the job first and removes the plist after. Both run `launchctl`, so this feature puts a fake `launchctl` first on the instance's PATH and points `HAGE_LAUNCH_AGENTS_DIR` at a scratch folder: no real job is loaded and no real folder is written.
+`hage daemon install` (macOS) writes a LaunchAgent plist into `HAGE_LAUNCH_AGENTS_DIR` and loads it, so launchd keeps the daemon up (#764). `hage daemon uninstall` unloads the job first and removes the plist after. Both serve the default home only (#920). Both run `launchctl`, so this feature puts a fake `launchctl` first on the instance's PATH and points `HAGE_LAUNCH_AGENTS_DIR` at a scratch folder: no real job is loaded and no real folder is written.
 
 ## Sub-features
 
 - `launchd-install-refused`: `hage daemon install` in a verify instance exits 1 with "a LaunchAgent serves the default home (~/.hage) only"; no plist is written and `launchctl` is not called.
-- `launchd-uninstall-order`: `hage daemon uninstall` calls `bootout` while the plist still exists, then removes it, prints `removed <plist>` and "launchd no longer starts or keeps up the daemon."; the daemon stays up.
-- `launchd-uninstall-kept`: when the fake `launchctl` fails the `bootout`, uninstall exits 1 with "launchctl did not unload the job" and keeps the plist.
-- `launchd-uninstall-still-listed`: when `launchctl print` still lists the job after a good `bootout`, uninstall waits 25 s, then exits 1 with "launchd still lists com.hage.daemon 25 s after bootout" and keeps the plist (0675c62).
+- `launchd-uninstall-refused`: `hage daemon uninstall` in a verify instance exits 1 with "hage daemon uninstall: a LaunchAgent serves the default home (~/.hage) only"; `launchctl` is not called and the plist stays (#920).
 
 ## How to get to it (user POV)
 
@@ -33,14 +31,12 @@ Preconditions: the baseline in `README.md`. Start the instance with a scratch La
   ```
 
 - `launchd-install-refused`: `"$VH" record launchd-install-refused "$VH" hage daemon install`. Exit 1. Then `ls "$LA"` is empty and `$HV_ROOT/launchctl.calls` does not exist.
-- `launchd-uninstall-order`: write a plist to `$LA/com.hage.daemon.plist` (a placeholder is enough: the file is what uninstall removes), then `"$VH" record launchd-uninstall-order "$VH" hage daemon uninstall`. Exit 0. `launchctl.calls` holds `bootout gui/<uid>/com.hage.daemon plist=present`, then `print gui/<uid>/com.hage.daemon plist=present` (uninstall waits until `print` says the job is not loaded), and `ls "$LA"` is empty afterwards. Then `"$VH" hage ls` still answers: uninstall does not stop the daemon.
-- `launchd-uninstall-kept`: write the placeholder plist again, `echo 5 > "$HV_ROOT/launchctl.exit"`, then `"$VH" record launchd-uninstall-kept "$VH" hage daemon uninstall`. Exit 1 with "launchctl did not unload the job". The plist is still in `$LA`. Reset with `echo 0 > "$HV_ROOT/launchctl.exit"`.
-- `launchd-uninstall-still-listed`: write the placeholder plist again, remove the `print` line from the fake (`sed -i '' '/= print/d' "$HV_ROOT/bin/launchctl"`), then `"$VH" record launchd-uninstall-still-listed "$VH" hage daemon uninstall`. After about 25 s it exits 1 with "launchd still lists com.hage.daemon 25 s after bootout". The plist is still in `$LA`, and `launchctl.calls` has many `print` lines. Run this step last, or write the fake again after it.
+- `launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.daemon.plist`, then `"$VH" record launchd-uninstall-refused "$VH" hage daemon uninstall`. Exit 1 with "hage daemon uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/launchctl.calls` does not exist and the plist is still in `$LA`.
 
 ## Gotchas
 
-- The instance is not the default home, so `daemon install` is refused here by design (`serves()` in `app/src/hage/launch_agent.py`). The plist content (`Label`, `ProgramArguments` with `-m hage daemon`, the `PATH`, `KeepAlive`, `RunAtLoad`, the log paths) and the `bootstrap` call are proven by `app/tests/test_launch_agent.py`, not by this feature. A success path through `vh` would need a default home, which `vh` does not make.
-- The uninstall placeholder plist is not the one `install` writes. It exists only so that uninstall has something to unload and remove.
+- The instance is not the default home, so `daemon install` and `daemon uninstall` are refused here by design (`serves()` in `app/src/hage/launch_agent.py`). The uninstall of the default home (`bootout` while the plist exists, then the plist removed; the plist kept when `bootout` fails or launchd still lists the job after 25 s) is proven by `app/tests/test_launch_agent.py`. The plist content (`Label`, `ProgramArguments` with `-m hage daemon`, the `PATH`, `KeepAlive`, `RunAtLoad`, the log paths) and the `bootstrap` call are proven by `app/tests/test_launch_agent.py`, not by this feature. A success path through `vh` would need a default home, which `vh` does not make.
+- The uninstall placeholder plist is not the one `install` writes. It exists only to show that uninstall leaves it alone.
 - Never run `hage daemon install` or `uninstall` without the fake `launchctl` first on PATH. The real `launchctl` loads a real job for the live `~/.hage` daemon.
 - Keep the `HAGE_LAUNCH_AGENTS_DIR` line in `$HV_ROOT/extra.env`: each `"$VH" hage` call reads its environment from that file. Without the line, the CLI looks for the plist in the scratch home's LaunchAgents folder, not in `$LA`.
 - `$LA` is a scratch folder: remove it after the run (`rm -rf "$LA"`), as `down` does not.

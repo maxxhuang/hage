@@ -187,6 +187,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   (`hage daemon install`) and of `hage web` (`hage web install`) are macOS only; on Linux the
   commands refuse. The doctor row of the daemon names a systemd user unit as its fix on Linux
   (README "Run the daemon under launchd"); the row of the web LaunchAgent is macOS only. Schedules fire only while the daemon runs (concern 33).
+  A LaunchAgent label is one per machine, so it serves the default home only
+  (`launch_agent.serves`): a command of another home neither acts on nor reports either job
+  (#920, #672).
   A `ps` that prints a command line (`args=`, `command=`) passes `-ww`: Linux `ps` cuts the line
   at `$COLUMNS` even with no terminal.
   A full-table `ps` read (`-A`, `-ax`, `-e`) that exits non-zero can leave out live processes,
