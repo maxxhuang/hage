@@ -42,6 +42,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_LOSS,
     STARTED_ENV,
     AgentAdapter,
     AskSurface,
@@ -72,6 +73,7 @@ from hage.agent_api import (
     default_home,
     flag_value,
     folder,
+    format_marker,
     levels,
     needs,
     not_found,
@@ -98,7 +100,14 @@ from . import subagents as cursor_subagents
 from .hook import CursorHook
 from .processes import VERSIONS_INDEX
 from .store import StoreFormatError
-from .transcripts import RECORD_UPDATES, cursor_records, cursor_updates, store_record
+from .transcripts import (
+    RECORD_UPDATES,
+    TESTED_SHAPE,
+    cursor_records,
+    cursor_updates,
+    first_shape,
+    store_record,
+)
 
 # The end of a transcript: the last record is its `turn_ended`, read from this many bytes.
 TRANSCRIPT_TAIL = 4096
@@ -189,6 +198,8 @@ READ = Feature(
     "hage cannot see the chats cursor-agent keeps in its projects folder",
     (needs("cursor-projects"),),
 )
+# The store states, best first: the doctor shows the worst of the stores it examines.
+STORE_STATES = ("ok", "unknown", "broken")
 STORE_FEATURE = Feature(
     "cursor-store",
     "Read full cursor-agent chats",
@@ -231,6 +242,21 @@ HERDR_JOIN = Feature(
     (needs("herdr"), needs(HERDR_INTEGRATION)),
 )
 PROCESS_FILES = "cursor-process-files"
+
+
+def _newest(paths: list[str]) -> str | None:
+    return max(paths, key=cursor_store.mtime, default=None)
+
+
+def _first_record(path: str) -> dict[str, Any]:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            record = json.loads(fh.readline())
+    except OSError, ValueError:
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
 LIVE = Feature(
     "cursor-live",
     "See which cursor-agent sessions are running",
@@ -1106,6 +1132,12 @@ class CursorAdapter(AgentAdapter):
                 ),
                 self._store_found,
             ),
+            Check(
+                "cursor-format",
+                "file",
+                Fix("nothing to do: hage reads on, and a newer hage may know this format"),
+                self._format_found,
+            ),
             Check("cursor-acp", "binary", unused, self._acp_found),
             Check("cursor-login", "process", sign_in, self._login_found),
             Check(
@@ -1138,6 +1170,15 @@ class CursorAdapter(AgentAdapter):
         features = (
             READ,
             STORE_FEATURE,
+            Feature(
+                "cursor-format",
+                "Read cursor-agent transcripts in a tested format",
+                "optional",
+                "cursor",
+                FORMAT_LOSS,
+                (needs("cursor-format"),),
+                show_found=True,
+            ),
             RESUME,
             CREATE,
             STANDING,
@@ -1194,26 +1235,87 @@ class CursorAdapter(AgentAdapter):
         return Found("broken", looked_for, reason=line.removeprefix("cursor: "))
 
     def _store_found(self, _: Any) -> Found:
-        """The newest store must pass the guard, else every chat reads as its transcript."""
-        looked_for = "the newest cursor-agent store.db"
-        newest = max(
-            glob.glob(os.path.join(glob.escape(self.chats), "*", "*", cursor_store.STORE)),
-            key=cursor_store.mtime,
-            default=None,
+        """The newest CLI store and the newest ACP store must pass the guard, else every chat
+        reads as its transcript. A user_version or a meta.json schemaVersion other than the
+        tested one is a warning; the store is read all the same."""
+        cli = _newest(
+            glob.glob(os.path.join(glob.escape(self.chats), "*", "*", cursor_store.STORE))
         )
-        if newest is None:
-            return Found("ok", looked_for, "none yet")
-        chat = os.path.basename(os.path.dirname(newest))
+        acp = _newest(
+            glob.glob(os.path.join(glob.escape(self.acp_sessions), "*", cursor_store.STORE))
+        )
+        found = [
+            f
+            for f in (
+                self._store_state(cli, "the newest cursor-agent store.db", meta=True),
+                self._store_state(acp, "the newest ACP store.db", meta=False),
+            )
+            if f is not None
+        ]
+        if not found:
+            return Found("ok", "the newest cursor-agent store.db", "none yet")
+        return max(found, key=lambda f: STORE_STATES.index(f.state))
+
+    def _store_state(self, path: str | None, looked_for: str, *, meta: bool) -> Found | None:
+        if path is None:
+            return None
+        chat = os.path.basename(os.path.dirname(path))
         try:
-            cursor_store.chat_updates(newest, chat)
+            cursor_store.chat_updates(path, chat)
+            with cursor_store.Store(path) as store:
+                version = store.user_version()
         except StoreFormatError as exc:
             return Found(
                 "broken",
                 looked_for,
-                newest,
+                path,
                 reason=f"its format is not one hage reads ({exc}); hage shows transcripts",
             )
-        return Found("ok", looked_for, "readable")
+        marks = [
+            (
+                "user_version",
+                format_marker(
+                    looked_for,
+                    str(version),
+                    str(cursor_store.USER_VERSION),
+                    version == cursor_store.USER_VERSION,
+                ),
+            )
+        ]
+        schema = cursor_store.chat_meta(self.chats, chat) if meta else None
+        if schema is not None:
+            value = cursor_store.schema_version(schema)
+            marks.append(
+                (
+                    "schemaVersion",
+                    format_marker(
+                        looked_for,
+                        None if value is None else str(value),
+                        str(cursor_store.SCHEMA_VERSION),
+                        value == cursor_store.SCHEMA_VERSION,
+                    ),
+                )
+            )
+        warnings = [f"{name} {mark.reason}" for name, mark in marks if mark.state != "ok"]
+        if not warnings:
+            return Found("ok", looked_for, path, reason=marks[0][1].reason)
+        return Found("unknown", looked_for, path, reason="; ".join(warnings))
+
+    def _format_found(self, _: Any) -> Found:
+        """The first record of the newest transcript, which is the fallback read of a chat."""
+        looked_for = "the first record of the newest transcript"
+        newest = _newest(
+            glob.glob(
+                os.path.join(glob.escape(self.projects), "*", "agent-transcripts", "*", "*.jsonl")
+            )
+        )
+        if newest is None:
+            return Found("ok", looked_for, "no file yet")
+        record = _first_record(newest)
+        ok, keys = first_shape(record)
+        return format_marker(
+            f"{looked_for} in {newest}", keys if record else None, TESTED_SHAPE, ok
+        )
 
     def _acp_found(self, _: Any) -> Found:
         """`acp` is a hidden command: `--help` must exit 0 with its help text."""
