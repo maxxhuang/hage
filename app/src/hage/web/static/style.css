@@ -615,9 +615,7 @@ text.lq.inf{fill:var(--act-ink)}
 .lin{fill:none;stroke:var(--ink-soft);stroke-width:1.4}
 .lin.sig{stroke:var(--signal);stroke-width:1.8}
 .lin.tray{stroke:var(--rule);stroke-width:2}
-.start-mark > circle{fill:var(--card);stroke:var(--ink-soft);stroke-width:1.2}
-.start-mark .icon,.start-icon{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
-.start-mark.sig > circle{stroke:var(--signal)}
+.start-icon{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
 .start-icon{vertical-align:-2px;margin-left:3px}
 g.dimmed{opacity:.42}
 g.dimmed:hover{opacity:.8}

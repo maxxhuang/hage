@@ -301,12 +301,12 @@ test("a command's env is shown as KEY=value lines, values included", async () =>
   assert.deepEqual(envLines({}), []);
 });
 
-test("the clock sits beside a fork's start badge, not on it", async () => {
-  const {clockAt} = await import(page("mark.js"));
-  const box = {l: 100, t: 50, sc: 1};
-  assert.deepEqual(clockAt({parentId: null}, box), {cx: 102, cy: 52, r: 4.5});
-  // The start badge is centred at l + 2sc with radius 7.5sc: the clock starts one sc past it.
-  assert.deepEqual(clockAt({parentId: "s0"}, box), {cx: 115, cy: 52, r: 4.5});
+test("a session a schedule started has the clock mark; one started by anything else has none", async () => {
+  const {marks} = await import(page("mark.js"));
+  const [clock] = marks({startedBy: {extension: "scheduler", label: "nightly"}});
+  assert.deepEqual([clock.key, clock.title, typeof clock.icon], ["clock", "started by schedule nightly", "function"]);
+  assert.deepEqual(marks({startedBy: {extension: "other"}}), []);
+  assert.deepEqual(marks({startedBy: null}), []);
 });
 
 test("the Table has one header for each of its eight cells, and the state is one of them", async () => {

@@ -36,5 +36,5 @@ export default function register(hage) {
     order: 60,
     mount: (el, ctx) => tab.mount(el, ctx, base),
   });
-  hage.session.edge("clock", {measure: () => 0, draw: (session, at, ctx) => mark.draw(session, at, ctx)});
+  hage.session.corner("clock", {corner: "top-left", order: 10, marks: (session) => mark.marks(session)});
 }

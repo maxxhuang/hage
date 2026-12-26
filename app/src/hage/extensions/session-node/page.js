@@ -440,7 +440,18 @@ function unseenDot(right, top, sc, s) {
     s("title", {text: "unseen result: its last turn left you something (a loose end)"}));
 }
 
-// The clear bead, on the top-right corner of the border: a press wipes the session's loose ends.
+// The start mark, a top-left corner mark of a child: how it began. Icons are drawn in a 12-unit box.
+const START = {
+  fork: ["a fork: it began with its parent's conversation", (s) => [
+    s("circle", {cx: 3.5, cy: 2.5, r: 1.5}), s("circle", {cx: 3.5, cy: 9.5, r: 1.5}),
+    s("circle", {cx: 8.5, cy: 4.5, r: 1.5}), s("path", {d: "M3.5 4V8M8.5 6c0 2-5 1.5-5 2"})]],
+  seeded: ["seeded: its first prompt carried its parent's context as text", (s) => [
+    s("path", {d: "M3 1.5h4.2L9.5 3.8v6.7H3z"}), s("path", {d: "M4.6 5.3h3.3M4.6 7.1h3.3M4.6 8.9h2.2"})]],
+  blank: ["blank: it began with no conversation", (s) => [
+    s("circle", {cx: 6, cy: 6, r: 3.6, "stroke-dasharray": "1.6 1.4"})]],
+};
+
+// The clear bead, a top-right corner mark: a press wipes the session's loose ends.
 const SCRUB_MS = 260, scrubbed = new Map();
 
 // A press redraws the nodes, so the scrub is a CSS animation that each redraw picks up where it is.
@@ -449,34 +460,36 @@ function scrubStyle(id, reach) {
   return age < SCRUB_MS ? `--reach:${reach}px;animation:clear-scrub ${SCRUB_MS}ms ease-in-out ${-age}ms 1 both` : null;
 }
 
-function clearBead(x, at, ctx) {
-  if (!x.looseEnd) return null;
-  const s = ctx.svg, {t, r: right, rx, sc} = at, r = 4.6 * sc, seat = r + 1.8 * sc;
-  const cx = right - rx * 0.293, cy = t + rx * 0.293;
-  const k = sc * 0.9;
-  return ctx.part(s("g", {class: "clear-bead", dataset: {clear: x.id}},
-    s("circle", {class: "clear-under", cx, cy, r: seat}),
-    s("circle", {class: "clear-seat", cx, cy, r: seat}),
-    s("g", {transform: `translate(${cx} ${cy - 0.4 * k}) rotate(-38)`},
-      s("g", {class: "clear-scrub", style: scrubStyle(x.id, 2.6 * k)},
-        s("rect", {class: "clear-body", x: -3.4 * k, y: -1.9 * k, width: 6.8 * k, height: 3.8 * k, rx: 1.1 * k}),
-        s("rect", {class: "clear-tip", x: -3.4 * k, y: -1.9 * k, width: 3 * k, height: 3.8 * k, rx: 1.1 * k}))),
-    s("path", {class: "clear-line", d: `M${cx - 3.4 * k} ${cy + 3.3 * k}H${cx + 3.4 * k}`})));
-}
+// An eraser over a baseline, in a 12-unit box.
+const clearIcon = (id) => (s) => [
+  s("g", {transform: "translate(6 5.6) rotate(-38)"},
+    s("g", {class: "clear-scrub", style: scrubStyle(id, 2.6)},
+      s("rect", {class: "clear-body", x: -3.4, y: -1.9, width: 6.8, height: 3.8, rx: 1.1}),
+      s("rect", {class: "clear-tip", x: -3.4, y: -1.9, width: 3, height: 3.8, rx: 1.1}))),
+  s("path", {class: "clear-line", d: "M2.6 9.3H9.4"})];
 
 export default function register(hage) {
   hage.slot("node", {
     measure: (x, ctx) => layout(x, ctx, flagsOf(hage)),
     draw: (x, box, ctx) => draw(hage, x, box, ctx),
   }, {public: true});
-  hage.session.edge("clear", {
-    draw: (x, at, ctx) => clearBead(x, at, ctx),
+  hage.session.corner("start", {
+    corner: "top-left", order: 0,
+    marks: (x) => (x.start ? [{key: "start", icon: (START[x.start] || START.blank)[1], title: (START[x.start] || START.blank)[0]}] : []),
+    card: (x, key, ctx) => {
+      const parent = x.parentId && ctx.session(x.parentId);
+      return [ctx.html("b", {text: (START[x.start] || START.blank)[0]}),
+        parent ? ctx.html("div", {text: `Parent: ${labelOf(parent)}`}) : null];
+    },
+  });
+  hage.session.corner("clear", {
+    corner: "top-right", order: 0,
+    marks: (x) => (x.looseEnd ? [{key: "clear", icon: clearIcon(x.id), title: "Clear the loose end"}] : []),
     press: (x) => {
       scrubbed.set(x.id, Date.now());
       setTimeout(() => hage.ext("assistant").call("dismissSession", {sessionId: x.id}).catch(() => {}), SCRUB_MS);
     },
-    // A card, not a <title>: a part with a card keeps the hover preview from covering the bead.
-    card: (x, el, ctx) => [ctx.html("b", {text: "Clear the loose end"}),
+    card: (x, key, ctx) => [ctx.html("b", {text: "Clear the loose end"}),
       ctx.html("div", {text: "Press to wipe this session's loose ends. Its asks stay."})],
   });
 }

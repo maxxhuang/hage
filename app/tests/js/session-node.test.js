@@ -12,6 +12,7 @@ function el(tag, props = {}, kids = []) {
     classList: {
       contains: (c) => (node.attrs.class || "").split(" ").includes(c),
       add: (...cs) => { node.attrs.class = [...new Set([...(node.attrs.class || "").split(" ").filter(Boolean), ...cs])].join(" "); },
+      remove: (...cs) => { node.attrs.class = (node.attrs.class || "").split(" ").filter((c) => c && !cs.includes(c)).join(" "); },
     },
     append: (...ks) => node.kids.push(...ks.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false)),
     prepend: (...ks) => node.kids.unshift(...ks),
@@ -744,21 +745,72 @@ test("with no model fact the icon's tooltip is the agent", async () => {
   assert.deepEqual(find(find(g, cls("agicon"))[0], (n) => n.tag === "title").map((n) => n.text), ["claude"]);
 });
 
+const corner = (g, at) => find(g, (n) => cls("xcorner")(n) && n.dataset.corner === at)[0] || null;
+const marksOf = (g, at) => (corner(g, at) ? find(find(corner(g, at), cls("xcol"))[0], cls("xmark")).map((m) => m.dataset.mark) : []);
+const withLinks = (g) => {
+  const link = (n) => n.kids.forEach((k) => { k.parentNode = n; link(k); });
+  link(g);
+  return g;
+};
+const cardText = (host, mark) => host.edgePart(find(mark, (n) => n.tag === "circle")[0]).card().map((n) => n.textContent).join(" | ");
+
 test("a session with a loose end has the clear bead on its top-right corner; one without has none", async () => {
   const host = await hostWith();
-  const withEnd = drawn(host, session({looseEnd: "decision"})).g;
-  assert.equal(find(withEnd, cls("clear-bead")).length, 1);
-  assert.equal(find(drawn(host, session()).g, cls("clear-bead")).length, 0);
+  assert.deepEqual(marksOf(drawn(host, session({looseEnd: "decision"})).g, "top-right"), ["clear"]);
+  assert.deepEqual(marksOf(drawn(host, session()).g, "top-right"), []);
 });
 
 test("the clear bead has a hover card, so a hover on it shows the card and not the panel preview", async () => {
   const x = session({looseEnd: "decision"});
   const host = await hostWith({sessions: [x]});
-  const {g} = drawn(host, x);
-  const link = (n) => n.kids.forEach((k) => { k.parentNode = n; link(k); });
-  link(g);
-  const said = host.edgePart(find(g, cls("clear-tip"))[0]).card();
-  assert.match(said.map((n) => n.textContent).join(" "), /loose end/);
+  const g = withLinks(drawn(host, x).g);
+  const [bead] = find(corner(g, "top-right"), cls("xmark"));
+  assert.match(cardText(host, bead), /Clear the loose end.*loose ends/);
+});
+
+test("a press on the clear bead scrubs it and asks the Assistant to dismiss the session's loose ends", async () => {
+  const x = session({looseEnd: "decision"});
+  const calls = [];
+  const host = await hostWith({sessions: [x], rows: [{id: "assistant", name: "Assistant", description: "a", status: "loaded", source: "built-in", version: 1,
+    oldestVersion: 1, halves: ["daemon"], page: null, needs: {}, settings: [], public: {methods: ["dismissSession"], events: []}}]});
+  host.deps.rpc = async (method, params) => { calls.push([method, params]); return {}; };
+  const g = withLinks(drawn(host, x).g);
+  const [bead] = find(corner(g, "top-right"), cls("xmark"));
+  assert.equal(host.edgePart(find(bead, (n) => n.tag === "circle")[0]).press({}), true);
+  assert.ok(find(drawn(host, x).g, cls("clear-scrub"))[0].attrs.style.includes("clear-scrub"), "the next draw picks the scrub up where it is");
+  await new Promise((r) => setTimeout(r, 320));
+  assert.deepEqual(calls.filter(([m]) => /dismissSession/.test(m)).map(([, p]) => p), [{sessionId: "s_1"}]);
+});
+
+test("a child has the start mark first on the top-left corner, with its words and the parent's name on hover", async () => {
+  const parent = session({id: "s_p", line: "migrate the store", lineFrom: "description"});
+  const words = {fork: /fork/, seeded: /seeded/, blank: /blank/};
+  for (const start of ["fork", "seeded", "blank"]) {
+    const kid = session({id: "s_k", parentId: "s_p", start});
+    const host = await hostWith({sessions: [parent, kid]});
+    const g = withLinks(drawn(host, kid).g);
+    const [mark] = find(corner(g, "top-left"), cls("xmark"));
+    assert.equal(mark.dataset.mark, "start");
+    assert.equal(find(mark, cls("xmark-icon")).length, 1);
+    const said = cardText(host, mark);
+    assert.match(said, words[start]);
+    assert.match(said, /Parent: migrate the store/);
+  }
+});
+
+test("a session that began on its own has no start mark, and neither has a plain node", async () => {
+  const kid = session({id: "s_k", parentId: "s_p", start: "fork"});
+  const host = await hostWith({sessions: [session({id: "s_p"}), kid]});
+  assert.deepEqual(marksOf(drawn(host, session()).g, "top-left"), []);
+  assert.deepEqual(marksOf(drawn(host, kid).g, "top-left"), ["start"]);
+  assert.equal(corner(drawn(host, kid, {plain: true}).g, "top-left"), null);
+});
+
+test("a start mark of a child whose parent is not listed still says how it began", async () => {
+  const kid = session({id: "s_k", parentId: "gone", start: "blank"});
+  const host = await hostWith({sessions: [kid]});
+  const g = withLinks(drawn(host, kid).g);
+  assert.match(cardText(host, find(corner(g, "top-left"), cls("xmark"))[0]), /blank/);
 });
 
 test("the footer starts with the model, without its effort", async () => {
