@@ -930,6 +930,16 @@ const ExtHost = (() => {
     }
 
     const cornerId = (sid, corner) => `${sid}|${corner}`;
+    // The mark elements of the last draw: id of a mark -> {col, exp, group}, for `ctx.mark(key)`.
+    const cornerEls = new Map();
+    const markId = (sid, ext, reg, key) => JSON.stringify([sid, ext, reg, key]);
+    // The element of a mark that the pointer can see: in the row that is shown now.
+    function cornerMark(sid, reg, key) {
+      const e = cornerEls.get(markId(sid, reg.ext, reg.key, key));
+      if (!e) return null;
+      const el = e.exp && (!e.col || hasClass(e.group, "open")) ? e.exp : e.col;
+      return el && el.isConnected !== false ? el : null;
+    }
     const cornerOpen = (id) => st.corner.pinned === id || st.corner.hovered === id;
 
     // Each corner with marks is a group of two rows when they overflow: the collapsed one, and the whole one
@@ -942,7 +952,12 @@ const ExtHost = (() => {
         const marks = cornerMarks(item, corner, sc);
         if (!marks.length) continue;
         const id = cornerId(item.id, corner), room = (MARK_R + MARK_PAD) * sc;
-        const row = (layout) => [...layout.seats.map((p) => markNode(p.mark, p.cx, p.cy, sc)), layout.more && moreNode(layout.more, sc)];
+        const drawn = {col: new Map(), exp: new Map()};
+        const row = (layout, into) => [...layout.seats.map((p) => {
+          const m = markNode(p.mark, p.cx, p.cy, sc);
+          into.set(markId(item.id, p.mark.reg.ext, p.mark.reg.key, p.mark.mark.key), m);
+          return m;
+        }), layout.more && moreNode(layout.more, sc)];
         const band = (layout) => {
           const cxs = [...layout.seats.map((p) => p.cx), ...(layout.more ? [layout.more.cx] : [])];
           const x = Math.min(...cxs) - room;
@@ -952,13 +967,16 @@ const ExtHost = (() => {
         const col = s("g", {class: "xcol"}), kids = [col];
         if (closed.more) {
           const hit = band(closed), back = band(cornerLayout({at, sc, corner, marks, expanded: true}));
-          col.append(s("rect", {class: "xhit", x: hit.x, y: hit.y, width: hit.w, height: hit.h}), ...row(closed));
+          col.append(s("rect", {class: "xhit", x: hit.x, y: hit.y, width: hit.w, height: hit.h}), ...row(closed, drawn.col));
           kids.push(s("g", {class: "xexp"}, s("rect", {class: "xpill", x: back.x, y: back.y, width: back.w, height: back.h, rx: room}),
-            ...row(cornerLayout({at, sc, corner, marks, expanded: true}))));
-        } else col.append(...row(closed));
+            ...row(cornerLayout({at, sc, corner, marks, expanded: true}), drawn.exp)));
+        } else col.append(...row(closed, drawn.col));
         const open = Boolean(closed.more) && cornerOpen(id), pinned = Boolean(closed.more) && st.corner.pinned === id;
         const group = s("g", {class: "xcorner" + (open ? " open" : "") + (pinned ? " pinned" : ""),
           dataset: {sid: item.id, corner, ...(closed.more ? {over: "1"} : {})}}, ...kids);
+        for (const k of new Set([...drawn.exp.keys(), ...drawn.col.keys()])) {
+          cornerEls.set(k, {col: drawn.col.get(k) ?? null, exp: drawn.exp.get(k) ?? null, group});
+        }
         if (closed.more) shown.add(id);
         if (pinned) {
           for (const old of st.corner.els) if (!old.isConnected) st.corner.els.delete(old);
@@ -984,7 +1002,9 @@ const ExtHost = (() => {
           card: () => [deps.html("b", {text: `+${made.more} more`}), deps.html("div", {text: KEEP_OPEN})],
         });
       }
-      const {reg, mark} = made, session = () => seenBy(reg.ext, formOf(sid)), ctx = () => edgeCtx(reg, {id: sid}, 1);
+      const {reg, mark} = made, session = () => seenBy(reg.ext, formOf(sid));
+      // Level 141: `ctx.mark(key)` is the element of that mark of this session in the last draw, for a layer's anchor.
+      const ctx = () => edgeCtx(reg, {id: sid}, 1, {mark: (key) => cornerMark(sid, reg, key)});
       return Object.freeze({
         // A mark with no press action of its own keeps an overflowing row open, as the "+N" seat does.
         press: (ev) => {

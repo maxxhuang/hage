@@ -726,6 +726,35 @@ test("a press on a mark with no press action pins an overflowing row, and does n
   assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[1]));
 });
 
+test("a press and card ctx name the mark's element of the last draw, in the row that is shown", async () => {
+  const seen = {};
+  const {host, draw} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT),
+      press: (x, key, ev, ctx) => { seen.press = ctx.mark(key); }, card: (x, key, ctx) => { seen.card = ctx.mark(key); return null; }});
+  }}});
+  const live = (g) => { for (const n of find(g, () => true)) n.isConnected = true; return g; };
+  const [corner] = find(live(draw()), cls("xcorner"));
+  const [first] = marksIn(corner, "xcol"), [firstFull] = marksIn(corner, "xexp"), last = marksIn(corner, "xexp").at(-1);
+  host.edgePart(first).press({});
+  assert.equal(seen.press, first, "a closed row: the collapsed element");
+  host.hover(first, true);
+  host.edgePart(first).press({});
+  assert.equal(seen.press, firstFull, "an open row: the expanded copy, which is the one on screen");
+  host.edgePart(last).card();
+  assert.equal(seen.card, last, "a mark past the fold has only the expanded copy");
+  // A redraw gives the new element; the old one is not found any more.
+  const [again] = find(live(draw()), cls("xcorner"));
+  host.edgePart(marksIn(again, "xexp")[0]).press({});
+  assert.equal(seen.press, marksIn(again, "xexp")[0]);
+  assert.notEqual(seen.press, firstFull);
+  assert.equal(seen.press.isConnected, true);
+  firstFull.isConnected = false;
+  const [other] = find(draw(), cls("xcorner"));
+  host.hover(first, false, null);
+  host.edgePart(marksIn(other, "xcol")[0]).press({});
+  assert.equal(seen.press, null, "an element that is not in the page is not given");
+});
+
 test("a corner that fits is never open: its marks stay drawn and pressable under the pointer", async () => {
   const pressed = [];
   const {host, draw} = await cornerNode({regs: {a: (hage) => {
