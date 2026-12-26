@@ -15,7 +15,15 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from hage.agent_api import PROBE_TIMEOUT, Found, first_json_record, format_marker, newest_file
+from hage.agent_api import (
+    PROBE_TIMEOUT,
+    Found,
+    Paths,
+    first_json_record,
+    format_marker,
+    hook,
+    newest_file,
+)
 
 from . import hook as codex_hook
 from .session import pages
@@ -25,6 +33,7 @@ HISTORY_MODE = "paginated"
 # The last line of `session_index.jsonl`: these keys are read, the third is what codex writes.
 INDEX_KEYS = ("id", "thread_name")
 INDEX_TESTED = "id, thread_name, updated_at"
+_HOOK = hook("codex-hook", "codex", codex_hook.state)
 
 
 def rollout_found(home: str) -> Found:
@@ -63,12 +72,8 @@ def hook_found(home: Path, command: list[str], codex_home: str) -> Found:
     state = codex_hook.state(home)
     looked_for = f"hage's entry in {state['settings']}"
     installed = f"installed in {state['settings']}"
-    if not state["installed"]:
-        return Found("missing", looked_for, f"no hage entry in {state['settings']}")
-    if not state["shimPresent"]:
-        return Found(
-            "broken", looked_for, installed, reason=f"the hook file {state['shim']} is missing"
-        )
+    if not state["installed"] or not state["shimPresent"]:
+        return _HOOK.probe(Paths(home))
     if state["unreadable"]:
         return Found("broken", looked_for, installed, reason=state["unreadable"])
     answer, why = _codex_trust(command, codex_home)
