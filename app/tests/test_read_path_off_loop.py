@@ -3,6 +3,7 @@ message feed run, and by extension reads of sessions, resolve and transcripts (c
 
 from __future__ import annotations
 
+import asyncio
 import os
 import threading
 import time
@@ -278,3 +279,200 @@ async def test_a_loop_miss_is_looked_for_off_the_loop_and_the_next_read_holds_it
         assert d._read_path(row) == str(store)
     assert looks, "the look ran"
     assert loop not in looks
+
+
+async def test_an_extension_read_finds_a_store_path_the_warm_did_not_hold(
+    paths, tmp_path, monkeypatch
+):
+    probe(paths)
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    adapter.records[str(store)] = [
+        {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "hello"}}
+    ]
+
+    async def warm_nothing(self, ref: str) -> None:
+        return None
+
+    monkeypatch.setattr(daemon_module._ExtensionCore, "warm_read_paths", warm_nothing)
+    async with running_daemon(paths, adapter) as d:
+        _adopt_chat(d)
+        d._read_paths.clear()
+        tail = await call(paths, "ext.probe.tail", {"id": "s_chat"})
+    assert tail["updates"][0]["content"]["text"] == "hello"
+
+
+class _ClearsOnSecondRead(dict):
+    """A cache that another thread empties between the forget step's check and its drop."""
+
+    reads = 0
+
+    def get(self, key, default=None):
+        self.reads += 1
+        value = super().get(key, default)
+        if self.reads == 2:
+            self.clear()
+        return value
+
+
+async def test_a_forget_whose_path_another_thread_cleared_does_not_raise(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        await d._warm_read_paths([row])
+        key = (row.agent_type, row.agent_session_id)
+        d._read_paths = _ClearsOnSecondRead(d._read_paths)
+        store.unlink()
+        await d._forget_gone_read_paths([key])
+
+
+async def test_a_look_for_a_row_without_an_agent_session_holds_its_miss(paths, tmp_path):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        d.store.create_session(
+            session_id="s_new",
+            agent_type="fake",
+            origin="created",
+            cwd="/w",
+            mode=None,
+            created_at=time.time(),
+        )
+        row = d.store.get("s_new")
+        assert d._read_path(row) is None
+        await until(lambda: d._held_read_path(row)[0], "the look to hold the miss")
+
+
+async def test_a_sweep_warms_only_the_rows_whose_path_it_dropped(paths, tmp_path, monkeypatch):
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: None
+    warmed: list[str] = []
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        key = (row.agent_type, row.agent_session_id)
+        d._read_paths[key] = (None, time.monotonic() - daemon_module.READ_PATH_MISS_SECONDS - 1)
+        real_warm = d._warm_read_paths
+
+        async def spy(rows: list[Any]) -> None:
+            warmed.extend(r.session_id for r in rows)
+            await real_warm(rows)
+
+        monkeypatch.setattr(d, "_warm_read_paths", spy)
+        await d.sweep()
+    assert "s_chat" not in warmed, "the sweep looked again for a miss it did not drop"
+
+
+async def test_stopping_the_daemon_ends_a_look_still_running(paths, tmp_path):
+    entered, release = threading.Event(), threading.Event()
+    adapter = FakeAdapter()
+
+    def blocked(chat: str) -> None:
+        entered.set()
+        release.wait(10)
+        return None
+
+    adapter.read_path_for = blocked
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        d._read_paths.clear()
+        d._read_path(row)
+        await asyncio.to_thread(entered.wait, 10)
+        looks = set(d._look_tasks)
+        assert looks, "the look is running"
+        stopping = asyncio.create_task(d.shutdown())
+        await asyncio.wait({stopping}, timeout=10)
+        ended = all(task.done() for task in looks)
+    release.set()
+    assert ended, "the daemon stopped with a look still running"
+
+
+async def test_a_row_removed_while_its_warm_looks_is_not_remembered(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    entered, release = threading.Event(), threading.Event()
+    adapter = FakeAdapter()
+
+    def blocked(chat: str) -> str:
+        entered.set()
+        release.wait(10)
+        return str(store)
+
+    adapter.read_path_for = blocked
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        key = (row.agent_type, row.agent_session_id)
+        d._read_paths.clear()
+        warm = asyncio.create_task(d._warm_read_paths([row]))
+        await asyncio.to_thread(entered.wait, 10)
+        d.store.remove(row.session_id)
+        release.set()
+        await warm
+        assert key not in d._read_paths
+
+
+async def test_a_foreign_row_taken_by_another_daemon_drops_its_read_path(
+    paths, tmp_path, monkeypatch
+):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    monkeypatch.setattr(daemon_module.ledger, "owner", lambda *args: "/elsewhere")
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        await d._warm_read_paths([row])
+        key = (row.agent_type, row.agent_session_id)
+        assert key in d._read_paths
+        assert d._owned_elsewhere(row.agent_type, row.agent_session_id) == "/elsewhere"
+        assert key not in d._read_paths
+
+
+async def test_a_foreign_row_adopted_into_a_bound_session_drops_its_read_path(paths, tmp_path):
+    store = tmp_path / "chat.db"
+    store.write_bytes(b"")
+    adapter = FakeAdapter()
+    adapter.read_path_for = lambda chat: str(store)
+    async with running_daemon(paths, adapter) as d:
+        row = _adopt_chat(d)
+        await d._warm_read_paths([row])
+        key = (row.agent_type, row.agent_session_id)
+        d.store.create_session(
+            session_id="s_mine",
+            agent_type="fake",
+            origin="created",
+            cwd="/w",
+            mode=None,
+            created_at=time.time(),
+        )
+        d._bind(d.store.get("s_mine"), "chat-1")
+        assert key not in d._read_paths
+
+
+async def test_a_spawn_refused_for_its_name_drops_the_read_path_it_held(
+    paths, tmp_path, monkeypatch
+):
+    adapter = FakeAdapter()
+    async with running_daemon(paths, adapter) as d:
+        d.store.create_session(
+            session_id="s_named",
+            agent_type="fake",
+            origin="created",
+            cwd="/w",
+            mode=None,
+            created_at=time.time(),
+        )
+        d.store.bind_agent_session("s_named", "chat-9")
+        key = ("fake", "chat-9")
+        d._read_paths[key] = (str(tmp_path / "chat.db"), time.monotonic())
+
+        def refuse(*args, **kwargs):
+            raise daemon_module.SessionNameRefused("taken")
+
+        monkeypatch.setattr(d.store, "name_session", refuse)
+        with pytest.raises(daemon_module.SessionNameRefused):
+            d._name_spawn("s_named", None, "taken")
+        assert key not in d._read_paths
