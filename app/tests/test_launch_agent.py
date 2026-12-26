@@ -15,7 +15,7 @@ from hage import discovery, launch_agent
 from hage.cli import _main
 from hage.client import AUTOSTART_ENV, RemoteError, ping
 from hage.extensions.claude.adapter import ClaudeAdapter
-from hage.paths import is_default_home
+from hage.paths import default_home, is_default_home
 
 LABEL = "com.hage.daemon"
 
@@ -192,6 +192,19 @@ async def test_the_cli_install_carries_the_agent_home_folders_of_the_shell_and_n
     assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"] == {
         "PATH": os.environ["PATH"],
         **shell_agent_homes,
+    }
+
+
+async def test_the_cli_install_leaves_out_a_home_folder_inside_the_hage_home(
+    paths, adapter, fake_launch_agent, stops, monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(default_home() / "sessions" / "x"))
+    async with running(paths, adapter):
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
+    assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"] == {
+        "PATH": os.environ["PATH"],
+        "CODEX_HOME": str(tmp_path / "codex"),
     }
 
 
