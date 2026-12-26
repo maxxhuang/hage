@@ -67,11 +67,12 @@ async function withDom(run, file = "tab.js") {
   const base = (model) => ({model: () => model, filter: {tabDone: false}, look: () => "table", paintKey: () => "k",
     refresh() {}, openForm() {}, openConfirm() {}, openSession() {}, verb: async () => {}});
   const ctx = {session: {id: "s1"}, tasks: () => [], sessions: () => [], agentIcon: () => null};
-  const painted = (model) => {
+  const mounted = (model) => {
     const el = new FakeNode("div");
     mount(el, ctx, base(model));
-    return el.text;
+    return el;
   };
+  const painted = (model) => mounted(model).text;
   const saved = {document: globalThis.document, Node: globalThis.Node};
   globalThis.Node = FakeNode;
   globalThis.document = {
@@ -80,7 +81,7 @@ async function withDom(run, file = "tab.js") {
     createTextNode: (textContent) => Object.assign(new FakeNode("#text"), {textContent}),
   };
   try {
-    return await run(painted);
+    return await run(painted, mounted);
   } finally {
     globalThis.document = saved.document;
     globalThis.Node = saved.Node;
@@ -147,6 +148,20 @@ test("each schedules view shows the read's error, with its rows or without them"
       assert.match(withRows, /Could not read schedules: the daemon is not running/, `${file}: error with rows`);
     }, file);
   }
+});
+
+test("a failed read draws the Cards error note and no empty group under it", async () => {
+  const failed = {schedules: [], agents: [], shownSchedules: [], shownAgents: [], now: UTC_8AM, zone: "UTC", loaded: false,
+    error: "the daemon is not running"};
+  await withDom((_painted, mounted) => {
+    const sections = [];
+    const walk = (node) => {
+      if (node.tag === "section") sections.push(node);
+      node.children.forEach(walk);
+    };
+    walk(mounted(failed));
+    assert.deepEqual(sections, [], "the Cards view draws no group when there are no schedules");
+  }, "cards.js");
 });
 
 test("the form checks a draft and builds the add payload the daemon takes", async () => {
