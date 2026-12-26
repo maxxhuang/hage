@@ -171,7 +171,8 @@ point and record it here):
   **Guarded by `binary_env_problems`**, which reads each binary check's override from the adapter.
   `AGENT_HOMES` holds each variable that moves an agent's home, config or sessions folder
   (`CODEX_HOME`, `CURSOR_DATA_DIR`, `XDG_DATA_HOME`, and so on). Add your agent's variable when
-  hage reads the same folder as the agent with it. Do not add one that only the agent follows
+  hage reads the same folder as the agent with it (one exception: `CLAUDE_CONFIG_DIR`, carried for
+  the summary `claude` of `inference.py`). Do not add one that only the agent follows
   (`PI_CODING_AGENT_DIR`, `CODEX_SQLITE_HOME`): a launchd daemon would then give it to the agent
   while hage reads the default folder. No guard: each adapter reads its variable inline.
 - A helper missing from `hage.agent_api` (above).

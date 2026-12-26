@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .paths import is_default_home
+from .paths import default_home, is_default_home
 
 LABEL = "com.hage.daemon"
 WEB_LABEL = "com.hage.web"
@@ -43,6 +43,7 @@ AGENT_BINARIES = (
 )
 # The variables that move an agent's home, config or sessions folder. One that only the agent
 # follows (PI_CODING_AGENT_DIR) stays out: hage would read another folder than the agent writes.
+# CLAUDE_CONFIG_DIR is the exception: only the summary `claude` of inference.py reads it.
 AGENT_HOMES = (
     "CODEX_HOME",
     "CLAUDE_CONFIG_DIR",
@@ -77,7 +78,16 @@ def plist_path(label: str = LABEL) -> Path:
 
 
 def agent_env(source: Mapping[str, str]) -> dict[str, str]:
-    return {name: source[name] for name in AGENT_ENVS if source.get(name)}
+    return {
+        name: source[name]
+        for name in AGENT_ENVS
+        if source.get(name) and not (name in AGENT_HOMES and _in_hage_home(source[name]))
+    }
+
+
+def _in_hage_home(value: str) -> bool:
+    """hage points the XDG folders of its Toad and resume children into its own home."""
+    return Path(value).expanduser().resolve().is_relative_to(default_home().resolve())
 
 
 @dataclass(frozen=True)

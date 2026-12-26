@@ -545,8 +545,10 @@ plist holds the `PATH` of the shell that ran the install, and the paths of the a
 shell sets: `HAGE_CLAUDE_ACP`, `HAGE_OMP`, `HAGE_AGY`, `HAGE_CODEX`, `HAGE_CURSOR`, `HAGE_OPENCODE`, `HAGE_PI_ACP` and `HAGE_PI`.
 It also holds the agent home folders that the shell sets: `CODEX_HOME`, `CLAUDE_CONFIG_DIR`,
 `CURSOR_CONFIG_DIR`, `CURSOR_DATA_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `OPENCODE_DB`. A
-launchd job does not inherit the shell's environment, so without them the daemon would read the
-agents' default folders, not the shell's, and its codex would use another login and config. No
+folder inside `~/.hage` is left out: hage sets such folders for the agents it runs, so an install
+from one of those shells does not persist them. A launchd job does not inherit the shell's
+environment, so without them the daemon would read the agents' default folders, not the shell's,
+and its codex would use another login and config. No
 other variable is written (no other `HAGE_*` variable, no API key): set it in the plist yourself if
 you need it.
 
