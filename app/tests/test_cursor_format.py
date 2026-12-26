@@ -12,7 +12,15 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from test_cursor_adapter import CHAT, WORKSPACE, build_store, one_turn_store, user_message
+from test_cursor_adapter import (
+    CHAT,
+    WORKSPACE,
+    assistant_step,
+    build_store,
+    one_turn_store,
+    transcript,
+    user_message,
+)
 
 from hage.agent_api import FORMAT_LOSS
 from hage.extensions.cursor import store as cursor_store
@@ -157,6 +165,17 @@ def test_a_meta_json_with_another_schema_version_is_read_without_a_log_line(root
     with caplog.at_level(logging.WARNING):
         assert cursor_store.chat_cwd(str(chats), CHAT) == WORKSPACE
     assert "schemaVersion" not in caplog.text
+
+
+def test_a_store_at_another_user_version_that_fails_the_strict_parse_reads_the_transcript(
+    roots, config, caplog
+):
+    chats, projects = roots
+    store = build_store(chats, CHAT, [[user_message("hi"), assistant_step("hello")]], corrupt=True)
+    set_user_version(store, 2)
+    result = adapter_of(roots, config).read_session(str(transcript(projects, CHAT)), None)
+    assert any(u["sessionUpdate"] == "tool_call_update" for u in result.updates)
+    assert "reading its transcript instead" in caplog.text
 
 
 def test_a_store_at_another_user_version_is_still_read_in_full(roots, config):
