@@ -9,6 +9,7 @@
 - `source-dependencies`: a reinstall when the checkout declares a dependency that the tool venv lacks, with nothing to pull. The reinstall keeps the install's extras (`hage/app[search]`).
 - `no-daemon`: when no daemon runs and a declared dependency is missing, the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910). With `--no-restart` it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
 - `unmanaged`: a copy that uv did not install is refused before the drain, and nothing changes.
+- `uv-gate`: a uv older than 0.9.13 stops the update with exit 1 and nothing changes: `` hage update: hage update needs uv 0.9.13 or later (found X); run `uv self update`. `` No uv on `PATH` stops it too. Not driven here; `app/tests/test_upgrade.py` and `test_update.py` cover it.
 - `rollback-release`: a new hage that does not start is replaced by the old version; the store backup is restored when that start migrated the store.
 - `rollback-source`: no automatic rollback. hage stays stopped, and the update prints the old commit and the commands to go back.
 - `no-restart`: the new code is installed, and the running hage keeps its code until `hage update`.
@@ -45,4 +46,5 @@ The scratch `HOME` is required: it prevents a kickstart of the live `hage web` L
 - `uv tool install hage==<old>` pins the receipt. `uv tool upgrade` then says "Nothing to upgrade". This is why the update uses `hage@latest` after a rollback.
 - Find a scratch daemon with `lsof -t <HAGE_HOME>/daemon.lock`, check it with `lsof -p <pid>` (its files are under the scratch folder), then stop it with `kill <pid>`. Do not use `hage daemon stop`: it writes the stopped mark, and a later `hage update` ends with `the daemon did not start`.
 - A scratch daemon reads the process table, so it lists the user's live agent processes as unmatched (read only, as in vh).
+- Scratch release wheels need versions that PyPI does not have. Tag v0.1.0 exists, but no `hage` is on PyPI (2026-12-26). Once a `hage` 0.1.x is on PyPI, the plan compares with PyPI's latest, so a scratch 0.1.x can read "up to date" or resolve PyPI's wheel.
 - The supervisor restart (launchd or systemd) is not proven here. Toad and pi-acp upgrades are not proven by a run either (the scratch install has none); `app/tests/test_upgrade.py` covers them.

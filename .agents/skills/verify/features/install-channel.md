@@ -8,9 +8,10 @@ environment, and needs no daemon.
 ## Sub-features
 
 - `install-channel-unmanaged`: a copy with no uv receipt (the dev venv) says `unmanaged`.
-- `install-channel-release`: a copy from a registry install (no `direct_url.json`) says `release`.
+- `install-channel-release`: a copy from a registry install (no `direct_url.json`) says `release`. Only an install by name from a registry or find-links is `release`; a uv tool install by path or git URL (a non-editable `direct_url.json`) is `unmanaged`.
 - `install-channel-source`: a `uv tool install --editable` of a checkout says `source`, its branch and commit, and `dirty` when tracked files changed. A HEAD with no branch shows `detached@<commit>`.
-- `install-channel-doctor`: `hage doctor` shows the same label on the ok line of its `Update this install with` row: `install: ok; looked for the install channel, found <version> (release)`. Its fix for a copy that uv did not install is the `install.sh` one-liner (see [Install script](./install-sh.md)).
+- `install-channel-doctor`: `hage doctor` shows the same label on the ok line of its `Update this install with` row: `install: ok; looked for the install channel, found <version> (release)`. A copy that uv did not install is broken: "hage was not installed by uv, so `hage update` cannot update it".
+- `install-channel-doctor-pull`: a source install off `main`, or with tracked changes, is broken in the same row: `install: broken (hage update will not pull this checkout: the checkout is on <branch>, not main); looked for the install channel, found 0.1.0 (source, <branch>@<sha>)`. With tracked changes the reason is `the checkout has tracked changes`. Both broken cases print one combined fix line: `` fix: for a checkout: commit or stash the tracked changes, then `git switch main`; for another copy: install a release with `curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh` `` (see [Install script](./install-sh.md)).
 
 ## How to get to it (user POV)
 
@@ -38,3 +39,4 @@ no live tool is touched.
 - Never use `$HV_ROOT/bin` as `UV_TOOL_BIN_DIR`. It is vh's own folder (the fake agents), first on the `PATH` of every instance process.
 - `dirty` counts tracked changes only; untracked files do not set it.
 - For `install-channel-doctor`, run `$HV_ROOT/bin-rel/hage doctor` with a scratch `HOME` and `HAGE_HOME`, not the vh instance (which is unmanaged).
+- The source install of a worktree on a branch reads broken in `hage doctor` (`install-channel-doctor-pull`). That is expected off `main`.

@@ -15,7 +15,7 @@
 # It signals only the pids it recorded; another process of the instance is reported as left over.
 set -uo pipefail
 
-usage() { sed -n '7,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '/^# usage:/,/^#$/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 2; }
 OC="${OPENCODE_BIN:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in

@@ -16,11 +16,16 @@ this recipe proves hage's plumbing and the row, not the model's wording.
   the fallback (`from: "request"`): the first request that names work and is not a control
   message, else the first handoff pointer.
 - `session-ask-off`: with the model off, the row has `sessionAsk: null`.
+- `session-ask-restored`: a forgotten session that is restored gets its saved ask back, until a
+  newer turn has one.
 
 ## How to get to it (user POV)
 
 - CLI: `hage activity <session>`.
-- Page: the fleet card title in hage web.
+- Page: the session card in hage web shows the ask only when `from` is `sessionAsk` and the text
+  differs from the title: a second line marked `≈`, labelled **User**. It comes first only when
+  the setting Title order is "≈ Session ask first" (`titleOrder`). A `request` fallback is never
+  drawn.
 - RPC: the `sessionAsk` field of each `session.list` row.
 
 ## Driving it with vh
@@ -41,17 +46,21 @@ this recipe proves hage's plumbing and the row, not the model's wording.
     `{"line": "done"}`. If one call fails, the job fails, and hage stores no ask.
 - **Codex session.** `mkdir -p "$HV_ROOT/work/billing-fix/.git"` with `ref: refs/heads/main` in
   `.git/HEAD`, then `S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work/billing-fix" --name billing-fix | tail -1)`.
-- **Turns.** `"$VH" hage prompt "$S" "read handoff.md from session billing-fix and continue"`, then `"$VH" hage prompt "$S"
-  "fix the flaky DB test"`. The fake codex writes no user message, so after each prompt append
-  the human turn to the rollout (`~/.codex/sessions/…/rollout-*.jsonl` under `$HV_ROOT/home`).
+- **Turns.** The fake codex writes no user message, so after each prompt append the human turn
+  to the rollout (`~/.codex/sessions/…/rollout-*.jsonl` under `$HV_ROOT/home`).
   A short Python script does it: find the `turn_id` of the last `turn_context` line, then append
   an `event_msg` `task_started`, a `response_item`
   `{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<text>"}]}`
   and an `event_msg` `task_complete`, each with that turn id and a UTC `timestamp`.
+  First `"$VH" hage prompt "$S" "read handoff.md from session billing-fix and continue"`, append
+  it, `"$VH" hage discover`, and run `"$VH" hage activity billing-fix` until turn 1 shows
+  `asked (inferred): read handoff.md from session billing-fix and continue`. Only then
+  `"$VH" hage prompt "$S" "fix the flaky DB test"` and append it: else turn 2 can be inferred
+  first and never gets the `Handed-off work:` line.
 - **Read.** `"$VH" hage discover`, then `"$VH" hage activity billing-fix`. The inference runs
   after the call, so the first run can say `(not inferred yet; run again)`. Run it again until
   the second turn shows `session ask (inferred): fix the flaky DB test (from billing-fix's handoff)`.
-- **Row.** `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'` gives the row's `sessionAsk`:
+- **Row.** `"$VH" rpc session.list '{"tempCwd":"show"}'` gives the row's `sessionAsk`:
   `{"text": "fix the flaky DB test (from billing-fix's handoff)", "from": "sessionAsk"}`.
 - **Fallback.** A second session with `read handoff.md and continue` then `yes` (a control
   message): its row shows `{"text": "read handoff.md and continue", "from": "request"}`.

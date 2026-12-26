@@ -8,8 +8,13 @@ user can list it and Keep it.
 ## Sub-features
 
 - `find`: a file the agent names becomes a `found` artifact.
+- `url`: an http(s) URL in the agent's or the human's text becomes a `url` artifact. With the
+  `shortRefs` switch on, `#n` and `owner/repo#n` become GitHub links too; that needs `git` (doctor
+  check `artifacts.git`).
 - `mark`: Keep and Dismiss set a status that only the user sets.
 - `hidden`: a new file in the folder of dismissed files is stored `hidden`, with `how` saying why.
+  A file that Jev rejects is hidden too, with `how` `Jev: N%, below T%`; `vh` has no Jev key, so
+  you cannot reach that here.
 - `hidden-view`: the page says "N hidden by earlier marks or Jev", lists them on Show, and Keep
   makes one `kept`.
 - `tie`: with as many kept as dismissed files in the folder, the finder decides nothing.
@@ -26,9 +31,12 @@ user can list it and Keep it.
 
 ## How to get to it (user POV)
 
-- CLI: `hage artifacts`, `hage artifacts --status hidden`, `hage artifacts keep|dismiss <id>`.
+- CLI: `hage artifacts`, `hage artifacts --status hidden`, `hage artifacts keep|dismiss|delete <id>...`,
+  `keep --session S` (all found of a session), `delete --session S` (all of a forgotten session),
+  and the filters `--task T`, `--forgotten`, `--kind file|url|inline`.
 - Page: **View → Artifacts** (`/?view=artifacts.list`), then the line above the table and its
-  **Show**, and **Keep** on a row. The page sends `artifacts.list` and `artifacts.status`.
+  **Show**, and **Keep** on a row. The page sends `artifacts.list`, `artifacts.status` and
+  `artifacts.delete` (all forwarded by hage web).
 
 ## Driving it with vh
 

@@ -6,7 +6,8 @@
 
 - `fleet-render`: the page loads with the header counts and a node for each session.
 - `fleet-api`: `/api/rpc` accepts only the run's token and only forwarded methods (and `ext.*`
-  methods, which hage web wraps in `extensions.fromWeb` itself; a direct `extensions.fromWeb` call gets 403).
+  methods, which hage web wraps in `extensions.fromWeb` itself; a direct `extensions.fromWeb` call gets 403
+  with `{"detail":"extensions.fromWeb is not forwarded by hage web"}`).
 - `fleet-drive`: a `session.new` and `session.prompt` sent through the page's API show up in
   the CLI.
 - `fleet-ext`: an extension's page half loads from `/ext/<id>/…`.
@@ -27,7 +28,9 @@
   title, else the first message, else the folder. A different ≈ Session ask (`ask` with
   `from: "sessionAsk"` on the `session.list` row) is the second line, at the title's size in the Request ink;
   **Title order** (Title first, the default, or ≈ Session ask first) sets the order.
-  vh rows have no Session ask, so prove the two lines with a static harness of page.js + style.css.
+  vh rows have no Session ask, so prove the two lines with a static harness of
+  `app/src/hage/extensions/session-node/page.js` + `app/src/hage/web/static/style.css` (the core page is
+  `web/static/fleet.js`; there is no `web/static/page.js`).
 - `fleet-closed` (#331, replaced by the Palette in #706; see `search.md`): Archived, Forgotten and On disk are
   now the Palette's place filters (**State**). **Resume** and **Archive** stay in the session panel, and
   **Undo close «name»** is the header status **Closed «name» · Undo** for 10 s.
@@ -41,7 +44,8 @@
   in its folder (#577). Off, no chip and no gh call.
 - `fleet-lanes`: (#639: **Card details** Full or Plain) the **View** toggle reads Constellation, Lanes, Ledger (#570). Lanes has its own
   toolbar (#634): **Lanes by** (Loose end, Task), **Lane set** (9, 7, 5), **Two kinds**,
-  **Families**, **Group order** (off by task), **Empty lanes**, each kept in localStorage
+  **Families**, **Group order** (off by task), **Empty lanes**, **Message wires** (Show, Hide; see
+  `agent-messages.md`), each kept in localStorage
   `hage.lanes.*`. By loose end: a lane per kind (Asks, Decisions and approvals, Errors and
   interruptions, Actions for you, Offers, Results to review, Running, Idle, Done; empty ones
   hidden; each with one line under its title that says what it holds), a boxed group per task
@@ -87,6 +91,11 @@
   ("Measure the lines" below).
 - `fleet-lanes-card-look` (#629): in Lanes, a lane card fills its column and lies flat: an opaque
   `var(--card)` with a thin `var(--rule)` edge, no blur, no lifted shadow ("Lanes card look" below).
+  A Swimlanes group of node-less cards keeps a node card's width (#1002).
+- `fleet-panes-clear` (#1133, #955, #953, #1196): Three panes keeps the list and the inspector clear
+  of the rail and the sidebar. The list is 320 px beside the rail; at 900 px or less it stops at the
+  rail (the inspector is a bottom sheet); below 1100 px the inspector keeps at least 240 px. No
+  script covers it.
 - `fleet-subagent-tab-jobs` (#916): with **Subagent nodes** Tab, the subagent Tab of a session
   that runs background jobs hangs from the bottom of the job rail: it covers no job pill and no
   `+N more` line, with one job and with six, in the Constellation, Lanes and the Ledger. The Rail
@@ -356,7 +365,7 @@ Preconditions: the baseline in `README.md`.
   the Palette: drive Archived, Forgotten and On disk, **Restore**, **Resume…** and
   **Closed «name» · Undo** as `search.md` says (Driving it with vh, **Palette**). Drive the page from the
   skill folder with `node scripts/page_steps.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE" <prefix>
-  <step>…` (steps `nav:`, `click:<css>|<text>`, `type:<css>:<text>`, `read:<name>:<js>`, `shot:`,
+  <step>…` (steps `nav:`, `click:<css>|<text>`, `press:<css>|<text>` (real mouse events), `type:<css>:<text>`, `read:<name>:<js>`, `shot:`,
   `wait:`, `key:`, `chord:`, `size:`). The Close dialog's button is `[role=alertdialog] button.stop`;
   the header buttons are `button.xstatus`. Check each action with `session.list` /
   `session.forgotten` and the count of lines in `$HV_ROOT/fake-codex.jsonl` (no new line: nothing

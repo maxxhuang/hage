@@ -4,24 +4,26 @@
 
 ## Sub-features
 
-- `web-launchd-install-refused`: `hage web install` in a verify instance exits 1 with "a LaunchAgent serves the default home (~/.hage) only"; no plist is written and `launchctl` is not called.
+- `web-launchd-install-refused`: `hage web install` in a verify instance exits 1 with `hage: a LaunchAgent serves the default home (~/.hage) only` (the daemon RPC refuses); no plist is written and `launchctl` is not called.
 - `web-launchd-uninstall-refused`: `hage web uninstall` in a verify instance exits 1 with "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only"; `launchctl` is not called and the plist stays (#920).
 
 ## How to get to it (user POV)
 
-- CLI only: `hage web install` and `hage web uninstall` in a shell. On Linux both refuse and name a systemd user unit.
+- CLI only: `hage web install [--port N] [--force]` (default port 8765) and `hage web uninstall` in a shell. On Linux both refuse and name a systemd user unit.
+- An agent session cannot call either one: hage refuses both methods to it.
 - The plist is what launchd reads at login. A person runs `install` once; `uninstall` is the reverse.
 
 ## Driving it with vh
 
 Preconditions: the baseline in `README.md`, and the instance with a scratch `$LA` folder, as in `daemon-launchd.md`. Use the same fake `launchctl`: a refused uninstall calls it not at all, so its `calls` file must not exist afterwards.
 
-- `web-launchd-install-refused`: `"$VH" record web-launchd-install-refused "$VH" hage web install`. Exit 1. Then `ls "$LA"` is empty and `$HV_ROOT/launchctl.calls` does not exist.
-- `web-launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.web.plist`, then `"$VH" record web-launchd-uninstall-refused "$VH" hage web uninstall`. Exit 1 with "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/launchctl.calls` does not exist and the plist is still in `$LA`.
+- `web-launchd-install-refused`: `"$VH" record web-launchd-install-refused "$VH" hage web install`. The evidence ends with `[exit 1]` (`vh record` itself exits 0). Then `ls "$LA"` is empty and `$HV_ROOT/launchctl.calls` does not exist.
+- `web-launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.web.plist`, then `"$VH" record web-launchd-uninstall-refused "$VH" hage web uninstall`. The evidence ends with `[exit 1]`, after "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/launchctl.calls` does not exist and the plist is still in `$LA`.
 
 ## Gotchas
 
-- The instance is not the default home, so `web install` and `web uninstall` are refused here by design (`serves()` in `app/src/hage/launch_agent.py`). The uninstall of the default home (`bootout` while the plist exists, then the plist removed; the plist kept when `bootout` fails or launchd still lists the job after 25 s) is proven by `app/tests/test_web_launch_agent.py`. The plist content (`Label`, `ProgramArguments` with `-m hage web --port`, the `PATH`, agent paths and agent home folders, `KeepAlive`, `RunAtLoad`, `ProcessType` `Interactive`, the log path in `$HAGE_HOME`) and the install order (unload, stop a hand-started `hage web` on the port, load, wait for it) are proven by `app/tests/test_web_launch_agent.py`, not by this feature. A success path through `vh` would need a default home, which `vh` does not make.
+- The instance is not the default home, so `web install` and `web uninstall` are refused here by design (`serves()` in `app/src/hage/launch_agent.py`). The uninstall of the default home (`bootout` while the plist exists, then the plist removed; the plist kept when `bootout` fails and launchd still lists the job, or still lists it after 25 s) is proven by `app/tests/test_web_launch_agent.py`. The plist content (`Label`, `ProgramArguments` with `-m hage web --port`, the `PATH`, agent paths and agent home folders, `KeepAlive`, `RunAtLoad`, `ProcessType` `Interactive`, the log path in `$HAGE_HOME`) and the install order (unload, stop a hand-started `hage web` on the port, load, wait for it) are proven by `app/tests/test_web_launch_agent.py`, not by this feature. A success path through `vh` would need a default home, which `vh` does not make.
+- `install --force` keeps a plist that differs as `com.hage.web.plist.bak`, proven by `app/tests/test_web_launch_agent.py`.
 - The uninstall placeholder plist is not the one `install` writes. It exists only to show that uninstall leaves it alone.
 - Never run `hage web install` or `uninstall` without the fake `launchctl` first on PATH. The real `launchctl` loads a real job for the live `~/.hage` `web`.
 - Keep the `HAGE_LAUNCH_AGENTS_DIR` line in `$HV_ROOT/extra.env`: each `"$VH" hage` call reads its environment from that file. Without the line, the CLI looks for the plist in the scratch home's LaunchAgents folder, not in `$LA`.

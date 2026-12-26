@@ -17,7 +17,8 @@ count bead. A press on the bead opens a card with the pair's messages.
 - `am-card-fold`: a message longer than 4 lines shows 4 lines and More; More shows it whole and becomes Less.
 - `am-card-resize`: the card resizes from its corner; the size and the scroll stay across the poll's redraws.
 - `am-terminal-standing` (#531): a session hage did not start gets the agent-messages standing
-  text through hage's hook (claude and agy `SessionStart`, omp and pi `hage.ts`).
+  text through hage's hook (claude and agy `SessionStart`, omp and pi `hage.ts`, cursor
+  `sessionStart` with `additional_context`, in `~/.cursor/hooks.json`).
 - `am-held-prompt` (#923): claude-agent-acp holds a driven claude's prompt open while a background
   subagent of the turn runs. After the turn's cost `usage_update`, a message goes into that prompt
   at once (`delivered`), not `held (in a turn)` until the subagent ends.
@@ -29,6 +30,16 @@ count bead. A press on the bead opens a card with the pair's messages.
 - `am-clear-held` (#937): `hage message withdraw <id>` as the sender and `hage message discard <id>`
   as the recipient each stop a held message, also one that wants no reply; the resumed recipient
   gets only the messages still held.
+- `am-tab`: the session panel's **Messages** tab (setting `messagesTab`, on by default) lists the
+  messages to and from the session, with the refused sends. Not driven by a script.
+- `am-refuse`: the panel switch **Do not accept agent messages** refuses a send to that session
+  with the reason. Not driven by a script.
+- `am-turn-marks`: an Activity turn shows `✉ agent message from …` (the turn a message started) or
+  `sent N: …` (the messages the turn sent). Not driven by a script.
+- `am-deliver`: hage web has **Deliver now** (**Try again** on a failed one) and **Discard** on a
+  message that is not delivered. Not driven by a script.
+- `am-reply`: `hage message reply <id>` answers a message; `--reply-wanted` (on `send` and `reply`)
+  asks for an answer; `send` also takes `--wake`. Not driven by a script.
 
 ## How to get to it (user POV)
 
@@ -42,11 +53,13 @@ Preconditions: the baseline in `README.md`.
 - Make two codex sessions: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name am-from`, then the
   same with `--name am-to`. For `am-wire-lanes`, first run `"$VH" hage task new "wire demo"` and give
   `am-to` also `--task wire-demo`.
-- Send as `am-from`: take its `agentSessionId` from `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`
+- Send as `am-from`: take its `agentSessionId` from `"$VH" rpc session.list '{"tempCwd":"show"}'`
   and append `CODEX_THREAD_ID=<that id>` to `$HV_ROOT/extra.env` (as in `assistant.md`). Then
   `"$VH" record am-send "$VH" hage message send am-to "echo:short one"`. Send 3 or more, one of 10 or more lines.
 - Drive the card: `. "$HV_ROOT/instance.env"; timeout 120 node .agents/skills/verify/scripts/agent_messages_card_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE"`.
   It prints the scroll, size, fold and resize facts as JSON and writes `card-1-open.png` to `card-4-resized.png`.
+  Use a fresh instance (the baseline: no other sessions). On a crowded fleet the first wire bead
+  can sit under the header, and the click hits **New** (a bead at y=90 on 16 sessions: no popover).
 - `am-wire-lanes`: the recipient must be in a task before you set `CODEX_THREAD_ID` (`--task` as in
   the first step, or `"$VH" hage assign am-to wire-demo` as the human). Send to it, then `. "$HV_ROOT/instance.env"; timeout 180 node .agents/skills/verify/scripts/lanes_wires_shots.mjs "$PORT" "$(mktemp -d)" "$EVIDENCE" lw`.
   In Swimlanes it shoots 1600 px (a wire), 1000 px (a card out of its row: no wire), the row scrolled the

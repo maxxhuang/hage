@@ -42,9 +42,15 @@ When an agent in a gating mode wants to run a tool, it waits for the human. The 
 
 ## How to get to it (user POV)
 
-- CLI: `hage pending`, `hage show <ask-id>`, `hage allow <ask-id>`, `hage deny <ask-id>`.
-- Page: the **Needs you** box, and the session panel's **Allow once** and **Deny**. The page
-  sends `ask.pending` and `ask.answer`.
+- CLI: `hage pending [--session S] [--json]`, `hage show <ask-id>`, `hage allow <ask-id> [--always]`,
+  `hage deny <ask-id> [--always] [-m/--feedback <text>]`, `hage answer <ask-id> N=<choice>...`, and
+  `hage handback <ask-id>` (prints `<id> handed back: answer it at the agent's own dialog`).
+- `hage pending` can also print a handed-back line, the ask rule, the agent's policy, the
+  `hage handback` hint, `no answer in N s: the agent's own policy decides`, and a note on asks
+  that it lost in the last 30 min.
+- Page: the **Needs you** box, and the session panel's **Allow once** and **Deny** (also
+  **Allow always** and **Deny always** when the ask offers them, and a feedback text for a deny).
+  The page sends `ask.pending`, `ask.show`, `ask.answer` and `ask.handBack`.
 
 ## Driving it with vh
 
@@ -56,12 +62,16 @@ Preconditions: the baseline in `README.md`.
   pending` shows a line `a_… $S execute touch x` with `offers: allow_once, reject_once, cancel`.
 - **Held (`ask-late-view`).** `"$VH" record ask-held "$VH" rpc ask.pending '{}'` gives the ask with
   `"held": true`: hage holds it, so a Toad view that attaches now opens its dialog.
-- **Allow (CLI).** `"$VH" record ask-allow "$VH" hage allow <a_…>` prints `allow_once (accept)`.
+- **Allow (CLI).** `"$VH" record ask-allow "$VH" hage allow <a_…>` prints `<a_…> allow_once (accept)`.
   Then `"$VH" hage pending` says `nothing waiting on you`.
 - **Turn ended.** `"$VH" record ask-watch "$VH" hage watch "$S" --no-follow`. It shows
   `[blocked on you] a_…`, then `[answered] a_… accept`, then `■ turn ended: end_turn`.
 - **Deny.** Raise again, then `"$VH" hage deny <a_…>`. It prints `<a_…> reject_once (decline)`.
   The `watch` replay shows `[answered] a_… decline`.
+- **Question (CLI).** Prompt a codex session `question`, then `"$VH" hage answer <id> 1=blue`
+  prints `<q_…> answer (answer)`. A wrong verb exits 2: `hage allow` on a Question prints
+  `hage: <id> is a Question; answer it with hage answer <id> 1=<choice> ...` and `[exit 2]`;
+  `hage answer` on another ask prints `hage: <id> is not a Question; use hage allow or hage deny`.
 - **Page.** Raise again. `"$VH" rpc ask.pending '{}'` lists the ask, with `askId` and `kinds`.
   `"$VH" shot ask-needs-you / 6000` shows the header pill `1 waiting` (the default Needs you
   style is the badge; Settings > Look > Needs you = Strip shows the red **One session is waiting

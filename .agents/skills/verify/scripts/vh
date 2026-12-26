@@ -233,7 +233,7 @@ guard() {
     HV_EXEC= inst_env "$PY" -m hage ls --all --archived --temp --json > "$sessions" 2>/dev/null || echo '{}' > "$sessions"
     HV_EXEC= inst_env "$PY" -m hage pending --json > "$asks" 2>/dev/null || echo '{}' > "$asks"
   else
-    { raw_rpc session.list '{"span":"all","tempCwd":"show"}' > "$sessions" &&
+    { raw_rpc session.list '{"tempCwd":"show"}' > "$sessions" &&
       raw_rpc ask.pending '{}' > "$asks"; } || status=$?
   fi
   if [[ "$status" == 0 ]]; then

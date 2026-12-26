@@ -1,7 +1,10 @@
-// Typed input to Toad views in the Conversation tab (#560): cold, retained, evicted, reconnected
-// and rapidly switched views, a paste and a multi-line prompt. Proof is the fake codex request
-// log, never the screen. Args: <port> <chrome profile dir> <out dir> <fake-codex.jsonl> <sidA>..<sidE>
-// BASELINE=1 runs the page without toad-view.js. Prints one JSON line per step and writes input.json; exits 1 when a check fails.
+// Rapid switch of Toad views in the Conversation tab (#745): opens A, B, C with no wait between
+// clicks. Checks that A took the spare once and B, C came up cold (`server: new`, no missing marks),
+// that each view shows only its own token (SMALLTOKEN, MIDTOKEN, DDTOKEN in A, B, C's history), and
+// that a typed `say:rapid-…` prompt reaches each session once in the fake codex log.
+// Args: <port> <chrome profile dir> <out dir> <fake-codex.jsonl> <opens.jsonl> <sidA> <sidB> <sidC>
+// Needs HAGE_TRACE_OPENS=1 at `vh up`. BASELINE=1 runs the page without toad-view.js.
+// Prints one JSON line per step and writes input.json; exits 1 when a check fails.
 import {launchChrome} from "./chrome.mjs";
 import {readFileSync, writeFileSync, existsSync} from "node:fs";
 const [port, chromeDir, outDir, codexLog, opensPath, ...sids] = process.argv.slice(2);
