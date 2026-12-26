@@ -451,6 +451,8 @@ const START = {
     s("circle", {cx: 6, cy: 6, r: 3.6, "stroke-dasharray": "1.6 1.4"})]],
 };
 
+const startOf = (x) => START[x.start] || START.blank;
+
 // The clear bead, a top-right corner mark: a press wipes the session's loose ends.
 const SCRUB_MS = 260, scrubbed = new Map();
 
@@ -475,10 +477,10 @@ export default function register(hage) {
   }, {public: true});
   hage.session.corner("start", {
     corner: "top-left", order: 0,
-    marks: (x) => (x.start ? [{key: "start", icon: (START[x.start] || START.blank)[1], title: (START[x.start] || START.blank)[0]}] : []),
+    marks: (x) => (x.start ? [{key: "start", icon: startOf(x)[1], title: startOf(x)[0]}] : []),
     card: (x, key, ctx) => {
       const parent = x.parentId && ctx.session(x.parentId);
-      return [ctx.html("b", {text: (START[x.start] || START.blank)[0]}),
+      return [ctx.html("b", {text: startOf(x)[0]}),
         parent ? ctx.html("div", {text: `Parent: ${labelOf(parent)}`}) : null];
     },
   });
