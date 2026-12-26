@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from hage.agent_api import (
+    FORMAT_LOSS,
     STANDING_LOSS,
     AgentAdapter,
     AskSurface,
@@ -68,8 +69,8 @@ from hage.agent_api import (
     subagent_jobs,
     with_subagents,
 )
-from hage.agent_api import hook as hook_check
 
+from . import doctor as codex_doctor
 from . import hook as codex_hook
 from . import jobs as codex_jobs
 from . import models as codex_models
@@ -499,18 +500,27 @@ class CodexAdapter(AgentAdapter):
         index = os.path.join(self._home, codex_titles.INDEX)
         checks = (
             CODEX,
-            hook_check("codex-hook", "codex", codex_hook.state),
+            Check(
+                "codex-hook",
+                "file",
+                Fix("install hage's codex hook", ("hage hook install --agent codex",)),
+                lambda paths: codex_doctor.hook_found(paths.home, self._command),
+            ),
             folder("codex-sessions", self.files.root, unused),
             Check(
                 "codex-session-index",
                 "file",
                 unused,
-                lambda paths: (
-                    Found("ok", index, index) if os.path.isfile(index) else Found("missing", index)
-                ),
+                lambda paths: codex_doctor.index_found(index),
             ),
             Check(
                 "codex-state-db", "file", unused, lambda paths: codex_titles.db_found(self._home)
+            ),
+            Check(
+                "codex-format",
+                "file",
+                Fix("nothing to do: hage reads on, and a newer hage may know this format"),
+                lambda paths: codex_doctor.rollout_found(self._home),
             ),
             Check(
                 "codex-daemon",
@@ -521,6 +531,15 @@ class CodexAdapter(AgentAdapter):
         )
         features = (
             CREATE,
+            Feature(
+                "codex-format",
+                "Read codex rollouts in a tested format",
+                "optional",
+                "codex",
+                FORMAT_LOSS,
+                (needs("codex-format"),),
+                show_found=True,
+            ),
             Feature(
                 "codex-queue",
                 "Queue agent messages in live codex sessions",
