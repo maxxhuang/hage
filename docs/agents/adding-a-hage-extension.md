@@ -916,6 +916,9 @@ Add the point to the host first, in its own commit, then build the extension on 
   Level 136 adds `PaneStart.env` (variables for the pane's shell), `AgentAdapter.pane_views_shared_writer`
   and `AgentAdapter.pane_views_writer(handle)`: a move of a shared writer's session to a pane ends
   nothing when the pane only views it, and `AgentAdapter.own_terminal_beats_shared` (#1021).
+  `AgentAdapter.pane_views_writer(handle)` and `AgentAdapter.own_terminal_beats_shared` came later at
+  this level, with the OpenCode move to Herdr and the OpenCode writer fix (#1021): a level-136 hage
+  built before them lacks them.
   Level 137 adds `hage.transcripts.written(agent, path)`: the session's last write (`writtenAt`,
   its own time for a member path) and whether a turn runs in it (`busy`, from
   `AgentAdapter.member_busy(path)`). The On disk writer check uses it (concern 34).

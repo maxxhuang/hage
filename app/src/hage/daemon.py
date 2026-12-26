@@ -1481,6 +1481,17 @@ def _store_of(adapter: Any, row: Any) -> str | None:
     return adapter.read_path_for(row.agent_session_id)
 
 
+def _read_on_disk(
+    adapter: Any, found: Any, cursor: dict[str, Any] | None, budget: int
+) -> tuple[str | None, Any]:
+    """The path and one read of an On disk session. The store lookup and the read are file I/O,
+    so they run off the loop."""
+    path = found.path or _store_of(adapter, found)
+    if path is None:
+        return None, None
+    return path, adapter.read_session(path, Cursor(**cursor) if cursor else None, budget)
+
+
 def _locate_files(adapter: Any, row: Any) -> tuple[str | None, str | None]:
     """The row's transcript and its read path: the transcript, else the agent's store. Reads the
     agent's files: runs off the loop."""
@@ -5121,15 +5132,9 @@ class Daemon:
         The same messages the feed gives a session hage holds (no turn numbers)."""
         found = self._snapshot_found(agent, agent_session_id)
         adapter = self.adapters[agent]
-        path = found.path or _store_of(adapter, found)
+        path, read = await asyncio.to_thread(_read_on_disk, adapter, found, cursor, budget)
         if path is None:
             raise OperationUnavailable("session has no transcript on disk")
-        read = await asyncio.to_thread(
-            adapter.read_session,
-            path,
-            Cursor(**cursor) if cursor else None,
-            budget,
-        )
         return {
             "path": path,
             "cwd": found.cwd,

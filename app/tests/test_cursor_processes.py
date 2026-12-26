@@ -22,6 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import call, path_with_failing_ps, running_daemon
+from waits import until
 
 from hage.adapters.base import OperationUnavailable
 from hage.agent_api import ProcessKey, process_table
@@ -475,3 +476,23 @@ async def test_a_daemon_shutdown_ends_the_worker_and_what_the_worker_started(
     assert not alive(found["acp"][0])
     assert not alive(found["worker"][0])
     assert not alive(found["child"][0])
+
+
+async def test_a_stop_cancels_a_held_prompt_and_its_turn_ends(
+    fake, tmp_path, folder, monkeypatch
+) -> None:
+    monkeypatch.setenv("FAKE_CURSOR_HOLD_PROMPT", "1")
+    requests = tmp_path / "acp-requests"
+    monkeypatch.setenv("FAKE_CURSOR_LOG", str(requests))
+    session = await adapter_for(fake, tmp_path).create_session(
+        cwd=folder, mode="auto", on_update=lambda _: None
+    )
+    turn = asyncio.ensure_future(session.prompt("slow"))
+    await until(lambda: "session/prompt" in requested(requests), what="the held prompt")
+    await session.stop()
+    assert await turn == "cancelled"
+    assert requested(requests).count("session/cancel") == 1
+
+
+def requested(log: Path) -> list[str]:
+    return log.read_text().splitlines() if log.exists() else []
