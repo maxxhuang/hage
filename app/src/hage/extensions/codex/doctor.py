@@ -59,7 +59,7 @@ def index_found(path: str) -> Found:
     return format_marker(path, shown, INDEX_TESTED, matches)
 
 
-def hook_found(home: Path, command: list[str]) -> Found:
+def hook_found(home: Path, command: list[str], codex_home: str) -> Found:
     state = codex_hook.state(home)
     looked_for = f"hage's entry in {state['settings']}"
     installed = f"installed in {state['settings']}"
@@ -71,7 +71,7 @@ def hook_found(home: Path, command: list[str]) -> Found:
         )
     if state["unreadable"]:
         return Found("broken", looked_for, installed, reason=state["unreadable"])
-    answer, why = _codex_trust(command)
+    answer, why = _codex_trust(command, codex_home)
     if answer is None:
         if state["problem"]:
             reason = f"{state['problem']} (codex did not answer hooks/list: {why})"
@@ -93,16 +93,23 @@ def hook_found(home: Path, command: list[str]) -> Found:
     )
 
 
-def _codex_trust(command: list[str]) -> tuple[dict[str, str] | None, str]:
-    """codex's `trustStatus` by trust key, from `hooks/list` on a short app-server. None, with
-    why, when codex is not on PATH or does not answer in PROBE_TIMEOUT."""
+def _codex_trust(command: list[str], codex_home: str) -> tuple[dict[str, str] | None, str]:
+    """codex's `trustStatus` by trust key, from `hooks/list` on a short app-server of the
+    adapter's codex home. None, with why, when codex is not on PATH or does not answer in
+    PROBE_TIMEOUT."""
     if shutil.which(command[0]) is None:
         return None, f"{command[0]} is not on PATH"
-    cwd = os.path.expanduser("~")
+    cwd = os.path.dirname(codex_home)
     try:
         entries = asyncio.run(
             asyncio.wait_for(
-                pages([*command, "app-server"], cwd, "hooks/list", {"cwds": [cwd]}),
+                pages(
+                    [*command, "app-server"],
+                    cwd,
+                    "hooks/list",
+                    {"cwds": [cwd]},
+                    env={"CODEX_HOME": codex_home},
+                ),
                 PROBE_TIMEOUT,
             )
         )

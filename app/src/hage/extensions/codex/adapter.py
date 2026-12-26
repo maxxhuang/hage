@@ -505,7 +505,7 @@ class CodexAdapter(AgentAdapter):
                 "codex-hook",
                 "file",
                 Fix("install hage's codex hook", ("hage hook install --agent codex",)),
-                lambda paths: codex_doctor.hook_found(paths.home, self._command),
+                lambda paths: codex_doctor.hook_found(paths.home, self._command, self._home),
             ),
             folder("codex-sessions", self.files.root, unused),
             Check(

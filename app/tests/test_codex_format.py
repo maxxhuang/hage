@@ -232,6 +232,27 @@ def test_a_codex_that_does_not_answer_within_the_probe_timeout_falls_back(
     assert time.monotonic() - started < 15
 
 
+def test_the_trust_probe_starts_the_app_server_in_the_adapters_codex_home(
+    hooks_on, paths, tmp_path, monkeypatch
+):
+    calls = []
+
+    async def pages(argv, cwd, method, params, env=None):
+        calls.append({"argv": argv, "cwd": cwd, "method": method, "env": env, "params": params})
+        return []
+
+    monkeypatch.setattr(codex_doctor, "pages", pages)
+    monkeypatch.setattr(codex_doctor.shutil, "which", lambda _: "/usr/bin/codex")
+    home = tmp_path / "codex-home"
+    check_of(home, "codex-hook", ["codex"]).probe(paths)
+    [call] = calls
+    assert call["argv"] == ["codex", "app-server"]
+    assert call["method"] == "hooks/list"
+    assert call["env"] == {"CODEX_HOME": str(home)}
+    assert call["cwd"] == str(tmp_path)
+    assert call["params"] == {"cwds": [str(tmp_path)]}
+
+
 def test_hooks_not_installed_is_missing(tmp_path, paths, monkeypatch):
     monkeypatch.setenv(codex_hook.CONFIG_ENV, str(tmp_path / "none" / "config.toml"))
     check = check_of(paths.home, "codex-hook", ["/nonexistent/codex"])

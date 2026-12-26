@@ -554,10 +554,16 @@ class CodexSession(SpawnedProcess):
         )
 
 
-async def pages(argv: list[str], cwd: str, method: str, params: dict[str, Any]) -> list[Any]:
+async def pages(
+    argv: list[str],
+    cwd: str,
+    method: str,
+    params: dict[str, Any],
+    env: dict[str, str] | None = None,
+) -> list[Any]:
     """Every page of one list method (`model/list`) on an app-server with no thread: the
     `data` of each reply, until `nextCursor` is null. The process ends here, also on a cancel."""
-    server = CodexSession(argv, cwd, lambda _: None, Capabilities(), "auto", {}, None)
+    server = CodexSession(argv, cwd, lambda _: None, Capabilities(), "auto", {}, None, env)
     try:
         await server._spawn()
         out: list[Any] = []
