@@ -233,8 +233,8 @@ nothing else: no feature becomes unavailable.
 | pi | `pi` 1.1.0 | 2026-12-19 |
 | agy | not tested yet | |
 | codex | not tested yet | |
-| cursor | not tested yet | |
-| opencode | `opencode` 2.6.6 | 2026-12-24 |
+| cursor | `cursor-agent` 2026.12.15 | 2026-12-26 |
+| opencode | `opencode` 2.6.6 | 2026-12-26 |
 
 ### Upgrade
 
