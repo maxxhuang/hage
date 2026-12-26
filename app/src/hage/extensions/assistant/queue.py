@@ -217,11 +217,12 @@ class Queue:
                 return []
             return [self._leave(item, "closed", how)]
 
-    def gone(self, session_id: str, how: GoneHow) -> list[Change]:
+    def gone(self, session_id: str, how: GoneHow, at: float | None = None) -> list[Change]:
         """The session was forgotten, archived, stopped or closed in its terminal: every item
         of it leaves, asks too.
         The turn a stop cut may end after it, and a closed session's last turn may be told
-        late: its loose end enters gone."""
+        late: its loose end enters gone. `at` is when it ended, else now: a stop heard after
+        the next turn started must not take that turn."""
         with self.lock:
             self.state.delete(READ_RESULT + session_id)
             changes = [self._leave(i, "gone", how) for i in self._open(session_id)]
@@ -230,7 +231,7 @@ class Queue:
                 self.state.delete(STOPPED + session_id)
                 self.state.delete(CLOSED + session_id)
             elif how == "stopped":
-                self.state.put(STOPPED + session_id, self.now())
+                self.state.put(STOPPED + session_id, self.now() if at is None else at)
             elif how == "terminal-closed":
                 self.state.put(CLOSED + session_id, self.now())
             return changes

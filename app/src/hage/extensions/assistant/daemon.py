@@ -178,8 +178,8 @@ class Assistant:
         self._tell(self.queue.supersede(p.sessionId, p.at))
         self.hage.emit("marksChanged", {"sessionId": p.sessionId})
 
-    def _gone(self, session_id: str, how: GoneHow) -> None:
-        self._tell(self.queue.gone(session_id, how))
+    def _gone(self, session_id: str, how: GoneHow, at: float | None = None) -> None:
+        self._tell(self.queue.gone(session_id, how, at))
         self.hage.emit("marksChanged", {"sessionId": session_id})
 
     def forgotten(self, p: Any) -> None:
@@ -188,7 +188,7 @@ class Assistant:
 
     def ended(self, p: Any) -> None:
         if p.stopped:
-            self._gone(p.sessionId, "stopped")
+            self._gone(p.sessionId, "stopped", p.exitedAt)
 
     def archived(self, p: Any) -> None:
         if p.archived:

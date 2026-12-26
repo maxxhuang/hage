@@ -72,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 141
+API_LEVEL = 142
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -243,6 +243,8 @@ class SessionEnded(BaseModel):
     reason: str | None = None
     # Level 112: `session.stop` ended it, to end the work; not an idle stop or a hand-over.
     stopped: bool = False
+    # Level 142: when it ended, by the daemon's clock; None when nobody saw it end.
+    exitedAt: float | None = None
 
 
 class SessionForgotten(BaseModel):
