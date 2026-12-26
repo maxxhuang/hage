@@ -15,7 +15,7 @@ import logging
 import os
 import sqlite3
 
-from hage.agent_api import Found, format_marker
+from hage.agent_api import Found
 
 log = logging.getLogger(__name__)
 
@@ -110,14 +110,14 @@ def db_found(home: str) -> Found:
             migration = _migration(db)
     except sqlite3.Error as exc:
         return Found("broken", path, path, reason=str(exc))
+    note = (
+        f"migration {migration} found, {TESTED_MIGRATION} tested"
+        if migration
+        else f"no _sqlx_migrations table, {TESTED_MIGRATION} tested"
+    )
     if missing:
-        note = (
-            f"migration {migration} found, {TESTED_MIGRATION} tested"
-            if migration
-            else "no _sqlx_migrations table"
-        )
         return Found("broken", path, path, reason=f"threads has no {', '.join(missing)}; {note}")
-    return format_marker(path, migration, TESTED_MIGRATION, migration == TESTED_MIGRATION)
+    return Found("ok", path, path, reason=None if migration == TESTED_MIGRATION else note)
 
 
 def _migration(db: sqlite3.Connection) -> str | None:

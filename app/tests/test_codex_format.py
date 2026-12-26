@@ -257,10 +257,10 @@ def test_a_state_db_at_the_tested_migration_is_ok(tmp_path):
     assert check_of(tmp_path, "codex-state-db").probe(None).state == "ok"
 
 
-def test_a_state_db_at_another_migration_warns_with_both_numbers(tmp_path):
+def test_a_state_db_at_another_migration_with_the_columns_is_ok_and_its_reason_names_both(tmp_path):
     state_db(tmp_path / "state_5.sqlite", version=65)
     found = check_of(tmp_path, "codex-state-db").probe(None)
-    assert found.state == "unknown"
+    assert found.state == "ok"
     assert "65" in found.reason and "64" in found.reason
 
 
