@@ -8,6 +8,7 @@ from contextvars import ContextVar
 
 import pytest
 from conftest import FakeAdapter, call
+from waits import until
 
 from hage.adapters.base import Discovered
 from hage.agent_api import pi_family_records
@@ -298,7 +299,7 @@ async def test_a_refused_fork_leaves_no_session_so_its_name_is_free(
     prompt = asyncio.ensure_future(
         call(paths, "session.prompt", {"sessionId": parent["sessionId"], "text": "go"})
     )
-    await asyncio.sleep(0.05)
+    await until(lambda: not adapter.created[0].held, what="the turn to reach the agent")
     adapter.refuses_busy = True
     with pytest.raises(RemoteError, match="busy"):
         await call(paths, "session.new", {"parent": parent["sessionId"], "name": "try-fork"})

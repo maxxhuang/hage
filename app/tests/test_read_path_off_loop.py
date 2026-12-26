@@ -542,12 +542,8 @@ async def test_a_turn_end_hook_of_a_chat_whose_file_is_not_looked_for_yet_tells_
             "hook.permission",
             {"agent": "fake", "event": "agent_end", "payload": {"sessionId": "chat-1"}},
         )
-        told: list = []
-        for _ in range(100):
-            told = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
-            if told:
-                break
-            await asyncio.sleep(0.02)
+        await until(lambda: not d._turn_end_scans, "the turn-end scan to end")
+        told = [p for n, p in await turn_events(paths, d) if n == "turn.ended"]
     assert [e["finalText"] for e in told] == ["done at once"], (
         "the turn end was told before the next sweep"
     )
