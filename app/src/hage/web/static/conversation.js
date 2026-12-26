@@ -587,6 +587,7 @@ if (typeof document !== "undefined") {
     setTimeout(() => {
       if (CONV.frames.get(frame.sid) !== frame || ConversationModel.viewState(frame, frame.sid) !== "loading") return;
       Object.assign(frame, {phase: ConversationModel.advance(frame.phase, "failed"), reason: `it did not take input within ${READY_WAIT_MS / 1e3} s`});
+      sendTrace(frame, "failed");
       render();
     }, READY_WAIT_MS);
   }
