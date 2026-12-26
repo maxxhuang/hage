@@ -66,6 +66,7 @@ USAGE_LIMIT_MAX = 160
 # The SDK answers a method without a `_` prefix it does not route (-32601), so the plan request
 # is taken out of the stream before the SDK reads it (`CursorClient.intercept`).
 CREATE_PLAN = "cursor/create_plan"
+STOP_WAIT = 10.0
 STDERR_LINES = 20
 STDERR_CHUNK = 4096
 STDERR_SETTLE = 2.0
@@ -375,6 +376,7 @@ class CursorSession(SpawnedProcess):
         self._effort_id: str | None = None
         self._queue: deque[_Waiting] = deque()
         self._current: _Waiting | None = None
+        self._running: asyncio.Task[None] | None = None
         self._tasks: set[asyncio.Task[None]] = set()
         self._dead: str | None = None
         self._standing = standing
@@ -421,6 +423,7 @@ class CursorSession(SpawnedProcess):
             if not waiting.done.done():
                 self._current = waiting
                 task = asyncio.ensure_future(self._run(waiting))
+                self._running = task
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
                 return
@@ -518,4 +521,15 @@ class CursorSession(SpawnedProcess):
     async def stop(self) -> None:
         self._dead = "the session was stopped"
         self._drop_queue()
-        await self._stack.aclose()
+        running = self._running
+        try:
+            if self._current is not None and running is not None:
+                try:
+                    await self._conn.cancel(session_id=self._agent_session_id)
+                    await asyncio.wait({running}, timeout=STOP_WAIT)
+                except Exception as exc:
+                    log.warning(
+                        "cursor: the running turn was not cancelled before the stop: %s", exc
+                    )
+        finally:
+            await self._stack.aclose()
