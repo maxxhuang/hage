@@ -1,0 +1,85 @@
+name: Release smoke
+
+# Run by hand after a release is on GitHub and PyPI. It installs hage with the one-line
+# install.sh on a clean macOS and a clean Linux runner, runs it under launchd or a systemd user
+# unit, and (with `update`) runs `hage update` once a newer release is on PyPI (#696).
+on:
+  workflow_dispatch:
+    inputs:
+      install-version:
+        description: 'Version to install, for example 0.1.0. Empty installs the latest release, as the README one-liner does.'
+        type: string
+        default: ''
+      update:
+        description: 'Also prove the update notice and `hage update` (needs a newer release on PyPI than the one installed).'
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  smoke:
+    name: Smoke on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    env:
+      INSTALL_VERSION: ${{ inputs.install-version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install with install.sh
+        run: |
+          if [ -z "$INSTALL_VERSION" ]; then
+            url=https://github.com/maxxhuang/hage/releases/latest/download/install.sh
+          elif ! [[ "$INSTALL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]; then
+            echo "::error::install-version must be a version such as 0.1.0, with no leading v: $INSTALL_VERSION"
+            exit 1
+          else
+            url="https://github.com/maxxhuang/hage/releases/download/v${INSTALL_VERSION}/install.sh"
+          fi
+          echo "SMOKE_EXPECT_VERSION=$INSTALL_VERSION" >> "$GITHUB_ENV"
+          curl -LsSf "$url" | sh 2>&1 | tee -a "$RUNNER_TEMP/hage-output.log"
+      - name: Put hage on PATH
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: hage --version
+        run: scripts/release-smoke.sh install-check
+      - name: hage doctor
+        run: scripts/release-smoke.sh doctor
+      - name: Fake coding agent
+        run: scripts/release-smoke.sh fake-agent
+      - name: Run the daemon and web under the supervisor
+        run: scripts/release-smoke.sh supervisor
+      - name: Drive a session
+        run: scripts/release-smoke.sh drive
+      - name: hage update --check
+        if: ${{ inputs.update }}
+        run: scripts/release-smoke.sh check-plan
+      - name: Update notice in doctor, the CLI and the web
+        if: ${{ inputs.update }}
+        run: scripts/release-smoke.sh notices
+      - name: hage update with a busy session
+        if: ${{ inputs.update }}
+        run: scripts/release-smoke.sh update
+      - name: Collect logs
+        if: ${{ !cancelled() }}
+        run: scripts/release-smoke.sh collect
+      - name: Upload logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/smoke/artifacts
+          if-no-files-found: warn
+      - name: hage uninstall
+        if: ${{ !cancelled() }}
+        run: scripts/release-smoke.sh uninstall
