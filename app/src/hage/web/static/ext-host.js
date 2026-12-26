@@ -564,6 +564,8 @@ const ExtHost = (() => {
         side: (def) => list("sides", "side", ["key", "mount"])(def),
         settings: Object.freeze({
           get: (key) => ownSetting(id, key),
+          // Level 141: saves one of its own settings through `settings.set`; the daemon checks the value.
+          set: (key, value) => { serving(); ownSetting(id, key); return saveSetting(id, key, value).then(() => ownSetting(id, key)); },
           core: (key) => coreSetting(key),
           tab: list("settingsTabs", "settings.tab", ["key", "title", "mount"]),
         }),

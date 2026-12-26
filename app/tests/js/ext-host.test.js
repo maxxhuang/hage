@@ -1816,6 +1816,29 @@ test("Settings has a tab for each loaded extension that declares settings, and a
   assert.equal(host.settingTabs()[0].rows[0].value, 5);
 });
 
+test("hage.settings.set saves its own setting through settings.set, and the new value reads back (level 141)", async () => {
+  let me = null;
+  const {host, did} = page({rows: [row("a", {settings: [DEPTH]})], modules: {"/ext/a/page.js": mod((hage) => { me = hage; })},
+    daemon: {"settings.set": (p) => ({extensions: {a: {depth: p.extensions.a.depth}}})}});
+  await host.boot();
+  const done = me.settings.set("depth", 6);
+  assert.ok(done instanceof Promise);
+  assert.equal(await done, 6);
+  assert.deepEqual(did.rpc.find(([m]) => m === "settings.set")[1], {extensions: {a: {depth: 6}}});
+  assert.equal(me.settings.get("depth"), 6);
+  assert.equal(did.redraws, 1);
+  assert.throws(() => me.settings.set("other", 1), /declares no setting other/);
+});
+
+test("hage.settings.set passes the daemon's refusal to the caller, and keeps the old value", async () => {
+  let me = null;
+  const {host} = page({rows: [row("a", {settings: [DEPTH]})], modules: {"/ext/a/page.js": mod((hage) => { me = hage; })},
+    daemon: {"settings.set": () => { throw new Error("depth is a whole number from 1 to 9"); }}});
+  await host.boot();
+  await assert.rejects(me.settings.set("depth", 99), /whole number from 1 to 9/);
+  assert.equal(me.settings.get("depth"), 3);
+});
+
 test("a hidden setting keeps its value and default, but Settings draws no row for it", async () => {
   let seen = null;
   const {host} = page({rows: [row("a", {settings: [DEPTH, {...MODE, hidden: true}]}), row("b", {settings: [{...MODE, hidden: true}]})],
