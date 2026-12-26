@@ -1930,6 +1930,11 @@ async def test_move_to_herdr_without_herdr_ends_nothing(paths, adapter, daemon):
     assert row["drives"] is True
 
 
+async def switch(b, extension: str, on: bool) -> None:
+    body = {"method": "extensions.setOn", "params": {"id": extension, "on": on}}
+    await b.post("/api/rpc", json=body, headers=TOKEN)
+
+
 async def test_the_list_asks_for_skills_unless_the_setting_is_off(paths, daemon, adapter):
     adapter.skill_list = [
         {
@@ -1951,8 +1956,12 @@ async def test_the_list_asks_for_skills_unless_the_setting_is_off(paths, daemon,
     async with browser(paths) as b:
         on = await row(b)
         await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+        # The built-in skill-beads declares `sessionData: ["skills"]`, so the uses stay listed.
+        beads_on = await row(b)
+        await switch(b, "skill-beads", False)
         off = await row(b)
     assert on["skills"] == adapter.skill_list
+    assert beads_on["skills"] == adapter.skill_list
     assert "skills" not in off
 
 
@@ -1991,9 +2000,9 @@ async def test_the_list_asks_for_skills_while_a_loaded_extension_declares_it_nee
 
         async with browser(paths) as b:
             await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+            await switch(b, "skill-beads", False)
             declared = await row(b)
-            off = {"method": "extensions.setOn", "params": {"id": "beads", "on": False}}
-            await b.post("/api/rpc", json=off, headers=TOKEN)
+            await switch(b, "beads", False)
             switched_off = await row(b)
     assert declared["skills"] == adapter.skill_list
     assert "skills" not in switched_off

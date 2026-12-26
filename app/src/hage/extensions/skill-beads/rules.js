@@ -24,6 +24,17 @@ export function parseRules(raw) {
   return {rules, errors};
 }
 
+// The saved list as the Settings tab edits it: every item, a bad pattern too. Not a list: empty.
+export function readList(raw) {
+  let list;
+  try { list = JSON.parse(String(raw ?? "").trim() || "null"); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  return list.map((item) => ({pattern: typeof item?.pattern === "string" ? item.pattern : "", icon: typeof item?.icon === "string" ? item.icon : ""}));
+}
+
+// An empty list is saved as the empty text, the setting's default.
+export const writeList = (list) => (list.length ? JSON.stringify(list.map(({pattern, icon}) => ({pattern, icon}))) : "");
+
 export const matchRule = (name, rules) => rules.find((r) => r.re.test(name)) || null;
 
 const skillKey = (use) => String(use.short || use.name || "").toLowerCase();
@@ -45,14 +56,19 @@ export function beadsFor(uses, rules) {
   for (const s of skills.values()) {
     const rule = matchRule(s.name, rules);
     if (!rule) continue;
-    if (!beads.has(rule)) beads.set(rule, {rule, icon: rule.icon, skills: [], uses: 0});
+    if (!beads.has(rule)) beads.set(rule, {rule, icon: rule.icon, skills: [], uses: 0, all: []});
     const bead = beads.get(rule);
     bead.skills.push(s);
     bead.uses += s.count;
   }
+  // Every use of a bead's skills, oldest first, for the pinned card.
+  for (const use of uses || []) {
+    const skill = skills.get(skillKey(use)), rule = skill && matchRule(skill.name, rules);
+    if (rule) beads.get(rule).all.push(use);
+  }
   return rules.filter((r) => beads.has(r)).map((r) => {
     const b = beads.get(r);
-    return {...b, skills: b.skills.sort((a, c) => a.first - c.first)};
+    return {...b, skills: b.skills.sort((a, c) => a.first - c.first), all: b.all.sort((a, c) => a.at - c.at)};
   });
 }
 

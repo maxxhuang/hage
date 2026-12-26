@@ -513,3 +513,19 @@ def test_a_row_names_its_session_data(paths: Paths):
     host = host_for(paths)
     host.load()
     assert [r["sessionData"] for r in host.rows()] == [["skills"]]
+
+
+def test_the_built_in_skill_beads_needs_skill_uses_and_keeps_its_rules_in_a_hidden_setting(
+    paths: Paths,
+):
+    from hage.extension_host import read_manifest
+
+    manifest = read_manifest(BUILTINS / "skill-beads", "built-in")
+    assert manifest.session_data == ("skills",)
+    (rules,) = manifest.settings
+    assert (rules["key"], rules["kind"], rules["default"], rules["hidden"]) == (
+        "rules",
+        "text",
+        "",
+        True,
+    )

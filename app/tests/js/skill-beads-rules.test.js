@@ -112,3 +112,19 @@ test("uses with one short name are one skill, matched by its full name", async (
   assert.deepEqual(beads.map((b) => [b.icon, b.uses, b.skills.length]), [["P", 2, 1]]);
   assert.deepEqual(beads[0].skills[0], {name: "pstack:tdd", count: 2, first: 10, last: 20, origins: ["model", "human"]});
 });
+
+test("every use of a bead's skills is listed oldest first, by the rule that took its skill", async () => {
+  const {beadsFor} = await load("rules.js");
+  const rules = await rulesOf([{pattern: "^pstack:", icon: "P"}, {pattern: "grill", icon: "G"}]);
+  const beads = beadsFor([use("pstack:why", 30), use("grilling", 5), use("pstack:tdd", 10), use("noise", 1), use("pstack:tdd", 50)], rules);
+  assert.deepEqual(beads.map((b) => b.all.map((u) => [u.short, u.at])), [[["tdd", 10], ["why", 30], ["tdd", 50]], [["grilling", 5]]]);
+});
+
+test("readList keeps every item the tab edits, a bad pattern too; writeList saves an empty list as the empty text", async () => {
+  const {readList, writeList} = await load("rules.js");
+  assert.deepEqual(readList('[{"pattern":"(","icon":"x"},{"pattern":"a"},5]'), [{pattern: "(", icon: "x"}, {pattern: "a", icon: ""}, {pattern: "", icon: ""}]);
+  for (const raw of ["", "{", "{}", "null", undefined]) assert.deepEqual(readList(raw), [], String(raw));
+  assert.equal(writeList([]), "");
+  assert.equal(writeList([{pattern: "a", icon: "A", extra: 1}]), '[{"pattern":"a","icon":"A"}]');
+  assert.deepEqual(readList(writeList([{pattern: "a", icon: "A"}])), [{pattern: "a", icon: "A"}]);
+});
