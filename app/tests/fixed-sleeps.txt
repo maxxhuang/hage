@@ -50,7 +50,6 @@
 3 test_exit_watch.py
 17 test_extension_daemon.py
 2 test_extension_web.py
-2 test_floating_panel_drag.py
 1 test_hand_over.py
 6 test_hook_shim.py
 3 test_inferred_rows.py

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from pathlib import Path
 
 import ask_lifecycle
@@ -385,3 +386,22 @@ def test_a_failed_agy_start_leaves_no_output_file(idle_rig, tmp_path: Path, monk
     with pytest.raises(OSError):
         test_ask_lifecycle.AgyRun(idle_rig, "hi")
     assert list(idle_rig.paths.home.iterdir()) == []
+
+
+async def test_an_acp_turn_that_ends_with_an_error_ends_the_ask_wait_at_once(
+    idle_rig, monkeypatch
+) -> None:
+    monkeypatch.setattr(ask_lifecycle, "ASK_LIMIT", 3.0)
+
+    async def rpc(method: str, params: dict | None = None) -> dict:
+        if method == "session.prompt":
+            raise RemoteError(-32000, "the agent crashed")
+        return {"updates": []}
+
+    monkeypatch.setattr(idle_rig, "rpc", rpc)
+    acp = test_ask_lifecycle.Acp(idle_rig, "claude", None, "s1")
+    started = time.monotonic()
+
+    with pytest.raises(pytest.fail.Exception, match="the agent crashed"):
+        await acp.ask("touch a1.txt")
+    assert time.monotonic() - started < 1.5

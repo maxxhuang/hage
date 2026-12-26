@@ -195,7 +195,8 @@ class CodexSession(SpawnedProcess):
                 {"threadId": self._id, "expectedTurnId": turn.id, "input": _input(text)},
             )
         except OperationUnavailable:
-            return "refused"
+            # codex names no active turn: it ended, and the next prompt starts one.
+            return "refused" if self._ending or self._dead else "idle"
         return "injected"
 
     async def cancel(self) -> list[str]:

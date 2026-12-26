@@ -625,8 +625,8 @@ class Acp:
         return await session_reply(self.rig, self.session_id, self.turns)
 
     async def ask(self, text: str, after: set[str] = frozenset()) -> dict[str, Any]:
-        self.prompt(text)
-        return await self.rig.the_ask(after=after, reply=self.reply)
+        turn = self.prompt(text)
+        return await self.rig.the_ask(after=after, reply=self.reply, turn=turn)
 
     async def answer(self, ask: dict[str, Any], kind: str) -> None:
         await self.rig.rpc(
@@ -1281,7 +1281,7 @@ async def test_S49_P_agy_created(rig, record):
             rig.rpc("session.prompt", {"sessionId": sid, "text": agy_prompt("touch p49.txt")})
         )
         try:
-            ask = await rig.the_ask(reply=lambda: session_reply(rig, sid, [turn]))
+            ask = await rig.the_ask(reply=lambda: session_reply(rig, sid, [turn]), turn=turn)
             agys = [cmd for cmd in descendants(os.getpid()).values() if "stream-json" in cmd]
             assert agys and all(agy_policy.SKIP_FLAG in cmd for cmd in agys), agys
             assert ask["sessionId"] == sid and ask["deadlineAt"] is None, ask
