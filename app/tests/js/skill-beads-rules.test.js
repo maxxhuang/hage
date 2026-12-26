@@ -101,3 +101,14 @@ test("every named glyph draws through the svg factory", async () => {
   for (const name of GLYPH_NAMES) assert.ok(drawGlyph(svg, name).length > 0, name);
   assert.deepEqual(drawGlyph(svg, "nope"), []);
 });
+
+test("uses with one short name are one skill, matched by its full name", async () => {
+  const {beadsFor} = await load("rules.js");
+  const rules = await rulesOf([{pattern: "^pstack:", icon: "P"}]);
+  const beads = beadsFor([
+    {name: "pstack:tdd", short: "tdd", origin: "model", at: 10},
+    {name: "pstack:tdd", short: "TDD", origin: "human", at: 20},
+  ], rules);
+  assert.deepEqual(beads.map((b) => [b.icon, b.uses, b.skills.length]), [["P", 2, 1]]);
+  assert.deepEqual(beads[0].skills[0], {name: "pstack:tdd", count: 2, first: 10, last: 20, origins: ["model", "human"]});
+});

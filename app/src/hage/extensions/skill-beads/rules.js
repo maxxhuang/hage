@@ -26,24 +26,33 @@ export function parseRules(raw) {
 
 export const matchRule = (name, rules) => rules.find((r) => r.re.test(name)) || null;
 
+const skillKey = (use) => String(use.short || use.name || "").toLowerCase();
+
+// Each distinct skill goes to the first rule that matches its full name.
 export function beadsFor(uses, rules) {
-  const beads = new Map();
+  const skills = new Map();
   for (const use of uses || []) {
-    const rule = matchRule(use.name, rules);
-    if (!rule) continue;
-    if (!beads.has(rule)) beads.set(rule, {rule, icon: rule.icon, skills: new Map(), uses: 0});
-    const bead = beads.get(rule);
-    bead.uses++;
-    const s = bead.skills.get(use.name) || {name: use.name, count: 0, first: use.at, last: use.at, origins: []};
+    const key = skillKey(use);
+    if (!key) continue;
+    const s = skills.get(key) || {name: use.name, count: 0, first: use.at, last: use.at, origins: []};
     s.count++;
     if (use.at < s.first) s.first = use.at;
     if (use.at > s.last) s.last = use.at;
     if (use.origin && !s.origins.includes(use.origin)) s.origins.push(use.origin);
-    bead.skills.set(use.name, s);
+    skills.set(key, s);
+  }
+  const beads = new Map();
+  for (const s of skills.values()) {
+    const rule = matchRule(s.name, rules);
+    if (!rule) continue;
+    if (!beads.has(rule)) beads.set(rule, {rule, icon: rule.icon, skills: [], uses: 0});
+    const bead = beads.get(rule);
+    bead.skills.push(s);
+    bead.uses += s.count;
   }
   return rules.filter((r) => beads.has(r)).map((r) => {
     const b = beads.get(r);
-    return {...b, skills: [...b.skills.values()].sort((a, c) => a.first - c.first)};
+    return {...b, skills: b.skills.sort((a, c) => a.first - c.first)};
   });
 }
 
