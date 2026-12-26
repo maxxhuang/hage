@@ -7,6 +7,7 @@ Stores and transcripts are synthetic, built in `tmp_path` by the helpers of
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from pathlib import Path
 
@@ -146,6 +147,16 @@ def test_a_meta_json_with_another_schema_version_warns_and_cwd_and_title_still_l
     assert found.reason == "schemaVersion found 2, tested 1"
     assert cursor_store.chat_cwd(str(chats), CHAT) == WORKSPACE
     assert cursor_store.chat_meta(str(chats), CHAT)["title"] == "Example chat"
+
+
+def test_a_meta_json_with_another_schema_version_is_read_without_a_log_line(roots, caplog):
+    chats, _ = roots
+    folder = one_turn_store(chats).parent
+    meta = json.loads((folder / "meta.json").read_text())
+    (folder / "meta.json").write_text(json.dumps({**meta, "schemaVersion": 2}))
+    with caplog.at_level(logging.WARNING):
+        assert cursor_store.chat_cwd(str(chats), CHAT) == WORKSPACE
+    assert "schemaVersion" not in caplog.text
 
 
 def test_a_store_at_another_user_version_is_still_read_in_full(roots, config):
