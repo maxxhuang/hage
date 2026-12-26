@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import tempfile
 from pathlib import Path
 
 import ask_lifecycle
@@ -209,7 +208,9 @@ async def test_agy_starts_under_the_home_only_when_its_sign_in_is_marked(
     real = os.environ["HOME"]
     work = tmp_path / "work"
     work.mkdir()
-    rig = ask_lifecycle.Rig(Paths.resolve(tmp_path / "hage-home", ledger=tmp_path / "ledger"), work)
+    rig = ask_lifecycle.Rig(
+        Paths.resolve(tmp_path / "hage-home", ledger=tmp_path / "ledger").ensure(), work
+    )
 
     async def run_agy() -> str:
         async with test_ask_lifecycle.agy_run(rig, "hi") as run:
@@ -255,7 +256,9 @@ def idle_rig(tmp_path: Path, monkeypatch) -> ask_lifecycle.Rig:
     """A rig with no daemon behind it: no ask ever reaches it."""
     work = tmp_path / "work"
     work.mkdir()
-    rig = ask_lifecycle.Rig(Paths.resolve(tmp_path / "hage-home", ledger=tmp_path / "ledger"), work)
+    rig = ask_lifecycle.Rig(
+        Paths.resolve(tmp_path / "hage-home", ledger=tmp_path / "ledger").ensure(), work
+    )
 
     async def no_asks() -> list[dict]:
         return []
@@ -377,9 +380,8 @@ async def test_a_refused_daemon_session_turn_skips_an_ask_that_never_arrives(
 
 
 def test_a_failed_agy_start_leaves_no_output_file(idle_rig, tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path))
 
     with pytest.raises(OSError):
         test_ask_lifecycle.AgyRun(idle_rig, "hi")
-    assert list(tmp_path.glob("hgat-agy-*")) == []
+    assert list(idle_rig.paths.home.iterdir()) == []

@@ -189,7 +189,8 @@ HGAT_DEBUG=1 uv run pytest -q -s -m ask_lifecycle -k S6_H   # print the agent's 
   `kept: home /tmp/hage-t…, workdir /tmp/hgat-…`. A passed, known or NOT RUN test removes both.
   To find the cause of a FAIL, look in this order:
   1. The kept home: `daemon.log` (the test daemon's log, DEBUG and up) and `hage.db` (the store
-     as the test left it; read it with `sqlite3`, not `hage`, which would start a daemon there).
+     as the test left it; read it with `sqlite3`, not `hage`, which would start a daemon there), and
+     `agy-*.out` (what `agy -p` printed).
   2. The agent's own test transcript, under its cwd (the kept work folder):
      `~/.claude/projects/-private-tmp-hgat-<name>-*` for claude, `~/.omp/agent/sessions` for omp.
   Remove the kept folders when you are done; the suite does not.
