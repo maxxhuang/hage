@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import glob
 import json
 import os
 import re
@@ -18,10 +19,12 @@ from hage.agent_api import (
     SEARCH,
     Effect,
     Entry,
+    Found,
     Item,
     call_text,
     compaction_update,
     effect_of,
+    format_marker,
     part,
     raw_output_of,
     said_update,
@@ -33,6 +36,8 @@ from hage.agent_api import (
 from . import summaries as agy_summaries
 
 AGY_LAYOUT = ("brain", "*", ".system_generated", "logs", "transcript.jsonl")
+# agy 1.6.0 and 1.6.1 (measured 2026-12-19): the first record of a transcript.
+TRANSCRIPT_KEYS = ("step_index", "type", "source", "status", "created_at")
 _AGY_REQUEST = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
 # The text of a cron schedule's last message (its maximum reached), not a fire.
 SCHEDULE_END = "completed after reaching its maximum"
@@ -271,3 +276,23 @@ def agy_records(entries: list[Entry]) -> Iterator[Item]:
                 yield "calls", "; ".join(calls)
         elif kind == "GENERIC" and content:
             yield "result", content
+
+
+def first_record_format(home: str) -> Found:
+    """The newest transcript's first record against TRANSCRIPT_KEYS. Doctor only: a miss
+    warns and the reader reads on."""
+    looked_for = "keys of the newest transcript's first record"
+    pattern = os.path.join(glob.escape(os.path.expanduser(home)), *AGY_LAYOUT)
+    try:
+        newest = max(glob.iglob(pattern), key=os.path.getmtime, default=None)
+        if newest is None:
+            return Found("ok", looked_for, "no file yet")
+        with open(newest, encoding="utf-8", errors="replace") as fh:
+            first = json.loads(fh.readline() or "null")
+    except (OSError, ValueError) as exc:
+        return Found("unknown", looked_for, "unreadable", reason=str(exc))
+    if not isinstance(first, dict):
+        return format_marker(looked_for, None, ", ".join(TRANSCRIPT_KEYS), False)
+    missing = [key for key in TRANSCRIPT_KEYS if key not in first]
+    found = "no " + ", ".join(missing) if missing else ", ".join(TRANSCRIPT_KEYS)
+    return format_marker(looked_for, found, ", ".join(TRANSCRIPT_KEYS), not missing)

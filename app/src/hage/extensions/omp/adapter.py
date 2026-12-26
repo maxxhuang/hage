@@ -40,6 +40,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_LOSS,
     HAGE_QUESTION_TOOL,
     LIVE_DELIVERY_LOSS,
     QUESTION_LOSS,
@@ -96,6 +97,7 @@ from hage.agent_api import (
 )
 from hage.agent_api import hook as hook_check
 
+from . import format_check as omp_format
 from . import hook as omp_hook
 from . import jobs as omp_jobs
 from . import models as omp_models
@@ -641,6 +643,18 @@ class OmpAdapter(AgentAdapter):
                 skill_file,
                 channel("omp-channel", "omp", omp_hook.state),
                 folder("omp-sessions", self.files.root, Fix("nothing to do if you do not use omp")),
+                Check(
+                    "omp-format-session",
+                    "file",
+                    Fix("nothing to do if you do not use omp"),
+                    lambda paths: omp_format.session_version(os.path.expanduser(SESSIONS_ROOT)),
+                ),
+                Check(
+                    "omp-daemon-record",
+                    "file",
+                    Fix("nothing to do if you do not use omp"),
+                    lambda paths: omp_format.daemon_state(os.path.expanduser(DAEMONS_ROOT)),
+                ),
             ),
             (
                 CREATE,
@@ -694,6 +708,15 @@ class OmpAdapter(AgentAdapter):
                     "omp",
                     LIVE_DELIVERY_LOSS.format(agent="omp"),
                     (needs("omp-extension"), needs("omp-channel")),
+                ),
+                Feature(
+                    "omp-format",
+                    "Read omp sessions in a tested format",
+                    "optional",
+                    "omp",
+                    FORMAT_LOSS,
+                    (needs("omp-format-session"), needs("omp-daemon-record")),
+                    show_found=True,
                 ),
             ),
         )
