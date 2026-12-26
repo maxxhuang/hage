@@ -21,7 +21,7 @@ import signal
 import subprocess
 import tempfile
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -56,6 +56,15 @@ SIGN_IN_HINT = "Run `just ask-lifecycle-home` for the sign-in steps."
 def sign_in_refused(screen: str) -> str | None:
     found = SIGN_IN_REFUSED.search(screen)
     return found.group(0).strip() if found else None
+
+
+def skip_on_refusal(reply: str) -> None:
+    found = QUOTA.search(reply)
+    if found:
+        pytest.skip(f"the agent's model refused: {found.group(0).strip()}")
+    refused = sign_in_refused(reply)
+    if refused:
+        pytest.skip(f"the agent's sign-in is absent or expired: {refused}. {SIGN_IN_HINT}")
 
 
 # (agent, surface) → the driver that runs it. An adapter that declares a surface with no
@@ -201,19 +210,14 @@ class Tmux:
             if found:
                 return found
             await asyncio.sleep(0.2)
-        self.skip_on_quota()
+        skip_on_refusal(self.screen())
         pytest.fail(
             f"{what or pattern!r} not on screen within {limit:g} s:\n{self.screen()}", pytrace=False
         )
 
-    def skip_on_quota(self) -> None:
-        screen = self.screen()
-        found = QUOTA.search(screen)
-        if found:
-            pytest.skip(f"the agent's model refused: {found.group(0).strip()}")
-        refused = sign_in_refused(screen)
-        if refused:
-            pytest.skip(f"the agent's sign-in is absent or expired: {refused}. {SIGN_IN_HINT}")
+    async def reply(self) -> str:
+        """The pane's text, for `Rig.the_ask`."""
+        return self.screen()
 
     def stop(self) -> None:
         self.track()
@@ -247,19 +251,24 @@ class Rig:
         return (await self.rpc("ask.pending"))["asks"]
 
     async def the_ask(
-        self, limit: float = ASK_LIMIT, after: set[str] = frozenset(), tmux: Tmux | None = None
+        self,
+        limit: float | None = None,
+        after: set[str] = frozenset(),
+        reply: Callable[[], Awaitable[str]] | None = None,
     ) -> dict[str, Any]:
+        limit = ASK_LIMIT if limit is None else limit
         deadline = time.monotonic() + limit
         while time.monotonic() < deadline:
             fresh = [a for a in await self.pending() if a["askId"] not in after]
             if fresh:
                 return await self.rpc("ask.show", {"askId": fresh[0]["askId"]})
             await asyncio.sleep(0.2)
-        screen = ""
-        if tmux:
-            tmux.skip_on_quota()
-            screen = f"\nscreen:\n{tmux.screen()}"
-        pytest.fail(f"no ask reached the test daemon within {limit:g} s{screen}", pytrace=False)
+        shown = ""
+        if reply:
+            text = await reply()
+            skip_on_refusal(text)
+            shown = f"\nreply:\n{text}"
+        pytest.fail(f"no ask reached the test daemon within {limit:g} s{shown}", pytrace=False)
 
     async def show(self, ask_id: str) -> dict[str, Any]:
         return await self.rpc("ask.show", {"askId": ask_id})

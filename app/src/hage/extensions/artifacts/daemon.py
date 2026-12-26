@@ -369,6 +369,8 @@ def _plain_path(word: str, cwd: str, seen: dict[str, Any]) -> str | None:
 
 
 _VERSION = re.compile(r"v\d+$")
+# Loads the system types now, not at the first guess_type, and knows .sql where no system file does.
+mimetypes.add_type("application/sql", ".sql")
 
 
 def _not_a_file(word: str, cwd: str, seen: dict[str, Any]) -> bool:

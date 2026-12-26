@@ -578,26 +578,35 @@ async def test_the_model_is_none_when_summaries_are_off(paths, adapter):
 async def test_a_failing_or_slow_handler_is_counted_and_the_next_still_runs(
     paths, adapter, monkeypatch
 ):
-    monkeypatch.setattr(extension_host, "EVENT_TIMEOUT", 0.2)
+    monkeypatch.setattr(extension_host, "EVENT_TIMEOUT", 2.0)
+    release = paths.home / "release-slow-handler"
     write_ext(
         paths.home / "extensions",
         "flaky",
         daemon=(
-            "import time\n"
+            "import os, time\n"
             "def register(hage):\n"
+            "    def slow(p):\n"
+            "        for _ in range(1000):\n"
+            f"            if os.path.exists({str(release)!r}):\n"
+            "                return\n"
+            "            time.sleep(0.01)\n"
             "    hage.on('sweep.done', lambda p: 1 / 0, order=1)\n"
-            "    hage.on('sweep.done', lambda p: time.sleep(1), order=2)\n"
+            "    hage.on('sweep.done', slow, order=2)\n"
             "    hage.on('sweep.done', lambda p: hage.state.put('ran', True), order=3)\n"
         ),
     )
     async with running_daemon(paths, adapter) as daemon:
-        await daemon.sweep()
-        await daemon.extensions.drain()
+        try:
+            await daemon.sweep()
+            await daemon.extensions.drain()
+        finally:
+            release.touch()
         row = (await call(paths, "extensions.list"))["extensions"][0]
         assert daemon.extensions.state_store().get("flaky", "ran", False) is True
     counts = row["handlerFailures"]
     assert (counts["failures"], counts["timeouts"]) == (1, 1)
-    assert counts["last"] == "sweep.done handler did not end in 0.2 s"
+    assert counts["last"] == "sweep.done handler did not end in 2 s"
 
 
 async def test_turns_read_from_a_transcript_are_events_but_old_turns_are_not(paths, tmp_path):

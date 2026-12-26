@@ -24,7 +24,6 @@ from typing import Any
 
 import pytest
 from ask_lifecycle import (
-    QUOTA,
     Rig,
     T,
     Tmux,
@@ -36,6 +35,7 @@ from ask_lifecycle import (
     new_workdir,
     process_table,
     processes_running,
+    skip_on_refusal,
     write_json,
 )
 
@@ -190,7 +190,7 @@ def bash_prompt(command: str) -> str:
 
 
 async def h_ask(rig: Rig, tmux: Tmux, record: dict) -> dict[str, Any]:
-    ask = await rig.the_ask(tmux=tmux)
+    ask = await rig.the_ask(reply=tmux.reply)
     await tmux.wait_for(DIALOG, what="claude's own dialog")
     # The dialog is drawn before it takes keys.
     await asyncio.sleep(0.5)
@@ -354,7 +354,7 @@ async def test_S9_H_claude(rig, monkeypatch, record):
         " with the options Red and Blue. Then reply with my answer only."
     )
     async with claude_h(rig, monkeypatch, prompt) as (_, tmux):
-        ask = await rig.the_ask(tmux=tmux)
+        ask = await rig.the_ask(reply=tmux.reply)
         await tmux.wait_for(r"Red", what="claude's question")
         tmux.keys("Enter")
         closed, delay = await rig.until_closed(ask["askId"])
@@ -368,7 +368,7 @@ async def test_S10_H_claude(rig, monkeypatch, record):
         " Do not do anything else."
     )
     async with claude_h(rig, monkeypatch, prompt, mode="plan") as (_, tmux):
-        ask = await rig.the_ask(tmux=tmux)
+        ask = await rig.the_ask(reply=tmux.reply)
         await tmux.wait_for(r"❯ 1\. Yes", what="claude's plan dialog")
         await asyncio.sleep(1)
         tmux.keys("Enter")
@@ -385,7 +385,7 @@ PLAN_PROMPT = (
 
 
 async def plan_ask(rig: Rig, tmux: Tmux) -> dict[str, Any]:
-    ask = await rig.the_ask(tmux=tmux)
+    ask = await rig.the_ask(reply=tmux.reply)
     await tmux.wait_for(r"❯ 1\. Yes", what="claude's plan dialog")
     assert [o["label"] for o in ask["options"]] == [
         "Yes, auto-accept edits",
@@ -417,7 +417,7 @@ async def test_S42_H_claude_manually_approve(rig, monkeypatch, record):
         closed, delay = await rig.until_closed(ask["askId"])
         expect(record, closed, delay, "answered")
         # `default` asks again for the `touch`.
-        touch = await rig.the_ask(tmux=tmux, after={ask["askId"]})
+        touch = await rig.the_ask(reply=tmux.reply, after={ask["askId"]})
         assert touch["toolCall"]["name"] == "Bash", touch["toolCall"]
         await rig.rpc(
             "ask.answer", {"askId": touch["askId"], "kind": "reject_once", "answeredBy": "harness"}
@@ -465,7 +465,7 @@ async def test_S13_H_claude(rig, monkeypatch, record):
         " Bash tool to run exactly: touch s13.txt. Do nothing else yourself."
     )
     async with claude_h(rig, monkeypatch, prompt) as (_, tmux):
-        ask = await rig.the_ask(tmux=tmux)
+        ask = await rig.the_ask(reply=tmux.reply)
         record["notes"].append(f"ask on {ask['sessionId']}")
         sub = (await rig.show(ask["askId"]))["toolCall"].get("subagent") or {}
         record["notes"].append(f"subagent {sub}")
@@ -542,7 +542,7 @@ async def test_S18_H_claude(rig, monkeypatch, record):
 
 async def test_S20_H_claude(rig, monkeypatch, record):
     async with claude_h(rig, monkeypatch, bash_prompt("touch s20.txt")) as (_, tmux):
-        ask = await rig.the_ask(tmux=tmux)
+        ask = await rig.the_ask(reply=tmux.reply)
         assert await rig.attention(ask["sessionId"]) == "blocked-on-you"
         await tmux.wait_for(DIALOG, what="claude's own dialog")
         tmux.keys("Enter")
@@ -585,6 +585,24 @@ ACP_AGENTS = {
 }
 
 
+async def session_reply(rig: Rig, session_id: str, turns: list[asyncio.Task]) -> str:
+    """The agent's text so far, and the message of each turn that failed."""
+    texts: list[str] = []
+    with contextlib.suppress(RemoteError):
+        read = await rig.rpc("session.read", {"sessionId": session_id, "peek": True})
+        texts += [
+            u.get("content", {}).get("text", "")
+            for u in read["updates"]
+            if u.get("sessionUpdate") == "agent_message_chunk"
+        ]
+    texts += [
+        str(turn.exception())
+        for turn in turns
+        if turn.done() and not turn.cancelled() and turn.exception()
+    ]
+    return "\n".join(texts)
+
+
 class Acp:
     def __init__(self, rig: Rig, name: str, d: Any, session_id: str) -> None:
         self.rig, self.name, self.daemon, self.session_id = rig, name, d, session_id
@@ -603,9 +621,12 @@ class Acp:
         self.turns.append(turn)
         return turn
 
+    async def reply(self) -> str:
+        return await session_reply(self.rig, self.session_id, self.turns)
+
     async def ask(self, text: str, after: set[str] = frozenset()) -> dict[str, Any]:
         self.prompt(text)
-        return await self.rig.the_ask(after=after)
+        return await self.rig.the_ask(after=after, reply=self.reply)
 
     async def answer(self, ask: dict[str, Any], kind: str) -> None:
         await self.rig.rpc(
@@ -897,7 +918,7 @@ def omp_bash(command: str) -> str:
 
 
 async def o_ask(rig: Rig, tmux: Tmux, record: dict) -> dict[str, Any]:
-    ask = await rig.the_ask(tmux=tmux)
+    ask = await rig.the_ask(reply=tmux.reply)
     await tmux.wait_for(r"❯ Approve", what="omp's own dialog")
     await asyncio.sleep(0.5)
     assert not ask["options"], f"an observed ask offers no answer: {ask['options']}"
@@ -959,7 +980,7 @@ async def test_S26_O_omp_question(rig, record):
         " Red and Blue. Then reply with my answer only."
     )
     async with omp_tui(rig, prompt) as (_, tmux):
-        ask = await rig.the_ask(tmux=tmux)
+        ask = await rig.the_ask(reply=tmux.reply)
         await tmux.wait_for(r"Blue", what="omp's question")
         await asyncio.sleep(0.5)
         debug(tmux, "omp question")
@@ -1002,7 +1023,7 @@ async def no_ask_while(rig: Rig, tmux: Tmux, done: Any, what: str) -> None:
         if done():
             return
         await asyncio.sleep(0.2)
-    tmux.skip_on_quota()
+    skip_on_refusal(tmux.screen())
     pytest.fail(f"{what} did not happen within {DONE_LIMIT:g} s", pytrace=False)
 
 
@@ -1094,19 +1115,30 @@ async def agy_p(
 
 class AgyRun:
     def __init__(self, rig: Rig, prompt: str) -> None:
-        self.proc = subprocess.Popen(
-            ["agy", *rig.agy_flags, "-p", prompt],
-            cwd=rig.workdir,
-            env={**os.environ, "HAGE_HOME": str(rig.paths.home)},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
+        fd, name = tempfile.mkstemp(prefix="agy-", suffix=".out", dir=rig.paths.home)
+        self.out = Path(name)
+        try:
+            self.proc = subprocess.Popen(
+                ["agy", *rig.agy_flags, "-p", prompt],
+                cwd=rig.workdir,
+                env={**os.environ, "HAGE_HOME": str(rig.paths.home)},
+                stdout=fd,
+                stderr=subprocess.STDOUT,
+            )
+        except BaseException:
+            self.out.unlink(missing_ok=True)
+            raise
+        finally:
+            os.close(fd)
         self.tree: dict[int, str] = {}
 
     def track(self) -> None:
         self.tree.update(descendants(self.proc.pid))
         self.tree[self.proc.pid] = process_table().get(self.proc.pid, (0, ""))[1]
+
+    async def reply(self) -> str:
+        """What agy has printed so far."""
+        return self.out.read_text(errors="replace")
 
     async def done(self, limit: float = DONE_LIMIT) -> str:
         deadline = time.monotonic() + limit
@@ -1114,10 +1146,8 @@ class AgyRun:
             await asyncio.sleep(0.2)
         if self.proc.poll() is None:
             pytest.fail(f"agy -p did not end within {limit:g} s", pytrace=False)
-        out = self.proc.stdout.read()
-        found = QUOTA.search(out)
-        if found:
-            pytest.skip(f"the agent's model refused: {found.group(0).strip()}")
+        out = await self.reply()
+        skip_on_refusal(out)
         return out
 
     def stop(self) -> None:
@@ -1144,7 +1174,7 @@ def agy_prompt(command: str) -> str:
 
 async def test_S28_P_agy_allow(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p1.txt")) as run:
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         await rig.rpc(
             "ask.answer", {"askId": ask["askId"], "kind": "allow_once", "answeredBy": "harness"}
         )
@@ -1155,7 +1185,7 @@ async def test_S28_P_agy_allow(rig, record):
 
 async def test_S28_P_agy_deny(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p2.txt")) as run:
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         await rig.rpc(
             "ask.answer", {"askId": ask["askId"], "kind": "reject_once", "answeredBy": "harness"}
         )
@@ -1167,7 +1197,7 @@ async def test_S28_P_agy_deny(rig, record):
 
 async def test_S30_P_agy(rig, record):
     async with agy_p(rig, ["run_command"]), agy_run(rig, agy_prompt("touch p30.txt")) as run:
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         run.track()
         start = time.monotonic()
         run.proc.kill()
@@ -1183,7 +1213,7 @@ async def test_S31_P_agy(rig, record):
         agy_p(rig, ["run_command"], hook_timeout=8),
         agy_run(rig, agy_prompt("touch p31.txt")) as run,
     ):
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         start = time.monotonic()
         closed, _ = await rig.until_closed(ask["askId"], 8 + T)
         # agy blocks the call when its hook times out (measured, 1.3.2).
@@ -1207,7 +1237,7 @@ async def test_S43_P_agy(rig, record):
         agy_p(rig, ["run_command"], deadline=10),
         agy_run(rig, agy_prompt("touch p43.txt")) as run,
     ):
-        ask = await rig.the_ask()
+        ask = await rig.the_ask(reply=run.reply)
         start = time.monotonic()
         closed, _ = await rig.until_closed(ask["askId"], 10 + T)
         expect(record, closed, time.monotonic() - start - 10, "cancelled", ended_by="policy")
@@ -1251,7 +1281,7 @@ async def test_S49_P_agy_created(rig, record):
             rig.rpc("session.prompt", {"sessionId": sid, "text": agy_prompt("touch p49.txt")})
         )
         try:
-            ask = await rig.the_ask()
+            ask = await rig.the_ask(reply=lambda: session_reply(rig, sid, [turn]))
             agys = [cmd for cmd in descendants(os.getpid()).values() if "stream-json" in cmd]
             assert agys and all(agy_policy.SKIP_FLAG in cmd for cmd in agys), agys
             assert ask["sessionId"] == sid and ask["deadlineAt"] is None, ask
@@ -1295,7 +1325,7 @@ async def agy_dialog(rig: Rig, record: dict, name: str):
                 await tmux.wait_for(AGY_DIALOG, what="agy's dialog")
             debug(tmux, f"{name} dialog")
             start = time.monotonic()
-            ask = await rig.the_ask(limit=T, tmux=tmux)
+            ask = await rig.the_ask(limit=T, reply=tmux.reply)
             record["notes"].append(f"shown {time.monotonic() - start:.2f} s after the dialog")
             assert ask["handedBackAt"] and ask["options"] == [], ask
             assert await rig.attention(ask["sessionId"]) == "blocked-on-you"
