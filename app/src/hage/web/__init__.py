@@ -455,16 +455,27 @@ def create_app(
             await client.close()
 
     # Whether a loaded extension declares it needs this `session.list` data (`sessionData` in its
-    # manifest). An unreachable daemon says "no": the read that follows reports it.
+    # manifest). The poll asks every ~2 s, so the answer is kept until the extension set changes
+    # through this server (a toggle or a reload) or, for a change made elsewhere, 30 seconds pass.
+    # An unreachable daemon says "no", unkept: the read that follows reports it.
+    needed_data: dict[str, Any] = {"at": 0.0, "data": frozenset()}
+
     async def extensions_need(data: str) -> bool:
-        try:
-            listed = await call_daemon("extensions.list", None)
-        except Refused:
-            return False
-        return any(
-            e["status"] == "loaded" and data in e.get("sessionData", ())
-            for e in listed["extensions"]
-        )
+        if time.monotonic() - needed_data["at"] >= 30:
+            try:
+                listed = await call_daemon("extensions.list", None)
+            except Refused:
+                return False
+            needed_data.update(
+                at=time.monotonic(),
+                data=frozenset(
+                    d
+                    for e in listed["extensions"]
+                    if e["status"] == "loaded"
+                    for d in e.get("sessionData", ())
+                ),
+            )
+        return data in needed_data["data"]
 
     # An extension's files (its page half, icons, assets), only while the daemon lists it as
     # loaded or still runs an agent it registered (an adapter extension switched off stays
@@ -628,6 +639,9 @@ def create_app(
             result = await call_daemon(method, params)
         except Refused as r:
             return r.response
+        finally:
+            if method in ("extensions.setOn", "extensions.reload"):
+                needed_data["at"] = 0.0
         if method in ("session.new", "session.moveToHerdr") and result.get("runsIn") == "pane":
             return await into_pane(result)
         if method == "session.list":

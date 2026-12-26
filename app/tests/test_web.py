@@ -1992,7 +1992,8 @@ async def test_the_list_asks_for_skills_while_a_loaded_extension_declares_it_nee
         async with browser(paths) as b:
             await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
             declared = await row(b)
-            await call(paths, "extensions.setOn", {"id": "beads", "on": False})
+            off = {"method": "extensions.setOn", "params": {"id": "beads", "on": False}}
+            await b.post("/api/rpc", json=off, headers=TOKEN)
             switched_off = await row(b)
     assert declared["skills"] == adapter.skill_list
     assert "skills" not in switched_off
