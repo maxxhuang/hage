@@ -714,10 +714,10 @@ async def test_a_store_path_found_once_is_not_looked_for_again_by_a_poll(paths, 
     async with running_daemon(paths, adapter) as d:
         sid = (await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"}))["sessionId"]
         row = d.store.get(sid)
-        assert d._read_path_fresh(row) == str(store)
+        assert await asyncio.to_thread(d._read_path_fresh, row) == str(store)
         looked.clear()
-        d._read_path_fresh(row)
-        d._read_path_fresh(row)
+        await asyncio.to_thread(d._read_path_fresh, row)
+        await asyncio.to_thread(d._read_path_fresh, row)
     assert looked == []
 
 

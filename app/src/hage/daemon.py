@@ -1456,6 +1456,14 @@ class _FeedCore:
         return self._d.live_sessions()
 
 
+def _on_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
 def _transcript_of(adapter: Any, row: Any) -> str | None:
     """The row's transcript, else the one its agent names for the agent session (read only)."""
     if row.transcript_path:
@@ -1576,6 +1584,8 @@ class Daemon:
         self._replay_modes: OrderedDict[tuple[str, int, bool], tuple[int, bool]] = OrderedDict()
         # Each agent session's file hage reads (`_read_path`), with when it was looked up.
         self._read_paths: dict[tuple[str, str | None], tuple[str | None, float]] = {}
+        self._looking: set[tuple[str, str | None]] = set()
+        self._look_tasks: set[asyncio.Task[None]] = set()
         # A store-backed session's position, as `_fresh_size` read it off the loop (#869).
         self._sizes: dict[str, int | None] = {}
         self._size_locks: dict[str, asyncio.Lock] = {}
@@ -2120,7 +2130,7 @@ class Daemon:
         """
         async with self._sweeping:
             now = time.time()
-            await self._forget_gone_read_paths(list(self._read_paths))
+            await self._warm_read_paths(self.store.list())
             await self._settle_panes(now)
             cutoff = None if since == 0 else now - (since if since is not None else DEFAULT_SINCE)
             scanned = await asyncio.get_running_loop().run_in_executor(None, self._scan, cutoff)
@@ -2342,6 +2352,7 @@ class Daemon:
             return None
         row = self.store.find_binding(agent_type, agent_session_id)
         if row is not None and row.origin == "foreign":
+            self._drop_read_path(row.session_id)
             self.store.remove(row.session_id)
             self.live_pids.pop(row.session_id, None)
             log.info(
@@ -5387,6 +5398,7 @@ class Daemon:
             if fork is not None or placer == EXTENSION:
                 # A refused fork, or an extension's create, started nothing: no row stays
                 # behind for it, so a retry gets the same name.
+                self._drop_read_path(session_id)
                 self.store.remove(session_id)
                 self._drop_handoff(session_id)
             else:
@@ -5449,6 +5461,7 @@ class Daemon:
                 source=source if name else "spawn",
             )
         except SessionNameRefused:
+            self._drop_read_path(session_id)
             self.store.remove(session_id)
             self._drop_handoff(session_id)
             raise
@@ -5632,6 +5645,7 @@ class Daemon:
                 raise OperationUnavailable(
                     f"{row.agent_type} session {agent_session_id} is already {other.session_id}"
                 )
+            self._drop_read_path(other.session_id)
             self.store.remove(other.session_id, into=row.session_id)
             self.live_pids.pop(other.session_id, None)
             log.info("removed %s: it is session %s", other.session_id, row.session_id)
@@ -5733,6 +5747,7 @@ class Daemon:
                     self._drop_handoff(row.session_id)
                     log.warning("%s: its pane did not start (%s)", row.session_id, params["error"])
                     if not params.get("afterReply"):
+                        self._drop_read_path(row.session_id)
                         self.store.remove(row.session_id)
                         return {"sessionId": row.session_id, "removed": True}
                 self.store.mark_exited(
@@ -5778,7 +5793,7 @@ class Daemon:
         if start == "blank":
             return "blank", None
         readable, why_none = await self._handoff_agents()
-        if self._read_path(parent) and parent.agent_type in readable:
+        if await asyncio.to_thread(self._read_path, parent) and parent.agent_type in readable:
             return "seed", None
         if start == "seed" and why_none:
             raise OperationUnavailable(why_none)
@@ -5887,7 +5902,8 @@ class Daemon:
         if self._pid_of(row.session_id) is None:
             return False
         adapter = self.adapters[row.agent_type]
-        turns = await self.turns.turns(row.session_id, adapter, self._read_path(row), live=True)
+        path = await asyncio.to_thread(self._read_path, row)
+        turns = await self.turns.turns(row.session_id, adapter, path, live=True)
         return bool(turns) and turns[-1]["end_offset"] is None
 
     async def _rpc_session_prompt(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
@@ -6655,7 +6671,9 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         reader = self._adapter_of(row.agent_type).subagents
         found = (
-            await asyncio.to_thread(reader, self._read_path(row), row.agent_session_id)
+            await asyncio.to_thread(
+                reader, await asyncio.to_thread(self._read_path, row), row.agent_session_id
+            )
             if reader
             else []
         )
@@ -6674,7 +6692,9 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         reader = self._adapter_of(row.agent_type).background_jobs
         found = (
-            await asyncio.to_thread(reader, self._read_path(row), row.agent_session_id)
+            await asyncio.to_thread(
+                reader, await asyncio.to_thread(self._read_path, row), row.agent_session_id
+            )
             if reader
             else []
         )
@@ -6691,7 +6711,9 @@ class Daemon:
         row = self.store.resolve(params["sessionId"])
         reader = self._adapter_of(row.agent_type).skills
         found = (
-            await asyncio.to_thread(reader, self._read_path(row), row.agent_session_id)
+            await asyncio.to_thread(
+                reader, await asyncio.to_thread(self._read_path, row), row.agent_session_id
+            )
             if reader
             else []
         )
@@ -7691,6 +7713,7 @@ class Daemon:
         self.history.forget(row.session_id)
         self.journal.forget(row.session_id)
         self._drop_handoff(row.session_id)
+        self._drop_read_path(row.session_id)
         return {
             "sessionId": self.store.forget(row.session_id, time.time(), label=label),
             "entombed": True,
@@ -7926,13 +7949,17 @@ class Daemon:
         """The file hage reads a session from (#860): its transcript, else its agent's store.
         A store is never recorded as the row's transcript: replay and the journal count bytes.
         Found once per session: the agent's glob runs on a miss only, and a miss is looked for
-        again after a while. `look=False` reads only what is found already (#780 concern 30)."""
+        again after a while. `look=False` reads only what is found already (#780 concern 30).
+        On the loop a miss returns None and is looked for in a task off the loop (#1170)."""
         if row.transcript_path:
             return row.transcript_path
         held, path = self._held_read_path(row)
         if held:
             return path
         if not look:
+            return None
+        if _on_loop():
+            self._look_later(row)
             return None
         at = time.monotonic()
         return self._remember_read_path(row, self._look_for(row), at)
@@ -7961,6 +7988,33 @@ class Daemon:
             self._read_paths.clear()
         self._read_paths[(row.agent_type, row.agent_session_id)] = (path, at)
         return path
+
+    def _drop_read_path(self, session_id: str) -> None:
+        """Forgets the read path of a session row that is about to go (#1184)."""
+        with contextlib.suppress(UnknownSession):
+            row = self.store.get(session_id)
+            self._read_paths.pop((row.agent_type, row.agent_session_id), None)
+
+    def _look_later(self, row: Any) -> None:
+        """Looks for the row's file in a task off the loop, once at a time per session (#1170)."""
+        key = (row.agent_type, row.agent_session_id)
+        if key in self._looking:
+            return
+        self._looking.add(key)
+        task = asyncio.get_running_loop().create_task(self._look_off_loop(row))
+        self._look_tasks.add(task)
+        task.add_done_callback(self._look_tasks.discard)
+
+    async def _look_off_loop(self, row: Any) -> None:
+        key = (row.agent_type, row.agent_session_id)
+        try:
+            await self._warm_read_paths([row])
+            if self.store.find_binding(*key) is None:
+                self._read_paths.pop(key, None)
+        except Exception:  # noqa: BLE001 - the next read on the loop looks again
+            log.exception("the file of %s was not looked for", row.session_id)
+        finally:
+            self._looking.discard(key)
 
     async def _forget_gone_read_paths(self, keys: list[tuple[str, str | None]]) -> None:
         """Drops the held found paths of `keys` whose file is gone, so the next read looks again.
@@ -8440,7 +8494,8 @@ class Daemon:
         """Asked for by a view that draws subagents (`subagents: true`, #225). `turnStartedAt`
         lets it keep ended ones until the session's next turn. `listed` is every row the
         view could draw; a row outside its window keeps its ended list."""
-        lists = await asyncio.to_thread(self.subagent_lists.read, self._asked_subagents(rows))
+        asked = await asyncio.to_thread(self._asked_subagents, rows)
+        lists = await asyncio.to_thread(self.subagent_lists.read, asked)
         if listed is not None:
             self.subagent_lists.forget({r.session_id for r in listed})
         return {"lists": lists, "turns": self._turn_starts()}
@@ -8691,7 +8746,7 @@ class Daemon:
     async def _stored_turns(self, session_id: str) -> list[dict[str, Any]]:
         """The turns of a session's transcript, scanned on this read (`storedTurns`, #736)."""
         row = self.store.resolve(session_id)
-        path = self._read_path(row)
+        path = await asyncio.to_thread(self._read_path, row)
         if not path or row.agent_type not in self.adapters:
             return []
         live = row.session_id in self.live or self._pid_of(row.session_id) is not None
@@ -8813,7 +8868,7 @@ class Daemon:
         the journal entries to replay after it. From the latest compaction, nothing older: the
         compaction itself comes first, so the view shows its summary (#267)."""
         adapter = self.adapters.get(row.agent_type)
-        path = self._read_path(row) if adapter is not None else None
+        path = await asyncio.to_thread(self._read_path, row) if adapter is not None else None
         if (not size and not from_compaction) or adapter is None or not path:
             return [], entries, False
         size = size or 0
