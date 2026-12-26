@@ -277,7 +277,7 @@ def test_an_extension_from_an_older_hage_loses_only_live_delivery(
     live = feature(diagnosis, f"{agent}-live-delivery")
     assert live.state == "unavailable"
     old = unmet(live, f"{agent}-channel")
-    assert (old.state, old.reason) == ("too old", "hage extension out of date; reinstall")
+    assert (old.state, old.reason) == ("too old", "hage's extension is out of date; reinstall")
     assert old.check.fix.commands == (f"hage hook install --agent {agent}",)
     hook.install(home, home / "d.sock")
     assert preflight.diagnose(Paths(home)).found[f"{agent}-channel"].state == "ok"

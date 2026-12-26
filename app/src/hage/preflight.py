@@ -27,6 +27,7 @@ from typing import Any
 from . import dependencies, discovery, install, launch_agent, toad, update_check, version_check
 from . import store as store_module
 from .adapters.base import ProcessHandle, ProcessSignature, TestedWith
+from .adapters.hook_files import file_kind
 from .agent_skill import AgentSkill
 from .paths import Paths, SocketPathTooLong, is_default_home
 from .upgrade import UV_MINIMUM
@@ -434,7 +435,7 @@ def _hook(state: dict[str, Any]) -> Found:
             "broken",
             looked_for,
             f"installed in {state['settings']}",
-            reason=f"the {state.get('kind', 'shim')} {state['shim']} is missing",
+            reason=f"the {file_kind(state)} {state['shim']} is missing",
         )
     if state.get("problem"):
         return Found(
@@ -445,7 +446,7 @@ def _hook(state: dict[str, Any]) -> Found:
             "too old",
             looked_for,
             f"installed in {state['settings']}",
-            reason=f"hage's {state.get('kind', 'shim')} is out of date; reinstall",
+            reason=f"hage's {file_kind(state)} is out of date; reinstall",
         )
     if state.get("partial"):
         return Found(
@@ -478,7 +479,10 @@ def _channel(agent: str, state: dict[str, Any], paths: Paths) -> Found:
         return Found("missing", looked_for, reason="hage's extension is not installed")
     if state.get("stale"):
         return Found(
-            "too old", looked_for, state["shim"], reason="hage extension out of date; reinstall"
+            "too old",
+            looked_for,
+            state["shim"],
+            reason=f"hage's {file_kind(state)} is out of date; reinstall",
         )
     return Found("ok", looked_for, state["shim"])
 

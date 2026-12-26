@@ -822,7 +822,7 @@ async def test_the_turn_sweep_scans_a_created_chat_from_its_store(tmp_path, root
             created_at=time.time(),
         )
         d.store.bind_agent_session("s_c", CHAT)
-        targets = d._turn_targets({"s_c"})
+        targets = await d._turn_targets({"s_c"})
     assert targets["s_c"][1] == str(store)
 
 

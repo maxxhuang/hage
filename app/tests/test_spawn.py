@@ -8,6 +8,7 @@ from contextvars import ContextVar
 
 import pytest
 from conftest import FakeAdapter, call
+from waits import until
 
 from hage.adapters.base import Discovered
 from hage.agent_api import pi_family_records
@@ -283,6 +284,28 @@ async def test_a_parent_mid_turn_is_forked_as_busy(
     adapter.refuses_busy = False
     await call(paths, "session.new", {"parent": parent["sessionId"]})
     assert adapter.forks[-1].busy is True
+    turn.set_result("end_turn")
+    await prompt
+
+
+async def test_a_refused_fork_leaves_no_session_so_its_name_is_free(
+    daemon: Daemon, paths: Paths, adapter: FakeAdapter
+):
+    import asyncio
+
+    parent = await call(paths, "session.new", {"agent": "fake", "cwd": "/work/repo"})
+    await on_disk(paths, adapter, parent["agentSessionId"])
+    turn = adapter.created[0].hold_turn()
+    prompt = asyncio.ensure_future(
+        call(paths, "session.prompt", {"sessionId": parent["sessionId"], "text": "go"})
+    )
+    await until(lambda: not adapter.created[0].held, what="the turn to reach the agent")
+    adapter.refuses_busy = True
+    with pytest.raises(RemoteError, match="busy"):
+        await call(paths, "session.new", {"parent": parent["sessionId"], "name": "try-fork"})
+    adapter.refuses_busy = False
+    forked = await call(paths, "session.new", {"parent": parent["sessionId"], "name": "try-fork"})
+    assert forked["name"] == "try-fork"
     turn.set_result("end_turn")
     await prompt
 

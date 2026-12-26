@@ -174,7 +174,9 @@ class Core(Protocol):
 
     def name_sources(self, session_id: str) -> list[dict[str, str]]: ...
 
-    def transcript_of(self, session_id: str) -> tuple[Any, str]: ...
+    async def transcript_of(self, session_id: str) -> tuple[Any, str]: ...
+
+    def transcript_held(self, session_id: str) -> tuple[Any, str]: ...
 
     def model(self, log: Callable[[str, Any], None] | None = None) -> _Model | None: ...
 
@@ -988,9 +990,7 @@ class Backend:
         self, session_id: str, cursor: dict[str, Any] | None, budget: int, *, tail: bool
     ) -> dict[str, Any]:
         self._serving()
-        adapter, path = self.host.on_loop_warmed(
-            session_id, lambda core: core.transcript_of(session_id)
-        )
+        adapter, path = self._adapter_and_path(session_id)
         read = (
             adapter.read_tail(path, budget)
             if tail
@@ -1006,10 +1006,15 @@ class Backend:
 
     def transcript_records(self, session_id: str) -> dict[str, Any]:
         self._serving()
-        adapter, path = self.host.on_loop_warmed(
-            session_id, lambda core: core.transcript_of(session_id)
-        )
+        adapter, path = self._adapter_and_path(session_id)
         return {"agent": adapter.agent_type, "records": adapter.read_records(path)}
+
+    def _adapter_and_path(self, session_id: str) -> tuple[Any, str]:
+        """The session's adapter and read path. From a thread the look runs off the loop; on the
+        loop (an async handler) only the paths already held answer."""
+        if self.host.in_loop_thread():
+            return self.host.on_loop(lambda core: core.transcript_held(session_id))
+        return self.host.on_core_async(lambda core: core.transcript_of(session_id), RPC_TIMEOUT)
 
     def model(self) -> _Model | None:
         self._serving()
@@ -1968,12 +1973,12 @@ class ExtensionHost:
 
         return self._wait_on_loop(run(), RPC_TIMEOUT)
 
-    def on_core_async(self, make: Callable[[Core], Any]) -> Any:
+    def on_core_async(self, make: Callable[[Core], Any], timeout: float | None = None) -> Any:
         """Await `make(core)` on the event loop, from a thread, and wait for it."""
         if self.core is None:
             raise NotInDaemon("only in the daemon")
         core = self.core
-        return self.on_loop_async(lambda: make(core))
+        return self.on_loop_async(lambda: make(core), timeout)
 
     def on_loop_async(self, make: Callable[[], Any], timeout: float | None = None) -> Any:
         if self.loop is None:

@@ -211,7 +211,7 @@ async def test_an_extension_hook_says_what_it_did_to_its_one_file(
         await _main([*home, "hook", "status"])
         assert f"  {kind:<10}{target}" in capsys.readouterr().out
         await _main([*home, "hook", "uninstall", "--agent", agent])
-        assert f"1 hook entries removed, {kind} deleted" in capsys.readouterr().out
+        assert f"1 hook entry removed, {kind} deleted" in capsys.readouterr().out
 
 
 async def test_a_hook_part_whose_state_has_no_kind_reads_as_a_shim(capsys):
@@ -233,3 +233,64 @@ async def test_a_hook_part_whose_state_has_no_kind_reads_as_a_shim(capsys):
     assert "installed but the shim is missing" in capsys.readouterr().out
     await _hook(Client(), SimpleNamespace(hook_command="uninstall", agent="ext"))
     assert "shim deleted" in capsys.readouterr().out
+
+
+async def test_hook_prune_counts_one_dead_entry_in_the_singular(capsys):
+    class Client:
+        async def call(self, method, params=None):
+            return {"pruned": {"claude": {"removed": 1, "backup": None, "homes": ["/h"]}}}
+
+    await _hook(Client(), SimpleNamespace(hook_command="prune", agent="claude"))
+    assert "claude: 1 dead hook entry removed" in capsys.readouterr().out
+
+
+async def test_hook_prune_counts_two_dead_entries_in_the_plural(capsys):
+    class Client:
+        async def call(self, method, params=None):
+            return {"pruned": {"claude": {"removed": 2, "backup": None, "homes": ["/h"]}}}
+
+    await _hook(Client(), SimpleNamespace(hook_command="prune", agent="claude"))
+    assert "claude: 2 dead hook entries removed" in capsys.readouterr().out
+
+
+async def test_hook_uninstall_counts_two_entries_in_the_plural(capsys):
+    state = {"installed": False, "shimPresent": False, "kind": "shim", "shim": "/s.py"}
+
+    class Client:
+        async def call(self, method, params=None):
+            return {"removed": 2, "shim": None, "state": state, "skill": None, "backup": None}
+
+    await _hook(Client(), SimpleNamespace(hook_command="uninstall", agent="claude"))
+    assert capsys.readouterr().out.startswith("2 hook entries removed")
+
+
+def test_a_hook_state_with_an_unknown_kind_is_named_as_it_is():
+    from hage.adapters.hook_files import file_kind
+
+    assert file_kind({"kind": "gadget"}) == "gadget"
+
+
+def test_the_agent_api_exports_the_install_write_beside_the_hook_file_kind():
+    from hage import agent_api
+    from hage.adapters import hook_files
+
+    assert agent_api.InstallWrite is hook_files.InstallWrite
+    assert "InstallWrite" in agent_api.__all__
+
+
+async def test_hook_install_reads_an_older_daemons_reply_without_a_written_field(capsys):
+    class OlderDaemon:
+        async def call(self, method, params=None):
+            state = {"installed": True, "shimPresent": True, "kind": "shim", "shim": "/s.py"}
+            return {
+                "shim": "/s.py",
+                "settings": "/settings.json",
+                "backup": None,
+                "state": state,
+                "skill": None,
+            }
+
+    await _hook(OlderDaemon(), SimpleNamespace(hook_command="install", agent="claude"))
+    out = capsys.readouterr().out
+    assert "installed: /s.py" in out
+    assert "/settings.json (created)" in out

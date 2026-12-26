@@ -211,7 +211,7 @@ the asks it made end; another process that holds the same session (omp resumed i
 keeps its own asks open. An ask also ends when the process that asked ends, also when no
 session names that process (the private server of a standalone OpenCode TUI). An omp or
 pi process keeps the extension it loaded at its start: after an upgrade, restart it to get the
-new one. While the file is old, `hage doctor` says "hage extension out of date; reinstall" on
+new one. While the file is old, `hage doctor` says "hage's extension is out of date; reinstall" on
 the check `omp-channel` or `pi-channel`; while a running process has the old one loaded, that
 check names its pid and says "restart the agent process". Only live delivery needs the new
 file: steer, asks, liveness and standing text still work with the old one. The agy hook also gates the agy sessions that hage starts. With the hook installed, hage starts
@@ -1910,6 +1910,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   own parts beside the column (see the `hage.side` row).
   Level 139 adds `SteerResult` and `steer_result_of` to `hage.agent_api`: a steer's answer
   (`injected`, `refused` or `idle`) and the mapping of a `_session/steering` reply to it.
+  Level 140 adds `HookFileKind` and `InstallWrite` to `hage.agent_api`: the name of an agent
+  hook's one file (`shim`, `extension` or `plugin`), which the state of each hook gives as its
+  `kind`, and what an install did to that file (`created`, `rewritten` or `current`).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2091,10 +2094,13 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   `hage.asks.answer(askId, answers, rule=ruleId)` (level 42: answers a **Question** ask for the
   human; `{answered, refused, reason, askId}`; see "Only the human answers an ask"),
   `hage.transcripts.tail(id)` / `.read(id, cursor)`
-  (`updates`, an opaque `cursor`, the `offset` the read ended at, `reset`, `truncated`),
+  (`updates`, an opaque `cursor`, the `offset` the read ended at, `reset`, `truncated`; from an
+  `async def` handler only a read path already found answers, and a session not found yet raises,
+  so try again),
   `hage.transcripts.records(id)` (the whole file in the agent's own format: `agent` and
   `records`, each `{record, said}`, where `said` is who wrote a person's words in it, as the
-  `provenance` of a `user_message_chunk`, else `null`),
+  `provenance` of a `user_message_chunk`, else `null`; from an `async def` handler it raises for a
+  session not found yet, as `tail` does),
   `hage.transcripts.disk(agent, agentSessionId, cursor=None, budget=)` (level 94: the messages of
   a session in the last inventory, read without adopting it: `messages` in the feed's shape with
   no turn number, `path`, `cwd`, `cursor`, `reset` and `truncated`; read on from `cursor` while

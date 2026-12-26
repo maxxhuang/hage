@@ -23,6 +23,7 @@ from hage.agent_api import (
     AgentSkill,
     Ending,
     HookCall,
+    HookFileKind,
     HookPart,
     backup,
     copy_shim,
@@ -679,7 +680,7 @@ def state(home: Path) -> dict[str, Any]:
         # Asks reach hage, but hage cannot see answers given at claude's own dialog.
         "partial": installed and not observing,
         "shim": str(target),
-        "kind": "shim",
+        "kind": HookFileKind.SHIM,
         "shimPresent": target.exists(),
         # An older shim keeps answering Cursor sessions, which claude's entries must leave alone (#792).
         "shimCurrent": target.exists() and shim_current(target),

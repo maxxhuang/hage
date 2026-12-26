@@ -12,6 +12,7 @@ from hage.agent_api import (
     ExtensionHook,
     ExtensionHookPart,
     HookCall,
+    HookFileKind,
     UnsupportedOperation,
 )
 
@@ -35,7 +36,9 @@ def plugins_folder() -> str:
     return os.path.join(os.environ.get("XDG_CONFIG_HOME") or "~/.config", "opencode", "plugins")
 
 
-HOOK = ExtensionHook("opencode", plugins_folder, PLUGINS_ENV, kind="plugin", template=TEMPLATE)
+HOOK = ExtensionHook(
+    "opencode", plugins_folder, PLUGINS_ENV, kind=HookFileKind.PLUGIN, template=TEMPLATE
+)
 
 Common = dict[str, Any]
 KeylessReader = Callable[[Common], HookCall]

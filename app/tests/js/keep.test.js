@@ -4,69 +4,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Keep = require("../../src/hage/web/static/keep.js");
 
-// ---------------------------------------------------------------- a small fake DOM
+const {FakeNode, doc} = require("./fake-dom.js");
 
-const doc = {activeElement: null};
-
-class Fake {
-  constructor(tag, attrs = {}, {text = "", kids = [], ...props} = {}) {
-    this.tagName = tag.toUpperCase();
-    this.attrs = {...attrs};
-    this.text = text;
-    this.childNodes = [];
-    this.parentNode = null;
-    this.detached = 0;
-    this.ownerDocument = doc;
-    Object.assign(this, props);
-    for (const k of kids) this.insertBefore(k, null);
-  }
-  insertBefore(kid, ref) {
-    if (kid.parentNode) kid.remove();
-    kid.parentNode = this;
-    const at = ref ? this.childNodes.indexOf(ref) : -1;
-    if (at < 0) this.childNodes.push(kid);
-    else this.childNodes.splice(at, 0, kid);
-  }
-  remove() {
-    if (!this.parentNode) return;
-    this.parentNode.childNodes = this.parentNode.childNodes.filter((k) => k !== this);
-    this.parentNode = null;
-    this.detached += 1;
-  }
-  descendants() {
-    return this.childNodes.flatMap((k) => [k, ...k.descendants()]);
-  }
-  get nodeName() { return this.tagName; }
-  get attributes() { return Object.entries(this.attrs).map(([name, value]) => ({name, value})); }
-  hasAttribute(name) { return name in this.attrs; }
-  getAttribute(name) { return name in this.attrs ? this.attrs[name] : null; }
-  setAttribute(name, value) { this.attrs[name] = String(value); }
-  removeAttribute(name) { delete this.attrs[name]; }
-  matches(sel) {
-    return sel.split(", ").includes(this.tagName.toLowerCase());
-  }
-  get classList() {
-    const names = String(this.attrs.class || "").split(" ");
-    return {contains: (c) => names.includes(c)};
-  }
-  cloneNode() {
-    return new Fake(this.tagName, this.attrs, {text: this.text});
-  }
-  querySelectorAll(sel) {
-    return this.descendants().filter((k) => k.matches(sel));
-  }
-  isEqualNode(other) {
-    if (!other || other.tagName !== this.tagName || other.text !== this.text) return false;
-    const keys = Object.keys(this.attrs), theirs = Object.keys(other.attrs);
-    if (keys.length !== theirs.length || keys.some((k) => this.attrs[k] !== other.attrs[k])) return false;
-    return this.childNodes.length === other.childNodes.length
-      && this.childNodes.every((k, i) => k.isEqualNode(other.childNodes[i]));
-  }
-}
-
-const el = (tag, attrs, opts) => new Fake(tag, attrs, opts);
+const el = (tag, attrs, opts) => new FakeNode(tag, attrs, opts);
 // `defaultValue` is the value attribute, as in the DOM; `value` is what is typed or set.
-const input = (attrs, value = attrs.value ?? "") => new Fake("input", attrs, {value, defaultValue: attrs.value ?? ""});
+const input = (attrs, value = attrs.value ?? "") => new FakeNode("input", attrs, {value, defaultValue: attrs.value ?? ""});
 const focus = (node) => { doc.activeElement = node; };
 const blur = () => { doc.activeElement = null; };
 
