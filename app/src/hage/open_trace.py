@@ -227,6 +227,8 @@ class Open:
     view: str = "new"
     # A view of the session was kept when the open came: a `new-tab` or `reload` is only real with one (#796).
     kept: bool = False
+    # A failed open stays for one ready record: its view may still take input (#1186).
+    failed: bool = False
 
     def mark(self, name: str, at: float | None = None) -> None:
         self.marks.setdefault(name, time.time() if at is None else at)
@@ -277,9 +279,13 @@ class OpenTrace:
         boot: str | None = None,
         cause: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        opened = self.opens.pop(open_id, None) if valid_open_id(open_id) else None
-        if opened is None:
+        opened = self.get(open_id)
+        if opened is None or (opened.failed and outcome != "ready"):
             return None
+        if outcome == "failed":
+            opened.failed = True
+        else:
+            self.opens.pop(open_id)
         marks = dict(opened.marks)
         extra: dict[str, Any] = {}
         path = self.directory / "marks" / f"{open_id}.jsonl"
