@@ -220,6 +220,17 @@ def test_a_loose_end_found_after_its_session_started_a_new_turn_never_enters(q):
     assert ids(q) == ["t_2"]
 
 
+def test_a_stop_heard_after_the_next_turn_started_takes_only_the_turn_it_cut(q, clock):
+    q.supersede("s_1", at=100)
+    clock.t = 300.0
+    q.gone("s_1", "stopped", at=150.0)
+    assert q.add(end(turn="t_cut", at=140)) == []
+    assert q.get("t_cut")["left"]["how"] == "stopped"
+    q.supersede("s_1", at=200)
+    q.add(end(turn="t_next", at=250))
+    assert ids(q) == ["t_next"]
+
+
 def test_a_dismissed_item_does_not_come_back_for_that_turn(q):
     q.add(end())
     q.dismiss("t_1")

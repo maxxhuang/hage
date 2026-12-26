@@ -537,7 +537,7 @@ test("session.edge needs a draw function; press, card and measure are functions 
     "session.edge k: press is not a function", "session.edge k: card is not a function", "session.edge k: measure is not a function"]);
 });
 
-// ---------------------------------------------------------------- the corner anchor (P10), level 141
+// ---------------------------------------------------------------- the corner anchor (P10), level 143
 
 const FACE = {l: 10, t: 4, r: 550, b: 120, w: 540};
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -2150,7 +2150,7 @@ test("Settings has a tab for each loaded extension that declares settings, and a
   assert.equal(host.settingTabs()[0].rows[0].value, 5);
 });
 
-test("hage.settings.set saves its own setting through settings.set, and the new value reads back (level 141)", async () => {
+test("hage.settings.set saves its own setting through settings.set, and the new value reads back (level 143)", async () => {
   let me = null;
   const {host, did} = page({rows: [row("a", {settings: [DEPTH]})], modules: {"/ext/a/page.js": mod((hage) => { me = hage; })},
     daemon: {"settings.set": (p) => ({extensions: {a: {depth: p.extensions.a.depth}}})}});
@@ -3156,7 +3156,7 @@ test("a side column's ctx gives reserved(): the room core keeps beside it, read 
   room = 524;
   host.sweep();
   assert.deepEqual(seen, [916, 524]);
-  assert.equal(ExtHost.API_LEVEL, 141);
+  assert.equal(ExtHost.API_LEVEL, 143);
 });
 
 test("only one side column: a second extension's is a fault, and a mount that throws gives no room", async () => {

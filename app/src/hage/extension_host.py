@@ -286,7 +286,7 @@ class Manifest:
     # and RPC method → level. Undeclared is refused for an agent caller.
     access_commands: dict[str, str | dict[str, str]] = field(default_factory=dict)
     access_methods: dict[str, str] = field(default_factory=dict)
-    # The `session.list` data it needs while loaded (API level 141): "skills".
+    # The `session.list` data it needs while loaded (API level 143): "skills".
     session_data: tuple[str, ...] = ()
 
 

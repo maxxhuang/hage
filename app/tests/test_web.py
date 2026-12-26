@@ -1986,7 +1986,7 @@ async def test_the_list_asks_for_skills_while_a_loaded_extension_declares_it_nee
         "id": "beads",
         "name": "Beads",
         "description": "a page half that reads skill uses",
-        "api": 141,
+        "api": 143,
         "page": "page.js",
         "sessionData": ["skills"],
     }

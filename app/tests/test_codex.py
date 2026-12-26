@@ -214,7 +214,8 @@ def test_a_state_db_without_the_name_column_gives_no_title_and_a_doctor_warning(
     adapter = CodexAdapter(home=str(tmp_path))
     assert adapter.reported_title(ID) is None
     found = codex_titles.db_found(str(tmp_path))
-    assert (found.state, found.reason) == ("broken", "threads has no name")
+    assert found.state == "broken"
+    assert found.reason.startswith("threads has no name")
 
 
 DAEMON = (
@@ -484,10 +485,12 @@ def test_doctor_names_codexs_checks_and_what_each_feature_loses(tmp_path):
         "codex-sessions",
         "codex-session-index",
         "codex-state-db",
+        "codex-format",
         "codex-daemon",
     ]
     assert {f.id: [r.checks for r in f.requirements] for f in features} == {
         "codex-create": [("codex",)],
+        "codex-format": [("codex-format",)],
         "codex-queue": [("codex",)],
         "codex-standing": [("codex",)],
         "codex-reopen": [("codex",)],

@@ -1608,6 +1608,7 @@ class Store:
                     "liveness": liveness,
                     "reason": reason,
                     "stopped": stopped,
+                    "exitedAt": exited_at,
                 },
             )
         return self.get(session_id)

@@ -254,7 +254,7 @@ Preconditions: the baseline in `README.md`.
   `only-default`: an exited card in the Lanes still says `exited-clean`.
 - **Corner anchor (#1217).** Codex sessions `lead`, children `review` (`--parent lead --start blank`) and
   `forky` (`--start seed`, after `lead` has had a reply), and `pick2` (`echo:… Want me to push it and
-  open a PR?`: an eraser bead). To fill a corner, put a local extension (`api` 141, a page half that
+  open a PR?`: an eraser bead). To fill a corner, put a local extension (`api` 143, a page half that
   registers `hage.session.corner` with twelve marks `gA`..`gL` for a session with a `parentId`, and
   sets `window.__pressed` in `press`) in `$HV_ROOT/h/extensions/cornerdemo/`, run `"$VH" hage
   extensions reload`, and `"$VH" restart-web` after a change to the page scripts. From the skill

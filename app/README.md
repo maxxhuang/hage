@@ -1543,6 +1543,10 @@ never replaces the live one's.
 
 `hage doctor` prints the diagnosis of this machine: what hage can do here, and what it cannot.
 `hage doctor --problems` prints only the failing and warning rows, or "all checks pass".
+A check that is ok prints its found value and its reason only under a feature that sets
+`show_found`, such as "Update this install with `hage update`" or an agent's format feature.
+Under the other features an ok check shows only the feature's words. A check that is not ok
+always shows what it found. A fact that needs action is an unmet state with a fix.
 It runs each **check** one time: the agent binaries (each one is run with a 5 s limit), `claude`,
 `python3`, `uv`, `git` (a source install only), `npm` (when npm installed pi-acp), the store
 (`hage.db` from a newer hage stops the daemon: install a newer hage, or restore a backup), the model (`claude -p`, not run when `HAGE_INFERENCE` switches it off), Toad (or
@@ -1556,7 +1560,7 @@ and `claude-channel` (how many running claude sessions have a usable
 messaging socket: it warns when sessions run and none has one; `not applicable` in a home
 other than `~/.hage` without `HAGE_CLAUDE_SESSIONS`), and `claude-dead-hooks` and
 `agy-dead-hooks` (hage entries in the agent's hook file whose shim file is gone; the fix is
-`hage hook prune --agent <agent>`). The feature "Agent messages into a live
+`hage hook prune --agent <agent>`). Each agent's **format feature** ("Read claude transcripts in a tested format", and the same for omp, pi, agy, codex and cursor) needs only its own format check. That check reads one cheap format marker of the newest file that hage reads, and sets it against the value hage was tested on: `claude-format`, the `version` of the newest transcript record against its writer's range (`cli` and `sdk-cli` 2.1.285 to 2.1.311, `sdk-ts` 2.1.285 to 2.1.293); `omp-format-session` and `pi-format`, the session header `version` (3), and `omp-daemon-record`, omp's daemon `meta.json` state; `agy-format`, the first transcript record's keys; `codex-format`, the newest rollout's `history_mode` (`paginated`; the warning quotes its `cli_version`); `cursor-format`, the first transcript record's shape. Another value, or no marker, is `warn` with the found and the tested value; hage reads on. The other markers are warnings on the checks that already read the same files: `agy-summaries-db` (the title database's `user_version`, 3), `codex-session-index` (the last line's keys), `codex-state-db` (the state database's newest migration, 64, named in its message only: a database with the columns hage reads stays `ok`), `codex-hook` (codex's own `trustStatus` of hage's hook entries) and `cursor-store` (the store's `user_version`, 1, the newest ACP store, and `meta.json` `schemaVersion`, 1). The feature "Agent messages into a live
 claude session" also needs the `claude` on PATH to be 2.1.285 to 2.1.316, the versions
 measured for the claude channel: older is `too old`, newer is `broken`. That is the `claude`
 on PATH; at each send, hage checks the version of the session's own process, from its
@@ -1935,7 +1939,16 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 140 adds `HookFileKind` and `InstallWrite` to `hage.agent_api`: the name of an agent
   hook's one file (`shim`, `extension` or `plugin`), which the state of each hook gives as its
   `kind`, and what an install did to that file (`created`, `rewritten` or `current`).
-  Level 141 adds the corner anchor to the page host: `hage.session.corner(key, {corner, order,
+  Level 141 adds `format_marker`, `version_in` and `FORMAT_LOSS` to `hage.agent_api`: the
+  `Found` of an agent file's format marker against the value hage was tested on (`ok`, or
+  `unknown` with the found and the tested value), a dotted-version range test, and the impact
+  words of an optional format feature. It also adds `newest_file` (the newest file by mtime
+  among glob matches), `first_json_record` (the first non-empty line of a JSONL file, when it is
+  a JSON object), `session_header_version` (the header `version` of an omp or pi session file)
+  and `FORMAT_FIX` (the fix text of a format check).
+  Level 142 adds `exitedAt` to `session.ended`: when the session ended, by the daemon's clock,
+  or null when nobody saw it end.
+  Level 143 adds the corner anchor to the page host: `hage.session.corner(key, {corner, order,
   marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
   the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
   mark and the clear bead as corner marks, and `scheduler` its clock.
@@ -1958,8 +1971,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   the human's; hage ignores the level-50 key `humanOnly`. A setting with `"hidden": true`
   (level 60) keeps its value and its default, and `settings.get` reads it, but Settings draws no
   row for it: for a display flag whose data is not built yet.
-- `sessionData` (level 141) lists the `session.list` data the extension needs while it is loaded:
-  `["skills"]` is the only value. A bad name, or `api` below 141, fails the manifest. While any
+- `sessionData` (level 143) lists the `session.list` data the extension needs while it is loaded:
+  `["skills"]` is the only value. A bad name, or `api` below 143, fails the manifest. While any
   loaded extension declares `skills`, the page's `session.list` call carries each session's skill
   uses even with the core Skills setting off (`skillsTree: off`). The `extensions.list` row has it
   as `sessionData`. hage web caches which data the loaded extensions need. A change made in hage
@@ -2063,7 +2076,7 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   `Stop`, `agent_end` from hage's omp and pi extension), which makes the daemon read the
   transcript then; without the hook it comes at the next sweep.
   `session.ended` (`sessionId`, `liveness`, `reason`; level 112: `stopped`, true when
-  `session.stop` ended it, not an idle stop or a hand-over) also comes when the process of a
+  `session.stop` ended it, not an idle stop or a hand-over; level 142: `exitedAt`) also comes when the process of a
   session hage does not drive ends, and at the next start for a session the last daemon left live; `session.forgotten` comes for each row hage
   removes.
 - **Its own events**: `hage.event(name, Model, public=)` and `hage.emit(name, data)`. They go to
@@ -2490,7 +2503,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.session.badge(key, fn, {press})`, `.line(key, fn)` | `fn(session) → {text, tone, icon?, title?}` or `text`, or `null`: on the session node, as flags where a view draws `ctx.badges` (the Ledger's state cell), and as the panel's `extensions` fact. With `press(session, el)` (level 6) the badge is a button at each of the three places: a press (or Enter or Space on the flag and the fact) runs `press` and does not drag the node or pick the row. A daemon half's badge is not pressable. |
 | `hage.session.wrap(prev => ({measure, draw}))` | Draws the session node; `prev` is the drawing it wraps. |
 | `hage.session.edge(key, {measure, draw, press, card})` | Marks on the session node's **edge** (level 25), outside its drawer, so a wrap does not lose them. `draw(session, at, ctx)` returns an SVG element or `null`; `at` is the face box `{l, t, r, b, w, rx, sc}`, and the extension chooses where on the border it draws. `measure(session, ctx)` (optional, default 0) is the height, in scaled pixels, that the host adds under the face for it; `ctx.room` is `{t, h}`, that space. More than one edge stack in registration order, above the badge strip. `hage.session.edge(key, {side: "right", measure, draw, ...})` (level 31) takes room on the node's right instead: `side` is `"under"` (the default) or `"right"`, any other value fails the registration. `measure` then returns the width in scaled pixels, or `{w, h}` where `h` is the height the edge needs when it is taller than the face (the host adds the difference under the node; a number is a width alone). The node's box grows by `w`; the face keeps its width, and `at` is still the face box. `ctx.room` is `{l, t, w, b}`: the room's left edge (the face's right), the box's top, its width, and the bottom of the box. Several right edges share the room, each drawing in it as it chooses. Lines to a node (the hub's tether, a Lineage line, an orbit line) and the lift of a node meet the face, not the wider box. `ctx.part(el)` makes an element a **part**: a pointer on it goes to the edge, not to a node drag. A press on a part runs `press(session, el, e, ctx)`, and pointing at it shows `card(session, el, ctx)` (elements, or `null`) in the core hover card (not when **Hover** is off). `ctx.focus` is the subagent focus of that session. Each part, and each pressable `hage.session.badge` pill, grows about 1.15× from its own centre on hover, with a spring; not with reduced motion. The built-in `subagents` draws its marks under the face, and `skills` draws its Rail or Tab on the right. |
-| `hage.session.corner(key, {corner, order, marks, card?, press?})` | Level 141: marks at a corner of the session node's border, given as data; the host places them. `corner` is `"top-left"`, `"top-right"`, `"bottom-left"` or `"bottom-right"`; `order` a number (lowest nearest the corner, equal orders in extension load order, across every registration at that corner). `marks(session, ctx)` returns `[{key, icon, title}]`: `icon` is one character (drawn as text in the theme colour) or a function `(svg) => element(s)` drawn in a 12-unit box (stroke style: the host sets it). Top corners run along the top border and bottom corners along the bottom border, inwards. A corner uses half of its border at most; when its marks do not fit, the last seat that fits shows "+N". A seat is a 13 px disc that straddles the border, about a third of it inside the card (top corners; mirrored under the bottom border), so it covers no text of the card. Hovering a corner that overflows opens the whole row over the border at once, on a backing pill, at the same spacing and size as the collapsed row, so the mark under the pointer does not change; the row stays open while the pointer is on it, and "+N" gives way to the marks. A corner that fits has one row and never opens. The open row ends with a pin seat, the same size as a mark and one pitch after the last: a press on it keeps the row open until a second press on it, Esc or a press outside the row (its hover card says "Keep the row open", and "Unpin the row" while it is pinned). A press on the pill, not on a mark, pins the row too, and so does a press on "+N" or on a mark of the row that has no `press` (a touch screen can reach those). A row held open by a pin or by the pointer is let go when its corner is not drawn or no longer overflows; a popover opened with `{anchor: () => ctx.mark(key)}` on a mark of the row holds the row open until the popover closes. A mark may carry `signal: true`: its seat takes the signal colour (the start mark does while its child waits on you). Every mark is a part: it grows on hover (as an edge part does) and shows `card(session, key, ctx)` (elements, or `null`; default: its `title`) in the core hover card; a press runs `press(session, key, e, ctx)` and starts no node drag. `ctx.mark(key)` in `card` and `press` is the element of that mark of the session that the pointer can see on the page: the pressed one while it stays in the row that is shown, else the page's own element for that mark (the expanded row's while the corner is open, the collapsed row's while it is closed; the page keeps the previous node of a session when a redraw changes nothing, and `ctx.mark` follows it), and `null` when the mark is not on the page. Give it to a layer as `{anchor: () => ctx.mark(key)}` to pin a popover under a mark that follows the node's redraws. Drawn wherever node edges are: the Constellation, and the Lanes and the Ledger at Card details Full; never on a plain node or a tray row. The built-in `session-node` gives the start mark (top-left, order 0) and the clear bead (top-right, order 0), `scheduler` the clock (top-left, order 10), and `skill-beads` the skill beads (top-left, order 20). |
+| `hage.session.corner(key, {corner, order, marks, card?, press?})` | Level 143: marks at a corner of the session node's border, given as data; the host places them. `corner` is `"top-left"`, `"top-right"`, `"bottom-left"` or `"bottom-right"`; `order` a number (lowest nearest the corner, equal orders in extension load order, across every registration at that corner). `marks(session, ctx)` returns `[{key, icon, title}]`: `icon` is one character (drawn as text in the theme colour) or a function `(svg) => element(s)` drawn in a 12-unit box (stroke style: the host sets it). Top corners run along the top border and bottom corners along the bottom border, inwards. A corner uses half of its border at most; when its marks do not fit, the last seat that fits shows "+N". A seat is a 13 px disc that straddles the border, about a third of it inside the card (top corners; mirrored under the bottom border), so it covers no text of the card. Hovering a corner that overflows opens the whole row over the border at once, on a backing pill, at the same spacing and size as the collapsed row, so the mark under the pointer does not change; the row stays open while the pointer is on it, and "+N" gives way to the marks. A corner that fits has one row and never opens. The open row ends with a pin seat, the same size as a mark and one pitch after the last: a press on it keeps the row open until a second press on it, Esc or a press outside the row (its hover card says "Keep the row open", and "Unpin the row" while it is pinned). A press on the pill, not on a mark, pins the row too, and so does a press on "+N" or on a mark of the row that has no `press` (a touch screen can reach those). A row held open by a pin or by the pointer is let go when its corner is not drawn or no longer overflows; a popover opened with `{anchor: () => ctx.mark(key)}` on a mark of the row holds the row open until the popover closes. A mark may carry `signal: true`: its seat takes the signal colour (the start mark does while its child waits on you). Every mark is a part: it grows on hover (as an edge part does) and shows `card(session, key, ctx)` (elements, or `null`; default: its `title`) in the core hover card; a press runs `press(session, key, e, ctx)` and starts no node drag. `ctx.mark(key)` in `card` and `press` is the element of that mark of the session that the pointer can see on the page: the pressed one while it stays in the row that is shown, else the page's own element for that mark (the expanded row's while the corner is open, the collapsed row's while it is closed; the page keeps the previous node of a session when a redraw changes nothing, and `ctx.mark` follows it), and `null` when the mark is not on the page. Give it to a layer as `{anchor: () => ctx.mark(key)}` to pin a popover under a mark that follows the node's redraws. Drawn wherever node edges are: the Constellation, and the Lanes and the Ledger at Card details Full; never on a plain node or a tray row. The built-in `session-node` gives the start mark (top-left, order 0) and the clear bead (top-right, order 0), `scheduler` the clock (top-left, order 10), and `skill-beads` the skill beads (top-left, order 20). |
 | `hage.session.rows(key, fn)` | Rows under a session in a list view (level 26). `fn(session, ctx)` returns a list of rows, each `{key, level, mark, kind, state, flags, age, title, line, lit, open, press}`: `key` is needed (a row without one is a fault and is dropped); `level` (default 0) indents it under the session; `mark`, `kind`, `state`, `age`, `title` and `line` are text, an element, or a list of them; `flags` is a list of texts; `lit` lights the row; `open` (`true` or `false`) makes it a fold toggle (`aria-expanded`); `press(e)` runs on a click. `ctx` also has `focus` (that session's subagent focus) and `redraw()`. A view draws them with `ctx.rows(sessionId)` (the Ledger does, in its own columns, with the extension's `ext-<id>` class on each row), registration order first. The built-in `subagents` fills them. |
 | `hage.ledger.column({key, title, cell})` | One more Ledger column; `cell(session)` gives text or an element. A view draws the columns with `ctx.columns` (the built-in `ledger` does), so a column does not need the `ledger` extension's id. |
 | `hage.core.call(name, params)`, `.follow(name, params, onLine)` | A core method from the short list below: `call` gives a promise of the result; `follow` sends each line of a stream to `onLine` and returns `stop()`. |
@@ -2516,7 +2529,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.constellation.wires(key, fn)` | Wires between session nodes in the Constellation (level 16). `fn(ctx) → [{from, to, tone, line, count, title, press}]` runs at each draw; `from` and `to` are session ids. hage draws each wire as a curve from the edge of one node to the edge of the other, with an arrowhead at `to` and a bead in the middle that shows `count` (a dot with no `count`). `line` is `solid` (the default), `dashed` or `dotted`; `tone` is one of the tones (default `quiet`); `title` is the tooltip. With `press(el)` the wire is a button (a press on the line or the bead, or Enter or Space on it): `el` is the wire's element, a good anchor for a popover, and the press does not drag a node or close the panel. A wire is drawn in each layout (Stack, Branch, Orbit, Tray) and follows a drag. When one end is not drawn (outside the Show window, folded in a tray, archived), the wire is not drawn; it does not move to an ancestor. A wire from a session to itself is not drawn. Make `fn` return `[]` to hide the wires (for a setting of your own); when the extension goes off, its wires go at once. The Constellation draws them; a view draws them on its own node boxes with `ctx.wires` (level 86; the Lanes do, the Ledger does not). |
 | `hage.settings.tab({key, title, mount})` | A tab in Settings. |
 | `hage.settings.get(key)`, `.core(key)` | Its own setting (read it at each use), or a core one from the short list. |
-| `hage.settings.set(key, value)` | Level 141: saves one of its own declared settings through `settings.set`, as the generated Settings rows do, and redraws. A promise of the saved value; it rejects when the daemon refuses the value, and throws at once for a key the extension does not declare. For a page half's own Settings tab. |
+| `hage.settings.set(key, value)` | Level 143: saves one of its own declared settings through `settings.set`, as the generated Settings rows do, and redraws. A promise of the saved value; it rejects when the daemon refuses the value, and throws at once for a key the extension does not declare. For a page half's own Settings tab. |
 | `hage.extensions.get(id, {version})`, `.list()` | The meta of loaded extensions. |
 | `hage.notice(text, {tone, title, keep, action, actions, key, kind, fingerprint})` | An item in **Needs you** (level 19 for all but `tone`), as `<id>: text`. `kind` is `notice` (the default) or `problem`; an extension cannot add an ask (`kind: "ask"` throws), and a problem must have a `key` (without one the call throws). A notice goes away after 8 s unless `keep`; a problem stays. `key` names the item (core stores it as `ext:<id>:<key>`): a second call with the same key replaces it, and an empty `text` with the key removes it (the problem is fixed). `action` is one `{label, run()}`, a button on the item; `actions` (level 120) is a list of them, each with its own button, in order; an entry with no `run` is dropped. A person can dismiss a problem: core keeps its key and `fingerprint` in `web-settings.json` and hides it until you give another fingerprint, so put in the fingerprint only what makes it a new problem. An extension's dismissals are kept while it is loaded, and removed when it is not. |
 
@@ -2693,7 +2706,7 @@ daemon halves changed, the page does not reload.
   hage drives agy over `agy -p` stream-json, and answers the asks of an agy it did not start
   through hage's agy hook (`hage hook install --agent agy`). Its Settings tab holds the agy
   tools that wait for an answer and their Deadline. Its `hage doctor` group is `agy` (`agy`,
-  `agy-hook`, `agy-summaries-db`, `agy-sessions`). `hage extensions off agy` switches agy off at
+  `agy-hook`, `agy-summaries-db`, `agy-sessions`, `agy-format`). `hage extensions off agy` switches agy off at
   the next daemon start.
 
 - **`claude`** (daemon half only, an adapter extension): the claude (Claude Code) coding
@@ -2702,14 +2715,15 @@ daemon halves changed, the page does not reload.
   --agent claude`), and queues agent messages into a live claude through claude's own socket
   (`queueInTurn`). Its Settings tab holds the claude Tools and Deadline. Its `hage doctor` group
   is `claude` (`claude`, `claude-agent-acp`, `claude-hook`, `claude-sessions`,
-  `claude-channel`). `hage extensions off claude` switches claude off at the next daemon start.
+  `claude-channel`, `claude-format`). `hage extensions off claude` switches claude off at the next daemon start.
   The model summaries' `claude -p` and the `model` check are core's, not this extension's.
 
 - **`codex`** (daemon half only, an adapter extension): the codex (OpenAI Codex CLI) coding
   agent. hage drives codex over `codex app-server`, reads the sessions of a codex it did not
   start, and answers their asks through hage's codex hook (`hage hook install --agent codex`).
   Its Settings tab holds the codex Deadline. Its `hage doctor` group is `codex` (`codex`,
-  `codex-hook`, `codex-sessions`, `codex-session-index`, `codex-state-db`, `codex-daemon`).
+  `codex-hook`, `codex-sessions`, `codex-session-index`, `codex-state-db`, `codex-format`,
+  `codex-daemon`).
   `hage extensions off codex` switches codex off at the next daemon start.
 
 - **`omp`** (daemon half only, an adapter extension): the omp (oh-my-pi) coding agent. hage
@@ -2717,7 +2731,8 @@ daemon halves changed, the page does not reload.
   `omp_ask_off.yml`, which turns off omp's own `ask`), and
   observes the asks, steers the turns and sees the liveness of an omp it did not start through
   hage's omp extension (`hage hook install --agent omp`). Its `hage doctor` group is `omp`
-  (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`). `hage extensions off omp` switches omp
+  (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`, `omp-format-session`,
+  `omp-daemon-record`). `hage extensions off omp` switches omp
   off at the next daemon start.
 
 - **`opencode`** (daemon half only, an adapter extension, `order` 70): the opencode coding agent.
@@ -2837,7 +2852,7 @@ daemon halves changed, the page does not reload.
 - **`pi`** (daemon half only, an adapter extension): the pi coding agent. hage drives pi through
   `pi-acp` and sees a pi it did not start through hage's pi extension (`hage hook install
   --agent pi`). Its `hage doctor` group is `pi` (`pi-acp`, `pi`, `pi-extension`, `pi-channel`,
-  `pi-sessions`). `hage extensions off pi` switches pi off at the next daemon start.
+  `pi-sessions`, `pi-format`). `hage extensions off pi` switches pi off at the next daemon start.
 
 - **`session-node`**: draws the session node, **card G**, in the
   Constellation and in the Ledger's rows. Card G is about 345 px wide at the default size, with

@@ -95,6 +95,7 @@ from .adapters.pi_family import (
     omp_updates,
     pi_family_records,
     pi_family_reported_model,
+    session_header_version,
 )
 from .adapters.pi_family_skills import skill_uses as pi_family_skill_uses
 from .adapters.plan_progress import checklist, plan_progress
@@ -170,6 +171,8 @@ from .ids import new_request_id
 from .inference import NO_SESSION_PERSISTENCE
 from .paths import Paths, default_home, is_default_home
 from .preflight import (
+    FORMAT_FIX,
+    FORMAT_LOSS,
     LIVE_DELIVERY_LOSS,
     PROBE_TIMEOUT,
     QUESTION_LOSS,
@@ -185,12 +188,16 @@ from .preflight import (
     dead_hooks,
     diagnose_feature,
     extension_loaded,
+    first_json_record,
     folder,
+    format_marker,
     hook,
     hook_off,
     needs,
+    newest_file,
     not_found,
     terminal_standing,
+    version_in,
 )
 from .schedule_time import (
     DAY,
@@ -286,6 +293,7 @@ __all__ = [
     "omp_updates",
     "pi_family_records",
     "pi_family_reported_model",
+    "session_header_version",
     # subagent and background-job readers
     "STEP_LENGTH",
     "Folded",
@@ -390,6 +398,13 @@ __all__ = [
     "agent_skill",
     "terminal_standing",
     "QUESTION_LOSS",
+    # an agent file's format marker against the tested value (level 141)
+    "FORMAT_LOSS",
+    "FORMAT_FIX",
+    "format_marker",
+    "newest_file",
+    "first_json_record",
+    "version_in",
     "LIVE_DELIVERY_LOSS",
     # schedule time (level 101): the cron and zone helpers an extension shares with core
     "MINUTE",

@@ -261,13 +261,17 @@ def test_a_group_added_before_hage_s_moves_its_key_and_state_sees_it(config, tmp
 def test_doctor_s_codex_hook_check_names_an_entry_codex_does_not_trust(
     config, tmp_path, paths
 ) -> None:
-    [check] = [c for c in CodexAdapter(home=str(tmp_path)).checks()[0] if c.id == "codex-hook"]
+    [check] = [
+        c
+        for c in CodexAdapter(home=str(tmp_path), command=["/nonexistent/codex"]).checks()[0]
+        if c.id == "codex-hook"
+    ]
     assert check.probe(paths).state == "missing"
     codex_hook.install(paths.home, paths.socket)
     assert check.probe(paths).state == "ok"
     config.write_text(config.read_text().replace("timeout = 3\n", "timeout = 2\n"))
     found = check.probe(paths)
-    assert found.state == "broken" and "Interrupt" in found.reason
+    assert found.state == "unknown" and "Interrupt" in found.reason
 
 
 def test_hooks_turned_off_in_codex_s_features_make_it_unavailable(config, tmp_path) -> None:

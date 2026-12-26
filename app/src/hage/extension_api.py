@@ -72,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 141
+API_LEVEL = 143
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -90,7 +90,7 @@ QUEUE_ONLY_LEVEL = 24
 ACCESS_LEVEL = 58
 # From this level extension.json may declare `"sessionData": ["skills"]`: `session.list` carries the
 # named data while the extension is loaded, with or without the setting that shows it (#1217).
-SESSION_DATA_LEVEL = 141
+SESSION_DATA_LEVEL = 143
 SESSION_DATA = ("skills",)
 # From this level `hage.on_stop` and `hage.daemon_status` exist, and `hage.agent_api`
 # exports the schedule time helpers (`cron_fire_times`, `parse_cron`, `local_zone`, `span`).
@@ -247,6 +247,8 @@ class SessionEnded(BaseModel):
     reason: str | None = None
     # Level 112: `session.stop` ended it, to end the work; not an idle stop or a hand-over.
     stopped: bool = False
+    # Level 142: when it ended, by the daemon's clock; None when nobody saw it end.
+    exitedAt: float | None = None
 
 
 class SessionForgotten(BaseModel):

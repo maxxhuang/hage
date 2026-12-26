@@ -14,11 +14,13 @@ import sqlite3
 from typing import NamedTuple
 from urllib.parse import unquote, urlparse
 
-from hage.agent_api import Found
+from hage.agent_api import Found, format_marker
 
 log = logging.getLogger(__name__)
 
 COLUMNS = ("conversation_id", "title", "workspace_uris")
+# agy 1.2.17 to 1.6.1 (measured 2026-12-19): the table was rebuilt and the version stayed 3.
+TESTED_USER_VERSION = 3
 _warned: set[str] = set()
 _cache: dict[str, tuple[tuple[object, ...], dict[str, Summary]]] = {}
 
@@ -58,13 +60,15 @@ def _stat(path: str) -> tuple[int, int, int] | None:
 
 
 def look(home: str) -> Found:
-    """The diagnosis: whether the titles can be read, not the titles."""
+    """The diagnosis: whether the titles can be read, not the titles. The columns guard the
+    read; `user_version` only warns."""
     path = os.path.join(home, "conversation_summaries.db")
     if not os.path.exists(path):
         return Found("missing", path)
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1.0)
     try:
         have = {row[1] for row in db.execute("PRAGMA table_info(conversation_summaries)")}
+        version = db.execute("PRAGMA user_version").fetchone()[0]
     except sqlite3.Error as exc:
         return Found("broken", path, path, reason=str(exc))
     finally:
@@ -74,7 +78,13 @@ def look(home: str) -> Found:
         return Found(
             "broken", path, path, reason=f"conversation_summaries has no {', '.join(missing)}"
         )
-    return Found("ok", path, path)
+    marker = format_marker(
+        "PRAGMA user_version",
+        str(version),
+        str(TESTED_USER_VERSION),
+        version == TESTED_USER_VERSION,
+    )
+    return Found(marker.state, path, path, reason=marker.reason)
 
 
 def _select(path: str) -> list[tuple[str, str, str]]:

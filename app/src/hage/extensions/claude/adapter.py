@@ -18,6 +18,7 @@ from hage.agent_api import (
     ACP_PROTOCOL_VERSION,
     CLIENT_CAPABILITIES,
     CLIENT_INFO,
+    FORMAT_LOSS,
     LIVE_DELIVERY_LOSS,
     NO_SESSION_PERSISTENCE,
     QUESTION_LOSS,
@@ -69,6 +70,7 @@ from hage.agent_api import (
 from hage.agent_api import hook as hook_check
 
 from . import channel as claude_channel
+from . import format as claude_format
 from . import hook as claude_hook
 from . import jobs as claude_jobs
 from . import plan as claude_plan
@@ -663,6 +665,7 @@ class ClaudeAdapter(AgentAdapter):
                     Fix("nothing to do if you do not use claude"),
                 ),
                 claude_channel.doctor_check(),
+                claude_format.doctor_check(SESSIONS_ROOT),
             ),
             (
                 CREATE,
@@ -734,6 +737,15 @@ class ClaudeAdapter(AgentAdapter):
                         ),
                         needs(claude_channel.CHECK),
                     ),
+                ),
+                Feature(
+                    "claude-format",
+                    "Read claude transcripts in a tested format",
+                    "optional",
+                    "claude",
+                    FORMAT_LOSS,
+                    (needs(claude_format.CHECK),),
+                    show_found=True,
                 ),
             ),
         )

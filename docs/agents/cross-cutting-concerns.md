@@ -47,7 +47,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   adapter's `checks()`, see `adding-a-coding-agent.md` step 2): its id, kind, the OS it runs on and the fix. Declare the **feature**
   that needs it (in `CORE` / `TOOLS`, or beside the agent's checks):
   its words, level (`required` or `optional`), group, what the user loses without it, and its
-  requirements (a check, or one of several, with a lowest version if one is needed). Reuse a
+  requirements (a check, or one of several, with a lowest version if one is needed). Add
+  `show_found=True` when a person needs to see what the check found while it is ok. Reuse a
   check that is already declared; never declare one twice. The feature asks the diagnosis; it
   does not find out at use. A switch the person sets (`HAGE_INFERENCE`) is the check's `off`:
   each feature that needs only switched-off checks shows `off`, and the check is not run. Until the map
@@ -282,7 +283,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   field or `ctx` item, not a read of a core global (verify the path in concern 35). Marks on the
   node's border are a `hage.session.edge`
   (the built-in `subagents` draws its marks there; the host draws each edge outside the drawer),
-  except a mark at a corner: that is `hage.session.corner` (level 141), data the host lays out
+  except a mark at a corner: that is `hage.session.corner` (level 143), data the host lays out
   (`session-node` gives the start mark and the clear bead, `scheduler` its clock, `skill-beads` the skill beads; ADR 0016).
   An edge that needs room on the node's right (the built-in `skills`' Rail) takes `side: "right"`
   (level 31): the node's box widens and the face keeps its width. Core code that draws a line to

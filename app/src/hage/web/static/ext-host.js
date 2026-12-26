@@ -11,7 +11,7 @@ const ExtHost = (() => {
   const Shown = typeof ShownModel === "undefined" ? require("./shown-model.js") : ShownModel;
   const KeepRule = typeof Keep === "undefined" ? require("./keep.js") : Keep;
   const PickRule = typeof SessionPick === "undefined" ? require("./session-pick.js") : SessionPick;
-  const API_LEVEL = 141;
+  const API_LEVEL = 143;
   const LINE_LEVEL = 20;
   // Where a panel section goes: after the operations, after the activity row, after the facts.
   const ANCHORS = ["actions", "activity", "end"];
@@ -567,7 +567,7 @@ const ExtHost = (() => {
         side: (def) => list("sides", "side", ["key", "mount"])(def),
         settings: Object.freeze({
           get: (key) => ownSetting(id, key),
-          // Level 141: saves one of its own settings through `settings.set`; the daemon checks the value.
+          // Level 143: saves one of its own settings through `settings.set`; the daemon checks the value.
           set: (key, value) => { serving(); ownSetting(id, key); return saveSetting(id, key, value).then(() => ownSetting(id, key)); },
           core: (key) => coreSetting(key),
           tab: list("settingsTabs", "settings.tab", ["key", "title", "mount"]),
@@ -1071,7 +1071,7 @@ const ExtHost = (() => {
         });
       }
       const {reg, mark} = made, session = () => seenBy(reg.ext, formOf(sid));
-      // Level 141: `ctx.mark(key)` is the element of that mark of this session that the pointer can see on the
+      // Level 143: `ctx.mark(key)` is the element of that mark of this session that the pointer can see on the
       // page, for a layer's anchor: the pressed one while it stays in the row shown, else the page's own.
       const ctx = () => edgeCtx(reg, {id: sid}, 1, {mark: (key) => (key === mark.key && part.isConnected !== false && inShownRow(part) ? part : cornerMark(sid, reg, key))});
       return Object.freeze({
