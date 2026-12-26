@@ -2,6 +2,6 @@
   "id": "skill-beads",
   "name": "Skill beads",
   "description": "One small icon on a session node's top-left corner for each skill icon rule that matches a skill the session used",
-  "api": 140,
+  "api": 141,
   "page": "page.js"
 }
