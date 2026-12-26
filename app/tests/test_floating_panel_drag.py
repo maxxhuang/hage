@@ -140,7 +140,7 @@ async def panel_page(paths, tmp_path: Path, placement: str, extra: dict | None =
     server, url = web.build_server(paths, port=free_port())
     serving = asyncio.create_task(server.serve())
     try:
-        await until(lambda: server.started, what="the web server")
+        await until(lambda: server.started, seconds=20, what="the web server")
         async with httpx2.AsyncClient(base_url=url) as b:
             token = re.search(r'name="hage-token" content="([^"]*)"', (await b.get("/")).text)[1]
             put = await b.put(
