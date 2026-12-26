@@ -11,12 +11,13 @@ export function parseRules(raw) {
   } catch (e) {
     return {rules, errors: [{index: -1, message: `The rules are not valid JSON: ${e.message}`}]};
   }
-  if (!Array.isArray(list)) return {rules, errors: [{index: -1, message: "No rules yet."}]};
+  if (list === null) return {rules, errors};
+  if (!Array.isArray(list)) return {rules, errors: [{index: -1, message: "The rules are not a list."}]};
   list.forEach((item, index) => {
     const pattern = item && typeof item.pattern === "string" ? item.pattern : "";
     if (!pattern) { errors.push({index, message: "The pattern is empty."}); return; }
     let re;
-    try { re = new RegExp(`^(?:${pattern})$`, "i"); }
+    try { re = new RegExp(pattern, "i"); }
     catch (e) { errors.push({index, message: `The pattern is not a valid regex: ${e.message}`}); return; }
     rules.push({index, pattern, re, icon: typeof item.icon === "string" ? item.icon : ""});
   });

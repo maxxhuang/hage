@@ -18,9 +18,14 @@ test("parseRules reads a good list", async () => {
   assert.ok(rules[0].re instanceof RegExp);
 });
 
-test("empty, blank and invalid JSON give no rules and one error", async () => {
+test("empty and blank give no rules and no error", async () => {
   const {parseRules} = await load("rules.js");
-  for (const raw of ["", "   ", undefined, "[{", "{}"]) {
+  for (const raw of ["", "   ", undefined, "[]"]) assert.deepEqual(parseRules(raw), {rules: [], errors: []}, String(raw));
+});
+
+test("invalid JSON and a non-list give no rules and one error", async () => {
+  const {parseRules} = await load("rules.js");
+  for (const raw of ["[{", "{}"]) {
     const {rules, errors} = parseRules(raw);
     assert.deepEqual(rules, [], String(raw));
     assert.equal(errors.length, 1, String(raw));
@@ -36,15 +41,17 @@ test("a bad regex skips that rule only", async () => {
   assert.equal(errors[0].index, 0);
 });
 
-test("the first matching rule wins; match is case-insensitive on the full name", async () => {
+test("the first matching rule wins; a case-insensitive regex search of the full name", async () => {
   const {matchRule} = await load("rules.js");
   const rules = await rulesOf([{pattern: "pstack:t.*", icon: "a"}, {pattern: "pstack:.*", icon: "b"}, {pattern: "tdd", icon: "c"}]);
   assert.equal(matchRule("pstack:tdd", rules).icon, "a");
   assert.equal(matchRule("PSTACK:Why", rules).icon, "b");
   assert.equal(matchRule("tdd", rules).icon, "c");
-  assert.equal(matchRule("pstack:tdd:extra", rules).icon, "a");
-  assert.equal(matchRule("my-tdd", rules), null);
+  assert.equal(matchRule("my-tdd", rules).icon, "c");
   assert.equal(matchRule("other", rules), null);
+  const anchored = await rulesOf([{pattern: "^tdd$", icon: "d"}]);
+  assert.equal(matchRule("pstack:tdd", anchored), null);
+  assert.equal(matchRule("TDD", anchored).icon, "d");
 });
 
 test("a skill with no match has no bead", async () => {
