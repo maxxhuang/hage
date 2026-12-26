@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from hage.agent_api import (
+    FORMAT_FIX,
+    FORMAT_LOSS,
     STANDING_LOSS,
     AgentAdapter,
     AskSurface,
@@ -66,7 +68,13 @@ from . import skills as agy_skills
 from . import subagents as agy_subagents
 from . import summaries as agy_summaries
 from .session import CONFIG_FLAGS, REFUSED_CONFIG, AgySession
-from .transcripts import agy_cwd, agy_identity, agy_records, agy_updates
+from .transcripts import (
+    agy_cwd,
+    agy_identity,
+    agy_records,
+    agy_updates,
+    first_record_format,
+)
 
 HOME = "~/.gemini/antigravity-cli"
 
@@ -471,6 +479,12 @@ class AgyAdapter(AgentAdapter):
                 Check(
                     "agy-summaries-db", "file", unused, lambda paths: agy_summaries.look(self._home)
                 ),
+                Check(
+                    "agy-format",
+                    "file",
+                    FORMAT_FIX,
+                    lambda paths: first_record_format(self._home),
+                ),
                 folder("agy-sessions", self.files.root, unused),
             ),
             (
@@ -490,6 +504,15 @@ class AgyAdapter(AgentAdapter):
                     "agy",
                     "agy sessions show no title of agy's own",
                     (needs("agy-summaries-db"),),
+                ),
+                Feature(
+                    "agy-format",
+                    "Read agy transcripts in a tested format",
+                    "optional",
+                    "agy",
+                    FORMAT_LOSS,
+                    (needs("agy-format"),),
+                    show_found=True,
                 ),
                 Feature(
                     "agy-discover",

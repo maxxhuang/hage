@@ -2,7 +2,7 @@
   "id": "pi",
   "name": "pi",
   "description": "The pi coding agent: hage drives it through pi-acp and sees a pi it did not start through hage's pi extension. A change takes effect at the next daemon start.",
-  "api": 90,
+  "api": 141,
   "daemon": "daemon.py",
   "agents": ["pi"]
 }

@@ -32,6 +32,9 @@ from hage.agent_api import (
 from .transcripts import EFFECTS_BY_TOOL, QUERY, cursor_updates, user_query
 
 STORE = "store.db"
+# Tested on cursor-agent 2026.12.04 and 2026.12.15 (2026-12-19): meta.json and store markers.
+SCHEMA_VERSION = 1
+USER_VERSION = 1
 # The state key of a store cursor: a snapshot of the store, not a byte offset.
 STORE_KEY = "store:"
 # The offsets of one turn: turn k's updates start at (k + 1) * TURN_SPAN, before turn k + 1.
@@ -190,6 +193,9 @@ class Store:
 
     def __exit__(self, *_: object) -> None:
         self._db.close()
+
+    def user_version(self) -> int:
+        return self._db.execute("PRAGMA user_version").fetchone()[0]
 
     def meta(self) -> dict[str, Any]:
         try:
@@ -519,6 +525,11 @@ def chat_cwd(chats: str, chat_id: str) -> str | None:
     meta = chat_meta(chats, chat_id)
     cwd = meta.get("cwd") if meta else None
     return cwd if isinstance(cwd, str) else None
+
+
+def schema_version(meta: dict[str, Any]) -> int | None:
+    value = meta.get("schemaVersion")
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _updated(meta: dict[str, Any]) -> float:

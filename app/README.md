@@ -1543,6 +1543,10 @@ never replaces the live one's.
 
 `hage doctor` prints the diagnosis of this machine: what hage can do here, and what it cannot.
 `hage doctor --problems` prints only the failing and warning rows, or "all checks pass".
+A check that is ok prints its found value and its reason only under a feature that sets
+`show_found`, such as "Update this install with `hage update`" or an agent's format feature.
+Under the other features an ok check shows only the feature's words. A check that is not ok
+always shows what it found. A fact that needs action is an unmet state with a fix.
 It runs each **check** one time: the agent binaries (each one is run with a 5 s limit), `claude`,
 `python3`, `uv`, `git` (a source install only), `npm` (when npm installed pi-acp), the store
 (`hage.db` from a newer hage stops the daemon: install a newer hage, or restore a backup), the model (`claude -p`, not run when `HAGE_INFERENCE` switches it off), Toad (or
@@ -1556,7 +1560,7 @@ and `claude-channel` (how many running claude sessions have a usable
 messaging socket: it warns when sessions run and none has one; `not applicable` in a home
 other than `~/.hage` without `HAGE_CLAUDE_SESSIONS`), and `claude-dead-hooks` and
 `agy-dead-hooks` (hage entries in the agent's hook file whose shim file is gone; the fix is
-`hage hook prune --agent <agent>`). The feature "Agent messages into a live
+`hage hook prune --agent <agent>`). Each agent's **format feature** ("Read claude transcripts in a tested format", and the same for omp, pi, agy, codex and cursor) needs only its own format check. That check reads one cheap format marker of the newest file that hage reads, and sets it against the value hage was tested on: `claude-format`, the `version` of the newest transcript record against its writer's range (`cli` and `sdk-cli` 2.1.285 to 2.1.311, `sdk-ts` 2.1.285 to 2.1.293); `omp-format-session` and `pi-format`, the session header `version` (3), and `omp-daemon-record`, omp's daemon `meta.json` state; `agy-format`, the first transcript record's keys; `codex-format`, the newest rollout's `history_mode` (`paginated`; the warning quotes its `cli_version`); `cursor-format`, the first transcript record's shape. Another value, or no marker, is `warn` with the found and the tested value; hage reads on. The other markers are warnings on the checks that already read the same files: `agy-summaries-db` (the title database's `user_version`, 3), `codex-session-index` (the last line's keys), `codex-state-db` (the state database's newest migration, 64, named in its message only: a database with the columns hage reads stays `ok`), `codex-hook` (codex's own `trustStatus` of hage's hook entries) and `cursor-store` (the store's `user_version`, 1, the newest ACP store, and `meta.json` `schemaVersion`, 1). The feature "Agent messages into a live
 claude session" also needs the `claude` on PATH to be 2.1.285 to 2.1.316, the versions
 measured for the claude channel: older is `too old`, newer is `broken`. That is the `claude`
 on PATH; at each send, hage checks the version of the session's own process, from its
@@ -1935,6 +1939,13 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 140 adds `HookFileKind` and `InstallWrite` to `hage.agent_api`: the name of an agent
   hook's one file (`shim`, `extension` or `plugin`), which the state of each hook gives as its
   `kind`, and what an install did to that file (`created`, `rewritten` or `current`).
+  Level 141 adds `format_marker`, `version_in` and `FORMAT_LOSS` to `hage.agent_api`: the
+  `Found` of an agent file's format marker against the value hage was tested on (`ok`, or
+  `unknown` with the found and the tested value), a dotted-version range test, and the impact
+  words of an optional format feature. It also adds `newest_file` (the newest file by mtime
+  among glob matches), `first_json_record` (the first non-empty line of a JSONL file, when it is
+  a JSON object), `session_header_version` (the header `version` of an omp or pi session file)
+  and `FORMAT_FIX` (the fix text of a format check).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2680,7 +2691,7 @@ daemon halves changed, the page does not reload.
   hage drives agy over `agy -p` stream-json, and answers the asks of an agy it did not start
   through hage's agy hook (`hage hook install --agent agy`). Its Settings tab holds the agy
   tools that wait for an answer and their Deadline. Its `hage doctor` group is `agy` (`agy`,
-  `agy-hook`, `agy-summaries-db`, `agy-sessions`). `hage extensions off agy` switches agy off at
+  `agy-hook`, `agy-summaries-db`, `agy-sessions`, `agy-format`). `hage extensions off agy` switches agy off at
   the next daemon start.
 
 - **`claude`** (daemon half only, an adapter extension): the claude (Claude Code) coding
@@ -2689,14 +2700,15 @@ daemon halves changed, the page does not reload.
   --agent claude`), and queues agent messages into a live claude through claude's own socket
   (`queueInTurn`). Its Settings tab holds the claude Tools and Deadline. Its `hage doctor` group
   is `claude` (`claude`, `claude-agent-acp`, `claude-hook`, `claude-sessions`,
-  `claude-channel`). `hage extensions off claude` switches claude off at the next daemon start.
+  `claude-channel`, `claude-format`). `hage extensions off claude` switches claude off at the next daemon start.
   The model summaries' `claude -p` and the `model` check are core's, not this extension's.
 
 - **`codex`** (daemon half only, an adapter extension): the codex (OpenAI Codex CLI) coding
   agent. hage drives codex over `codex app-server`, reads the sessions of a codex it did not
   start, and answers their asks through hage's codex hook (`hage hook install --agent codex`).
   Its Settings tab holds the codex Deadline. Its `hage doctor` group is `codex` (`codex`,
-  `codex-hook`, `codex-sessions`, `codex-session-index`, `codex-state-db`, `codex-daemon`).
+  `codex-hook`, `codex-sessions`, `codex-session-index`, `codex-state-db`, `codex-format`,
+  `codex-daemon`).
   `hage extensions off codex` switches codex off at the next daemon start.
 
 - **`omp`** (daemon half only, an adapter extension): the omp (oh-my-pi) coding agent. hage
@@ -2704,7 +2716,8 @@ daemon halves changed, the page does not reload.
   `omp_ask_off.yml`, which turns off omp's own `ask`), and
   observes the asks, steers the turns and sees the liveness of an omp it did not start through
   hage's omp extension (`hage hook install --agent omp`). Its `hage doctor` group is `omp`
-  (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`). `hage extensions off omp` switches omp
+  (`omp`, `omp-extension`, `omp-channel`, `omp-sessions`, `omp-format-session`,
+  `omp-daemon-record`). `hage extensions off omp` switches omp
   off at the next daemon start.
 
 - **`opencode`** (daemon half only, an adapter extension, `order` 70): the opencode coding agent.
@@ -2824,7 +2837,7 @@ daemon halves changed, the page does not reload.
 - **`pi`** (daemon half only, an adapter extension): the pi coding agent. hage drives pi through
   `pi-acp` and sees a pi it did not start through hage's pi extension (`hage hook install
   --agent pi`). Its `hage doctor` group is `pi` (`pi-acp`, `pi`, `pi-extension`, `pi-channel`,
-  `pi-sessions`). `hage extensions off pi` switches pi off at the next daemon start.
+  `pi-sessions`, `pi-format`). `hage extensions off pi` switches pi off at the next daemon start.
 
 - **`session-node`**: draws the session node, **card G**, in the
   Constellation and in the Ledger's rows. Card G is about 345 px wide at the default size, with

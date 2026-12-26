@@ -9,6 +9,7 @@ Neither is documented. The index is a plain append-only file. The database is ke
 from __future__ import annotations
 
 import contextlib
+import glob
 import json
 import logging
 import os
@@ -21,6 +22,8 @@ log = logging.getLogger(__name__)
 INDEX = "session_index.jsonl"
 STATE_DB = "state_5.sqlite"
 COLUMNS = ("id", "name")
+# sqlx's newest migration on codex-cli 0.172.0 (measured 2026-12-19).
+TESTED_MIGRATION = "64"
 _warned: set[str] = set()
 _cache: dict[str, tuple[object, dict[str, str]]] = {}
 
@@ -95,12 +98,34 @@ def db_found(home: str) -> Found:
     """The diagnosis: whether names can be read from the database, not the names."""
     path = os.path.join(home, STATE_DB)
     if not os.path.exists(path):
-        return Found("missing", path)
+        others = sorted(
+            os.path.basename(p)
+            for p in glob.glob(os.path.join(glob.escape(home), "state_[0-9]*.sqlite"))
+        )
+        reason = f"{STATE_DB} is missing; codex has {', '.join(others)}" if others else None
+        return Found("missing", path, reason=reason)
     try:
         with _read_only(path) as db:
             missing = _missing(db)
+            migration = _migration(db)
     except sqlite3.Error as exc:
         return Found("broken", path, path, reason=str(exc))
+    note = (
+        f"migration {migration} found, {TESTED_MIGRATION} tested"
+        if migration
+        else f"no _sqlx_migrations table, {TESTED_MIGRATION} tested"
+    )
     if missing:
-        return Found("broken", path, path, reason=f"threads has no {', '.join(missing)}")
-    return Found("ok", path, path)
+        return Found("broken", path, path, reason=f"threads has no {', '.join(missing)}; {note}")
+    return Found("ok", path, path, reason=None if migration == TESTED_MIGRATION else note)
+
+
+def _migration(db: sqlite3.Connection) -> str | None:
+    """The newest migration sqlx applied, or None when the table is not there."""
+    table = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'"
+    ).fetchone()
+    if table is None:
+        return None
+    newest = db.execute("SELECT MAX(version) FROM _sqlx_migrations").fetchone()[0]
+    return None if newest is None else str(newest)

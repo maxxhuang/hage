@@ -8,6 +8,8 @@ anything; it prints the command.
 
 from __future__ import annotations
 
+import contextlib
+import glob
 import json
 import os
 import plistlib
@@ -346,6 +348,55 @@ def hook_of_agent_off(
 
 def folder(name: str, root: str, fix: Fix) -> Check:
     return Check(name, "folder", fix, lambda paths: _folder(root))
+
+
+FORMAT_LOSS = (
+    "hage reads on, but it was not tested on this format: parts of these sessions can show wrong"
+    " or not at all"
+)
+
+
+def format_marker(looked_for: str, found: str | None, tested: str, matches: bool) -> Found:
+    """The format marker of an agent's undocumented file against the value hage was tested on.
+    A mismatch, or a file with no marker (`found` None), is `unknown`: a warning under an
+    optional feature, never a failure. The reader reads on."""
+    shown = "no marker" if found is None else found
+    if found is not None and matches:
+        return Found("ok", looked_for, shown, reason=f"tested {tested}")
+    return Found("unknown", looked_for, shown, reason=f"found {shown}, tested {tested}")
+
+
+FORMAT_FIX = Fix(
+    "nothing to do: hage reads on; report it at https://github.com/maxxhuang/hage/issues"
+)
+
+
+def newest_file(patterns: Iterable[str]) -> str | None:
+    """The file with the latest mtime among the glob matches of `patterns`, else None."""
+    stamped: list[tuple[float, str]] = []
+    for pattern in patterns:
+        for path in glob.glob(os.path.expanduser(pattern)):
+            with contextlib.suppress(OSError):
+                stamped.append((os.path.getmtime(path), path))
+    return max(stamped)[1] if stamped else None
+
+
+def first_json_record(path: str) -> dict[str, Any] | None:
+    """The first non-empty line of a JSONL file, when it is a JSON object; else None."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            line = next((x for x in fh if x.strip()), "")
+        record = json.loads(line) if line else None
+    except OSError, ValueError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def version_in(found: str | None, lowest: str, newest: str) -> bool:
+    """`found` is a dotted version from `lowest` to `newest`, both included."""
+    release = version_check.numbers(found)
+    low, high = version_check.numbers(lowest), version_check.numbers(newest)
+    return release is not None and low is not None and high is not None and low <= release <= high
 
 
 def not_found(feature: Feature, check: Check, command: str) -> str:

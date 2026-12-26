@@ -882,6 +882,41 @@ async def test_doctor_prints_the_install_label_on_the_ok_line(bin_dir, home, mon
     )
 
 
+def _ok_feature_lines(show_found: bool, home: Path) -> list[str]:
+    from hage.agent_api import Fix, Found, needs
+    from hage.cli import _feature_lines
+
+    check = preflight.Check(
+        "probe-check",
+        "file",
+        Fix("nothing to fix"),
+        lambda _: Found("ok", "a probed thing", "v1", reason="tested v1"),
+    )
+    feature = preflight.Feature(
+        "probe-feature",
+        "Probe feature",
+        "optional",
+        "core",
+        "the probe",
+        (needs("probe-check"),),
+        show_found=show_found,
+    )
+    diagnosed = preflight.diagnose_feature(Paths(home), [check], feature)
+    return _feature_lines(diagnosed, 20)
+
+
+def test_an_ok_check_of_a_show_found_feature_prints_its_found_and_reason(home):
+    lines = _ok_feature_lines(True, home)
+    assert any(
+        "probe-check: ok (tested v1); looked for a probed thing, found v1" in line for line in lines
+    )
+
+
+def test_an_ok_check_of_a_feature_without_show_found_prints_nothing_of_what_it_found(home):
+    lines = _ok_feature_lines(False, home)
+    assert not any("probe-check" in line for line in lines)
+
+
 def test_an_unmanaged_copy_is_fixed_by_the_install_sh_one_liner(bin_dir, home, monkeypatch):
     unmanaged = InstallChannel("unmanaged", "0.1.0")
     monkeypatch.setattr(preflight.install, "install_channel", lambda: unmanaged)
@@ -1115,3 +1150,62 @@ async def test_doctor_says_nothing_of_the_tested_version_of_an_agent_that_is_not
 def test_a_hook_state_with_no_kind_names_its_file_a_shim():
     state = {"installed": True, "shimPresent": False, "settings": "/s.json", "shim": "/s.py"}
     assert preflight._hook(state).reason == "the shim /s.py is missing"
+
+
+def test_format_marker_warns_on_a_mismatch_or_no_marker_and_is_ok_on_the_tested_value():
+    from hage.agent_api import format_marker, version_in
+
+    ok = format_marker("version of the newest record", "3", "3", True)
+    assert (ok.state, ok.found, ok.reason) == ("ok", "3", "tested 3")
+    other = format_marker("version of the newest record", "4", "3", False)
+    assert (other.state, other.found, other.reason) == ("unknown", "4", "found 4, tested 3")
+    none = format_marker("version of the newest record", None, "3", True)
+    assert (none.state, none.found, none.reason) == (
+        "unknown",
+        "no marker",
+        "found no marker, tested 3",
+    )
+    assert version_in("2.1.300", "2.1.293", "2.1.311")
+    assert version_in("2.1.311", "2.1.293", "2.1.311")
+    assert not version_in("2.2.0", "2.1.293", "2.1.311")
+    assert not version_in(None, "2.1.293", "2.1.311")
+
+
+def test_newest_file_is_the_glob_match_with_the_latest_mtime(tmp_path):
+    from hage.agent_api import newest_file
+
+    older = tmp_path / "rollout-z.jsonl"
+    newer = tmp_path / "rollout-a.jsonl"
+    older.write_text("x")
+    newer.write_text("x")
+    os.utime(older, (1000, 1000))
+    os.utime(newer, (2000, 2000))
+    assert newest_file([str(tmp_path / "rollout-*.jsonl")]) == str(newer)
+    assert newest_file([str(tmp_path / "none-*.jsonl")]) is None
+
+
+def test_newest_file_expands_the_home_and_reads_every_pattern(tmp_path, monkeypatch):
+    from hage.agent_api import newest_file
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    nested = tmp_path / "sessions" / "a.jsonl"
+    nested.parent.mkdir()
+    nested.write_text("x")
+    logged = tmp_path / "b.log"
+    logged.write_text("x")
+    os.utime(nested, (1000, 1000))
+    os.utime(logged, (2000, 2000))
+    assert newest_file(["~/sessions/*.jsonl", str(tmp_path / "*.log")]) == str(logged)
+
+
+def test_first_json_record_is_the_first_non_empty_line_when_it_is_an_object(tmp_path):
+    from hage.agent_api import first_json_record
+
+    path = tmp_path / "t.jsonl"
+    path.write_text('\n{"type": "session"}\n{"x": 1}\n')
+    assert first_json_record(str(path)) == {"type": "session"}
+    path.write_text("[1, 2]\n")
+    assert first_json_record(str(path)) is None
+    path.write_text("not json\n")
+    assert first_json_record(str(path)) is None
+    assert first_json_record(str(tmp_path / "missing.jsonl")) is None
