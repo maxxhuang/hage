@@ -348,6 +348,29 @@ def folder(name: str, root: str, fix: Fix) -> Check:
     return Check(name, "folder", fix, lambda paths: _folder(root))
 
 
+FORMAT_LOSS = (
+    "hage reads on, but it was not tested on this format: parts of these sessions can show wrong"
+    " or not at all"
+)
+
+
+def format_marker(looked_for: str, found: str | None, tested: str, matches: bool) -> Found:
+    """The format marker of an agent's undocumented file against the value hage was tested on.
+    A mismatch, or a file with no marker (`found` None), is `unknown`: a warning under an
+    optional feature, never a failure. The reader reads on."""
+    shown = "no marker" if found is None else found
+    if found is not None and matches:
+        return Found("ok", looked_for, shown, reason=f"tested {tested}")
+    return Found("unknown", looked_for, shown, reason=f"found {shown}, tested {tested}")
+
+
+def version_in(found: str | None, lowest: str, newest: str) -> bool:
+    """`found` is a dotted version from `lowest` to `newest`, both included."""
+    release = version_check.numbers(found)
+    low, high = version_check.numbers(lowest), version_check.numbers(newest)
+    return release is not None and low is not None and high is not None and low <= release <= high
+
+
 def not_found(feature: Feature, check: Check, command: str) -> str:
     """The create error: what is missing, what that costs, and how to get it."""
     where = "was not found" if os.path.sep in command else "is not on PATH"

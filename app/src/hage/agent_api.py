@@ -170,6 +170,7 @@ from .ids import new_request_id
 from .inference import NO_SESSION_PERSISTENCE
 from .paths import Paths, default_home, is_default_home
 from .preflight import (
+    FORMAT_LOSS,
     LIVE_DELIVERY_LOSS,
     PROBE_TIMEOUT,
     QUESTION_LOSS,
@@ -186,11 +187,13 @@ from .preflight import (
     diagnose_feature,
     extension_loaded,
     folder,
+    format_marker,
     hook,
     hook_off,
     needs,
     not_found,
     terminal_standing,
+    version_in,
 )
 from .schedule_time import (
     DAY,
@@ -390,6 +393,10 @@ __all__ = [
     "agent_skill",
     "terminal_standing",
     "QUESTION_LOSS",
+    # an agent file's format marker against the tested value (level 141)
+    "FORMAT_LOSS",
+    "format_marker",
+    "version_in",
     "LIVE_DELIVERY_LOSS",
     # schedule time (level 101): the cron and zone helpers an extension shares with core
     "MINUTE",

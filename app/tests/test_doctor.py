@@ -1115,3 +1115,22 @@ async def test_doctor_says_nothing_of_the_tested_version_of_an_agent_that_is_not
 def test_a_hook_state_with_no_kind_names_its_file_a_shim():
     state = {"installed": True, "shimPresent": False, "settings": "/s.json", "shim": "/s.py"}
     assert preflight._hook(state).reason == "the shim /s.py is missing"
+
+
+def test_format_marker_warns_on_a_mismatch_or_no_marker_and_is_ok_on_the_tested_value():
+    from hage.agent_api import format_marker, version_in
+
+    ok = format_marker("version of the newest record", "3", "3", True)
+    assert (ok.state, ok.found, ok.reason) == ("ok", "3", "tested 3")
+    other = format_marker("version of the newest record", "4", "3", False)
+    assert (other.state, other.found, other.reason) == ("unknown", "4", "found 4, tested 3")
+    none = format_marker("version of the newest record", None, "3", True)
+    assert (none.state, none.found, none.reason) == (
+        "unknown",
+        "no marker",
+        "found no marker, tested 3",
+    )
+    assert version_in("2.1.300", "2.1.293", "2.1.311")
+    assert version_in("2.1.311", "2.1.293", "2.1.311")
+    assert not version_in("2.2.0", "2.1.293", "2.1.311")
+    assert not version_in(None, "2.1.293", "2.1.311")
