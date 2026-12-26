@@ -726,33 +726,34 @@ test("a press on a mark with no press action pins an overflowing row, and does n
   assert.ok(!cls("pinned")(find(draw(), cls("xcorner"))[1]));
 });
 
-test("a press and card ctx name the mark's element of the last draw, in the row that is shown", async () => {
+test("ctx.mark gives a mark's element on the page: the pressed one while it stays, else the last drawn, in the row that is shown", async () => {
   const seen = {};
   const {host, draw} = await cornerNode({regs: {a: (hage) => {
     hage.session.corner("many", {corner: "top-left", order: 0, marks: () => names(10).map(SEAT),
-      press: (x, key, ev, ctx) => { seen.press = ctx.mark(key); }, card: (x, key, ctx) => { seen.card = ctx.mark(key); return null; }});
+      press: (x, key, ev, ctx) => { seen.press = ctx; }, card: (x, key, ctx) => { seen.card = ctx; return null; }});
   }}});
   const live = (g) => { for (const n of find(g, () => true)) n.isConnected = true; return g; };
   const [corner] = find(live(draw()), cls("xcorner"));
   const [first] = marksIn(corner, "xcol"), [firstFull] = marksIn(corner, "xexp"), last = marksIn(corner, "xexp").at(-1);
   host.edgePart(first).press({});
-  assert.equal(seen.press, first, "a closed row: the collapsed element");
-  host.hover(first, true);
-  host.edgePart(first).press({});
-  assert.equal(seen.press, firstFull, "an open row: the expanded copy, which is the one on screen");
+  assert.equal(seen.press.mark("m0"), first);
+  host.edgePart(firstFull).press({});
+  assert.equal(seen.press.mark("m0"), firstFull, "pressed in the open row: that copy");
   host.edgePart(last).card();
-  assert.equal(seen.card, last, "a mark past the fold has only the expanded copy");
-  // A redraw gives the new element; the old one is not found any more.
+  assert.equal(seen.card.mark("m9"), last, "a mark past the fold has only the expanded copy");
+  // Another mark of the session is the last drawn one, in the collapsed row while the corner is closed.
+  assert.equal(seen.press.mark("m1"), marksIn(corner, "xcol")[1]);
+  // A redraw that kept the pressed element leaves it; one that replaced it gives the new element.
   const [again] = find(live(draw()), cls("xcorner"));
-  host.edgePart(marksIn(again, "xexp")[0]).press({});
-  assert.equal(seen.press, marksIn(again, "xexp")[0]);
-  assert.notEqual(seen.press, firstFull);
-  assert.equal(seen.press.isConnected, true);
+  assert.equal(seen.press.mark("m0"), firstFull);
   firstFull.isConnected = false;
-  const [other] = find(draw(), cls("xcorner"));
-  host.hover(first, false, null);
-  host.edgePart(marksIn(other, "xcol")[0]).press({});
-  assert.equal(seen.press, null, "an element that is not in the page is not given");
+  assert.equal(seen.press.mark("m0"), marksIn(again, "xcol")[0]);
+  host.hover(marksIn(again, "xcol")[0], true);
+  assert.equal(seen.press.mark("m0"), marksIn(again, "xexp")[0], "the corner is open: the expanded copy is the one on screen");
+  host.hover(marksIn(again, "xcol")[0], false, null);
+  // An element that is not in the page is not given.
+  for (const n of find(find(again, cls("xcol"))[0], () => true)) n.isConnected = false;
+  assert.equal(seen.press.mark("m0"), null);
 });
 
 test("a corner that fits is never open: its marks stay drawn and pressable under the pointer", async () => {

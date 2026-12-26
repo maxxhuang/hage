@@ -933,7 +933,7 @@ const ExtHost = (() => {
     // The mark elements of the last draw: id of a mark -> {col, exp, group}, for `ctx.mark(key)`.
     const cornerEls = new Map();
     const markId = (sid, ext, reg, key) => JSON.stringify([sid, ext, reg, key]);
-    // The element of a mark that the pointer can see: in the row that is shown now.
+    // The element of a mark of the last draw that the pointer can see: in the row that is shown now.
     function cornerMark(sid, reg, key) {
       const e = cornerEls.get(markId(sid, reg.ext, reg.key, key));
       if (!e) return null;
@@ -1003,8 +1003,9 @@ const ExtHost = (() => {
         });
       }
       const {reg, mark} = made, session = () => seenBy(reg.ext, formOf(sid));
-      // Level 141: `ctx.mark(key)` is the element of that mark of this session in the last draw, for a layer's anchor.
-      const ctx = () => edgeCtx(reg, {id: sid}, 1, {mark: (key) => cornerMark(sid, reg, key)});
+      // Level 141: `ctx.mark(key)` is the element of that mark of this session that is on the page, for a layer's
+      // anchor: the pressed one while it stays (a redraw keeps an equal element), else the last drawn.
+      const ctx = () => edgeCtx(reg, {id: sid}, 1, {mark: (key) => (key === mark.key && part.isConnected !== false ? part : cornerMark(sid, reg, key))});
       return Object.freeze({
         // A mark with no press action of its own keeps an overflowing row open, as the "+N" seat does.
         press: (ev) => {
