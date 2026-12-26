@@ -1,0 +1,96 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const {pathToFileURL} = require("node:url");
+
+const DIR = path.join(__dirname, "../../src/hage/extensions/skill-beads");
+const load = (f) => import(pathToFileURL(path.join(DIR, f)).href);
+
+const rulesOf = async (list) => (await load("rules.js")).parseRules(JSON.stringify(list)).rules;
+const use = (name, at, origin = "human") => ({name, short: name.split(":").pop(), origin, at, turn: 1, subagentId: null, subagentLabel: null});
+
+test("parseRules reads a good list", async () => {
+  const {parseRules} = await load("rules.js");
+  const {rules, errors} = parseRules('[{"pattern":"pstack:.*","icon":"P"},{"pattern":"tdd","icon":":bolt"}]');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(rules.map((r) => [r.index, r.pattern, r.icon]), [[0, "pstack:.*", "P"], [1, "tdd", ":bolt"]]);
+  assert.ok(rules[0].re instanceof RegExp);
+});
+
+test("empty, blank and invalid JSON give no rules and one error", async () => {
+  const {parseRules} = await load("rules.js");
+  for (const raw of ["", "   ", undefined, "[{", "{}"]) {
+    const {rules, errors} = parseRules(raw);
+    assert.deepEqual(rules, [], String(raw));
+    assert.equal(errors.length, 1, String(raw));
+    assert.equal(errors[0].index, -1);
+  }
+});
+
+test("a bad regex skips that rule only", async () => {
+  const {parseRules} = await load("rules.js");
+  const {rules, errors} = parseRules('[{"pattern":"(","icon":"a"},{"pattern":"ok","icon":"b"}]');
+  assert.deepEqual(rules.map((r) => r.index), [1]);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].index, 0);
+});
+
+test("the first matching rule wins; match is case-insensitive on the full name", async () => {
+  const {matchRule} = await load("rules.js");
+  const rules = await rulesOf([{pattern: "pstack:t.*", icon: "a"}, {pattern: "pstack:.*", icon: "b"}, {pattern: "tdd", icon: "c"}]);
+  assert.equal(matchRule("pstack:tdd", rules).icon, "a");
+  assert.equal(matchRule("PSTACK:Why", rules).icon, "b");
+  assert.equal(matchRule("tdd", rules).icon, "c");
+  assert.equal(matchRule("pstack:tdd:extra", rules).icon, "a");
+  assert.equal(matchRule("my-tdd", rules), null);
+  assert.equal(matchRule("other", rules), null);
+});
+
+test("a skill with no match has no bead", async () => {
+  const {beadsFor} = await load("rules.js");
+  const rules = await rulesOf([{pattern: "pstack:.*", icon: "P"}]);
+  assert.deepEqual(beadsFor([use("other", 1)], rules), []);
+  assert.deepEqual(beadsFor([], rules), []);
+});
+
+test("beads come in rule order, with counts, first, last and origins", async () => {
+  const {beadsFor} = await load("rules.js");
+  const rules = await rulesOf([{pattern: "grill.*", icon: "G"}, {pattern: "pstack:.*", icon: "P"}]);
+  const beads = beadsFor([
+    use("pstack:why", 30), use("pstack:tdd", 10, "model"), use("pstack:tdd", 50, "human"),
+    use("pstack:tdd", 20, "model"), use("grilling", 5), use("noise", 1),
+  ], rules);
+  assert.deepEqual(beads.map((b) => [b.icon, b.uses]), [["G", 1], ["P", 4]]);
+  assert.equal(beads[1].rule, rules[1]);
+  assert.deepEqual(beads[1].skills, [
+    {name: "pstack:tdd", count: 3, first: 10, last: 50, origins: ["model", "human"]},
+    {name: "pstack:why", count: 1, first: 30, last: 30, origins: ["human"]},
+  ]);
+});
+
+test("iconOf: a letter, one grapheme of an emoji, a named glyph", async () => {
+  const {iconOf} = await load("rules.js");
+  assert.deepEqual(iconOf("  Tdd "), {kind: "char", text: "T"});
+  assert.deepEqual(iconOf("👨‍👩‍👧 family"), {kind: "char", text: "👨‍👩‍👧"});
+  assert.deepEqual(iconOf("🇹🇼"), {kind: "char", text: "🇹🇼"});
+  assert.deepEqual(iconOf(":bolt"), {kind: "glyph", name: "bolt"});
+});
+
+test("iconOf: an unknown glyph and empty text give null", async () => {
+  const {iconOf} = await load("rules.js");
+  assert.equal(iconOf(":nope"), null);
+  assert.equal(iconOf(":"), null);
+  assert.equal(iconOf(":constructor"), null);
+  assert.equal(iconOf(""), null);
+  assert.equal(iconOf("   "), null);
+  assert.equal(iconOf(undefined), null);
+});
+
+test("every named glyph draws through the svg factory", async () => {
+  const {GLYPH_NAMES, drawGlyph} = await load("glyphs.js");
+  assert.equal(GLYPH_NAMES.length, 8);
+  const svg = (tag, attrs) => ({tag, attrs});
+  for (const name of GLYPH_NAMES) assert.ok(drawGlyph(svg, name).length > 0, name);
+  assert.deepEqual(drawGlyph(svg, "nope"), []);
+});
