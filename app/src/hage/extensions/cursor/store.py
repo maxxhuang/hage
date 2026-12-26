@@ -15,6 +15,7 @@ import contextlib
 import glob
 import hashlib
 import json
+import logging
 import os
 import sqlite3
 from typing import Any
@@ -31,7 +32,11 @@ from hage.agent_api import (
 
 from .transcripts import EFFECTS_BY_TOOL, QUERY, cursor_updates, user_query
 
+log = logging.getLogger(__name__)
 STORE = "store.db"
+# Tested on cursor-agent 2026.12.04 and 2026.12.15 (2026-12-19): meta.json and store markers.
+SCHEMA_VERSION = 1
+USER_VERSION = 1
 # The state key of a store cursor: a snapshot of the store, not a byte offset.
 STORE_KEY = "store:"
 # The offsets of one turn: turn k's updates start at (k + 1) * TURN_SPAN, before turn k + 1.
@@ -190,6 +195,9 @@ class Store:
 
     def __exit__(self, *_: object) -> None:
         self._db.close()
+
+    def user_version(self) -> int:
+        return self._db.execute("PRAGMA user_version").fetchone()[0]
 
     def meta(self) -> dict[str, Any]:
         try:
@@ -501,7 +509,8 @@ def store_path(chats: str, chat_id: str) -> str | None:
 
 
 def chat_meta(chats: str, chat_id: str) -> dict[str, Any] | None:
-    """The `meta.json` of a chat id with the newest `updatedAtMs`, else None."""
+    """The `meta.json` of a chat id with the newest `updatedAtMs`, else None. A `schemaVersion`
+    other than SCHEMA_VERSION is logged once; the meta is returned all the same."""
     best: dict[str, Any] | None = None
     for path in glob.glob(os.path.join(glob.escape(chats), "*", glob.escape(chat_id), "meta.json")):
         try:
@@ -511,7 +520,20 @@ def chat_meta(chats: str, chat_id: str) -> dict[str, Any] | None:
             continue
         if isinstance(meta, dict) and (best is None or _updated(meta) > _updated(best)):
             best = meta
+    if best is not None and best.get("schemaVersion") != SCHEMA_VERSION:
+        _warn_schema(chat_id, schema_version(best))
     return best
+
+
+_warned: set[str] = set()
+
+
+def _warn_schema(chat_id: str, found: object) -> None:
+    if chat_id not in _warned:
+        _warned.add(chat_id)
+        log.warning(
+            "cursor chat %s meta.json schemaVersion %r, tested %d", chat_id, found, SCHEMA_VERSION
+        )
 
 
 def chat_cwd(chats: str, chat_id: str) -> str | None:
@@ -519,6 +541,11 @@ def chat_cwd(chats: str, chat_id: str) -> str | None:
     meta = chat_meta(chats, chat_id)
     cwd = meta.get("cwd") if meta else None
     return cwd if isinstance(cwd, str) else None
+
+
+def schema_version(meta: dict[str, Any]) -> int | None:
+    value = meta.get("schemaVersion")
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _updated(meta: dict[str, Any]) -> float:

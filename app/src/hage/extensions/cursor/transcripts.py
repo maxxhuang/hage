@@ -95,6 +95,18 @@ def cursor_updates(record: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+# The first record's keys on cursor-agent 2026.12.04 and 2026.12.15 (2026-12-19).
+TESTED_SHAPE = "message, role"
+
+
+def first_shape(record: dict[str, Any]) -> tuple[bool, str]:
+    """Whether a transcript's first record has a shape hage reads, and its keys for the doctor."""
+    keys = ", ".join(sorted(record))
+    if record.get("type") == "turn_ended":
+        return "status" in record, keys
+    return {"message", "role"} <= set(record), keys
+
+
 # The store updates that read as transcript records, for the handoff reader.
 RECORD_UPDATES = ("user_message_chunk", "agent_message_chunk", "tool_call", "turn_end")
 

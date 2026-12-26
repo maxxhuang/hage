@@ -357,6 +357,7 @@ def state(home: Path) -> dict[str, Any]:
         "shimPresent": target.exists(),
         "stale": target.exists() and not shim_current(target),
         "trust": trust,
+        "unreadable": unreadable,
         "problem": problem,
         "disabledBy": disabled,
         "available": installed and target.exists() and problem is None and disabled is None,
@@ -364,9 +365,8 @@ def state(home: Path) -> dict[str, Any]:
     }
 
 
-def _trust(loaded: dict[str, Any], path: Path, shim: Path) -> dict[str, str]:
-    """codex's `trustStatus` for each of hage's entries, from where each sits now."""
-    states = (loaded.get("hooks") or {}).get("state") or {}
+def _entries(loaded: dict[str, Any], path: Path, shim: Path) -> dict[str, tuple[str, str, int]]:
+    """Hage's entry of each event it sits in: codex's trust key, the command and the timeout."""
     prefix = shlex.quote(str(shim)) + " "
     found = {}
     for event in EVENTS:
@@ -374,18 +374,34 @@ def _trust(loaded: dict[str, Any], path: Path, shim: Path) -> dict[str, str]:
             handlers = group.get("hooks") or [] if isinstance(group, dict) else []
             handler = handlers[0] if handlers and isinstance(handlers[0], dict) else {}
             command = handler.get("command")
-            if not (isinstance(command, str) and command.startswith(prefix)):
-                continue
-            key = f"{path.resolve()}:{_snake(event)}:{index}:0"
-            stored = (states.get(key) or {}).get("trusted_hash")
-            current = trust_hash(event, command, handler.get("timeout") or DEFAULT_TIMEOUT)
-            found[event] = (
-                "untrusted" if stored is None else "trusted" if stored == current else "modified"
-            )
-            break
-        else:
-            found[event] = "missing"
+            if isinstance(command, str) and command.startswith(prefix):
+                key = f"{path.resolve()}:{_snake(event)}:{index}:0"
+                found[event] = (key, command, handler.get("timeout") or DEFAULT_TIMEOUT)
+                break
     return found
+
+
+def _trust(loaded: dict[str, Any], path: Path, shim: Path) -> dict[str, str]:
+    """codex's `trustStatus` for each of hage's entries, from where each sits now (hage's hash)."""
+    states = (loaded.get("hooks") or {}).get("state") or {}
+    found = {}
+    for event, (key, command, timeout) in _entries(loaded, path, shim).items():
+        stored = (states.get(key) or {}).get("trusted_hash")
+        current = trust_hash(event, command, timeout)
+        found[event] = (
+            "untrusted" if stored is None else "trusted" if stored == current else "modified"
+        )
+    return {event: found.get(event, "missing") for event in EVENTS}
+
+
+def entry_keys(home: Path) -> dict[str, str]:
+    """The trust key codex gives each of hage's entries, by event, from config.toml now."""
+    path = config_path()
+    try:
+        loaded = tomllib.loads(_read(path))
+    except tomllib.TOMLDecodeError:
+        return {}
+    return {event: key for event, (key, _, _) in _entries(loaded, path, shim_path(home)).items()}
 
 
 def _disabled(loaded: dict[str, Any], path: Path) -> str | None:
