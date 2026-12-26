@@ -134,6 +134,56 @@ async def test_three_panes_keeps_the_list_and_the_inspector_clear_of_the_rail_an
     )
 
 
+# A probe the width of `--panel-space`: a fixed box, as the inspector is.
+PANEL_SPACE = """(() => {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;left:0;top:0;height:1px;width:var(--panel-space)";
+  document.body.append(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  const root = document.documentElement;
+  const xside = parseFloat(getComputedStyle(root).getPropertyValue("--xside-w")) || 0;
+  return {
+    width,
+    bar: innerWidth - root.clientWidth,
+    room: root.clientWidth - document.querySelector(".side").getBoundingClientRect().width - xside,
+  };
+})()"""
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+async def test_three_panes_panel_space_leaves_out_a_classic_scrollbar(served, tmp_path):
+    sid, url, put = served
+    async with chrome(tmp_path) as page:
+        await view(page, url, sid, 1440, {"layout": "panes"}, 456, put)
+        await page.js("document.documentElement.style.overflowY = 'scroll'; 1")
+        space = await page.js(PANEL_SPACE)
+
+    assert space["bar"] > 0, (
+        "the page has a classic scrollbar, so the measure can tell the difference"
+    )
+    assert space["width"] == space["room"], (
+        "--panel-space is the layout width without the scrollbar, so the inspector and the list never overflow"
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
+async def test_three_panes_inspector_floor_drops_to_240_px_below_1100_px(served, tmp_path):
+    sid, url, put = served
+    async with chrome(tmp_path) as page:
+        narrow = await view(page, url, sid, 1000, {"layout": "panes"}, 456, put, panel=True)
+        edge_low = await view(page, url, sid, 1099, {"layout": "panes"}, 456, put, panel=True)
+        edge_high = await view(page, url, sid, 1100, {"layout": "panes"}, 456, put, panel=True)
+
+    assert narrow["panel"]["w"] == 240, (
+        "below 1100 px the inspector keeps 240 px, so the list keeps room beside it"
+    )
+    assert edge_low["panel"]["w"] == 240, "1099 px is still below the 1100 px line"
+    assert edge_high["panel"]["w"] == 320, "from 1100 px the inspector's floor is back to 320 px"
+
+
 @pytest.mark.slow
 @pytest.mark.skipif(CHROME is None, reason="needs Google Chrome or Chromium")
 async def test_a_floating_panel_at_900_px_or_less_shows_no_move_hint_and_follows_a_resize(

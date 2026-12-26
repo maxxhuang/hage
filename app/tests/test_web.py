@@ -954,12 +954,18 @@ def panes_inspector_blocks(css: str, selector: str) -> list[dict[str, str]]:
 async def test_three_panes_keeps_the_list_320_px_beside_the_rail(paths):
     async with browser(paths) as b:
         css = (await b.get("/static/style.css")).text
-    [root] = panes_inspector_blocks(css, ':root[data-layout="panes"]')
+    root, below_1100 = panes_inspector_blocks(css, ':root[data-layout="panes"]')
     assert "var(--xside-w,0px)" in root.get("--panel-space", ""), (
         "the panel space subtracts the rail, so the list keeps 320 px beside it"
     )
+    assert root.get("--panel-space", "").startswith("calc(100% -"), (
+        "the panel space is the layout width, which leaves out a classic scrollbar"
+    )
     assert root.get("--panes-list") == "320px" and root.get("--panes-panel") == "320px", (
-        "the list's and the inspector's 320 px are the one place the Three panes room is set"
+        "the list's 320 px and the inspector's 320 px floor are set here"
+    )
+    assert below_1100.get("--panes-panel") == "240px", (
+        "below 1100 px the inspector's floor is 240 px, so the list keeps room beside it"
     )
     assert root.get("--panel-room") == "calc(var(--panel-space) - var(--panes-list))", (
         "the panel room is the space less the list's 320 px"
