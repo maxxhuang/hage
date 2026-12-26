@@ -255,20 +255,26 @@ class Rig:
         limit: float | None = None,
         after: set[str] = frozenset(),
         reply: Callable[[], Awaitable[str]] | None = None,
+        turn: asyncio.Task | None = None,
     ) -> dict[str, Any]:
         limit = ASK_LIMIT if limit is None else limit
         deadline = time.monotonic() + limit
+        failed_turn = False
         while time.monotonic() < deadline:
             fresh = [a for a in await self.pending() if a["askId"] not in after]
             if fresh:
                 return await self.rpc("ask.show", {"askId": fresh[0]["askId"]})
+            if turn is not None and turn.done() and not turn.cancelled() and turn.exception():
+                failed_turn = True
+                break
             await asyncio.sleep(0.2)
         shown = ""
         if reply:
             text = await reply()
             skip_on_refusal(text)
             shown = f"\nreply:\n{text}"
-        pytest.fail(f"no ask reached the test daemon within {limit:g} s{shown}", pytrace=False)
+        when = "its turn ended with an error" if failed_turn else f"within {limit:g} s"
+        pytest.fail(f"no ask reached the test daemon: {when}{shown}", pytrace=False)
 
     async def show(self, ask_id: str) -> dict[str, Any]:
         return await self.rpc("ask.show", {"askId": ask_id})
