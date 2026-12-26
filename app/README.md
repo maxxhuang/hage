@@ -1946,6 +1946,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   among glob matches), `first_json_record` (the first non-empty line of a JSONL file, when it is
   a JSON object), `session_header_version` (the header `version` of an omp or pi session file)
   and `FORMAT_FIX` (the fix text of a format check).
+  Level 142 adds `exitedAt` to `session.ended`: when the session ended, by the daemon's clock,
+  or null when nobody saw it end.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2063,7 +2065,7 @@ reads `ps`, on macOS and Linux). A subagent's command has its parent's caller. T
   `Stop`, `agent_end` from hage's omp and pi extension), which makes the daemon read the
   transcript then; without the hook it comes at the next sweep.
   `session.ended` (`sessionId`, `liveness`, `reason`; level 112: `stopped`, true when
-  `session.stop` ended it, not an idle stop or a hand-over) also comes when the process of a
+  `session.stop` ended it, not an idle stop or a hand-over; level 142: `exitedAt`) also comes when the process of a
   session hage does not drive ends, and at the next start for a session the last daemon left live; `session.forgotten` comes for each row hage
   removes.
 - **Its own events**: `hage.event(name, Model, public=)` and `hage.emit(name, data)`. They go to

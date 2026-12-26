@@ -940,6 +940,8 @@ Add the point to the host first, in its own commit, then build the extension on 
   among glob matches), `first_json_record` (the first non-empty line of a JSONL file, when it is
   a JSON object), `session_header_version` (the header `version` of an omp or pi session file)
   and `FORMAT_FIX` (the fix text of a format check).
+  Level 142 adds `exitedAt` to `session.ended`: when the session ended, by the daemon's clock,
+  or null when nobody saw it end.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

@@ -4,6 +4,7 @@ import asyncio
 import os
 import threading
 import time
+from contextvars import ContextVar
 from pathlib import Path
 
 from conftest import FakeAdapter, builtin, call, running_daemon
@@ -95,13 +96,25 @@ def test_a_write_to_a_store_changes_the_prose_and_inferred_snapshots_of_a_sessio
     assert inferred_ext._seen(path, 2.0) != before[1]
 
 
-async def test_a_member_path_is_found_once_and_kept(paths: Paths, tmp_path):
+async def test_a_member_path_is_found_once_and_kept(paths: Paths, tmp_path, monkeypatch):
     store = tmp_path / "store.db"
     store.write_bytes(b"store")
     adapter = Refusing()
     looked: list[str] = []
-    adapter.read_path_for = lambda key: (looked.append(key), member(store, key))[1]
+    # The inferred extension reads an adopted row from its own thread; count only this test's reads.
+    mine: ContextVar[bool] = ContextVar("mine", default=False)
+    adapter.read_path_for = lambda key: (mine.get() and looked.append(key), member(store, key))[1]
     async with running_daemon(paths, adapter) as d:
+        session_list = d._rpc_session_list
+
+        async def listing(params: dict, send: object) -> dict:
+            token = mine.set(True)
+            try:
+                return await session_list(params, send)
+            finally:
+                mine.reset(token)
+
+        monkeypatch.setattr(d, "_rpc_session_list", listing)
         d.store.adopt(
             session_id="s_m",
             agent_type="fake",
@@ -111,13 +124,15 @@ async def test_a_member_path_is_found_once_and_kept(paths: Paths, tmp_path):
             last_activity_at=time.time(),
             discovered_at=time.time(),
         )
+        mine.set(True)
         row = d.store.get("s_m")
         assert [
             await asyncio.to_thread(d._read_path, row),
             await asyncio.to_thread(d._read_path, row),
         ] == [member(store)] * 2
         listed = await call(paths, "session.list", {"ids": ["s_m"]})
-    assert looked == ["ses_a"]
+    # Empty when the extension found the path first.
+    assert looked in ([], ["ses_a"])
     assert listed["sessions"][0]["transcript"] == member(store)
 
 
