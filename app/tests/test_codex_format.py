@@ -7,6 +7,7 @@ small fake that answers `hooks/list` from a file: no real codex runs here.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import sys
 import textwrap
@@ -72,6 +73,16 @@ def test_a_rollout_in_a_format_hage_was_not_tested_on_warns_with_both_values(tmp
 
 def test_a_rollout_in_the_tested_format_is_ok(tmp_path):
     rollout(tmp_path, "2026-12-26T10-00-00", session_meta("paginated"))
+    found = check_of(tmp_path, "codex-format").probe(None)
+    assert found.state == "ok"
+    assert found.found == "paginated"
+
+
+def test_the_newest_rollout_is_the_latest_by_mtime_not_the_largest_name(tmp_path):
+    named_last = rollout(tmp_path, "2026-12-27T10-00-00", session_meta("future"))
+    newest = rollout(tmp_path, "2026-12-26T10-00-00", session_meta("paginated"))
+    os.utime(named_last, (1000, 1000))
+    os.utime(newest, (2000, 2000))
     found = check_of(tmp_path, "codex-format").probe(None)
     assert found.state == "ok"
     assert found.found == "paginated"
