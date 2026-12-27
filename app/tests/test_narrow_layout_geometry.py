@@ -160,9 +160,11 @@ async def test_three_panes_panel_space_leaves_out_a_classic_scrollbar(served, tm
         await page.js("document.documentElement.style.overflowY = 'scroll'; 1")
         space = await page.js(PANEL_SPACE)
 
-    assert space["bar"] > 0, (
-        "the page has a classic scrollbar, so the measure can tell the difference"
-    )
+    if space["bar"] == 0:
+        # Headless Chrome on macOS keeps overlay scrollbars, even with a ::-webkit-scrollbar width.
+        pytest.skip(
+            "this browser draws no classic scrollbar, so the measure cannot tell the difference"
+        )
     assert space["width"] == space["room"], (
         "--panel-space is the layout width without the scrollbar, so the inspector and the list never overflow"
     )
