@@ -505,6 +505,29 @@ def test_a_post_that_exits_non_zero_is_logged_with_its_code_and_stderr(macos, mo
     assert "service refused the banner" in caplog.text
 
 
+def test_a_post_that_cannot_start_is_logged(macos, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    fake_sender(monkeypatch, raises=OSError("exec format error"))
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you", "http://127.0.0.1:8765/?assistant=t_1"))
+    assert "exec format error" in caplog.text
+
+
+def test_a_text_only_post_that_fails_is_logged(macos, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: None)
+    fake_sender(monkeypatch, returncode=1, stderr="not authorized")
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you"))
+    assert "osascript exited 1: not authorized" in caplog.text
+
+
+def test_a_post_that_succeeds_logs_nothing(ran, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you", "http://127.0.0.1:8765/?assistant=t_1"))
+    assert caplog.text == ""
+
+
 def test_a_post_that_times_out_is_logged(macos, monkeypatch, caplog):
     monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
     fake_sender(monkeypatch, raises=subprocess.TimeoutExpired(["terminal-notifier"], 10))

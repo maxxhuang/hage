@@ -264,7 +264,9 @@ def show(note: Note) -> None:
         argv = ["osascript", "-e", f"on run argv\n{script}\nend run"]
         argv += [note.title, note.subtitle, note.body]
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=10, check=False)
+        done = subprocess.run(
+            argv, capture_output=True, text=True, errors="replace", timeout=10, check=False
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         log.warning("a notification did not post: %s: %s", argv[0], exc)
     else:
@@ -339,6 +341,7 @@ def _allowed_found() -> Found:
             [path, "-diagnose"],
             capture_output=True,
             text=True,
+            errors="replace",
             stdin=subprocess.DEVNULL,
             timeout=DIAGNOSE_TIMEOUT,
             check=False,

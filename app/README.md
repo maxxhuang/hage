@@ -3734,7 +3734,8 @@ daemon halves changed, the page does not reload.
     runs `terminal-notifier -diagnose` once, with a 5 s limit. The sender posts no banner, per its
     README (not measured here). Exit 0: `ok`. Exit 3: `broken`, reason "macOS does not allow
     terminal-notifier to post notifications" (exit 3 measured on the author's Mac as
-    "authorization denied"). The fix is `tccutil reset UserNotification
+    "authorization denied"; the exit code for another permission state, such as never asked, is
+    not measured). The fix is `tccutil reset UserNotification
     fr.julienxx.oss.terminal-notifier`, then allow terminal-notifier in System Settings >
     Notifications. A timeout is `unknown`, with "-diagnose did not answer in 5 s". Another exit
     code, or a run that fails, is `unknown` with the reason. `unknown` shows no fix line. When the
