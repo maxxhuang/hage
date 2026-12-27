@@ -20,6 +20,8 @@ This folder is the maintained source for verifying hage's user-facing behavior. 
   `$HAGE_HOME/extensions/<id>/` before the daemon starts; `--env NAME=VALUE` points it at a fake
   service. Its feature file is in its own repo.
 - Wrap each step whose output is proof in `"$VH" record <feature>-<step> …`.
+- A bare `scripts/…` path in a feature file is `.agents/skills/verify/scripts/…`. Run it with that
+  path from the worktree root, as `vh` refuses to run outside a hage worktree.
 
 ## Proof and skip reporting
 

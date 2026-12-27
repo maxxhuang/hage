@@ -53,11 +53,12 @@ form checks with `preview` before it saves.
   is no longer `cancellable` (#873). A claude wakeup does the same, proven only by the real-agent test
   `test_a_claude_wakeup_shows_ended_after_its_session_is_stopped_and_resumed` (claude is not logged in under `vh`).
 - `sc-page-edit-session`: Edit on a prompt schedule enables the Session button, which opens the session picker (Table look); a new session saves and `show` names it.
+- `sc-page-clock`: a session that a schedule started has a clock mark (`.xmark[data-mark=clock]`, order 10) in its node's top-left corner; a session started by hand has none. Its card reads `started by schedule schedule <name>` (the word is doubled).
 - `sc-page-tab-read`: a session's Schedules tab says `Reading schedules…` before its first read, then shows its rows and the summary `N owned · N target it · N agent`. A failed `overview` read shows `Could not read schedules: <reason>` above the rows that are still there, and no `No schedule owns or targets this session.` note; the next good read clears it. The Table, Agenda and Cards views show the same `Could not read schedules: <reason>` line, with no empty-state note (#1200).
 
 ## How to get to it (user POV)
 
-- CLI: `hage schedule …` in a shell. `hage schedule help` lists the verbs.
+- CLI: `hage schedule …` in a shell. `hage schedule help` lists the verbs (not `new-kept`).
 - A schedule is named by its name or its id. A session in a prompt is named as `hage ls` names it.
 - Page: `hage web`, then the Schedules view (`/?view=scheduler.schedules`), or a session panel's Schedules tab.
 
@@ -167,6 +168,7 @@ Read the state after each write with `"$VH" hage schedule ls --all` (a read-only
 - `sc-page-edit-session`: `page_steps.mjs` with `click:td.sc-name|nightly`, `click:button|Edit`, then
   `click:[data-f=target] button` and `click:.pal-hit|sched-other` in the picker, then `click:button.act.fill|Save`.
   `show nightly` names the new session. On edit, the Table form's Session button has no `disabled` attribute.
+- `sc-page-clock`: on a fresh instance, `"$VH" hage schedule add --name clocky --every 1h --new-session codex --cwd "$EVIDENCE" --text echo:tick --end leave`, `"$VH" hage schedule run now clocky`, and a hand-made session `plain-ctl`. `page_steps.mjs` with `read:` of `[...document.querySelectorAll('.xmark[data-mark=clock]')].map(m=>m.closest('.xcorner')?.dataset.corner)`: one `top-left`, on `clocky-1` only. On a crowded fleet the press on the mark can hit the header; hover it on a fresh instance to read the card.
 - `sc-page-tab-read`: with `nightly` (`--prompt sched-target`) and a second session `sched-empty` that no schedule names,
   open each session's panel on its Schedules tab and `shot:` it. `sched-target` lists `nightly` and reads
   `0 owned · 1 target it · 0 agent`; `sched-empty` reads `No schedule owns or targets this session.` `Reading schedules…`

@@ -69,7 +69,7 @@ Preconditions: the baseline in `README.md`.
 - **Deny.** Raise again, then `"$VH" hage deny <a_…>`. It prints `<a_…> reject_once (decline)`.
   The `watch` replay shows `[answered] a_… decline`.
 - **Question (CLI).** Prompt a codex session `question`, then `"$VH" hage answer <id> 1=blue`
-  prints `<q_…> answer (answer)`. A wrong verb exits 2: `hage allow` on a Question prints
+  prints `<a_…> answer (answer)`. A wrong verb exits 2: `hage allow` on a Question prints
   `hage: <id> is a Question; answer it with hage answer <id> 1=<choice> ...` and `[exit 2]`;
   `hage answer` on another ask prints `hage: <id> is not a Question; use hage allow or hage deny`.
 - **Page.** Raise again. `"$VH" rpc ask.pending '{}'` lists the ask, with `askId` and `kinds`.
@@ -102,8 +102,8 @@ Preconditions: the baseline in `README.md`.
 - **Block clears after a Toad answer.** Raise a permission ask on a new session (one session per
   run: a Toad that was open over an ask declined from the CLI can keep its old dialog). Start
   `SLOW_MESSAGE='"session.list"' SLOW_UNLESS='"ids"' uv run --no-project --with aiohttp python
-  scripts/slow_polls_proxy.py <p> "$PORT" 8`, which slows only the full read, as a big fleet on a
-  loaded daemon does. Then `VIEW=lanes node scripts/ask_clear.mjs <p> "$HV_ROOT/chrome-1" "$EVIDENCE"
+  .agents/skills/verify/scripts/slow_polls_proxy.py <p> "$PORT" 8`, which slows only the full read, as a big fleet on a
+  loaded daemon does. Then `VIEW=lanes node .agents/skills/verify/scripts/ask_clear.mjs <p> "$HV_ROOT/chrome-1" "$EVIDENCE"
   "$S" toad`. It opens the Conversation tab, presses Enter at Toad's dialog and prints
   `daemonDoneMs` and `blockGoneMs`. `blockGoneMs` must be under 2500 in Lanes and in the
   Constellation (omit `VIEW`); before the fix it was over 15000 in Lanes and 7716 in the

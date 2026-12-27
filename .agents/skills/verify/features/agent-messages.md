@@ -18,7 +18,8 @@ count bead. A press on the bead opens a card with the pair's messages.
 - `am-card-resize`: the card resizes from its corner; the size and the scroll stay across the poll's redraws.
 - `am-terminal-standing` (#531): a session hage did not start gets the agent-messages standing
   text through hage's hook (claude and agy `SessionStart`, omp and pi `hage.ts`, cursor
-  `sessionStart` with `additional_context`, in `~/.cursor/hooks.json`).
+  `sessionStart` with `additional_context`, in `~/.cursor/hooks.json`; OpenCode through hage's
+  plugin `hage_plugin.ts`).
 - `am-held-prompt` (#923): claude-agent-acp holds a driven claude's prompt open while a background
   subagent of the turn runs. After the turn's cost `usage_update`, a message goes into that prompt
   at once (`delivered`), not `held (in a turn)` until the subagent ends.

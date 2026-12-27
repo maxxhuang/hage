@@ -45,7 +45,7 @@ Preconditions: the baseline in `README.md`.
   shows its name and folder. Creating a different session with `nm-two` or its unreleased
   former names must fail; none may silently move to another session.
 - **Release while forgotten.** As the human, use `hage name "$S" --release nm-one`
-  (`session.name` with `release`). It prints `<S> (no name) (nm-one released)`. Another session
+  (`session.name` with `release`). It prints `<S> nm-two (nm-one released)`: the current name stays. Another session
   can now take `nm-one`; remaining reservations stay held. The daemon applies only the
   own-session rule: an agent can release a former name of its own live session, and is refused
   for another session's names and for a forgotten session.

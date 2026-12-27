@@ -26,6 +26,7 @@ Preconditions: a vh instance (`"$VH" up`) for its fake agents and the unmanaged 
 - `PATH` with the folders of `uv`, `git` and `lsof`; a scratch `HOME`, `HAGE_HOME`, `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_CACHE_DIR` and `npm_config_prefix`.
 - `HAGE_INFERENCE=off`, `HAGE_NOTIFY=off` and `HAGE_NO_UPDATE_CHECK=1`.
 - `HAGE_CODEX="$HV_ROOT/bin/codex"` and `HAGE_AGY="$HV_ROOT/bin/agy"` (the vh fakes). Without them, the scratch daemon runs the real codex, which starts a `git ls-remote` of `openai/plugins`.
+- `FAKE_CODEX_HOME=<scratch HOME>/.codex`. Without it the fake codex writes no rollout, so a session cannot resume after the update restart (`codex saved no conversation`; the daemon log says `a held prompt was not sent`) and its row reads `unknown`.
 - `UV_NO_INDEX=1` for each `hage update` run. The update's check asks PyPI, and a hage on PyPI would replace the find-links wheel. The first install needs PyPI for the dependencies.
 
 The scratch `HOME` is required: it prevents a kickstart of the live `hage web` LaunchAgent job when the update restarts hage. No live `~/.hage`, uv tool, web job or npm prefix is touched.
