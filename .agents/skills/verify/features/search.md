@@ -12,6 +12,7 @@ place.
 - `search-json`: `--json` prints the method's answer; `--session` searches one session's messages only.
 - `search-usage`: a bad `--since` exits 2 with the usage; `--help` prints it and exits 0.
 - `search-disk-index`: after `hage inventory --scan`, `index` adds a session on disk to the index set, and `--state disk` lists it.
+- `search-unindex`: `unindex <binding>` prints `removed <binding>`; a binding that is not in the index set prints `not in the index set: <binding>`, exit 1.
 - `search-resume-model`: `resume` adopts an On disk session by its binding and resumes it with `--model` and `--effort`; the stored config carries both.
 - `search-refusals`: `resume` refuses a running session that hage holds and a key that is not in the last scan; `context` refuses an unknown message key. A held session that has exited is resumed on its own conversation.
 - `search-order`: Best match prints "Exact words · n" and "Related · n" (the totals of the whole list) and a match tag on each hit (`exact · 60%`, `all words · 57%`, `meaning · 63%`); `--sort recent` puts all hits newest first, with no separators.
@@ -55,9 +56,9 @@ place.
 - CLI: `hage search <query>`, `hage search context <key>`, `hage search index <path|key|folder>...`, `hage search unindex <path|key>`, `hage search resume <key> [--model M] [--effort E]`.
 - The index set needs a scan first: `hage inventory --scan` (the Rescan action in hage web, `ext.search.rescan`, does the same for the search).
 - Page: hage web's **Search ⌘K** header button, or **⌘K** (Ctrl+K off a Mac), opens the Palette:
-  one list of sessions, tasks, messages and artifacts, with filters, a preview with **More
-  context**, the actions of each place, the On disk picker and the Resume sheet. The page drives it
-  through the extension's web methods (`ext.search.*`) and `session.resume`/`session.unforget`.
+  one list of sessions, tasks, messages and artifacts, with filters, a preview (**▲ Earlier** /
+  **▼ Later** for messages, **▲ N lines** / **▼ N lines** for a file), the actions of each
+  place, the On disk picker and the Resume sheet. The page drives it through the extension's web methods (`ext.search.*`) and `session.resume`/`session.unforget`.
 
 ## Driving it with vh
 
@@ -80,10 +81,11 @@ Preconditions: the baseline in `README.md`.
 - Index and resume: `"$VH" record search-index-foreign "$VH" hage search index codex/<id>` (it needs
   the scan above to list the id: scan again after each new rollout), then
   `"$VH" record search-resume-model-effort "$VH" hage search resume codex/<id> --model gpt-fake --effort high`.
-  Read the stored config with `"$VH" rpc session.list '{"span":"all","tempCwd":"show"}'`: the row's `config` has `model` and `effort`.
+  `"$VH" record search-unindex "$VH" hage search unindex codex/zzz` prints `not in the index set: codex/zzz`, `[exit 1]`.
+  Read the stored config with `"$VH" rpc session.list '{"tempCwd":"show"}'`: the row's `config` has `model` and `effort`.
 - Refusals: `"$VH" record search-resume-in-hage "$VH" hage search resume codex/<agentSessionId of a running hage session>`
   is refused: "<key> is in hage and has not exited: nothing to resume". After `hage stop`, the same
-  command resumes the session. `"$VH" record search-context-unknown "$VH" hage search context nope` (exit 1).
+  command resumes the session. `"$VH" record search-context-unknown "$VH" hage search context nope` (exit 1, `hage search: no message 'nope'`).
 
 - Meaning search (#905): start the instance with `HV_UV_ARGS="--extra search" "$VH" up --env
   HAGE_INFERENCE=on` and stub `claude` (see the skill's Gotchas). The first search says the model

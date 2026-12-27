@@ -4,7 +4,7 @@ The parts of the `hage` CLI that an agent session uses (#581). `hage whoami` nam
 runs the command, its task and its access levels. `hage read` keeps a cursor for each agent reader
 and target, so an agent gets only new output, and stops an agent's read at a 16 KiB budget with a
 "more remains" line on stdout. `--json` is on `ls`, `show`, `task ls`, `task show`, `pending`,
-`subagents` and `whoami`.
+`subagents`, `skills`, `plan` and `whoami`.
 
 ## Sub-features
 
@@ -14,6 +14,7 @@ and target, so an agent gets only new output, and stops an agent's read at a 16 
   same agent session get only the output that is new since its own last read.
 - `agent-cli-read-budget`: `--budget` stops the read; the last stdout line says how to get the rest.
 - `agent-cli-read-human-shared`: the human's read uses the shared cursor, which the agent reads did not move.
+- `agent-cli-read-peek`: `hage read <s> --peek` reads and does not move the reader's own cursor.
 
 ## How to get to it (user POV)
 
@@ -49,3 +50,5 @@ Preconditions: the baseline in `README.md`.
   `journal seq` and not `bytes`. hage looks for a missing transcript again at most every 5 s
   (`READ_PATH_MISS_SECONDS`), so reads after the first `schedule` turn can be journal reads. The
   budget applies to journal reads and to store reads.
+- When `ps` does not answer twice, `whoami`, `describe` and `name` fail with
+  `ps did not answer, so hage cannot tell who is calling: try again`. Run the command again.

@@ -6,15 +6,19 @@ A user gives a session a short name. Any command can then address the session by
 
 - `name-at-create`: `hage new --name` names the session.
 - `name-rename`: `hage name <session> <new>` renames it. The old name still resolves to it.
+- `name-self`: `hage name --self NAME` names the session that runs the command.
 - `name-clear`: `--clear` removes the name. The cleared name stays a former name: it still
   addresses the session until a release.
 - `name-unique`: a name that another session holds is refused, and the holder is named.
+- `name-fixed`: a name that an extension fixed (`nameFixed`) has no **rename** button, and
+  `session.name` refuses it: `the name … is fixed: the extension that created it keeps it`.
 - `name-reservation`: Forgotten retains current and former names until a human releases them.
 - `name-restore`: Restore returns the original id and unreleased names; it does not steal
   a legacy conflicting name from another holder.
 - `name-advice`: bare `hage name <session>` prints the name, else the advised one (#487).
 - `name-advice-web`: the page's naming dialog shows the advice as ghost text when the session has
-  no name; Tab takes it (#488). The placeholder hides while the ghost shows.
+  no name; Tab, or ArrowRight with the caret at the end, takes it (#488). The placeholder hides
+  while the ghost shows.
 - `name-suggest`: `hage name <session> --suggest` and the dialog's **Suggest with a model**
   ask the `inferred` extension's model; nothing is saved (#489).
 
@@ -41,8 +45,10 @@ Preconditions: the baseline in `README.md`.
   shows its name and folder. Creating a different session with `nm-two` or its unreleased
   former names must fail; none may silently move to another session.
 - **Release while forgotten.** As the human, use `hage name "$S" --release nm-one`
-  (`session.name` with `release`). Another session can now take `nm-one`; remaining
-  reservations stay held. Agent-originated release must be refused.
+  (`session.name` with `release`). It prints `<S> (no name) (nm-one released)`. Another session
+  can now take `nm-one`; remaining reservations stay held. The daemon applies only the
+  own-session rule: an agent can release a former name of its own live session, and is refused
+  for another session's names and for a forgotten session.
 - **Original-id Restore.** `hage unforget "$S"` restores `$S` with `nm-two` and its
   unreleased former names, without starting a process. The released name remains with its
   new holder. Legacy collision coverage needs a legacy fixture: Restore leaves the existing
@@ -51,7 +57,7 @@ Preconditions: the baseline in `README.md`.
   is in `search.md` (`palette-restore`).
 - **Clear.** `"$VH" record nm-clear "$VH" hage name "$S" --clear` prints `$S has no name`, with
   no stderr warning. `hage ls --temp` shows `-` for `$S`. The old name still addresses it:
-  `"$VH" hage name nm-two` prints `no name; advised: …`.
+  `"$VH" hage name nm-two` prints `no name; advised: work (from directory)`.
 
 - **Advice.** `S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work" --description "Please fix the login bug in the API" | tail -1)`,
   then `"$VH" record na-advice "$VH" hage name "$S"` prints
@@ -68,10 +74,12 @@ Preconditions: the baseline in `README.md`.
   nothing (`hage ls` shows `-`). A child named `<parent>-child-<n>` opens as **Rename**, with no
   ghost.
   The input's `placeholder` is `""` while a ghost shows.
-- **Model suggestion.** `vh` keeps the model off. Put a fake `claude` first on `PATH` (it reads
-  stdin and prints `{"result": "{\"name\": \"Login Bug Fix\"}", "is_error": false}`; sleep a
-  few seconds so `Suggesting…` can be seen), then
-  `eval "$("$VH" up --env HAGE_INFERENCE=on --env "PATH=<fake dir>:/usr/bin:/bin:/usr/sbin:/sbin")"`.
+- **Model suggestion.** `vh` keeps the model off. Start with
+  `eval "$("$VH" up --env HAGE_INFERENCE=on)"`, then put a fake `claude` in `$HV_ROOT/bin` (it
+  reads stdin and prints `{"result": "{\"name\": \"Login Bug Fix\"}", "is_error": false}`;
+  sleep a few seconds so `Suggesting…` can be seen), as `search.md` does. A fake dir first in
+  `--env PATH=…` also works: the fake codex still starts, as `vh` passes `HAGE_CODEX` as an
+  absolute path.
   `"$VH" rpc ext.inferred.canSuggest '{}'` returns `{"ok": true}`;
   `"$VH" hage name "$S" --suggest` prints `login-bug-fix (suggested by a model)`, and bare
   `hage name "$S"` still prints `no name; …`. In the dialog, click **Suggest with a model**: it

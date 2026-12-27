@@ -1,11 +1,13 @@
 # Plan progress
 
-hage reads the plan or todo list an agent keeps for a session (claude `TodoWrite` or `TaskCreate`/`TaskUpdate`, codex `update_plan`, omp `todo`, agy `task.md`, cursor the chat's root todo list) and gives it as done of total and the current item. `hage plan <session>` prints it, `session.plan` gives it, and each `session.list` row from hage web has `plan`. A plan that the newest turn did not change is `stale`. No plan is `null`, never "0/0".
+hage reads the plan or todo list an agent keeps for a session (claude `TodoWrite` or `TaskCreate`/`TaskUpdate`, codex `update_plan`, omp `todo`, agy `task.md`, cursor the chat's root todo list, opencode `todowrite`) and gives it as done of total and the current item. `hage plan <session>` prints it, `session.plan` gives it, and each `session.list` row from hage web has `plan`. A plan that the newest turn did not change is `stale`. No plan is `null`, never "0/0".
 
 ## Sub-features
 
 - `plan-none`: a session with no plan prints `no plan`.
 - `plan-progress`: after an `update_plan`, `1/3  now: <item>` and one line per item.
+- `plan-marks`: each item line has `[x]` (done), `[/]` (in progress), `[!]` (blocked) or `[ ]`.
+  omp sends `blocked`.
 - `plan-stale`: after a later turn that does not change the plan, the first line ends `(the newest turn did not change it)`.
 - `plan-json`: `--json` prints the `session.plan` reply, with `stale`.
 - `plan-web-row`: `session.list` through hage web has `plan` on the row.
