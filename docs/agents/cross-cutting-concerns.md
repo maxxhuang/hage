@@ -282,13 +282,14 @@ do). Some concerns have their own checklist or map; the action then points to it
   (`extSessionForm` in `ext-host.js`) and the draw `ctx`, so a new fact on the node is a new form
   field or `ctx` item, not a read of a core global (verify the path in concern 35). Marks on the
   node's border are a `hage.session.edge`
-  (the built-in `subagents` draws its marks there; the host draws each edge outside the drawer).
+  (the built-in `subagents` draws its marks there; the host draws each edge outside the drawer),
+  except a mark at a corner: that is `hage.session.corner` (level 143), data the host lays out
+  (`session-node` gives the start mark and the clear bead, `scheduler` its clock, `skill-beads` the skill beads; ADR 0016).
   An edge that needs room on the node's right (the built-in `skills`' Rail) takes `side: "right"`
   (level 31): the node's box widens and the face keeps its width. Core code that draws a line to
   a node, or lifts it, meets the face (`lift`/`shift` in `fleet.js`), never the box centre or its
   right side.
   Rows under a session in a list view are `hage.session.rows` (`subagents` fills the Ledger's).
-  The start mark (drawn by `lineagePlate`) is core and outside the drawer.
 - **Agent action**: an extension never keeps a per-agent table or branches on an agent's name.
   It reads the agent: `hage.agents.get(name)` (daemon) or `ctx.agent(name)`, the agent form
   (page). A fact core lacks becomes a member of `AgentAdapter` with a default, then a form field

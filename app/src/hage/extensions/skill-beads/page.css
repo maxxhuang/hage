@@ -1,0 +1,26 @@
+/* The cards and Settings → Skill beads, in theme variables. The hover card is core's, outside the extension's mount, so the sb- classes stand alone. */
+.sb-h{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.sb-disc circle{fill:var(--card);stroke:var(--ink-soft);stroke-width:1.5}
+.sb-char{fill:var(--ink);font-family:var(--sf);font-weight:600}
+.sb-glyph{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
+.sb-rule{font-family:var(--mono);overflow-wrap:anywhere}
+.sb-icon,.sb-m{color:var(--ink-soft);font-size:.9em}
+.sb-skill{margin-top:4px}
+.sb-line{display:flex;justify-content:space-between;gap:12px}
+.sb-uses{margin:8px 0 0;padding:0;list-style:none;max-height:260px;overflow:auto}
+.sb-uses li{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:.9em}
+.sb-t,.sb-in{color:var(--ink-soft)}
+.sb-s{font-weight:600}
+.sb-rules{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.sb-row{padding:6px 8px;border:1px solid var(--rule);border-radius:8px}
+.sb-row.sb-match{border-color:var(--ink-soft)}
+.sb-fields{display:flex;align-items:center;gap:8px}
+.sb-pattern{flex:1;min-width:0;font-family:var(--mono)}
+.sb-icon-in{width:9em}
+.sb-preview{display:inline-flex;width:22px;height:22px}
+.sb-moves{display:inline-flex;gap:2px}
+.sb-error{color:var(--signal);font-size:.9em}
+.sb-error:empty{display:none}
+.sb-empty,.sb-note,.sb-try-result{color:var(--ink-soft)}
+.sb-glyphs{display:flex;flex-wrap:wrap;gap:6px 14px}
+.sb-glyph-help{display:inline-flex;align-items:center;gap:4px}

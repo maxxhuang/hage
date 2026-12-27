@@ -30,8 +30,8 @@ const read = async (step) => {
     details: document.querySelector('.lanebar [data-choice=details] select')?.value,
     kept: localStorage.getItem('hage.lanes.details'),
     cards: [...document.querySelectorAll('.ext-lanes .lcard')].map((c) => ({session: c.dataset.session, w: Math.round(c.getBoundingClientRect().width),
-      picked: c.classList.contains('picked'), beads: c.querySelectorAll('.clear-bead').length, badges: c.querySelectorAll('.xbadge').length,
-      start: c.querySelectorAll('.start-mark').length})),
+      picked: c.classList.contains('picked'), beads: c.querySelectorAll('.xmark[data-mark=clear]').length, badges: c.querySelectorAll('.xbadge').length,
+      start: c.querySelectorAll('.xmark[data-mark=start]').length})),
   }))()`);
   console.log(step, JSON.stringify(report[step]));
 };
@@ -45,7 +45,7 @@ try {
   await sleep(7000);
   await read("full");
   await shot("full");
-  const at = await evalJs(`(() => { const b = document.querySelector('.ext-lanes .lcard .clear-bead circle.clear-seat');
+  const at = await evalJs(`(() => { const b = document.querySelector('.ext-lanes .lcard .xmark[data-mark=clear] circle.xmark-seat');
     if (!b) return null; const r = b.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
   report.beadAt = at;
   if (at) {

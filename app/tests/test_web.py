@@ -1930,6 +1930,11 @@ async def test_move_to_herdr_without_herdr_ends_nothing(paths, adapter, daemon):
     assert row["drives"] is True
 
 
+async def switch(b, extension: str, on: bool) -> None:
+    body = {"method": "extensions.setOn", "params": {"id": extension, "on": on}}
+    await b.post("/api/rpc", json=body, headers=TOKEN)
+
+
 async def test_the_list_asks_for_skills_unless_the_setting_is_off(paths, daemon, adapter):
     adapter.skill_list = [
         {
@@ -1951,9 +1956,108 @@ async def test_the_list_asks_for_skills_unless_the_setting_is_off(paths, daemon,
     async with browser(paths) as b:
         on = await row(b)
         await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+        # The built-in skill-beads declares `sessionData: ["skills"]`, so the uses stay listed.
+        beads_on = await row(b)
+        await switch(b, "skill-beads", False)
         off = await row(b)
     assert on["skills"] == adapter.skill_list
+    assert beads_on["skills"] == adapter.skill_list
     assert "skills" not in off
+
+
+async def test_the_list_asks_for_skills_while_a_loaded_extension_declares_it_needs_them(
+    paths, adapter
+):
+    adapter.skill_list = [
+        {
+            "name": "tdd",
+            "short": "tdd",
+            "origin": "model",
+            "at": 5.0,
+            "turn": None,
+            "subagentId": None,
+            "subagentLabel": None,
+        }
+    ]
+    folder = paths.home / "extensions" / "beads"
+    folder.mkdir(parents=True)
+    (folder / "page.js").write_text("export default function register(hage) {}\n")
+    manifest = {
+        "id": "beads",
+        "name": "Beads",
+        "description": "a page half that reads skill uses",
+        "api": 143,
+        "page": "page.js",
+        "sessionData": ["skills"],
+    }
+    (folder / "extension.json").write_text(json.dumps(manifest))
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+
+        async def row(b) -> dict:
+            reply = await b.post("/api/rpc", json={"method": "session.list"}, headers=TOKEN)
+            return reply.json()["result"]["sessions"][0]
+
+        async with browser(paths) as b:
+            await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+            await switch(b, "skill-beads", False)
+            declared = await row(b)
+            await switch(b, "beads", False)
+            switched_off = await row(b)
+    assert declared["skills"] == adapter.skill_list
+    assert "skills" not in switched_off
+
+
+async def test_a_list_read_that_began_before_a_toggle_does_not_keep_its_old_answer(
+    paths, daemon, adapter, monkeypatch
+):
+    adapter.skill_list = [
+        {
+            "name": "tdd",
+            "short": "tdd",
+            "origin": "model",
+            "at": 5.0,
+            "turn": None,
+            "subagentId": None,
+            "subagentLabel": None,
+        }
+    ]
+    real, reached, gate = web.Client, asyncio.Event(), asyncio.Event()
+
+    class Held:
+        def __init__(self, inner):
+            self.inner = inner
+
+        @classmethod
+        async def connect(cls, paths):
+            return cls(await real.connect(paths))
+
+        async def call(self, method, params, on_notification=None):
+            result = await self.inner.call(method, params, on_notification)
+            if method == "extensions.list" and not reached.is_set():
+                reached.set()
+                await gate.wait()
+            return result
+
+        async def close(self):
+            await self.inner.close()
+
+    monkeypatch.setattr(web, "Client", Held)
+    await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+
+    async def row(b) -> dict:
+        reply = await b.post("/api/rpc", json={"method": "session.list"}, headers=TOKEN)
+        return reply.json()["result"]["sessions"][0]
+
+    async with browser(paths) as b:
+        await b.put("/api/settings", json={"skillsTree": "off"}, headers=TOKEN)
+        slow = asyncio.create_task(row(b))
+        await asyncio.wait_for(reached.wait(), 10)
+        await switch(b, "skill-beads", False)
+        gate.set()
+        await slow
+        after = await row(b)
+    assert "skills" not in after
 
 
 async def test_the_list_asks_for_plan_progress(paths, daemon, adapter):
