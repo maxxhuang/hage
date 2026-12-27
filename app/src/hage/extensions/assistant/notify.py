@@ -9,6 +9,7 @@ only through a sender that takes a click URL (`terminal-notifier`); else it is t
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -25,8 +26,11 @@ from hage.extension_api import Found, Hage
 
 from .workers import Workers
 
+log = logging.getLogger("hage.ext.assistant")
+
 # `off` shows no banner (each test sets it).
 OFF_ENV = "HAGE_NOTIFY"
+DIAGNOSE_TIMEOUT = 5.0
 
 ALONE_DELAY = 15.0
 GROUPED = frozenset({"action", "offer", "result"})
@@ -258,7 +262,18 @@ def show(note: Note) -> None:
         )
         argv = ["osascript", "-e", f"on run argv\n{script}\nend run"]
         argv += [note.title, note.subtitle, note.body]
-    subprocess.run(argv, capture_output=True, timeout=10, check=False)
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning("a notification did not post: %s: %s", argv[0], exc)
+    else:
+        if done.returncode != 0:
+            log.warning(
+                "a notification did not post: %s exited %s: %s",
+                argv[0],
+                done.returncode,
+                done.stderr.strip(),
+            )
 
 
 def declare(hage: Hage) -> None:
@@ -272,8 +287,14 @@ def declare(hage: Hage) -> None:
         "terminal-notifier",
         _clicker_found,
         kind="binary",
-        fix="install terminal-notifier",
-        commands=("brew install terminal-notifier",),
+        fix=(
+            "install terminal-notifier; if macOS does not allow it to post, reset its permission"
+            " and allow it in System Settings > Notifications"
+        ),
+        commands=(
+            "brew install terminal-notifier",
+            "tccutil reset UserNotification fr.julienxx.oss.terminal-notifier",
+        ),
         feature=hage.doctor.Feature(
             "Assistant: a banner click opens hage web at its item (Stop for a pending act)",
             "a banner cannot open the item and its Stop in hage web; open hage web yourself",
@@ -287,4 +308,30 @@ def _clicker_found() -> Found:
     if sys.platform != "darwin":
         return Found("not applicable", looked_for, "", reason="banners are macOS only")
     path = clicker()
-    return Found("ok", looked_for, path) if path else Found("missing", looked_for)
+    if path is None:
+        return Found("missing", looked_for)
+    # `-diagnose` posts nothing; exit 3 is macOS refusing this sender's notifications.
+    try:
+        done = subprocess.run(
+            [path, "-diagnose"],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=DIAGNOSE_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        reason = f"-diagnose did not answer in {DIAGNOSE_TIMEOUT:g} s"
+        return Found("unknown", looked_for, path, reason=reason)
+    except OSError as exc:
+        return Found("unknown", looked_for, path, reason=f"could not run -diagnose: {exc}")
+    if done.returncode == 0:
+        return Found("ok", looked_for, path)
+    if done.returncode == 3:
+        return Found(
+            "broken",
+            looked_for,
+            path,
+            reason="macOS does not allow terminal-notifier to post notifications",
+        )
+    return Found("unknown", looked_for, path, reason=f"-diagnose exited {done.returncode}")
