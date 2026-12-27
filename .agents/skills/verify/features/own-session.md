@@ -13,8 +13,18 @@ change only their own row. A command means the same in a human's shell and in an
 - `own-describe-walk`: with no `HAGE_SESSION_ID`, the parent processes find the session.
 - `own-describe-inherited`: a `HAGE_SESSION_ID` of another session does not win over the
   agent process above the command.
+- `own-describe-agent-var`: the agent's own session variable (`CODEX_THREAD_ID`,
+  `CLAUDE_CODE_SESSION_ID`, `CURSOR_CONVERSATION_ID`, `PI_SESSION_ID`, `OPENCODE_SESSION_ID`)
+  picks among a shared process's sessions. It is the only way when no known agent process is
+  above the command: `HAGE_SESSION_ID` alone never names a session there.
 - `own-name`: `hage name --self <name>` in the agent's shell names that session; `hage name`
   prints it.
+- `own-read`: in the agent's shell, `hage describe` (no text) prints the session's own
+  description (`<id> has no description` when it has none), and `hage describe --clear` takes it
+  away.
+- `own-ps-failed`: when `ps` does not answer twice, `hage describe` and `hage name` fail with
+  `ps did not answer, so hage cannot tell who is calling: try again`, unless the agent's own
+  variable names the session.
 - `own-describe-none`: in a shell of no session, `hage describe` and `hage describe "<text>"`
   fail with exit 1 and write nothing.
 - `describe-other`: `hage describe --session <session>` prints that session's description;
@@ -57,7 +67,8 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
   `hage watch "$B" --no-follow` shows `hage describe changes only your own session`, and the row of `$A`
   does not change.
 - **No session.** `"$VH" record own-none "$VH" hage describe "x"` exits 1 with
-  `no hage session runs this command`, and changes no row.
+  `hage: no hage session runs this command (no agent process of a session above it): name the session`,
+  and changes no row.
 - **Proof that the variables are in the agent process.** The fake codex's log
   (`$HV_ROOT/fake-codex.jsonl`) has `hageSession` (the session's own id) and `hageHome` (the
   instance's home) on each request.
@@ -69,3 +80,5 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
 - A Herdr pane gets the variables too (claude, cursor, omp, pi, agy; not codex), but `vh` never uses
   Herdr: the pane path is proven only by the unit tests (`test_terminal.py`, `test_web.py`).
 - iTerm, Terminal.app and no terminal host get no variable: the parent walk finds the session.
+- `own-describe-agent-var` and `own-ps-failed` are proven only by unit tests
+  (`test_own_session.py`); vh cannot make `ps` fail or start an agent with no known process.

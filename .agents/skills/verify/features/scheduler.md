@@ -24,6 +24,7 @@ form checks with `preview` before it saves.
 - `sc-runs`: `hage schedule runs` lists a schedule's runs; `hage schedule run <run-id> --follow` shows one run, its reply or its command output.
 - `sc-follow-stream`: `hage schedule run <run-id> --follow` streams a command run's output as the command writes it, then prints the run's card.
 - `sc-cancel`: `hage schedule cancel <run-id>` stops the turn and says the session stays.
+- `sc-rename-pause`: `rename <schedule> <name>`, `pause <schedule> --reason R` and `resume <schedule>`; the inspector also has Duplicate.
 - `sc-delete`: `hage schedule delete` cancels a run in progress first, then deletes the schedule and its runs.
 - `sc-switch`: `hage schedule off` refuses a run now, and `on` allows it again.
 - `sc-doctor`: `hage doctor` warns in the `scheduler` group while a schedule is active and no LaunchAgent keeps the daemon up; a paused schedule shows nothing.
@@ -39,7 +40,7 @@ form checks with `preview` before it saves.
 - `sc-kept-gone`: a kept session that is closed or forgotten fails the run with `kept-session-gone`; the schedule stays active and `show` names the problem. `schedule new-kept` makes the next run start a new kept session.
 - `sc-end-retire`: a kept schedule whose end date passes after its run retires its kept session (`--end forget`: stopped and forgotten) and reads done.
 - `sc-restart-settle`: a per-run session whose run ended is forgotten by the first tick after a daemon stop, even when the stop came before its settle (a SIGKILL of the daemon, then a start).
-- `sc-ask-cancel`: `hage schedule ask-cancel <session> <schedule id>` asks the agent to cancel its own cron (a claude session cron or an agy cron); a schedule that is not open, or that agy cannot cancel, is refused, exit 1.
+- `sc-ask-cancel`: `hage schedule ask-cancel <session> <schedule id>` asks the agent to cancel its own cron (a claude session cron or an agy cron); a schedule that is not open, or that agy cannot cancel, is refused, exit 1. A session that is not live is refused with "session <id> is not live: resume it, then ask again".
 - `sc-page-table`: the view lists the schedules in the Table look, sorted by next fire.
 - `sc-page-inspect`: a row opens the inspector with the facts, the run history and the verbs.
 - `sc-page-form`: New schedule shows the plain-words preview and the next fires; a bad interval is refused inline.
@@ -52,7 +53,7 @@ form checks with `preview` before it saves.
   is no longer `cancellable` (#873). A claude wakeup does the same, proven only by the real-agent test
   `test_a_claude_wakeup_shows_ended_after_its_session_is_stopped_and_resumed` (claude is not logged in under `vh`).
 - `sc-page-edit-session`: Edit on a prompt schedule enables the Session button, which opens the session picker (Table look); a new session saves and `show` names it.
-- `sc-page-tab-read`: a session's Schedules tab says `Reading schedules…` before its first read, then shows its rows and the summary `N owned · N target it · N agent`. A failed `overview` read shows `Could not read schedules: <reason>` above the rows that are still there, and no `No schedule owns or targets this session.` note; the next good read clears it.
+- `sc-page-tab-read`: a session's Schedules tab says `Reading schedules…` before its first read, then shows its rows and the summary `N owned · N target it · N agent`. A failed `overview` read shows `Could not read schedules: <reason>` above the rows that are still there, and no `No schedule owns or targets this session.` note; the next good read clears it. The Table, Agenda and Cards views show the same `Could not read schedules: <reason>` line, with no empty-state note (#1200).
 
 ## How to get to it (user POV)
 
@@ -68,6 +69,7 @@ Preconditions: the baseline in `README.md`.
 
 - Make a codex target: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name sched-target`.
 - `sc-add`: `"$VH" record sc-add "$VH" hage schedule add --name nightly --every 1h --prompt sched-target --text "echo:hello"`.
+  The card has `state    active`.
   Then `"$VH" record sc-add-short "$VH" hage schedule add --every 30s --prompt sched-target --text x`
   (exit 1, "an interval is at least one minute") and the same with `--name nightly` again (exit 1, "already").
 - `sc-ls`: `"$VH" record sc-ls "$VH" hage schedule ls`; `show nightly` for the card.
@@ -77,9 +79,11 @@ Preconditions: the baseline in `README.md`.
 - `sc-follow-stream`: `"$VH" hage schedule add --name streamer --every 1h --command 'for i in 1 2 3 4; do echo line$i; sleep 2; done' --cwd "$HV_ROOT/work"`,
   then `run now streamer` and `"$VH" record sc-follow-stream "$VH" hage schedule run <run-id> --follow` straight after it. The lines
   must come about 2 s apart (time each line as it arrives), then the card shows `succeeded`.
-- `sc-run-refuse` and `sc-cancel`: a `--text slow` prompt schedule (`slowjob`): run it now, run it
-  again (exit 1, "a run of it is in progress"), then `"$VH" record sc-cancel "$VH" hage schedule cancel <run-id>`
-  (the text says the session stays), and `runs slowjob` shows `cancelled`.
+- `sc-run-refuse` and `sc-cancel`: a `--text slow` prompt schedule (`slowjob`): run it now
+  (`started run <rid> of schedule slowjob`), run it again (exit 1,
+  `schedule slowjob is not run now: a run of it is in progress`), then
+  `"$VH" record sc-cancel "$VH" hage schedule cancel <run-id>`
+  (`The turn stops and its open asks close. The session stays.`), and `runs slowjob` shows `<rid>  cancelled  runNow`.
 - `sc-delete`: run `slowjob` now, then `"$VH" record sc-delete "$VH" hage schedule delete slowjob`; the text says the turn stops and the session stays.
 - `sc-switch`: `"$VH" record sc-off "$VH" hage schedule off`, then `run now` is refused with "the Schedules switch is off"; `on` turns it back on.
 - `sc-doctor`: with `nightly` active, `"$VH" record sc-doctor "$VH" hage doctor --problems` shows the `scheduler` warning
@@ -174,6 +178,8 @@ Read the state after each write with `"$VH" hage schedule ls --all` (a read-only
 
 ## Gotchas
 
+- OpenCode automation rows (name, every or at, command, the paused chip) and `ask-cancel` on an
+  OpenCode session are verified in `opencode.md` (`opencode_schedules.sh`, #1111).
 - An agent session may run the same verbs, at the levels in `app/src/hage/extensions/scheduler/extension.json`.
   This feature drives the human's shell only; the agent rules are tested in `app/tests/test_agent_access.py`.
 - The time of a fire is the machine's zone (`Asia/Taipei` on the verify machine); a `show` or `ls` next fire is in it.

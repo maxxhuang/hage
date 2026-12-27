@@ -4,22 +4,23 @@ An operator runs `hage update` after a change to the code. It holds new prompts,
 
 ## Sub-features
 
-- `drain`: while `hage update` waits, `hage prompt` says `held: hage is updating`, and the prompt is not sent.
+- `drain`: while `hage update` waits, `hage prompt` says `<id> held: hage is updating; it is sent after the update`, and the prompt is not sent. Any CLI command prints `hage is updating. New prompts are held and sent after the update.` on stderr.
 - `soft restart`: the update waits for the running turns, then restarts at once.
 - `hard restart`: `hage update --now --yes` cuts the running turns and restarts; the cut prompt is not sent again.
 - `resume`: the sessions the restart interrupted resume, a cut turn too; `--no-resume` leaves them interrupted.
 - `held prompts`: a prompt held during the drain is sent after the restart and the resume.
 - `web`: a `hage web` started by hand runs itself again on the new code at the same port; the page shows **hage is updating** in Needs you while the drain runs.
 - `check`: `hage update --check` makes a fresh check and prints the target, a skipped pull and why, the companions off their pin, the busy sessions, the restart method and a version mismatch. It changes nothing and starts no daemon. Exit 0: nothing to do; 1: something to do; 2: the check could not run.
-- `check-json`: `hage update --check --json` prints the same plan as fields (`result`, `target`, `pullSkipped`, `mismatch`, `daemon`).
+- `check-json`: `hage update --check --json` prints the same plan as fields: `autoCheck`, `behind`, `channel`, `companions`, `daemon` (`{version, busy, restart}` or null), `dependencies`, `installed`, `mismatch` (a boolean), `pullSkipped`, `result`, `target`.
+- `no-restart`: `hage update --no-restart` installs only and prints ``Not restarted (--no-restart). The running hage keeps its code until `hage update`.``; with no daemon it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
 - `up-to-date`: `hage update` with nothing to do prints `hage is up to date` and exits 0, with no drain, install or restart.
-- `web-launchagent`: a `hage web` under its LaunchAgent (`hage web install`) is restarted with `launchctl kickstart` after the daemon restart (#908), and does not run itself again. When the kickstart fails, the update prints `hage web did not restart: … Run \`hage web uninstall\`, then \`hage web install\`.`
+- `web-launchagent`: a `hage web` under its LaunchAgent (`hage web install`) is restarted with `launchctl kickstart` after the daemon restart (#908), and does not run itself again. It kickstarts only a web job that serves this home: an update of another home leaves the default home's job alone. When the kickstart fails, the update prints `hage web did not restart: … Run \`hage web uninstall\`, then \`hage web install\`.`
 - `stale-dependencies`: `hage update --check` names `dependencies out of date: <name> missing` for a dependency the checkout declares and the tool venv lacks, and exits 1. A `hage update` with nothing to pull reinstalls it. When no daemon runs, the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910).
 - `mismatch-restart`: a daemon whose code on disk changed after it loaded (a local edit, or an earlier `--no-restart`) is restarted by `hage update`, even when nothing new is installed.
 
 ## How to get to it (user POV)
 
-- CLI: `hage update`, `hage update --now`, `hage update --now --yes`, `hage update --no-resume`.
+- CLI: `hage update`, `hage update --now`, `hage update --now --yes`, `hage update --no-resume`, `hage update --no-restart`.
 - CLI check: `hage update --check`, `hage update --check --json`. A script updates only on exit 1: `hage update --check; [ $? -eq 1 ] && hage update`.
 - A prompt during the drain: `hage prompt <session> "…"` prints `held: hage is updating`.
 - Page: the Needs you list shows **hage is updating: new prompts are held and sent after the update** while the drain runs.
@@ -41,7 +42,7 @@ A clean, up-to-date install prints `hage is up to date` and stops before the dra
 6. Check the web: `grep -c '^http://127.0.0.1:' "$HV_ROOT/web.out"` shows two URL lines (the web ran itself again). `"$VH" shot` takes only the vh instance's port, so its shots do not show the scratch web's page.
 7. Hard restart: start `"$H" prompt "$S" slow` again, touch the `.py` file, then `"$VH" record up-now "$H" update --now --yes`. The output says `hage update: stopping now: 1 turn will be cut and not sent again.`, the restart completes, and `"$H" ls --temp` shows `$S` live with no second `slow` turn in `hage watch`.
 8. Check on the vh instance: `"$VH" record update-check-unmanaged "$VH" hage update --check`. The instance is unmanaged, so the output says `hage update: could not check: this hage was not installed by uv …` on stderr and the exit code is 2. `"$VH" hage update` exits 1 with `not installed by uv`.
-9. Check and up-to-date in the scratch source install (the source steps of [Upgrade install](./upgrade.md), with its env): the scratch checkout is a clean `main` at its origin's commit. `hage update --check` exits 0 and prints `nothing to do`. Make a tracked change in the scratch checkout (`echo x >> app/README.md`), then `hage update --check`: it exits 0 and prints `pull: skipped, the checkout has tracked changes` although the checkout is not behind. `hage update --check --json` has `"pullSkipped": "the checkout has tracked changes"`. Undo the change with `git -C <checkout> checkout -- app/README.md`.
+9. Check and up-to-date in the scratch source install (the source steps of [Upgrade install](./upgrade.md), with its env): the scratch checkout is a clean `main` at its origin's commit. `hage update --check` exits 0 and prints `nothing to do`. Make a tracked change in the scratch checkout (`echo x >> app/README.md`), then `hage update --check`: it exits 0 and prints `pull: skipped, the checkout has tracked changes` although the checkout is not behind. `hage update --check --json` has `"pullSkipped": "the checkout has tracked changes"`. Undo the change with `git -C <checkout> checkout -- app/README.md`. A checkout on another branch prints `target: up to date, 0.1.0 (source, …)`, `pull: skipped, the checkout is on <branch>, not main` and `nothing to do`; with no daemon, `daemon: not running; nothing waits and nothing restarts`.
 10. Mismatch restart in the same scratch install: after the daemon starts, `touch app/src/hage/version_check.py` in the scratch checkout. `hage ls` prints `hage is running <version>, but its code changed on disk since it started.` on stderr. `hage update --check` exits 1 and prints `version: the daemon runs <version>, but its code changed on disk since it started: restarting to load the installed code`. Then `hage update` prints `hage restarted with the new code`, its daemon PID changes, and `hage ls` prints no mismatch line.
 11. Up to date after the restart: `hage update` exits 0 and prints `hage is up to date: <version> (source, main@<sha>)`. Its daemon PID does not change.
 
