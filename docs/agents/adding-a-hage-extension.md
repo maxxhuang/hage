@@ -46,6 +46,10 @@ Use `needs` for an extension yours cannot work without (it is skipped without it
 `history` is there, and drops nothing when it is not. A mark on another extension's marks point
 needs its id in `needs` or `wants`.
 
+`"sessionData": ["skills"]` (level 143) says the extension needs skill uses in the page's
+`session.list` while it is loaded, whatever the core Skills setting says. A page half's own
+Settings tab saves with `hage.settings.set(key, value)` (level 143).
+
 A **local copy with the id of a built-in replaces the whole built-in** (shadowed). To change a
 built-in, edit it in the package; a local copy is for an experiment.
 
@@ -433,6 +437,18 @@ records; `hage.call` inside it throws.
   loses the click. To open a session from it, call `hage.panel.go(id, {tab, from, focus, panel})`: core
   pans every view, flies `from`, and says why when there is no node; `panel: false` (level 80) only
   centres the node and closes an open panel; do not compose `panel.open` and a scroll.
+- **A mark at a corner of the node's border is `hage.session.corner`** (level 143), as data: a
+  key, an icon (a character, or a function drawing in a 12-unit box) and a title, with a corner
+  and an `order`. Never place it yourself: the host lays the marks of every extension in one row
+  along the top or bottom border, lowest `order` nearest the corner (the start mark is 0), folds
+  an overflowing row to "+N" and opens it on hover, with a pin seat at its end that keeps it
+  open (a row that fits never opens). A mark with
+  `signal: true` has the signal colour. Give `card(session, key, ctx)` and
+  `press(session, key, e, ctx)` as for an edge part. To pin a popover under a mark, open the layer
+  with `{anchor: () => ctx.mark(key)}`: the host gives the mark's element that the pointer can see on
+  the page (the pressed one while it stays in the row that is shown, else the page's own, also when a
+  redraw kept the previous node), and keeps the mark's row open until the popover closes (`skill-beads`
+  does). Marks that are not at a corner stay edges.
 - **Marks on the node's border are `hage.session.edge`** (level 25), not a wrap: a wrap draws
   the face, and an edge is drawn outside every wrap. Draw from the face box `at`; return a
   `measure` only for space under the face (the Rail), as beads and a Tab sit on the border.
@@ -942,6 +958,10 @@ Add the point to the host first, in its own commit, then build the extension on 
   and `FORMAT_FIX` (the fix text of a format check).
   Level 142 adds `exitedAt` to `session.ended`: when the session ended, by the daemon's clock,
   or null when nobody saw it end.
+  Level 143 adds the corner anchor to the page host: `hage.session.corner(key, {corner, order,
+  marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
+  the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
+  mark and the clear bead as corner marks, and `scheduler` its clock.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

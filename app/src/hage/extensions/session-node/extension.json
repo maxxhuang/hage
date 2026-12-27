@@ -2,7 +2,7 @@
   "id": "session-node",
   "name": "Session node",
   "description": "The session node, card G: what you asked for, its slots (Now, Needs, Next), its + chips, and a footer with repo, ticket, branch and name",
-  "api": 82,
+  "api": 143,
   "page": "page.js",
   "style": "page.css",
   "daemon": "daemon.py",

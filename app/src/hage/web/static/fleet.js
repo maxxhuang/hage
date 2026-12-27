@@ -2514,7 +2514,7 @@ function constellation(gs) {
       h("span", {}, h("i", {class: "dot obs"}), " running — a pid answered"),
       h("span", {}, h("i", {class: "dot unk"}), " unknown — nobody watched it end"),
       h("span", {}, AGENTS.map((a) => [agentIcon(a, "chip"), ` ${a} `])),
-      style !== "tray" ? Object.keys(START_MARK).map((start) =>
+      style !== "tray" ? Object.keys(START_ICON).map((start) =>
         h("span", {class: "lin-key"}, h("i", {}), startIcon(start), ` ${start}`)) : null,
       SubagentNodes.legend(),
       ui.pulled.size ? h("span", {text: "dimmed: drawn only because a session spawned from it is shown"}) : null,
@@ -2588,27 +2588,20 @@ function rescaleKidSpots(sc, sp) {
 const lineClass = (x) => `lin${waiting(x) ? " sig" : ""}`;
 
 // Every lineage line is solid: a broken line would read as a parent that is gone. How the child
-// started is a badge on the top-left corner of its plate. Icons are drawn in a 12-unit box.
-const START_MARK = {
-  fork: ["a fork: it began with its parent's conversation", () => [
+// started is a corner mark of the session node (the built-in `session-node`, top-left).
+// A copy of that mark's icon paths, in a 12-unit box, for the legend until #1218.
+const START_ICON = {
+  fork: () => [
     s("circle", {cx: 3.5, cy: 2.5, r: 1.5}), s("circle", {cx: 3.5, cy: 9.5, r: 1.5}),
-    s("circle", {cx: 8.5, cy: 4.5, r: 1.5}), s("path", {d: "M3.5 4V8M8.5 6c0 2-5 1.5-5 2"})]],
-  seeded: ["seeded: its first prompt carried its parent's context as text", () => [
-    s("path", {d: "M3 1.5h4.2L9.5 3.8v6.7H3z"}), s("path", {d: "M4.6 5.3h3.3M4.6 7.1h3.3M4.6 8.9h2.2"})]],
-  blank: ["blank: it began with no conversation", () => [
-    s("circle", {cx: 6, cy: 6, r: 3.6, "stroke-dasharray": "1.6 1.4"})]],
+    s("circle", {cx: 8.5, cy: 4.5, r: 1.5}), s("path", {d: "M3.5 4V8M8.5 6c0 2-5 1.5-5 2"})],
+  seeded: () => [
+    s("path", {d: "M3 1.5h4.2L9.5 3.8v6.7H3z"}), s("path", {d: "M4.6 5.3h3.3M4.6 7.1h3.3M4.6 8.9h2.2"})],
+  blank: () => [
+    s("circle", {cx: 6, cy: 6, r: 3.6, "stroke-dasharray": "1.6 1.4"})],
 };
 
-function startBadge(x, cx, cy, sc) {
-  const start = startOf(x), [says, icon] = START_MARK[start], k = sc * 0.95;
-  return s("g", {class: `start-mark ${start}${waiting(x) ? " sig" : ""}`},
-    s("title", {text: says}),
-    s("circle", {cx, cy, r: 7.5 * sc}),
-    s("g", {class: "icon", transform: `translate(${cx - 6 * k} ${cy - 6 * k}) scale(${k})`}, icon()));
-}
-
 const startIcon = (start) => s("svg", {class: "start-icon", viewBox: "0 0 12 12", width: 13, height: 13,
-  "aria-hidden": "true"}, START_MARK[start][1]());
+  "aria-hidden": "true"}, START_ICON[start]());
 
 function lineagePlate(x, px, py, w, ht, sc, L) {
   const pulled = ui.pulled.has(x.sessionId);
@@ -2616,14 +2609,13 @@ function lineagePlate(x, px, py, w, ht, sc, L) {
   const g = Ext.drawNode(extForm(x), {x: px - w / 2, y: py - ht / 2, w, h: ht}, {width: w, sc, measured: L,
     picked: ui.picked === x.sessionId, halo: haloStyle(x.sessionId), glow: glowOf(x), pulled: pulled ? pulledWhy(x) : null});
   if (pulled) g.classList.add("dimmed");
-  if (parentOf(x)) g.append(startBadge(x, px - w / 2 + 2 * sc, py - ht / 2 + 2 * sc, sc));
   return g;
 }
 
 // The session node for a view that draws HTML (Lanes, the Ledger): its face, with its status
 // glow unless `glow` is false. With `plain` (the default) the view shows the badges, the lines and
 // the subagents in its own columns and rows; with `plain: false` the node is whole: badges, edges,
-// side room and the start badge, and it routes its own part presses (`wireNodeParts`).
+// side room and its corner marks, and it routes its own part presses (`wireNodeParts`).
 // `under`: the view draws it under its parent; `folded`: its children are folded there; `width`: the
 // card's width in px (default 345), with its text wrapped to it. The plate is at the svg's top left,
 // `data-plate-h` tall; the room under it holds the node's strip.
@@ -2633,7 +2625,6 @@ function viewNode(id, {under = false, folded, view = null, glow = true, plain = 
   const sc = 12.5 / 11, form = extForm(x), width = cardWidth ?? NODE_W * sc;
   const L = Ext.measureNode(form, {width, sc, plain, under, folded, view});
   const g = Ext.drawNode(form, {x: 0, y: 0, w: L.w, h: L.h}, {width, sc, measured: L, plain, glow: glow ? glowOf(x) : null, under, folded, view});
-  if (!plain && parentOf(x)) g.append(startBadge(x, 2 * sc, 2 * sc, sc));
   const svg = s("svg", {class: "view-node", width: L.w, height: L.h, viewBox: `0 0 ${L.w} ${L.h}`, "aria-hidden": "true",
     dataset: {plateH: L.h - L.room}}, g);
   if (!plain) wireNodeParts(svg);

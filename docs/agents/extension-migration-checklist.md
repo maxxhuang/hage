@@ -43,12 +43,15 @@ same change. A new feature in core adds a row to Part 2.
       that feature moves too. Examples: the plate CSS (`rect.plate`, `text.l1/lq/l2/cut`,
       `.plate-*`) in `style.css` is shared with the Tray rows; the subagent marks on the node edge
       (now `hage.session.edge`, drawn by the host outside the drawer) and the start mark
-      (`lineagePlate`) are other features, so they stayed outside the `session-node` drawer.
+      (`lineagePlate`, until the corner anchor, #1217) were other features, so they stayed outside
+      the `session-node` drawer.
       The subagent mark shapes and `subagent-tree.js` are copied into `subagents` (#341), and
       core keeps its copies for the Tray marks and the legend until those points come (#343).
       `subagents/page.js` also has a copy of `fleet.js`'s `PH_BASE = 58` (the node's least
       height: the agent icon's column), where the beads and the rail start; it stays a copy
       until #343. Keep the copies equal.
+      `fleet.js` `START_ICON` is a copy of `session-node`'s start mark icon paths, for the legend's
+      start keys, until the legend items move ([#1218](https://github.com/maxxhuang/hage/issues/1218)).
 - [ ] A **focus or open state** that a core global held for the moved feature
       (`SubagentNodes.panelFocus`) becomes a host value (`ctx.open(sid, e, {subagent})` sets
       it, `ctx.focus` reads it), so no extension reads a core global for it. A layer's
@@ -379,7 +382,7 @@ command is `hage <name>` by D8):
 | ~~Ledger view~~ | moved: built-in `ledger` ([#340](https://github.com/maxxhuang/hage/issues/340)), a `hage.view` on P6 with the task picker, the task drag and the folds; the subagent rows come from `subagents` through `ctx.rows` ([#342](https://github.com/maxxhuang/hage/issues/342)); core keeps the window (`Lineage.drawn`), the task order, the panel (`panelHere`) and the task panel (`taskPanelHere`) | done |
 | Legend | `fleet.js`, in `constellation` | **later** ([out of scope: D3, D5–D9, P3, P5–P10](https://github.com/maxxhuang/hage/issues/285)): it needs P10 |
 | Lineage styles (Stack, Orbit, Branch, Tray) | `lineage.js`, `fleet.js` `drawBlock`, `orbitTree`, `toggleTray` | **core**: the geometry and the drag |
-| Start mark | `fleet.js` `START_MARK`, `startBadge`, `lineagePlate` | **later** ([out of scope: D3, D5–D9, P3, P5–P10](https://github.com/maxxhuang/hage/issues/285)): it needs P10 (a corner anchor); the form has `start` |
+| ~~Start mark~~ | moved: a top-left corner mark of the built-in `session-node` ([#1217](https://github.com/maxxhuang/hage/issues/1217), P10, API level 143, `hage.session.corner`, order 0), from the form's `start`, with a host hover card that adds the parent's name; core's `startBadge` is gone. `fleet.js` keeps a copy of the icon paths (`START_ICON`) for the legend until [#1218](https://github.com/maxxhuang/hage/issues/1218) | done |
 | Tray rows | `fleet.js` `trayRow`, `trayBadge`; plate CSS in `style.css` | **later** ([out of scope: a second session-node slot](https://github.com/maxxhuang/hage/issues/285)): it needs a second `session-node` slot (`session-node.row`); the plate CSS moves with it |
 | ~~Subagent room, beads, popover~~ | moved: built-in `subagents` ([#341](https://github.com/maxxhuang/hage/issues/341)) on the node edge (P5, level 25, `hage.session.edge`), with its list as a followed `popover` and the focus as a host value; core keeps `subagent-tree.js` and the mark shapes (`subagent-nodes.js`) for the Tray marks and the legend until [#343](https://github.com/maxxhuang/hage/issues/343). ✓ The Ledger rows are `subagents`' too, through `hage.session.rows` (level 26, [#342](https://github.com/maxxhuang/hage/issues/342)), with the Tab count row and the Rail's `+N more` fold | done |
 | ~~Subagents in the panel~~ | moved: built-in `subagents` ([#299](https://github.com/maxxhuang/hage/issues/299)), at the `activity` anchor; the host keeps `ctx.focus` for the link from the subagent marks (#341) | done |

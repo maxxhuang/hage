@@ -5,4 +5,3 @@
 .ext-scheduler .sc-tab-row{display:grid;grid-template-columns:1fr auto auto auto;gap:6px 10px;align-items:center;
   padding:8px 10px;border-radius:var(--r-s);background:var(--wash)}
 .ext-scheduler .sc-tab-acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
-.ext-scheduler .sc-mark-clock{pointer-events:none}
