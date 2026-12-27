@@ -3764,11 +3764,31 @@ daemon halves changed, the page does not reload.
   through it instead, and a click opens
   hage web at `http://127.0.0.1:<webPort>/?assistant=<item>`: the Desk at the banner's item,
   where a pending act has its **Stop** (the setting **hage web's port, for a banner click**,
-  `webPort`, default 8765; a grouped or summary banner opens the Desk at its first item).
-  While `notifications` is on and `terminal-notifier` is not on the PATH, `hage doctor` warns
-  (the optional feature `assistant.terminal-notifier`, not a failure): without it a banner
-  cannot open the item and its Stop in hage web; the fix is `brew install terminal-notifier`.
-  With `notifications` off the row shows `off`; on Linux, `n/a`.
+  `webPort`, default 8765). A banner that names more than one item (a grouped or summary banner)
+  has an empty `assistant` value: hage web finds no item for it, so the Desk opens on its queue
+  with no item from the banner open.
+  While `notifications` is on, `hage doctor` runs two checks. Each is optional: a missing one is
+  not a failure.
+  - `terminal-notifier` (feature `assistant.terminal-notifier`: a banner click opens hage web at
+    its item): looks for the sender on the PATH of the `hage doctor` process only (the daemon
+    sends with its own PATH). Not on the PATH: `missing`, fix
+    `brew install terminal-notifier`. On the PATH: `ok`. Without it a banner cannot open the item
+    and its Stop in hage web.
+  - `terminal-notifier-allowed` (feature `assistant.terminal-notifier-allowed`: banners sent
+    through terminal-notifier reach the screen): not on the PATH: `not applicable`. On the PATH it
+    runs `terminal-notifier -diagnose` once, with a 5 s limit. The sender posts no banner, per its
+    README (not measured here). Exit 0: `ok`. Exit 3: `broken`, reason "macOS does not allow
+    terminal-notifier to post notifications" (exit 3 measured on the author's Mac as
+    "authorization denied"; the exit code for another permission state, such as never asked, is
+    not measured). The fix is `tccutil reset UserNotification
+    fr.julienxx.oss.terminal-notifier`, then allow terminal-notifier in System Settings >
+    Notifications. A timeout is `unknown`, with "-diagnose did not answer in 5 s". Another exit
+    code, or a run that fails, is `unknown` with the reason. `unknown` shows no fix line. When the
+    feature is `unavailable` or `unknown`, `hage doctor` adds its impact: while terminal-notifier
+    is on the PATH, macOS drops each banner; hage web still lists each item.
+  A post that exits non-zero is logged as a warning with its exit code and stderr. A post that
+  times out or cannot start is logged as a warning with the error.
+  With `notifications` off the rows show `off`; on Linux, `n/a`.
   `HAGE_NOTIFY=off` shows none (each test sets it).
   **Acting rules** (decided in #262, ADR 0006) say when the Assistant may answer for you. A
   rule has a **kind** (approval, decision, or a promoted offer: an offer a promotion rule made

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import shutil
+import subprocess
 import sys
 import time
 
@@ -191,12 +193,33 @@ def test_an_acting_banner_says_click_to_stop_only_when_a_click_opens_hage_web():
 
 
 @pytest.fixture
-def ran(monkeypatch):
-    calls = []
+def macos(monkeypatch):
     monkeypatch.delenv("HAGE_NOTIFY")
     monkeypatch.setattr(notify.sys, "platform", "darwin")
-    monkeypatch.setattr(notify.subprocess, "run", lambda argv, **kw: calls.append(argv))
+
+
+def fake_sender(monkeypatch, *, returncode=0, stderr="", raises=None) -> list[list[str]]:
+    """Stands in for `subprocess.run` for terminal-notifier and osascript: each call returns
+    `returncode` and `stderr`, or raises `raises`. Other commands run for real. Returns the
+    argv of each call."""
+    calls: list[list[str]] = []
+    run_for_real = subprocess.run
+
+    def run(argv, **kw):
+        if os.path.basename(argv[0]) not in ("terminal-notifier", "osascript"):
+            return run_for_real(argv, **kw)
+        calls.append(list(argv))
+        if raises is not None:
+            raise raises
+        return subprocess.CompletedProcess(argv, returncode, "", stderr)
+
+    monkeypatch.setattr(subprocess, "run", run)
     return calls
+
+
+@pytest.fixture
+def ran(macos, monkeypatch):
+    return fake_sender(monkeypatch)
 
 
 def test_a_banner_with_a_link_goes_through_terminal_notifier(ran, monkeypatch):
@@ -354,3 +377,161 @@ def test_doctor_gives_no_terminal_notifier_hint_while_notifications_are_off(
     paths.settings.write_text(json.dumps({"extensions": {"assistant": {"notifications": False}}}))
     shown = {d.feature.id: d.state for d in preflight.diagnose(paths, {}).features}
     assert shown["assistant.terminal-notifier"] == "off"
+    assert shown["assistant.terminal-notifier-allowed"] == "off"
+
+
+# -- terminal-notifier on the PATH, and whether macOS lets it post -------------------------
+
+
+def test_terminal_notifier_on_the_path_is_ok_even_when_macos_denies_it(macos, monkeypatch):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    calls = fake_sender(monkeypatch, returncode=3)
+    assert notify._clicker_found().state == "ok"
+    assert calls == []
+
+
+def test_terminal_notifier_missing_from_the_path_is_missing(macos, monkeypatch):
+    monkeypatch.setattr(notify, "clicker", lambda: None)
+    assert notify._clicker_found().state == "missing"
+
+
+def test_allowed_is_not_applicable_when_terminal_notifier_is_not_on_the_path(macos, monkeypatch):
+    monkeypatch.setattr(notify, "clicker", lambda: None)
+    calls = fake_sender(monkeypatch)
+    found = notify._allowed_found()
+    assert found.state == "not applicable"
+    assert found.reason == "terminal-notifier is not on the PATH"
+    assert calls == []
+
+
+def test_allowed_is_ok_when_diagnose_exits_0(macos, monkeypatch):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    calls = fake_sender(monkeypatch, returncode=0)
+    assert notify._allowed_found().state == "ok"
+    assert calls == [["/opt/bin/terminal-notifier", "-diagnose"]]
+
+
+def test_allowed_is_broken_with_a_reason_when_diagnose_exits_3(macos, monkeypatch):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    calls = fake_sender(monkeypatch, returncode=3)
+    found = notify._allowed_found()
+    assert calls == [["/opt/bin/terminal-notifier", "-diagnose"]]
+    assert found.state == "broken"
+    assert found.reason == "macOS does not allow terminal-notifier to post notifications"
+
+
+@pytest.mark.parametrize(
+    ("returncode", "raises", "said"),
+    [
+        (0, subprocess.TimeoutExpired(["terminal-notifier"], 5), "-diagnose did not answer in 5 s"),
+        (4, None, "-diagnose exited 4"),
+        (0, OSError("no such file"), "could not run -diagnose"),
+    ],
+)
+def test_allowed_is_unknown_when_diagnose_does_not_answer_clean(
+    macos, monkeypatch, returncode, raises, said
+):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    fake_sender(monkeypatch, returncode=returncode, raises=raises)
+    found = notify._allowed_found()
+    assert found.state == "unknown"
+    assert found.reason.startswith(said)
+
+
+@pytest.fixture
+def sender_on_path(tmp_path, macos, monkeypatch):
+    """A terminal-notifier file on PATH. The doctor loads its own copy of the extension, so it
+    finds the sender by PATH, not through `notify.clicker`."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    sender = bin_dir / "terminal-notifier"
+    sender.write_text("#!/bin/sh\n")
+    sender.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
+
+
+def doctor_block(lines: list[str], row: int) -> str:
+    """The feature row at `row`, and the lines indented under it."""
+    end = row + 1
+    while end < len(lines) and lines[end].startswith(" " * 8):
+        end += 1
+    return "\n".join(lines[row:end])
+
+
+def feature_row(lines: list[str], words: str) -> int:
+    return next(i for i, line in enumerate(lines) if words in line)
+
+
+ALLOWED_WORDS = "Assistant: banners sent through terminal-notifier reach the screen"
+CLICK_WORDS = "a banner click opens hage web"
+
+
+async def test_doctor_shows_the_tccutil_fix_on_the_allowed_row_when_macos_denies_it(
+    paths, sender_on_path, monkeypatch, capsys
+):
+    fake_sender(monkeypatch, returncode=3)
+    await _main(["--home", str(paths.home), "doctor"])
+    lines = capsys.readouterr().out.splitlines()
+    row = feature_row(lines, ALLOWED_WORDS)
+    assert lines[row].split()[0] == "warn"
+    block = doctor_block(lines, row)
+    assert "macOS does not allow terminal-notifier to post notifications" in block
+    assert (
+        "reset terminal-notifier's notification permission, then allow it in System Settings"
+        " > Notifications" in block
+    )
+    assert "tccutil reset UserNotification fr.julienxx.oss.terminal-notifier" in block
+    assert "brew" not in block
+    assert "tccutil" not in doctor_block(lines, feature_row(lines, CLICK_WORDS))
+
+
+async def test_doctor_shows_no_tccutil_fix_while_terminal_notifier_is_missing(
+    paths, no_terminal_notifier, capsys
+):
+    await _main(["--home", str(paths.home), "doctor"])
+    out = capsys.readouterr().out
+    assert "tccutil" not in out
+    assert "brew install terminal-notifier" in out
+    lines = out.splitlines()
+    assert lines[feature_row(lines, ALLOWED_WORDS)].split()[0] == "n/a"
+
+
+def test_a_post_that_exits_non_zero_is_logged_with_its_code_and_stderr(macos, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    fake_sender(monkeypatch, returncode=5, stderr="service refused the banner")
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you", "http://127.0.0.1:8765/?assistant=t_1"))
+    assert "exited 5" in caplog.text
+    assert "service refused the banner" in caplog.text
+
+
+def test_a_post_that_cannot_start_is_logged(macos, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    fake_sender(monkeypatch, raises=OSError("exec format error"))
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you", "http://127.0.0.1:8765/?assistant=t_1"))
+    assert "exec format error" in caplog.text
+
+
+def test_a_text_only_post_that_fails_is_logged(macos, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: None)
+    fake_sender(monkeypatch, returncode=1, stderr="not authorized")
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you"))
+    assert "osascript exited 1: not authorized" in caplog.text
+
+
+def test_a_post_that_succeeds_logs_nothing(ran, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you", "http://127.0.0.1:8765/?assistant=t_1"))
+    assert caplog.text == ""
+
+
+def test_a_post_that_times_out_is_logged(macos, monkeypatch, caplog):
+    monkeypatch.setattr(notify, "clicker", lambda: "/opt/bin/terminal-notifier")
+    fake_sender(monkeypatch, raises=subprocess.TimeoutExpired(["terminal-notifier"], 10))
+    with caplog.at_level(logging.WARNING, logger="hage.ext.assistant"):
+        notify.show(Note("hage", "web-ui", "Acting as you", "http://127.0.0.1:8765/?assistant=t_1"))
+    assert "did not post" in caplog.text
+    assert "terminal-notifier" in caplog.text

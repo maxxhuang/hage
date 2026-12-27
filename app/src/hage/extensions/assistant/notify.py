@@ -9,6 +9,7 @@ only through a sender that takes a click URL (`terminal-notifier`); else it is t
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -25,8 +26,12 @@ from hage.extension_api import Found, Hage
 
 from .workers import Workers
 
+log = logging.getLogger("hage.ext.assistant")
+
 # `off` shows no banner (each test sets it).
 OFF_ENV = "HAGE_NOTIFY"
+DIAGNOSE_TIMEOUT = 5.0
+DENIED_EXIT = 3
 
 ALONE_DELAY = 15.0
 GROUPED = frozenset({"action", "offer", "result"})
@@ -258,7 +263,20 @@ def show(note: Note) -> None:
         )
         argv = ["osascript", "-e", f"on run argv\n{script}\nend run"]
         argv += [note.title, note.subtitle, note.body]
-    subprocess.run(argv, capture_output=True, timeout=10, check=False)
+    try:
+        done = subprocess.run(
+            argv, capture_output=True, text=True, errors="replace", timeout=10, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning("a notification did not post: %s: %s", argv[0], exc)
+    else:
+        if done.returncode != 0:
+            log.warning(
+                "a notification did not post: %s exited %s: %s",
+                argv[0],
+                done.returncode,
+                done.stderr.strip(),
+            )
 
 
 def declare(hage: Hage) -> None:
@@ -268,6 +286,10 @@ def declare(hage: Hage) -> None:
         impact="the Assistant shows no banner when a session waits on you; hage web still lists it",
         needs=("osascript",),
     )
+
+    def off() -> str | None:
+        return None if hage.settings.get("notifications") else "notifications are off"
+
     hage.doctor.check(
         "terminal-notifier",
         _clicker_found,
@@ -278,7 +300,23 @@ def declare(hage: Hage) -> None:
             "Assistant: a banner click opens hage web at its item (Stop for a pending act)",
             "a banner cannot open the item and its Stop in hage web; open hage web yourself",
         ),
-        off=lambda: None if hage.settings.get("notifications") else "notifications are off",
+        off=off,
+    )
+    hage.doctor.check(
+        "terminal-notifier-allowed",
+        _allowed_found,
+        kind="other",
+        fix=(
+            "reset terminal-notifier's notification permission, then allow it in System"
+            " Settings > Notifications"
+        ),
+        commands=("tccutil reset UserNotification fr.julienxx.oss.terminal-notifier",),
+        feature=hage.doctor.Feature(
+            "Assistant: banners sent through terminal-notifier reach the screen",
+            "while terminal-notifier is on the PATH, macOS drops each banner;"
+            " hage web still lists each item",
+        ),
+        off=off,
     )
 
 
@@ -288,3 +326,38 @@ def _clicker_found() -> Found:
         return Found("not applicable", looked_for, "", reason="banners are macOS only")
     path = clicker()
     return Found("ok", looked_for, path) if path else Found("missing", looked_for)
+
+
+def _allowed_found() -> Found:
+    looked_for = "terminal-notifier allowed to post"
+    if sys.platform != "darwin":
+        return Found("not applicable", looked_for, "", reason="banners are macOS only")
+    path = clicker()
+    if path is None:
+        return Found("not applicable", looked_for, reason="terminal-notifier is not on the PATH")
+    # `-diagnose` posts no banner, per terminal-notifier's README.
+    try:
+        done = subprocess.run(
+            [path, "-diagnose"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=DIAGNOSE_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        reason = f"-diagnose did not answer in {DIAGNOSE_TIMEOUT:g} s"
+        return Found("unknown", looked_for, path, reason=reason)
+    except OSError as exc:
+        return Found("unknown", looked_for, path, reason=f"could not run -diagnose: {exc}")
+    if done.returncode == 0:
+        return Found("ok", looked_for, path)
+    if done.returncode == DENIED_EXIT:
+        return Found(
+            "broken",
+            looked_for,
+            path,
+            reason="macOS does not allow terminal-notifier to post notifications",
+        )
+    return Found("unknown", looked_for, path, reason=f"-diagnose exited {done.returncode}")
