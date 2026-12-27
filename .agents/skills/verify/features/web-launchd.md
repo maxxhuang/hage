@@ -27,4 +27,5 @@ Preconditions: the baseline in `README.md`, and the instance with a scratch `$LA
 - The uninstall placeholder plist is not the one `install` writes. It exists only to show that uninstall leaves it alone.
 - Never run `hage web install` or `uninstall` without the fake `launchctl` first on PATH. The real `launchctl` loads a real job for the live `~/.hage` `web`.
 - Keep the `HAGE_LAUNCH_AGENTS_DIR` line in `$HV_ROOT/extra.env`: each `"$VH" hage` call reads its environment from that file. Without the line, the CLI looks for the plist in the scratch home's LaunchAgents folder, not in `$LA`.
+- The `hage doctor` row `web-launch-agent` ("Keep hage web up at login, with its LaunchAgent") is `n/a` in a verify instance, also after `hage web stop` writes `web.stopped`: the row checks the default home only. See `doctor-web-launchd` in [Doctor problems](./doctor.md).
 - `$LA` is a scratch folder: remove it after the run (`rm -rf "$LA"`), as `down` does not.

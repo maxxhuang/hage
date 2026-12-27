@@ -4,7 +4,7 @@ The parts of the `hage` CLI that an agent session uses (#581). `hage whoami` nam
 runs the command, its task and its access levels. `hage read` keeps a cursor for each agent reader
 and target, so an agent gets only new output, and stops an agent's read at a 16 KiB budget with a
 "more remains" line on stdout. `--json` is on `ls`, `show`, `task ls`, `task show`, `pending`,
-`subagents`, `skills`, `plan` and `whoami`.
+`subagents`, `skills`, `plan`, `whoami`, `models`, `inventory` and `extensions`.
 
 ## Sub-features
 

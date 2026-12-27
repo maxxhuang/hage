@@ -33,10 +33,11 @@ user can list it and Keep it.
 
 - CLI: `hage artifacts`, `hage artifacts --status hidden`, `hage artifacts keep|dismiss|delete <id>...`,
   `keep --session S` (all found of a session), `delete --session S` (all of a forgotten session),
-  and the filters `--task T`, `--forgotten`, `--kind file|url|inline`.
+  and the filters `--task T`, `--forgotten`, `--kind file|url|inline`, `--all`; `--look-back [--extractor <ext>.<key>]`.
 - Page: **View → Artifacts** (`/?view=artifacts.list`), then the line above the table and its
-  **Show**, and **Keep** on a row. The page sends `artifacts.list`, `artifacts.status` and
-  `artifacts.delete` (all forwarded by hage web).
+  **Show**, and **Keep** on a row. The page sends `artifacts.list`, `artifacts.status`,
+  `artifacts.delete` and `artifacts.file` (all forwarded by hage web), and the extension's own
+  `ext.artifacts.opener` and `ext.artifacts.open`.
 
 ## Driving it with vh
 

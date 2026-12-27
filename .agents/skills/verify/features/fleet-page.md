@@ -76,6 +76,7 @@
   wide as the row.
 - `fleet-conversation-switch`: a pick of another session in an open Conversation panel keeps the
   panel on Conversation, at its size, with no second opening; only the picked Toad shows.
+- `fleet-corner-anchor` (#1217, #1225-#1231): extension marks in a node's corner open as a row on hover, with a pin seat, cards and `press`; they stay one of each (no duplicates) after `hage extensions off`, `on` and `reload` of their extension.
 - `fleet-steady` (#832): a press makes a click in every region of hage web (the header, the session
   panel, Ledger, Lanes, Constellation, Schedules); a redraw that comes during a press waits for its
   release, and a cancelled Constellation drag holds nothing.
@@ -264,7 +265,7 @@ Preconditions: the baseline in `README.md`.
 - **Corner anchor (#1217).** Codex sessions `lead`, children `review` (`--parent lead --start blank`) and
   `forky` (`--start seed`, after `lead` has had a reply), and `pick2` (`echo:… Want me to push it and
   open a PR?`: an eraser bead). To fill a corner, put a local extension (`api` 143, a page half that
-  registers `hage.session.corner` with twelve marks `gA`..`gL` for a session with a `parentId`, and
+  registers `hage.session.corner` with `{corner: "top-left", order: 5, …}` and twelve marks `gA`..`gL` for a session with a `parentId`, and
   sets `window.__pressed` in `press`) in `$HV_ROOT/h/extensions/cornerdemo/`, run `"$VH" hage
   extensions reload`, and `"$VH" restart-web` after a change to the page scripts. From the skill
   folder `node scripts/corner_anchor_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" ca`: real mouse

@@ -13,7 +13,7 @@ hage reads the skills that a session loaded from the agent's own record: the per
 - `skills-rail`: with Skills on the node All and Skill nodes Rail, a node shows one name pill per skill (`×N`, origin marks) outside its right border.
 - `skills-tab`: with Skill nodes Tab, one `N skills` tab on the right edge and no extra room.
 - `skills-card`: a press on a pill or the tab opens the timeline card; a row opens to each use.
-- `skills-setting`: Skills on the node Off shows no mark and `session.list` has no `skills`; Recent shows the newest turn's skills.
+- `skills-setting`: Skills on the node Off shows no mark; `session.list` has no `skills` only when no loaded extension declares `sessionData: ["skills"]` (skill-beads does). Recent shows the newest turn's skills.
 - `skills-panel`: the panel's Activity tab has a **skills (N)** row only when the session has a use.
 - `skill-beads-tab`: Settings -> Skill beads says that no beads show with no rules; rows add, remove and move, show a live preview and an error line for a bad pattern, and save; Try a skill name says which rule matches.
 - `skill-beads-node`: a session that used a skill that a rule matches has one bead for the rule, after the start mark, in the Constellation and in the Lanes and the Ledger at Full; none on a plain session.
@@ -41,13 +41,16 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   `tools:wayfinder` line. This does not prove `skills-once`: the fake codex writes one skill record
   per turn, so only the unit tests (`app/tests/test_*_skill_uses.py`) prove it.
 - **JSON and the page method.** `"$VH" record skills-json "$VH" hage skills sk-one --json` and
-  `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{readable, skills}`.
+  `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{readable, skills}`; the page method also has `sessionId`.
 
 - **The page.** Make three codex sessions; prompt `skill:human:grilling`, then several `skill:model:/x/.codex/plugins/cache/mk/tools/1.0/skills/<n>/SKILL.md` turns on one, and none on another.
   `"$VH" shot skills-rail-all /` shows the Rail. Set the style or scope by writing `{"tempDirs":"show","skillNodes":"tab"}` or `{"tempDirs":"show","skillsTree":"recent"}` into `$HV_ROOT/h/web-settings.json` (the bridge reads it at each request), then `shot` again.
   `"$VH" rpc session.list '{"tempCwd":"show","skills":true}'` shows `skills` and `turnStartedAt` on each row.
 - **Off.** Write `{"tempDirs":"show","skillsTree":"off"}`, then call `"$VH" rpc session.list '{"tempCwd":"show"}'`
-  without `skills`: no row has `skills`. hage web keeps a caller's `"skills":true`, so do not send it here.
+  without `skills`. With skill-beads on, every row still has `skills` (it declares `sessionData`); turn it
+  off first with `"$VH" rpc extensions.setOn '{"id":"skill-beads","on":false}'` (at once; the CLI toggle
+  can take 30 s, see Gotchas). Then no row has `skills`. hage web keeps a caller's `"skills":true`, so do
+  not send it here.
 - **A press.** `shot` cannot click. Drive headless Chrome over its debugging port (press the element `g.skn` or `g.skx` with `Input.dispatchMouseEvent`) and capture with `Page.captureScreenshot`; `rpc` shows the data the press reads.
 
 - **Skill beads.** Sessions `skilled` (prompts `skill:human:grilling`, then `skill:model:<plugin path>/pstack/1.0/skills/tdd/SKILL.md`, `.../why/...`, `.../tdd/...` again, and a `tools` plugin `wayfinder`),

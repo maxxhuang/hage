@@ -165,6 +165,23 @@ PY
   say "$step: $native adopted as ${HID:-(no row)} after $n sweep(s); origin: $(python3 -c 'import json,sys; r=[r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("agentSessionId")==sys.argv[2]]; print(r[0].get("origin") if r else None)' "$OUT/$step-ls.json" "$native")"
 }
 
+# The sweep reads the reported model after it adopts the row, so wait for it on its own.
+wait_reported() {
+  local native="$1" step="$2" end=$((SECONDS + WAIT))
+  while :; do
+    "$VH" hage ls --all --temp --json > "$OUT/$step-ls.json" 2>/dev/null
+    python3 - "$OUT/$step-ls.json" "$native" > "$OUT/$step-reported.txt" <<'PY'
+import json, sys
+rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("agentSessionId") == sys.argv[2]]
+print(json.dumps((rows[0] if rows else {}).get("reported")))
+PY
+    [[ "$(cat "$OUT/$step-reported.txt")" != null ]] && break
+    (( SECONDS >= end )) && break
+    sleep 1
+    "$VH" hage discover > /dev/null 2>&1
+  done
+}
+
 say "opencode: $OC ($("$OC" --version 2>&1)); tested with v2.6.6"
 say "instance: $HV_ROOT; evidence: $EVIDENCE"
 "$VH" doctor > "$OUT/vh-doctor.txt" 2>&1 || setup_fail "vh doctor; see $OUT/vh-doctor.txt"
@@ -215,11 +232,7 @@ if [[ -z "$HID" ]]; then
 fi
 "$VH" hage plan "$HID" > "$OUT/A-plan.txt" 2>&1; "$VH" hage plan "$HID" --json > "$OUT/A-plan.json" 2>&1
 "$VH" hage skills "$HID" > "$OUT/A-skills.txt" 2>&1; "$VH" hage skills "$HID" --json > "$OUT/A-skills.json" 2>&1
-python3 - "$OUT/A-ls.json" "$SID" > "$OUT/A-reported.txt" <<'PY'
-import json, sys
-rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("agentSessionId") == sys.argv[2]]
-print(json.dumps((rows[0] if rows else {}).get("reported")))
-PY
+wait_reported "$SID" A
 plan_line=$(head -1 "$OUT/A-plan.txt")
 verdict H1 "$([[ "$plan_line" == 0/2*"now: load probe skill"* ]] && echo 1)" "hage plan $HID prints \"$plan_line\" (expect 0/2 with now: load probe skill)"
 skills_text=$(tr '\n' '|' < "$OUT/A-skills.txt")
@@ -265,11 +278,7 @@ print(",".join("%s:%s" % (u.get("name"), u.get("origin")) for u in json.load(ope
 PY2
 )
 verdict H4 "$([[ "$human" == "probe-skill:human" ]] && echo 1)" "hage skills $HID --json gives \"$human\" (expect probe-skill:human, one use)"
-python3 - "$OUT/B-ls.json" "$SID" > "$OUT/B-reported.txt" <<'PY2'
-import json, sys
-rows = [r for r in json.load(open(sys.argv[1]))["sessions"] if r.get("agentSessionId") == sys.argv[2]]
-print(json.dumps((rows[0] if rows else {}).get("reported")))
-PY2
+wait_reported "$SID" B
 reported=$(cat "$OUT/B-reported.txt")
 verdict H5 "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(1 if r and r.get("model")=="hvfake/second" and r.get("effort")=="high" else "")' "$reported" 2>/dev/null)" "hage ls --json reported of $HID is $reported (expect model hvfake/second, effort high)"
 
