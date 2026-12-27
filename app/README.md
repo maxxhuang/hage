@@ -3725,7 +3725,8 @@ daemon halves changed, the page does not reload.
   While `notifications` is on, `hage doctor` runs two checks. Each is optional: a missing one is
   not a failure.
   - `terminal-notifier` (feature `assistant.terminal-notifier`: a banner click opens hage web at
-    its item): looks for the sender on the daemon's PATH only. Not on the PATH: `missing`, fix
+    its item): looks for the sender on the PATH of the `hage doctor` process only (the daemon
+    sends with its own PATH). Not on the PATH: `missing`, fix
     `brew install terminal-notifier`. On the PATH: `ok`. Without it a banner cannot open the item
     and its Stop in hage web.
   - `terminal-notifier-allowed` (feature `assistant.terminal-notifier-allowed`: banners sent
