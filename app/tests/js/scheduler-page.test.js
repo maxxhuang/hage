@@ -303,7 +303,7 @@ test("a command's env is shown as KEY=value lines, values included", async () =>
 
 test("a session a schedule started has the clock mark; one started by anything else has none", async () => {
   const {marks} = await import(page("mark.js"));
-  const [clock] = marks({startedBy: {extension: "scheduler", label: "nightly"}});
+  const [clock] = marks({startedBy: {extension: "scheduler", label: "schedule nightly"}});
   assert.deepEqual([clock.key, clock.title, typeof clock.icon], ["clock", "started by schedule nightly", "function"]);
   assert.deepEqual(marks({startedBy: {extension: "other"}}), []);
   assert.deepEqual(marks({startedBy: null}), []);
