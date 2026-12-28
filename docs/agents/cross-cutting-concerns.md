@@ -58,7 +58,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   act; `hage doctor --problems` shows it, since it prints only the failing and warning rows.
   A start that the state would break (`hage web`, `hage daemon`) calls `dependencies.start_refused`
   first: it prints one line with the fix and stops, with no traceback (#910).
-- **Enforced by**: `app/tests/test_agent_guards.py`, `app/tests/test_doctor.py`, `app/tests/test_dependencies.py`; partly manual
+  A fix hage can do itself has an `auto` (`AutoFix` in `autofix.py`, `outside=True` for a change
+  outside hage's folders): `hage setup` runs it; an adapter's `presence` makes it "not installed" (#672).
+- **Enforced by**: `app/tests/test_agent_guards.py`, `app/tests/test_doctor.py`, `app/tests/test_dependencies.py`, `app/tests/test_not_installed.py`, `app/tests/test_setup.py`; partly manual
 - **Paths**: `app/src/hage/preflight.py`, `app/src/hage/extensions/*/adapter.py`, `app/src/hage/extensions/*/doctor.py`
 
 ### 3. Terminal hosts
@@ -302,7 +304,7 @@ do). Some concerns have their own checklist or map; the action then points to it
 ### 13. Docs
 
 - **Trigger**: every change gets a docs check; update the docs when a documented contract changes.
-- **Action**: update `app/README.md` for user-facing changes (see `AGENTS.md`). When a headline
+- **Action**: update `app/README.md` for user-facing changes (see `AGENTS.md`; the Install section for `hage setup`). When a headline
   fact changes (the pitch, the supported agents table, install, quick start, the `just` recipes,
   the license), also update the root `README.md`. A new or changed term goes in `GLOSSARY.md`;
   a decision that is hard to reverse goes in `docs/adr/`. Follow the
@@ -905,7 +907,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   rollback, or which files an uninstall keeps. Use the matching recipes in the
   [verification map](../../.agents/skills/verify/features/README.md); a dry-run or isolated
   test is not a publish. Only the owner pushes release tags, and pushed tags are immutable.
-- **Enforced by**: `app/tests/test_release.py`, `app/tests/test_install_sh.py`, `app/tests/test_uninstall.py`; partly manual
+- **Enforced by**: `app/tests/test_release.py`, `app/tests/test_install_sh.py`, `app/tests/test_uninstall.py`, `app/tests/test_setup.py`; partly manual
 - **Paths**: `install.sh`, `app/pyproject.toml`, `app/src/hage/install.py`, `app/src/hage/update.py`, `app/src/hage/upgrade.py`, `app/src/hage/uninstall.py`, `scripts/release.py`, `scripts/bump-uv.py`, `.github/workflows/release*.yml`
 
 ### 42. Permission asks and gate lifecycle

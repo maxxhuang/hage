@@ -957,8 +957,9 @@ _Avoid_: check item, need.
 
 **Check** — one look at one thing outside hage that hage needs: a binary, a file, a folder, an
 OS feature, or a server that must answer. It records what it found (where, which version) and
-has one state: `ok`, `missing`, `too old`, `broken` (there, but it does not answer), `unknown`
-(it could not tell), or `not applicable` (not on this OS). The fix belongs to the check, so one
+has one state: `ok`, `missing`, `too old`, `untested` (newer than the range hage was built for),
+`broken` (there, but it does not answer), `unknown` (it could not tell), or `not applicable` (not
+on this OS). The fix belongs to the check, so one
 fix is written once, however many features need it. A check is shared: one check can serve
 many features.
 
@@ -968,6 +969,8 @@ belongs to a **group** (core, one agent, Herdr, …), and it says what the perso
 it. A feature is `available`, `unavailable`, `unknown` or `not applicable`, taken from its
 requirements: one failed requirement makes it unavailable. It is `off` when the person switched
 it off; that is a choice, not a problem. An agent's group counts only when that agent is used.
+A feature of an agent that hage finds no trace of (no binary on `PATH`, no data folder) is
+`not installed`: it is not a problem, and `hage doctor` prints one line for the agent.
 Only a feature has a group; a check shared by several groups is still one check.
 _Avoid_: capability (that is what one session or adapter allows; the diagnosis gates it).
 
@@ -976,6 +979,17 @@ optional lowest version. A version is decided per requirement, not per check: on
 be new enough for one feature and too old for another.
 
 **Verdict** — the diagnosis said in one line.
+
+**Automatic fix** — the part of a check's fix that `hage setup` can do itself (`Fix.auto`): install
+an adapter with npm, write hage's hook and skill, install Toad. One automatic fix has one key, so
+several checks that share it run it once. It is **outside** when it changes the system outside
+hage's folders (`npm install -g`, `brew install node`, the Homebrew installer,
+`xcode-select --install`); `hage setup` asks before it runs one. A `hage doctor` row whose fix has
+an automatic fix says `hage setup`.
+
+**Setup** (`hage setup`) — runs the automatic fixes of the unmet checks, then prints `Set up:`
+(what it did) and `Left for you:` (what only the person can do, or declined, or failed). The
+installer runs it as its last step.
 
 ## Hage extension
 

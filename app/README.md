@@ -29,8 +29,16 @@ with uv into uv's tool folder, and puts `hage` in `~/.local/bin`:
 
 ```sh
 curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh
-hage doctor                                        # what is missing, what you lose, and the fix
+"$(uv tool dir --bin)/hage" setup </dev/null       # the installer runs this last
 ```
+
+- **`hage setup`** sets hage up for the coding agents this machine has. The installer runs it as
+  its last step, with stdin on `/dev/null`: it asks on the terminal (`/dev/tty`), not on stdin.
+  See "hage setup" below.
+- **`HAGE_NO_SETUP=1`** makes the installer skip it and print `To set it up, run: hage setup`.
+  `HAGE_YES=1` reaches `hage setup` through the environment and answers every question yes.
+  When `hage setup` exits non-zero, the installer prints `see above, then run: hage setup` and
+  still exits 0, because hage is installed.
 
 - **The installer** needs `sh`, `curl`, `awk`, `sed`, `grep`, `mktemp`, and `sha256sum` or
   `shasum`. It uses the uv on `PATH` when that is 0.9.13 or later. If uv is missing, it downloads
@@ -60,6 +68,51 @@ hage doctor                                        # what is missing, what you l
 - **`hage --version`** shows the version and the install channel. `release` is a release install.
   `source, main@abc1234, dirty` is a checkout on `main` at that commit with tracked changes.
   `unmanaged` means hage was installed some other way; hage cannot upgrade it.
+
+### hage setup
+
+`hage setup` reads the same diagnosis as `hage doctor`, runs the automatic fix of each unmet check
+once, reads the diagnosis again, and prints what only you can do. It is safe to run again: it
+acts only on a check that is still unmet, and a LaunchAgent that already runs the right plist is
+not restarted.
+
+```sh
+hage setup                  # ask, then set up
+hage setup --yes            # answer every question yes (same as HAGE_YES=1)
+hage setup --no-service      # leave out the daemon and web LaunchAgents
+```
+
+| It sets up | When |
+|---|---|
+| the `claude-agent-acp` adapter with `npm install -g` | claude is installed and the adapter is not |
+| the `pi-acp` adapter at its tested version with `npm install -g` | pi is installed and the adapter is not |
+| Node.js with `brew install node`, first | an adapter needs npm and there is no npm, and Homebrew is there (or you agree to install it) |
+| Homebrew with its own installer | on macOS, an adapter needs Node.js and there is no Homebrew |
+| `xcode-select --install` | on macOS, `git` or `python3` is missing or only the `/usr/bin` stub |
+| hage's hook and skill, as `hage hook install` | for each coding agent that is installed |
+| Toad at its tested version with `uv tool install` | uv is on `PATH` and Toad is not up to date |
+| the first update check | it has not run, and the check is not off |
+| the daemon and web LaunchAgents | on macOS with the default hage home; `--no-service` skips them |
+
+- **What it asks.** One line first: `hage will set up: claude hook, codex hook, Toad, ... Go on?
+  [Y/n]`. It lists what changes only hage's own folders; `n` skips those fixes. Before each
+  fix that changes the system outside hage's folders (`npm install -g`, `brew install node`, the
+  Homebrew installer, `xcode-select --install`) it asks `Install <what> now with: <exact
+  command>? [Y/n]`. An empty answer is yes. Answers come from `/dev/tty`; the path in `HAGE_TTY`
+  replaces it.
+- **No terminal.** The fixes inside hage's folders still run. Each fix outside them becomes a
+  line under `Left for you:` with its exact command.
+- **`--yes` and `HAGE_YES=1`** ask nothing and run every fix, the Homebrew installer with
+  `NONINTERACTIVE=1`.
+- **Linux.** It never runs `sudo`. A missing package is a line under `Left for you:`, such as
+  `sudo apt install nodejs npm`. The systemd user unit for the daemon is not set up (not
+  measured on Linux).
+- **The end.** `Set up:` lists what it did. `Left for you:` lists each fix you declined, that was
+  skipped or that failed, with its exact command, then each required feature that is still
+  not available, such as a sign-in. The last line is `To check everything, run: hage doctor`. The
+  exit code is 1 when a fix failed.
+- **A coding agent may not run it** (grant `setup`, never for an agent session).
+- A `hage doctor` row whose fix hage can do says `hage setup`, not the command.
 
 ### Source install
 
@@ -227,8 +280,10 @@ nobody, and agy's own policy decides.
 Each agent's version on which all of hage's real-agent tests last passed, and the date of that
 run. The tests run before each release (`just test-real`), and that run writes this table. hage
 may work on other versions too. The version is the one `hage doctor` reads from the named binary.
-When an installed agent is newer than its tested version, `hage doctor` warns. The warning changes
-nothing else: no feature becomes unavailable.
+When an installed agent is newer than its tested version, `hage doctor` warns with the state
+`untested`. The warning changes nothing else: no feature becomes unavailable. A binary newer than
+the range hage was built for, and older than no pin, is `untested`; one that breaks a pin is
+`broken`.
 
 | Agent | Tested with | Date |
 |---|---|---|

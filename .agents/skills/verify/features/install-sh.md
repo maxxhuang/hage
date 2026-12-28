@@ -1,6 +1,6 @@
 # Install script
 
-`install.sh` installs the hage release of its copy with uv: `uv tool install --python 3.14 hage==<version>`. Its version is stamped by the release, and `HAGE_VERSION` overrides it (#697). It uses the uv on `PATH` when that is 0.9.13 or later, stops on an older one, and runs the pinned uv installer after a SHA-256 check when uv is missing. A rerun repairs a release install with `--force`; a source install is refused, and the script says to run `hage update`. It ends with `hage doctor --problems`, or with `uv tool update-shell` when `hage` is not on `PATH`.
+`install.sh` installs the hage release of its copy with uv: `uv tool install --python 3.14 hage==<version>`. Its version is stamped by the release, and `HAGE_VERSION` overrides it (#697). It uses the uv on `PATH` when that is 0.9.13 or later, stops on an older one, and runs the pinned uv installer after a SHA-256 check when uv is missing. A rerun repairs a release install with `--force`; a source install is refused, and the script says to run `hage update`. It ends with `"$(uv tool dir --bin)/hage" setup </dev/null` ([Setup](./setup.md)), or with `uv tool update-shell` when `hage` is not on `PATH`. `HAGE_NO_SETUP=1` skips the setup and prints `To set it up, run: hage setup`; `HAGE_YES=1` reaches it through the environment; a non-zero setup prints `see above, then run: hage setup` and the install still exits 0.
 
 ## Sub-features
 
@@ -33,7 +33,7 @@ Preconditions: a vh instance (`"$VH" up`) for `"$VH" record`; the baseline in `R
   EOF
   ```
 
-- `install-sh-fresh`: `"$VH" record install-sh-fresh sh "$HV_ROOT/e.sh" "$HV_ROOT/t1-bin" t1`. Expect exit 0, uv's ` + hage==0.1.0` line, then the doctor output. The scratch `HOME` has doctor problems, so the run ends with `hage is installed; fix the problems above, then run: hage doctor`, still exit 0. Then `"$HV_ROOT/t1-bin/hage" --version` says `hage 0.1.0 (release)`.
+- `install-sh-fresh`: `"$VH" record install-sh-fresh sh "$HV_ROOT/e.sh" "$HV_ROOT/t1-bin" t1`. Expect exit 0, uv's ` + hage==0.1.0` line, then the `hage setup` output (its `Left for you:` list). Run with `HAGE_NO_SETUP=1` to see `To set it up, run: hage setup` instead. The exit code is 0 even when the setup leaves steps. Then `"$HV_ROOT/t1-bin/hage" --version` says `hage 0.1.0 (release)`.
 - `install-sh-rerun`: run the same install again: `"$VH" record install-sh-rerun sh "$HV_ROOT/e.sh" "$HV_ROOT/t1-bin" t1`. The script does not print the `uv tool install --force` command. Prove the repair by uv's ` ~ hage==0.1.0` line (a reinstall), a `$HV_ROOT/t1/hage/uv-receipt.toml` with no `editable`, and the same `--version`.
 - `install-sh-uv-old`: put a fake `uv` first on `PATH` (a script in its own folder, `$HV_ROOT/fake-uv/uv`, that prints `uv 0.9.12` for `--version`): `"$VH" record install-sh-uv-old sh "$HV_ROOT/e.sh" "$HV_ROOT/fake-uv" t3`. Expect exit 1, `install.sh: uv 0.9.12 is older than 0.9.13; run: brew upgrade uv, or uv self update` on stderr, and no `$HV_ROOT/t3`.
 - `install-sh-path`: run a fresh install into its own tool dir, with a `PATH` that lacks its bin dir: `"$VH" record install-sh-path sh "$HV_ROOT/e.sh" /nonexistent t2`. Expect `hage is not on PATH. Run: uv tool update-shell, then open a new shell.` Run it before the source case, or in a tool dir that the source case does not use.

@@ -665,6 +665,13 @@ that explains the member.
   is "not installed": `hage doctor` prints one line for it and `hage setup` leaves it alone. Never
   name a folder that hage's own hook install creates. **Guarded by `presence_problems`**: an
   adapter with no `presence`, or one that names a check nobody declares, fails.
+- **Automatic fix** (#672): when hage can do a check's fix, pass `auto=` to its `Fix`:
+  `hook_fix("<agent>")` for hage's hook and skill (it runs `install_hook` on the adapter's hook
+  part), `npm_fix(key, spec)` for an ACP adapter that npm installs (Node.js is a step before it).
+  `hage setup` runs each key once; a doctor row then says `hage setup`. Today claude and codex
+  have the hook fix, and claude and pi the npm fix; the other agents' fixes stay text. A fix
+  that changes the system outside hage's folders is `outside=True` (`npm_fix` sets it): `hage
+  setup` asks before it runs one.
 - **Agent-started turns** (optional, #231): if the agent can start a turn by itself (after a
   background subagent ends) and ACP does not show it, add `own_turns()`, a reader that takes
   one transcript record at a time and gives the updates to publish (`turn_started` with
