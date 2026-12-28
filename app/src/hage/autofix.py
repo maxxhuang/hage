@@ -94,9 +94,9 @@ class Session:
 SESSION = Session()
 
 
-def new_run(yes: bool = False, tty: tuple[TextIO, TextIO] | None = None) -> None:
+def new_run(yes: bool = False) -> None:
     global SESSION
-    SESSION = Session(yes, tty)
+    SESSION = Session(yes)
 
 
 def _on_tty() -> dict[str, TextIO | int]:
@@ -370,13 +370,10 @@ def _install_service(paths: Paths, name: str) -> str:
         raise FixFailed(f"a LaunchAgent serves the default home on macOS only ({name})")
     job = _job(paths, name)
     plist = launch_agent.plist_path(job.label)
-    if (
-        plist.exists()
-        and not launch_agent.differences(plist, job.body)
-        and launch_agent.print_job(job.label)[0] == 0
-    ):
+    changed = launch_agent.differences(plist, job.body) if plist.exists() else None
+    if plist.exists() and not changed and launch_agent.print_job(job.label)[0] == 0:
         return f"the {name} LaunchAgent is already installed and loaded"
-    if plist.exists() and (changed := launch_agent.differences(plist, job.body)):
+    if changed:
         raise FixFailed(
             f"{plist} differs from what this install writes ({', '.join(changed)})",
             f"hage {name} install --force",
