@@ -6,7 +6,7 @@ export function marks(session) {
   if (!by || by.extension !== "scheduler") return [];
   return [{
     key: "clock",
-    title: `started by schedule ${by.label || ""}`.trim(),
+    title: `started by ${by.label || "schedule"}`,
     icon: (svg) => [svg("circle", {cx: 6, cy: 6, r: 4.2}), svg("path", {d: "M6 3.6V6h1.8"})],
   }];
 }
