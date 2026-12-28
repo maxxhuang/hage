@@ -2025,6 +2025,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
   the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
   mark and the clear bead as corner marks, and `scheduler` its clock.
+  Level 144 adds the manifest field `help`: the help file of each command, which `hage` prints
+  with no daemon (see below).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2051,11 +2053,23 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   as `sessionData`. hage web caches which data the loaded extensions need. A change made in hage
   web applies at once. A change made outside it (`hage extension on`, `off` or `reload` from the
   CLI, or a daemon restart) can take up to 30 seconds to apply.
+- `help` (level 144) names a text file in the extension's folder for a command, and for a verb
+  with a help of its own: `{"assistant": "help/assistant.txt", "assistant rules":
+  "help/assistant-rules.txt"}`. `hage` prints the command's file for `help`, `-h` or `--help` as
+  the first word, `-h` or `--help` after other words (not after `--`), and no word; it prints the
+  verb's file for `help`, `-h` or `--help` after the verb (`hage assistant rules -h`). It starts
+  no daemon and checks no access level, and the method never gets these words. A command with no
+  file answers `help`, `-h` and `--help` with one line: its extension's name and description.
+  The CLI reads only the extension folders and `disabledExtensions`: an extension that is off,
+  shadowed, at another API level or without a `needs` has no help (the usual usage error). A key
+  that names no command, a file that is not there, or `api` below 144 fails the manifest. Each
+  built-in command has one.
 - `access` (level 58) declares the access level of each operation that an agent session can
   reach: `{"commands": {"<name>": "<level>" or {"<verb>": "<level>", …}}, "methods":
   {"<method>": "<level>", …}}`, a level one of `read`, `talk`, `organise`, `drive`, `never`. A
   command with verbs is checked by its first word; no word, `-h` and `--help` are the verb
-  `help`. A verb with no entry takes the level of the method of its name, with a space as a
+  `help`. A help call that `hage` answers itself (`-h`, `--help`, and no word when the command
+  has a `help` file) is not checked. A verb with no entry takes the level of the method of its name, with a space as a
   dash (`run now` is `run-now`); an entry for the verb wins. A word that is no verb takes the
   `*` level when the map has one, and a method does not decide it. A command or method with no
   level, and a verb with neither an entry nor a method, is refused for an agent caller (deny by
@@ -2101,7 +2115,8 @@ What `hage` gives:
   its stdin and calls the method again with the text in `CommandCall.stdin` (else `None`). A
   terminal gives `""`. An agent's shell can leave stdin open with nothing in it, so `hage`
   waits at most 2 s for the first byte or the end, and else gives `""`; after the first byte, a
-  pause of 10 s with no end is an error (exit 2), not a part of the text. A slow writer
+  pause of 10 s with no end is an error (exit 2), not a part of the text. A help call (`help`,
+  `-h`, `--help`, see `help` above) does not reach the method. A slow writer
   (`slow-command | hage …`) can be too late: write to a file first. At most 4 MiB. Core finds the caller, never the words: first the agent's own session variable
   (claude `CLAUDE_CODE_SESSION_ID`, pi `PI_SESSION_ID`, codex `CODEX_THREAD_ID`), else a walk up the parent processes
   of `hage` to an agent process hage knows (omp, agy, pane and foreign sessions; the daemon
@@ -6367,11 +6382,14 @@ after it finds the caller (below), and before the command runs. Each operation h
 
 | Level | Default | Operations |
 | --- | --- | --- |
-| Read | on | `ls`, `read`, `show`, `activity`, `subagents`, `artifacts`, `pending`, `jobs`, `skills`, `plan`, `forgotten`, `task ls`, `task show`, `watch`, `discover`, `inventory`, `message ls`, `message show`, `assistant queue`/`record`/`rules`/`acts`, `search <query>`, `search context`, `schedule ls`, `schedule show`, `schedule runs`, `schedule run <run-id>`, `schedule help` |
+| Read | on | `ls`, `read`, `show`, `activity`, `subagents`, `artifacts`, `pending`, `jobs`, `skills`, `plan`, `forgotten`, `task ls`, `task show`, `watch`, `discover`, `inventory`, `message ls`, `message show`, `assistant queue`/`record`/`rules`/`acts`, `search <query>`, `search context`, `schedule ls`, `schedule show`, `schedule runs`, `schedule run <run-id>` |
 | Talk | on | `message send`, `reply`, `withdraw`, `discard`; `assistant draft`; `schedule add` of a message schedule |
 | Organise | on | `name`, `describe` and `assign` on its own session, `name --advise`, `task new`, `task rename` and `task set` on the task of its own session, `artifacts keep`/`--look-back`, `search index` and `search unindex` (the index set of sessions on disk; no target rule), the On disk rescan (`ext.search.rescan`) |
 | Drive | off | `new`, `prompt`, `resume`, `stop`, `cancel`, never on its own session; `search resume`; `schedule add` of a prompt (never to its own session), `edit`, `rename`, `delete`, `pause`, `resume`, `run now`, `cancel`, `ask-cancel`, `new-kept` (for a command schedule: `pause` only) |
 | Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `daemon start`, `daemon stop`, `daemon restart`, `web install`, `web uninstall`, `web start`, `web stop`, `web restart`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
+
+The help of an extension's command (`help`, `-h`, `--help`) has no level: `hage` prints it from
+the extension's folder, with no daemon (`help` in "hage extensions").
 
 Core keeps its table in `hage.grants.CORE` (socket method → level); an extension declares its
 own in `extension.json` (`access`, see "hage extensions"). An operation with no level is refused
@@ -6724,7 +6742,7 @@ Python recipe runs `uv run --directory app`.
 | `just lint` | `ruff check` and `ruff format --check`. |
 | `just fmt` | `ruff format` and `ruff check --fix`. |
 | `just scan` | The private-data leak guard, `scripts/check-private-paths.sh`. |
-| `just concerns [base]` | The cross-cutting concerns that the diff against `base` (default `main`, plus uncommitted changes and untracked files) touches, with their trigger and action, and the concerns to check by hand (`scripts/concerns.py`; `docs/agents/cross-cutting-concerns.md`). |
+| `just concerns [base]` | The cross-cutting concerns that the diff against `base` (default `main`, plus uncommitted changes and untracked files) touches, with their trigger and action, the concerns to check by hand, and the doc-map entries whose code the diff touches, under "Docs to recheck" (`scripts/concerns.py`, `scripts/doc_map.py`; `docs/agents/cross-cutting-concerns.md`, `docs/agents/doc-map.md`). |
 | `just concern-lint [base]` | The advisory hazard lint on the lines the diff against `base` (default `main`, plus uncommitted changes and new files) adds: sync file or process calls in async daemon code (concern 30), a literal `~/.hage` or `Path.home()` in a test (concern 6), a Herdr call in a core file that does not use Herdr today (concern 3). It prints `path:line: concern N: message` and always exits 0 (`scripts/concern_lint.py`). |
 | `just check` | `lint`, then `shellcheck`, then `test`, then `test-js-all`, then `scan`, then `concern-lint` (advisory: its hits print, they do not fail the run). |
 | `just release X.Y.Z` | Cuts a release on a clean, current `main`: the first run sets the version and drafts the `CHANGELOG.md` section; after you edit it, the second run commits "Release vX.Y.Z" and makes an annotated tag. Nothing is pushed. See `docs/agents/releasing.md`. |

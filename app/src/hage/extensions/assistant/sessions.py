@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any, get_args
 
 from pydantic import BaseModel
@@ -31,16 +32,7 @@ DEFAULT_MODEL = "default"
 # The record events of an item that left.
 LEFT = frozenset(get_args(Why))
 
-USAGE = """usage: hage assistant queue [--json]
-       hage assistant record [--since <time>] [--json]
-       hage assistant draft <item> <text>
-       hage assistant rules [list|add|on|off] (hage assistant rules help)
-       hage assistant acts [--json] | acts stop <item> (hage assistant acts help)
-
-Only an Assistant session runs queue and record; each sees its own scope (the global one sees
-all). Only the human adds an acting rule or turns one on or off, and only the human stops an
-act.
-<time> is seconds since the epoch, an ISO time, or an age such as 30m, 2h or 1d."""
+USAGE = (Path(__file__).parent / "help" / "assistant.txt").read_text().removesuffix("\n")
 NOT_ASSISTANT = (
     "only an Assistant session runs hage assistant {verb}: the Assistant's queue is for its"
     " voice; the human has it in hage web"

@@ -48,7 +48,7 @@ check: lint shellcheck test test-js-all scan
 bump-uv *args:
     python3 scripts/bump-uv.py "$@"
 
-# The cross-cutting concerns that a diff touches (docs/agents/cross-cutting-concerns.md). Base defaults to main.
+# The cross-cutting concerns and the docs to recheck that a diff touches. Base defaults to main.
 concerns *args:
     python3 scripts/concerns.py "$@"
 

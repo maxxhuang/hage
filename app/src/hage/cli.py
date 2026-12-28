@@ -949,6 +949,12 @@ def core_commands(parser: argparse.ArgumentParser | None = None) -> set[str]:
     )
 
 
+def asks_help(argv: list[str]) -> bool:
+    """`help`, `-h` or `--help` as the first word, or `-h` or `--help` before a `--`."""
+    words = argv[: argv.index("--")] if "--" in argv else argv
+    return words[:1] in (["help"], ["-h"], ["--help"]) or "-h" in words or "--help" in words
+
+
 def _command_at(argv: list[str], core: set[str]) -> int | None:
     """Where `hage <name>` is an extension's command: the first word after `--home`, when
     it is not a core command."""
@@ -1084,8 +1090,25 @@ async def _session_or_own(client: Client, session: str | None) -> str:
 
 async def _extension_command(paths: Paths, name: str, argv: list[str]) -> int | None:
     """Run it; `None` when no loaded extension has it, so argparse says the usual error.
-    stdin is read only when the command asks for it, and then it runs again. A command that
-    streams (its result has a `cursor`) is called again with it until a result has none."""
+    A help call is answered from the extension folders, with or without a daemon, and starts
+    none. stdin is read only when the command asks for it, and then it runs again. A command
+    that streams (its result has a `cursor`) is called again with it until a result has none."""
+    if not argv or asks_help(argv) or asks_help(argv[1:]):
+        # Not imported at the top: it imports this module.
+        from . import extension_host
+
+        commands = await asyncio.to_thread(extension_host.offline_commands, paths)
+        manifest = commands.get(name)
+        if manifest is None and asks_help(argv):
+            return None
+        help_text = (
+            await asyncio.to_thread(extension_host.command_help, manifest, name, argv)
+            if manifest
+            else None
+        )
+        if help_text is not None:
+            _command_text(help_text, 0, newline=True)
+            return 0
     client = await _cli_client(paths)
     params: dict[str, Any] = {"name": name, "argv": argv}
     try:

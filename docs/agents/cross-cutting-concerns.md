@@ -8,10 +8,10 @@ do). Some concerns have their own checklist or map; the action then points to it
 
 1. **Start** every code change, feature or bug fix here, including ticketless work. Run
    `just concerns` (against `main`, or `just concerns <base>`). It prints the concerns whose paths
-   the change touches, with their trigger and action, and the concerns to check by hand. Read the
-   triggers of the concerns to check by hand, and identify the ones that match what you will change
-   or verify. Note each matching concern and its action in the issue (a map's fog or child issue),
-   or in your work notes if there is no issue.
+   the change touches, with their trigger and action, the concerns to check by hand, and the docs
+   to recheck ([doc map](doc-map.md)). Read the triggers of the concerns to check by hand, and
+   identify the ones that match what you will change or verify. Note each matching concern and its
+   action in the issue (a map's fog or child issue), or in your work notes if there is no issue.
 2. **Implement and verify** the matching actions in the same change. Follow the links for the
    affected contracts and test paths. If an action does not apply or a check cannot run, record
    why and what remains; link a follow-up if it exists. A follow-up does not replace a check
@@ -304,11 +304,12 @@ do). Some concerns have their own checklist or map; the action then points to it
 ### 13. Docs
 
 - **Trigger**: every change gets a docs check; update the docs when a documented contract changes.
-- **Action**: update `app/README.md` for user-facing changes (see `AGENTS.md`; the Install section for `hage setup`). When a headline
-  fact changes (the pitch, the supported agents table, install, quick start, the `just` recipes,
-  the license), also update the root `README.md`. A new or changed term goes in `GLOSSARY.md`;
-  a decision that is hard to reverse goes in `docs/adr/`. Follow the
-  [domain guide](domain.md) if the change conflicts with a decision already made.
+- **Action**: recheck each entry that `just concerns` lists under "Docs to recheck" (the
+  [doc map](doc-map.md)); a new doc gets its entry there. Update `app/README.md` for user-facing
+  changes (see `AGENTS.md`). When a headline fact changes (the pitch, the supported agents table,
+  install, quick start, the `just` recipes, the license), also update the root `README.md`. A new
+  or changed term goes in `GLOSSARY.md`; a decision that is hard to reverse goes in `docs/adr/`.
+  Follow the [domain guide](domain.md) if the change conflicts with a decision already made.
 - **Enforced by**: manual
 
 ### 14. Session data that leaves the machine
@@ -588,8 +589,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   check in the command that raises `grants.NotGranted`. Update the level table in README
   "Agent access", the row text in Settings → Agent access (`ACCESS_ROWS` in `fleet.js`) and, for
   a main command, the standing text of its level (concern 28), and add a case to `app/tests/test_agent_access.py` (decided in
-  [#463](https://github.com/maxxhuang/hage/issues/463)).
-- **Enforced by**: `app/tests/test_agent_access.py`; partly manual
+  [#463](https://github.com/maxxhuang/hage/issues/463)). An extension command's help (`help`, `-h`,
+  `--help`) has no level and never reaches the daemon: give the command a `help` file (#1261).
+- **Enforced by**: `app/tests/test_agent_access.py`, `app/tests/test_extension_help.py`; partly manual
 - **Paths**: `app/src/hage/grants.py`, `app/src/hage/extensions/*/extension.json`
 
 ### 28. Standing text for agents

@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -15,37 +16,7 @@ from hage.extension_api import CommandResult
 
 from .verbs import INTERNAL, Refused, Verbs, action_text, when_text
 
-USAGE = """usage: hage schedule <verb> [args] [--json]
-
-  ls [--done | --all]                  schedules (active by default)
-  show <schedule>                      one schedule, its next fire and its last run
-  add (--prompt S | --message S | --new-session AGENT | --kept-session AGENT | --command CMD)
-      --text T|--cwd D ...
-      when: --at "YYYY-MM-DD HH:MM" | --every 1h | --cron "0 9 * * 1-5"
-      options: --name N --zone Z --ends "YYYY-MM-DD HH:MM" --max-runs N
-               --missed catch-up|skip --grace 30m --timeout 20m
-               --new-session, --kept-session (--spawn AGENT is --new-session):
-                 --model M --effort E --mode M --session-name N --fork S
-                 --end forget|archive|leave (when the run succeeds, or the schedule ends)
-               command: --cwd D --env KEY=VALUE (repeat)
-  edit <schedule> [when, --name, --missed, --grace, --timeout, --text, --command, --cwd,
-                   prompt or message: --session S; new or kept session: --agent, --model,
-                   --effort, --mode, --fork S (empty clears), --end]
-  rename <schedule> <name>
-  delete <schedule>                    cancels a run in progress first, and says what stays
-  pause <schedule> [--reason R]
-  resume <schedule>
-  run now <schedule>                   fire it once, now; refused while a run is in progress
-  runs <schedule>                      its run history
-  run <run-id> [--follow]              one run and its output; --follow waits for its end
-  cancel <run-id>                      stop a run in progress; the text says what stays
-  ask-cancel <session> <schedule>      ask the session's agent to cancel one of its own
-                                       schedules (a session cron of claude); the session
-                                       must be live and idle, and hage must drive it
-  on | off                             the Schedules switch (human only)
-  help                                 this text
-
-A schedule is named by its name or its id. A session is named as `hage ls` names it."""
+USAGE = (Path(__file__).parent / "help" / "schedule.txt").read_text().removesuffix("\n")
 
 DURATION = re.compile(r"(\d+)([smhd])")
 UNIT = UNIT_SECONDS
