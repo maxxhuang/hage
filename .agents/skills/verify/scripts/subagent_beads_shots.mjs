@@ -53,8 +53,8 @@ const corner = (s) => `.xcorner[data-sid="${s}"][data-corner="bottom-left"]`;
 const edgeOf = (s) => `.xedge.ext-subagents[data-sid="${s}"]`;
 const state = (s) => js(`(() => { const c = document.querySelector('${corner(s)}'); return c ? {cls: c.getAttribute('class'),
   collapsed: [...c.querySelectorAll('.xcol .xmark')].map((m) => m.dataset.more ? '+' + m.dataset.more : m.dataset.mark),
-  expanded: [...c.querySelectorAll('.xexp .xmark')].filter((m) => !m.dataset.more).length,
-  lit: [...c.querySelectorAll('.sm-lit')].length, bg: c.querySelectorAll('.bead-bg').length} : null; })()`);
+  expanded: [...document.querySelectorAll('.xrows ${corner(s)} .xexp .xmark')].filter((m) => !m.dataset.more).length,
+  lit: [...c.querySelectorAll('.sm-lit'), ...document.querySelectorAll('.xrows ${corner(s)} .sm-lit')].length, bg: c.querySelectorAll('.bead-bg').length} : null; })()`);
 const edges = (s) => js(`({beads: document.querySelectorAll('.xcorner[data-sid="${s}"][data-corner="bottom-left"]').length,
   pills: document.querySelectorAll('${edgeOf(s)} .subn').length, tabs: document.querySelectorAll('${edgeOf(s)} .subx').length,
   tabBox: (() => { const e = document.querySelector('${edgeOf(s)} path.tab'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })(),
@@ -94,7 +94,7 @@ try {
     r.bigHover = await state(big);
     r.firstCard = await card();
     await shot("big-hover-expanded-card", {...clip(first, 700, 330), y: Math.max(0, first.y - 150), height: 330});
-    const pill = await js(`(() => { const e = document.querySelectorAll('${corner(big)} .xexp .xmark[data-mark]'); const m = e[e.length - 1]; const c = m.querySelector('circle'); const q = c.getBoundingClientRect(); return {x: q.x + q.width / 2, y: q.y + q.height / 2, mark: m.dataset.mark}; })()`);
+    const pill = await js(`(() => { const e = document.querySelectorAll('.xrows ${corner(big)} .xexp .xmark[data-mark]'); const m = e[e.length - 1]; const c = m.querySelector('circle'); const q = c.getBoundingClientRect(); return {x: q.x + q.width / 2, y: q.y + q.height / 2, mark: m.dataset.mark}; })()`);
     await mouse("mouseMoved", pill.x, pill.y); await sleep(700);
     r.lastCard = {mark: pill.mark, text: await card()};
     await shot("big-last-bead-card", {...clip(first, 700, 330), y: Math.max(0, first.y - 150), height: 330});

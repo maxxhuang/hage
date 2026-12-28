@@ -316,6 +316,21 @@ Preconditions: the baseline in `README.md`.
   no `+N`; `big` shows eight seats and `+12`, running ones first; the pointer on it opens all twenty and the pin seat; a bead's hover card;
   a press on the last bead opens the panel at Activity with that row lit and the bead outlined. `STYLE=rail` or `tab` (saved first) reads
   the edge's boxes instead, to compare with another build.
+- **An open corner row over the page (#1220).** The row of a corner that overflows is drawn in one SVG on `body` (`svg.xrows`), not in its
+  node, so no view clips it or paints a later node over it. Start the instance with the fixture extension, `eval "$("$VH" up --ext
+  "$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/corner_wrap_ext")"`, then `bash .agents/skills/verify/scripts/corner_wrap_setup.sh`:
+  codex sessions `a20`, `a65`, `a110`, `asmall` (subagent beads at the bottom left), `w65` (65 marks at the top left and a loose end, so the
+  clear bead sits at the top right) and `b45` (45 bottom marks and a badge strip). `bash .agents/skills/verify/scripts/corner_wrap_all.sh "$PORT"
+  "$EVIDENCE/corner"` runs `corner_wrap_shots.mjs` in a fresh Chrome profile for the Constellation, the Ledger and the Lanes (Columns,
+  Swimlanes, Matrix) in Inset glass, Three panes and Focus + sheet, and in the dark theme, and writes `report.json` (totals first) and a shot of each
+  open row, cropped to the whole row plus a margin. With real mouse input, per target: the pointer on the collapsed corner opens the row in the layer,
+  `hiddenSeats` is 0 (every seat is the top element at its own centre), `sameMatrixAsNode` is true, and `pastClip` says how far the row reaches past the box
+  that clips its node. A press on the pin seat keeps the row open past a move away, a scroll of the nearest scroller, a resize of the window and (in the
+  Constellation) a change of the Size range move the row with its node, Esc closes it; a press on a mark and then the pointer moving into the panel close it; a
+  press on the top-left row where the clear bead sits pins the row and clears nothing; the collapsed bottom beads sit above the badge strip
+  (`strip.<name>.seatOverBadge` false); and in the Ledger the last row of a section opens with every line in the window and no blank room under
+  the section while it is closed. `shapes` gives the contrast of each state shape against its seat in the theme. One run: `VIEW=lanes LANES=matrix LAYOUT=glass
+  THEME=dark node scripts/corner_wrap_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" <prefix>`.
 - **Lanes card look (#629).** The sessions of the Lanes entry, plus eight codex sessions in task
   `billing` with prompt `slow`, so Running holds a long lane. From the skill folder `node
   scripts/lanes_card_look.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" look`: in Columns,
