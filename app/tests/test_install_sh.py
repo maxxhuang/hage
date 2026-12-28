@@ -347,6 +347,18 @@ def test_missing_hage_binary_names_the_command_to_run_later(sandbox, shell):
     assert "run: hage setup" in done.stdout
 
 
+@pytest.mark.parametrize("shell", SHELLS)
+def test_missing_uv_bin_folder_says_hage_was_not_found_and_names_no_path(sandbox, shell):
+    write_exe(sandbox.bin / "uv", FAKE_UV.replace('echo "$FAKE_TOOL_BIN"', "exit 2"))
+
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0")
+
+    assert done.returncode == 0, done.stderr
+    assert "/hage" not in done.stdout.replace("hage setup", "")
+    assert "could not find hage" in done.stdout
+    assert "When hage is on PATH, run: hage setup" in done.stdout
+
+
 def test_install_sh_holds_no_setup_step_of_its_own():
     text = INSTALL.read_text()
 
