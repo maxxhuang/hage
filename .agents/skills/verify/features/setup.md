@@ -6,7 +6,7 @@
 
 - `setup-hooks`: for each present agent, hage's hook and skill are installed as `hage hook install --agent <agent>` does; a rerun changes nothing.
 - `setup-npm`: with claude present and no `claude-agent-acp`, setup asks `Install the Claude adapter (claude-agent-acp) now with: npm install -g @agentclientprotocol/claude-agent-acp? [Y/n]` and runs it; pi gets `pi-acp@0.0.34` the same way.
-- `setup-node`: with no npm and Homebrew there, setup asks to run `brew install node` first, once for all adapters. With no Homebrew on macOS, it asks to install Homebrew first. On Linux it never runs `sudo`; the step is a `Left for you:` line.
+- `setup-node`: with no npm and Homebrew there (`brew` on `PATH`, else `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`; `HAGE_BREW_PATHS` replaces the two), setup asks to run `brew install node` first, once for all adapters. With no Homebrew on macOS, it asks to install Homebrew first. On Linux it never runs `sudo`; the step is a `Left for you:` line.
 - `setup-xcode`: on macOS, a missing `git` or `python3`, or a `/usr/bin` stub, offers `xcode-select --install`, and says to run `hage setup` again.
 - `setup-toad`: Toad at its pin with `uv tool install`, when uv is on `PATH`.
 - `setup-update-check`: the first update check runs unless it is off.
@@ -17,7 +17,7 @@
 
 ## How to get to it (user POV)
 
-- The installer runs `"$(uv tool dir --bin)/hage" setup </dev/null` as its last step; `HAGE_NO_SETUP=1` skips it.
+- `install.sh` only calls it: `hage setup` with stdin on `/dev/null`, as its last step (see [Install script](./install-sh.md)); `HAGE_NO_SETUP=1` skips it, and `HAGE_YES` and `HAGE_TTY` reach it.
 - By hand: `hage setup`, `hage setup --yes`, `hage setup --no-service`.
 - `hage doctor` rows whose fix hage can do say `hage setup`.
 

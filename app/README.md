@@ -17,29 +17,25 @@ through a hook.
 
 ## Install
 
-hage runs on macOS or Linux. On a clean machine, first get the tools that hage itself needs:
-
-| Platform | Run |
-|---|---|
-| macOS | `xcode-select --install` (gives `git` and the `python3` that the hook shims run with) |
-| Debian, Ubuntu | `sudo apt install git curl procps lsof python3` |
-
-Then install hage with the release installer. It installs the latest release, which is on PyPI,
-with uv into uv's tool folder, and puts `hage` in `~/.local/bin`:
+hage runs on macOS or Linux. Install it with the release installer. It installs the latest
+release, which is on PyPI, with uv into uv's tool folder, puts `hage` in `~/.local/bin`, and ends
+by running `hage setup`:
 
 ```sh
 curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh
-"$(uv tool dir --bin)/hage" setup </dev/null       # the installer runs this last
 ```
 
-- **`hage setup`** sets hage up for the coding agents this machine has. The installer runs it as
-  its last step, with stdin on `/dev/null`: it asks on the terminal (`/dev/tty`), not on stdin.
-  See "hage setup" below.
+- **`hage setup` does the setup; the installer only calls it.** It runs by its path in uv's tool
+  folder, with stdin on `/dev/null` (under `curl | sh`, stdin holds the rest of the script).
+  `hage setup` asks on the terminal (`/dev/tty`), and installs what hage needs for the coding
+  agents you have, after you say yes. It names each step that you decline, and each that fails,
+  with its exact command. See "hage setup" below. Run it again at any time.
 - **`HAGE_NO_SETUP=1`** makes the installer skip it and print `To set it up, run: hage setup`.
-  `HAGE_YES=1` reaches `hage setup` through the environment and answers every question yes.
-  When `hage setup` exits non-zero, the installer prints `see above, then run: hage setup` and
-  still exits 0, because hage is installed.
-
+  `HAGE_YES=1` and `HAGE_TTY` reach `hage setup` through the environment: `HAGE_YES=1` answers
+  every question yes (for CI). When `hage setup` exits non-zero, the installer prints
+  `see above, then run: hage setup` and still exits 0, because hage is installed.
+- **On a clean Debian or Ubuntu**, get the tools that hage needs first, since `hage setup` never
+  runs `sudo`: `sudo apt install git curl procps lsof python3`.
 - **The installer** needs `sh`, `curl`, `awk`, `sed`, `grep`, `mktemp`, and `sha256sum` or
   `shasum`. It uses the uv on `PATH` when that is 0.9.13 or later. If uv is missing, it downloads
   the uv that the release pins, after it checks the installer's SHA-256. If uv is older, it stops
@@ -47,7 +43,8 @@ curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh
 - **The installer first checks `git` and `python3`.** When one is missing (on macOS, also when
   only the `/usr/bin` stub is there because the command-line tools are not installed), it warns
   and prints `xcode-select --install` on macOS, or `sudo apt install <missing>` where `apt-get`
-  is, or names the tools. It then goes on, since hage installs and runs without them.
+  is, or names the tools. It then goes on, since hage installs and runs without them. `hage setup`
+  offers `xcode-select --install` on macOS.
 - **Python 3.14** is not a step: uv downloads it for hage if the machine does not have it. The
   hook shims are separate, and run with any `python3` on `PATH` (3.9 or later).
 - **Another version**: `HAGE_VERSION=0.1.0 sh install.sh` (see "Configuration").
@@ -104,6 +101,9 @@ hage setup --no-service      # leave out the daemon and web LaunchAgents
   line under `Left for you:` with its exact command.
 - **`--yes` and `HAGE_YES=1`** ask nothing and run every fix, the Homebrew installer with
   `NONINTERACTIVE=1`.
+- **Homebrew** is the `brew` on `PATH`, else `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`
+  (`HAGE_BREW_PATHS` names others). `xcode-select --install` opens a macOS dialog and returns;
+  run `hage setup` again when the dialog ends.
 - **Linux.** It never runs `sudo`. A missing package is a line under `Left for you:`, such as
   `sudo apt install nodejs npm`. The systemd user unit for the daemon is not set up (not
   measured on Linux).
@@ -136,9 +136,10 @@ Measured on 2026-10-24 on a fresh `debian:bookworm-slim` container and on macOS 
 `HOME`: these source steps install hage, `hage ls` starts the daemon, and `hage web` serves the
 page. `hage doctor` then lists only the agents that are not installed.
 
-hage installs no agent. Install the ones you use; `hage doctor` prints the same commands. The
-`npm` installs below need [Node.js](https://nodejs.org/) with `npm` (on macOS: `brew install
-node`).
+hage installs no agent. Install the ones you use. `hage doctor` prints the commands below; for a
+check that `hage setup` fixes, it says `hage setup` instead. The `npm` installs below need
+[Node.js](https://nodejs.org/) with `npm` (on macOS: `brew install node`, which `hage setup` runs
+after you say yes).
 
 | Check | Install | Without it |
 |---|---|---|
@@ -1559,8 +1560,10 @@ one writer: two processes on it never see each other's turns and damage its reco
 |---|---|
 | `HAGE_HOME` | State directory (default `~/.hage`). Keep it short — a unix socket path is capped near 100 bytes. |
 | `HAGE_VERSION` | Read by `install.sh` only: the hage version to install (default: the version of the release that published the script). |
-| `HAGE_YES` | Read by `install.sh` only: `1` answers yes to each setup question (see "Install"). |
-| `HAGE_NO_SETUP` | Read by `install.sh` only: `1` skips the setup after the install. |
+| `HAGE_YES` | `1` answers yes to each question of `hage setup`, like `--yes`. `install.sh` passes it on (see "Install"). |
+| `HAGE_NO_SETUP` | Read by `install.sh` only: `1` skips `hage setup` after the install. |
+| `HAGE_TTY` | The file `hage setup` asks on and reads answers from (default `/dev/tty`). The tests set it. |
+| `HAGE_BREW_PATHS` | The places where `hage setup` looks for `brew` when it is not on `PATH` (default `/opt/homebrew/bin/brew /usr/local/bin/brew`). The tests set it. |
 | `HAGE_SESSION_ID` | Set by hage, not by you: the hage session id in the process of a session hage starts, with `HAGE_HOME` set to the home of the daemon that started it, so `hage describe` and `hage name` find their own session (see "Your own session"). |
 | `HAGE_INFERENCE` | `off` stops the model summaries (Subject, Activity, History text, artifact descriptions) and meaning search; `on` turns them on. Unset, they run only in the default `~/.hage`: a test home summarises nothing unless told. |
 | `HAGE_AUTOSTART` | `0` stops the lazy start: a command with no daemon running fails with "daemon is not running" instead of starting one. The tests set it. |
