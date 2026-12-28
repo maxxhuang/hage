@@ -198,9 +198,9 @@ function marks(hage) {
 
   function card(x, el, ctx) {
     if (el.dataset.sub) return subCard(x, el.dataset.sub, ctx);
-    const h = ctx.html, subs = subsOf(x, ctx), list = el.dataset.list, shown = listed(subs, list);
-    return [h("div", {class: "subcard-h"}, h("b", {text: `${shown.length} subagent${shown.length === 1 ? "" : "s"}`})),
-      h("div", {class: "subcard-m", text: T.words(shown)}),
+    const h = ctx.html, list = el.dataset.list, some = listed(subsOf(x, ctx), list);
+    return [h("div", {class: "subcard-h"}, h("b", {text: `${some.length} subagent${some.length === 1 ? "" : "s"}`})),
+      h("div", {class: "subcard-m", text: T.words(some)}),
       h("div", {class: "nowords", text: isOpen(x.id, list) ? "click: close the list" : "click: list them"})];
   }
 
