@@ -62,10 +62,11 @@ class Sandbox:
         script: Path = INSTALL,
         *,
         uv_version: str = "0.13.9",
+        bare: bool = False,
         **env: str,
     ) -> subprocess.CompletedProcess[str]:
         full_env = {
-            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "PATH": str(self.bin) if bare else f"{self.bin}:/usr/bin:/bin",
             "HOME": str(self.home),
             "CALLS": str(self.calls_file),
             "FAKE_UV_VERSION": uv_version,
@@ -73,7 +74,7 @@ class Sandbox:
             **env,
         }
         return subprocess.run(
-            [shell, str(script)],
+            [shutil.which(shell) if bare else shell, str(script)],
             env=full_env,
             capture_output=True,
             text=True,
@@ -274,3 +275,100 @@ def test_install_says_how_to_put_hage_on_path_when_it_is_missing(sandbox, shell)
 
     assert done.returncode == 0, done.stderr
     assert "uv tool update-shell" in done.stdout
+
+
+INSTALL_UTILITIES = ("sed", "awk", "grep", "mktemp", "rm")
+MISSING_LINE = "install.sh: warning: missing {tools}; hook shims run with python3, and hage update of a checkout needs git"
+
+
+def bare(sandbox: Sandbox, uname: str, *tools: str) -> Sandbox:
+    """A PATH that holds only what install.sh runs, a fake uname and the given fake tools."""
+    for name in INSTALL_UTILITIES:
+        (sandbox.bin / name).symlink_to(shutil.which(name))
+    write_exe(sandbox.bin / "uname", f'echo "{uname}"')
+    for name in tools:
+        write_exe(sandbox.bin / name, 'echo "ran" >> "$CALLS"')
+    return sandbox
+
+
+def warn(sandbox: Sandbox, shell: str, script: Path = INSTALL) -> subprocess.CompletedProcess[str]:
+    return sandbox.run(shell, script, bare=True, HAGE_VERSION="0.1.0")
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_missing_git_and_python3_on_apt_say_one_apt_command_and_install_goes_on(sandbox, shell):
+    bare(sandbox, "Linux", "apt-get")
+
+    done = warn(sandbox, shell)
+
+    assert done.returncode == 0, done.stderr
+    assert MISSING_LINE.format(tools="git python3") in done.stderr
+    assert "to install them, run: sudo apt install git python3" in done.stderr
+    assert sandbox.calls() == ["uv tool install --python 3.14 hage==0.1.0"]
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_only_git_missing_on_apt_names_only_git(sandbox, shell):
+    bare(sandbox, "Linux", "apt-get", "python3")
+
+    done = warn(sandbox, shell)
+
+    assert done.returncode == 0, done.stderr
+    assert MISSING_LINE.format(tools="git") in done.stderr
+    assert "run: sudo apt install git\n" in done.stderr
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_other_linux_names_the_package_manager_and_no_apt(sandbox, shell):
+    bare(sandbox, "Linux")
+
+    done = warn(sandbox, shell)
+
+    assert done.returncode == 0, done.stderr
+    assert "install them with the package manager of your system" in done.stderr
+    assert "sudo apt" not in done.stderr
+
+
+def macos_stubs(sandbox: Sandbox, xcode_select: str) -> Path:
+    bare(sandbox, "Darwin")
+    for name in ("git", "python3"):
+        write_exe(sandbox.bin / name, 'echo "stub ran" >> "$CALLS"')
+    write_exe(sandbox.bin / "xcode-select", xcode_select)
+    return copy_with(sandbox.root, XCODE_STUBS=str(sandbox.bin))
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_macos_stubs_without_command_line_tools_count_as_missing_and_never_run(sandbox, shell):
+    script = macos_stubs(sandbox, "exit 2")
+
+    done = warn(sandbox, shell, script)
+
+    assert done.returncode == 0, done.stderr
+    assert MISSING_LINE.format(tools="git python3") in done.stderr
+    assert "to install them, run: xcode-select --install" in done.stderr
+    assert "stub ran" not in sandbox.calls()
+    assert sandbox.calls() == ["uv tool install --python 3.14 hage==0.1.0"]
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_macos_with_command_line_tools_gives_no_warning(sandbox, shell):
+    developer = sandbox.root / "CommandLineTools"
+    for name in ("git", "python3"):
+        write_exe(developer / "usr" / "bin" / name, "")
+    script = macos_stubs(sandbox, f'echo "{developer}"')
+
+    done = warn(sandbox, shell, script)
+
+    assert done.returncode == 0, done.stderr
+    assert "warning" not in done.stderr
+    assert "stub ran" not in sandbox.calls()
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_git_and_python3_present_gives_no_warning(sandbox, shell):
+    bare(sandbox, "Linux", "git", "python3")
+
+    done = warn(sandbox, shell)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stderr == ""
