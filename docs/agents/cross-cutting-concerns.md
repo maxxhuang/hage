@@ -57,9 +57,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   old process that loaded an older extension, an old Watch view) is a check whose fix names that
   act; `hage doctor --problems` shows it, since it prints only the failing and warning rows.
   A start that the state would break (`hage web`, `hage daemon`) calls `dependencies.start_refused`
-  first: it prints one line with the fix and stops, with no traceback (#910).
-  A fix hage can do itself has an `auto` (`AutoFix` in `autofix.py`, `outside=True` for a change
-  outside hage's folders): `hage setup` runs it; an adapter's `presence` makes it "not installed" (#672).
+  first: it prints one line with the fix and stops, with no traceback (#910). A fix hage can do itself has an `auto` (`AutoFix` in `autofix.py`, `outside=True` for a change outside hage's folders): `hage setup` runs it; an adapter's `presence` makes it "not installed" (#672).
 - **Enforced by**: `app/tests/test_agent_guards.py`, `app/tests/test_doctor.py`, `app/tests/test_dependencies.py`, `app/tests/test_not_installed.py`, `app/tests/test_setup.py`; partly manual
 - **Paths**: `app/src/hage/preflight.py`, `app/src/hage/extensions/*/adapter.py`, `app/src/hage/extensions/*/doctor.py`
 
