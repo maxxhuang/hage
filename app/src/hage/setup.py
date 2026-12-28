@@ -16,14 +16,18 @@ from dataclasses import dataclass, field
 from typing import Any, TextIO
 
 from . import autofix, preflight
+from .adapters.base import SESSION_ID_ENV
 from .autofix import AutoFix, FixFailed
 from .client import Client, DaemonUnreachable, RemoteError, ping
+from .jsonrpc import METHOD_NOT_FOUND
 from .paths import Paths
 
 TTY_ENV = "HAGE_TTY"
 TTY = "/dev/tty"
 # Left for the person even though no fix of it exists: hage cannot use the agent without it.
 REMINDERS = ("python3",)
+AGENT_REFUSAL = "setup is never allowed for agent sessions; only the human runs it"
+NO_DAEMON_REFUSAL = "start the daemon so that it can check who runs this (hage daemon start)"
 
 
 def open_tty() -> tuple[TextIO, TextIO]:
@@ -289,19 +293,31 @@ def _why(outcome: Outcome) -> str:
 
 
 async def _refused(paths: Paths, caller_facts: Callable[[Client], Any]) -> str | None:
-    """Why the caller may not run setup: an agent session never may. With no daemon, no session
-    hage drives can be running this."""
+    """Why the caller may not run setup: an agent session never may."""
     if await ping(paths) is None:
-        return None
+        return _no_daemon()
     try:
         client = await Client.connect(paths)
     except OSError, DaemonUnreachable:
-        return None
+        return _no_daemon()
     try:
         client.facts = await caller_facts(client)
-        await client.call("setup.check")
+        try:
+            await client.call("setup.check")
+        except RemoteError as exc:
+            if exc.code != METHOD_NOT_FOUND:
+                return str(exc)
+            # A daemon that predates `setup.check`: `session.caller` names an agent session.
+            if (await client.call("session.caller", client.facts))["sessionId"]:
+                return AGENT_REFUSAL
     except RemoteError as exc:
         return str(exc)
     finally:
         await client.close()
     return None
+
+
+def _no_daemon() -> str | None:
+    """With no daemon, only the session variable of hage itself can tell an agent session; no
+    daemon is there to find the caller by its process."""
+    return NO_DAEMON_REFUSAL if os.environ.get(SESSION_ID_ENV) else None

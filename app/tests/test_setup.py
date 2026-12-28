@@ -18,6 +18,7 @@ from test_agent_access import agent  # noqa: F401
 from test_not_installed import bin_dir, home, script  # noqa: F401
 
 from hage import autofix, discovery, launch_agent, preflight, web_agent
+from hage import daemon as daemon_module
 from hage import setup as hage_setup
 from hage.cli import _main
 from hage.extensions.claude import hook as claude_hook
@@ -662,3 +663,57 @@ async def test_the_command_line_tools_are_asked_for_with_their_command(
     )
     assert logged(calls) == []
     assert "xcode-select --install" in out.split("Left for you:")[1]
+
+
+async def test_setup_runs_against_a_daemon_that_predates_setup_check(
+    tools,
+    paths,
+    adapter,
+    capsys,
+    monkeypatch,  # noqa: F811
+):
+    script(tools, "claude")
+    script(tools, "claude-agent-acp")
+    (tools / "ps").unlink()
+    (tools / "ps").symlink_to(shutil.which("ps", path="/bin:/usr/bin"))
+    monkeypatch.delattr(daemon_module.Daemon, "_rpc_setup_check")
+    monkeypatch.setenv("HAGE_AUTOSTART", "0")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "setup", "--no-service", "--yes"])
+        out, err = capsys.readouterr()
+    assert code == 0, out + err
+    assert Path(os.environ[claude_hook.SETTINGS_ENV]).exists()
+
+
+async def test_an_agent_session_may_not_run_setup_on_a_daemon_that_predates_setup_check(
+    tools,
+    paths,
+    capsys,
+    calls,
+    monkeypatch,
+    agent,  # noqa: F811
+):
+    script(tools, "claude")
+    fake_npm(tools)
+    monkeypatch.delattr(daemon_module.Daemon, "_rpc_setup_check")
+    assert await _main(["--home", str(paths.home), "setup", "--no-service", "--yes"]) == 1
+    assert "never allowed for agent sessions" in capsys.readouterr().err
+    assert logged(calls) == []
+    assert not Path(os.environ[claude_hook.SETTINGS_ENV]).exists()
+
+
+async def test_a_session_may_not_run_setup_while_no_daemon_can_check_who_runs_it(
+    tools,
+    home,
+    capsys,
+    calls,
+    monkeypatch,  # noqa: F811
+):
+    script(tools, "claude")
+    fake_npm(tools)
+    monkeypatch.setenv("HAGE_AUTOSTART", "0")
+    monkeypatch.setenv("HAGE_SESSION_ID", "s-1")
+    assert await _main(["--home", str(home), "setup", "--no-service", "--yes"]) == 1
+    assert "start the daemon so that it can check who runs this" in capsys.readouterr().err
+    assert logged(calls) == []
+    assert not Path(os.environ[claude_hook.SETTINGS_ENV]).exists()
