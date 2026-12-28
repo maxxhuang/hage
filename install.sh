@@ -112,9 +112,16 @@ fi
 
 "$UV" tool install ${reinstall:+--force} --python "$PYTHON_VERSION" "hage==$version"
 
-if command -v hage >/dev/null 2>&1; then
-    hage doctor --problems ||
-        echo "hage is installed; fix the problems above, then run: hage doctor"
-else
-    echo "hage is not on PATH. Run: uv tool update-shell, then open a new shell."
+HAGE_BIN="$(command -v hage)" || HAGE_BIN="$("$UV" tool dir --bin 2>/dev/null || true)/hage"
+echo "hage $version is installed."
+# Setup runs by path, since a new uv's bin folder is not on PATH until a new shell. Its stdin is
+# /dev/null: under `curl | sh` stdin holds the rest of this script. It asks on /dev/tty.
+if [ "${HAGE_NO_SETUP:-}" = 1 ]; then
+    echo "Setup skipped (HAGE_NO_SETUP=1). To set it up, run: hage setup"
+elif [ ! -x "$HAGE_BIN" ]; then
+    echo "hage is not at $HAGE_BIN. When hage is on PATH, run: hage setup"
+elif ! "$HAGE_BIN" setup </dev/null; then
+    echo "Setup did not finish; see above, then run: hage setup"
 fi
+command -v hage >/dev/null 2>&1 ||
+    echo "hage is not on PATH. Run: uv tool update-shell, then open a new shell."
