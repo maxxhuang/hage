@@ -14,7 +14,9 @@ function el(tag, props = {}, kids = []) {
     classList: {
       contains: (c) => (node.attrs.class || "").split(" ").includes(c),
       add: (...cs) => { node.attrs.class = [...new Set([...(node.attrs.class || "").split(" ").filter(Boolean), ...cs])].join(" "); },
+      remove: (...cs) => { node.attrs.class = (node.attrs.class || "").split(" ").filter((c) => c && !cs.includes(c)).join(" "); },
     },
+    setAttribute: (k, v) => { node.attrs[k] = v; },
     append: (...ks) => {
       const added = ks.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
       for (const k of added) if (typeof k === "object") k.parentNode = node;
@@ -143,7 +145,7 @@ test("a failed read says so; the row a press on a subagent node went to is lit a
   lit.draw();
   await settle();
   const g = node(lit.host, f.sessions[0]);
-  const a2 = find(g, cls("xpart")).find((p) => p.dataset.sub === "a2");
+  const a2 = find(g, cls("xmark")).find((p) => p.dataset.mark === "a2");
   lit.host.edgePart(a2).press({});
   assert.deepEqual(f.opened, [["s_4", {tab: "activity"}]]);
   const {mount: m} = lit.draw();
@@ -178,19 +180,124 @@ test("rows: start order, nesting, age and step words; no transcript says so", as
 
 const kid = (id, state, startedAt, more = {}) => ({id, state, startedAt, description: `do ${id}`, lastStep: `step ${id}`, ...more});
 
-test("beads sit in the node's bottom border, one per top subagent, and take no height", async () => {
-  const x = session({id: "e_1", subagents: [kid("a1", "running", 1), kid("a2", "done", 2), kid("a3", "done", 3, {parentId: "a1"})]});
+const marksOf = (g) => find(g, cls("xmark")).filter((m) => !m.dataset.more);
+
+test("beads are corner marks on the bottom-left corner, one per top subagent, running first, and take no height", async () => {
+  const x = session({id: "e_1", subagents: [kid("a1", "done", 1), kid("a2", "running", 2), kid("a3", "done", 3, {parentId: "a1"})]});
   const f = fieldOf([x]);
   const {host} = await panel({sid: "e_1", field: f});
   const g = node(host, x);
   assert.equal(g.L.room, 0);
-  const [edge] = find(g, cls("xedge"));
-  assert.deepEqual([edge.dataset.ext, edge.dataset.key], ["subagents", "marks"]);
-  const beads = find(edge, cls("subn"));
-  assert.deepEqual(beads.map((b) => b.dataset.sub), ["a1", "a2"]);
-  assert.ok(beads.every(cls("xpart")));
-  // On the bottom border (58 high), under the agent icon.
-  assert.deepEqual(find(beads[0], cls("bead-seat")).map((c) => [c.attrs.cx, c.attrs.cy]), [[29, 58]]);
+  assert.deepEqual(find(g, cls("xedge")), []);
+  const [corner] = find(g, cls("xcorner"));
+  assert.equal(corner.dataset.corner, "bottom-left");
+  const beads = marksOf(g);
+  assert.deepEqual(beads.map((b) => [b.dataset.ext, b.dataset.mark]), [["subagents", "a2"], ["subagents", "a1"]]);
+  // On the bottom border (58 high), so a seat straddles it.
+  assert.ok(beads.every((b) => find(b, cls("xmark-seat"))[0].attrs.cy > 58));
+});
+
+test("a bead shows its state's shape, a ring when it runs in the background, and a stroke when the panel is open at it", async () => {
+  const x = session({id: "e_1b", subagents: [kid("a1", "running", 1, {background: true}), kid("a2", "failed", 2), kid("a3", "stopped", 3)]});
+  const f = fieldOf([x]);
+  const {host} = await panel({sid: "e_1b", field: f});
+  const shapes = (m) => find(m, cls("sm")).map((n) => n.attrs.class.split(" ").filter((c) => c.startsWith("sm-") && c !== "sm-cut"));
+  const bead = (g, id) => marksOf(g).find((m) => m.dataset.mark === id);
+  let g = node(host, x);
+  assert.equal(find(bead(g, "a1"), cls("bead-bg")).length, 1);
+  assert.equal(find(bead(g, "a2"), cls("bead-bg")).length, 0);
+  assert.deepEqual(shapes(bead(g, "a1")), [["sm-running"]]);
+  assert.deepEqual(find(bead(g, "a2"), (n) => n.tag === "path").map((n) => n.attrs.class), ["sm-cut"]);
+  assert.deepEqual(find(bead(g, "a3"), (n) => n.tag === "rect").length, 1);
+  assert.deepEqual(marksOf(g).flatMap((m) => find(m, cls("sm-lit"))), []);
+  host.edgePart(bead(g, "a3")).press({});
+  f.picked = "e_1b";
+  g = node(host, x);
+  assert.deepEqual(marksOf(g).filter((m) => find(m, cls("sm-lit")).length).map((m) => m.dataset.mark), ["a3"]);
+});
+
+test("a bead that outruns the corner's room is folded into the host's +N with the running ones kept, and the list is not drawn by the extension", async () => {
+  const subs = [...Array.from({length: 29}, (_, i) => kid(`d${i}`, "done", i + 1)), kid("run", "running", 100)];
+  const x = session({id: "e_6", subagents: subs});
+  const field = fieldOf([x]);
+  const {host} = await panel({sid: "e_6", field});
+  const g = node(host, x);
+  const [corner] = find(g, cls("xcorner"));
+  assert.ok(corner.dataset.over);
+  const collapsed = find(find(corner, cls("xcol"))[0], cls("xmark")).filter((m) => !m.dataset.more);
+  assert.ok(collapsed.length < 30);
+  assert.equal(collapsed[0].dataset.mark, "run");
+  const [more] = find(corner, cls("xmore"));
+  assert.equal(more.dataset.more, String(30 - collapsed.length));
+  assert.equal(find(g, cls("subx")).length, 0);
+  // The whole row, drawn over the page while the corner is open, has every bead.
+  assert.equal(find(corner, cls("xexp")).length, 0);
+  Object.assign(corner, {isConnected: true, getScreenCTM: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0})});
+  host.hover(more, true);
+  const [row] = find(field.body, cls("xover"));
+  assert.equal(find(row, cls("xmark")).filter((m) => !m.dataset.more && !m.dataset.pin).length, 30);
+});
+
+test("a running bead keeps its seat while its subagent steps; running first, in start order, then the latest end", async () => {
+  const mk = (a, b, c) => [kid("r1", "running", 1, {lastAt: a}), kid("r2", "running", 2, {lastAt: b}), kid("old", "done", 0, {endedAt: 5}),
+    kid("new", "failed", 3, {endedAt: c})];
+  const x = session({id: "e_7", subagents: mk(10, 20, 30)});
+  const f = fieldOf([x]);
+  const {host} = await panel({sid: "e_7", field: f});
+  const order = (y) => marksOf(node(host, y)).map((m) => m.dataset.mark);
+  assert.deepEqual(order(x), ["r1", "r2", "new", "old"]);
+  assert.deepEqual(order({...x, subagents: mk(99, 20, 30)}), ["r1", "r2", "new", "old"], "r1 stepped last: it still stands first");
+  assert.deepEqual(order({...x, subagents: mk(10, 99, 30)}), ["r1", "r2", "new", "old"]);
+});
+
+test("the seats that fit are the running ones in start order, whatever steps", async () => {
+  const mk = (lastAt) => [...Array.from({length: 25}, (_, i) => kid(`d${i}`, "done", i, {endedAt: 50 + i})),
+    ...["r1", "r2", "r3"].map((id, i) => kid(id, "running", 100 + i, {lastAt: lastAt[i]}))];
+  const x = session({id: "e_8", subagents: mk([1, 2, 3])});
+  const {host} = await panel({sid: "e_8", field: fieldOf([x])});
+  const seats = (y) => find(find(find(node(host, y), cls("xcorner"))[0], cls("xcol"))[0], cls("xmark")).filter((m) => !m.dataset.more).map((m) => m.dataset.mark);
+  const first = seats(x);
+  assert.deepEqual(first.slice(0, 3), ["r1", "r2", "r3"]);
+  assert.ok(first.length < 28);
+  assert.deepEqual(seats({...x, subagents: mk([9, 3, 5])}), first);
+  assert.deepEqual(seats({...x, subagents: mk([3, 9, 1])}), first);
+});
+
+test("a subagent id that is not a string still has a bead, a card and a press", async () => {
+  const x = session({id: "e_9", subagents: [kid(7, "running", 1), kid(8, "done", 2)]});
+  const f = fieldOf([x]);
+  const {host} = await panel({sid: "e_9", field: f});
+  const beads = marksOf(node(host, x));
+  assert.deepEqual(beads.map((b) => b.dataset.mark), ["7", "8"]);
+  const card = host.edgePart(beads[0]).card();
+  assert.match(card.map((n) => n.textContent).join(" | "), /do 7 \| running/);
+  host.edgePart(beads[1]).press({});
+  assert.equal(f.opened.at(-1)[0], "e_9");
+  assert.deepEqual(marksOf(node(host, x)).filter((m) => find(m, cls("sm-lit")).length).map((m) => m.dataset.mark), ["8"]);
+});
+
+test("a running bead moves up only when an earlier running subagent ends, not when a step happens", async () => {
+  const mk = (first, step = 0) => [kid("r1", first, 1, {endedAt: 50}), kid("r2", "running", 2, {lastAt: step}), kid("r3", "running", 3)];
+  const x = session({id: "e_10", subagents: mk("running")});
+  const {host} = await panel({sid: "e_10", field: fieldOf([x])});
+  const order = (y) => marksOf(node(host, y)).map((m) => m.dataset.mark);
+  assert.deepEqual(order(x), ["r1", "r2", "r3"]);
+  assert.deepEqual(order({...x, subagents: mk("running", 99)}), ["r1", "r2", "r3"], "a step of r2 moves nothing");
+  assert.deepEqual(order({...x, subagents: mk("done")}), ["r2", "r3", "r1"], "r1 ended: the running ones before it are gone, so r2 and r3 move up and r1 takes the ended ones' place");
+});
+
+test("a numeric subagent id is lit in the Rail node and in the list once the panel is opened at it", async () => {
+  const subs = [{id: 7, state: "running", startedAt: 1, description: "do 7", lastStep: "step 7"}, {id: 8, state: "done", startedAt: 2, description: "do 8"}];
+  const x = session({id: "e_11", subagents: subs});
+  const f = fieldOf([x], {subagentNodes: "rail"});
+  const made = await panel({sid: "e_11", field: f, replies: [{readable: true, subagents: subs}]});
+  made.draw();
+  await settle();
+  const pills = (y) => find(node(made.host, y), cls("subn"));
+  assert.deepEqual(pills(x).map((p) => cls("subn-focus")(p)), [false, false]);
+  made.host.edgePart(pills(x)[1]).press({});
+  assert.deepEqual(pills(x).map((p) => cls("subn-focus")(p)), [false, true], "the focus carries the id as a string");
+  assert.deepEqual(find(made.draw().mount, cls("sub-focus")).map((li) => li.textContent.startsWith("do 8")), [true]);
 });
 
 test("the Rail takes room under the face for its pills; the Tab hangs from the bottom-right border", async () => {
@@ -198,6 +305,7 @@ test("the Rail takes room under the face for its pills; the Tab hangs from the b
   const rail = fieldOf([x], {subagentNodes: "rail"});
   const g = node((await panel({sid: "e_2", field: rail})).host, x, 2);
   assert.equal(g.L.room, (6 + 2 * 21) * 2);
+  assert.deepEqual(find(g, cls("xcorner")), []);
   assert.deepEqual(find(g, cls("subn")).map((p) => p.dataset.sub), ["a1", "a2"]);
   assert.deepEqual(find(g, cls("sub-name")).map((t) => t.text), ["do a1", "do a2"]);
 
@@ -208,15 +316,16 @@ test("the Rail takes room under the face for its pills; the Tab hangs from the b
   assert.ok(cls("xpart")(opener));
   assert.equal(opener.dataset.list, "all");
   assert.deepEqual(find(opener, cls("tab-n")).map((n) => n.text), ["1", "1"]);
+  assert.deepEqual(find(t, cls("xcorner")), [], "the Tab draws no corner mark");
 });
 
-test("with subagentsTree off, or no subagent shown, the edge draws nothing", async () => {
+test("with subagentsTree off, or no subagent shown, the node has no marks", async () => {
   const x = session({id: "e_3", subagents: [kid("a1", "done", 1)], turnStartedAt: 5});
-  const off = fieldOf([x], {subagentsTree: "off"});
-  assert.equal(find(node((await panel({sid: "e_3", field: off})).host, x), cls("xedge")).length, 0);
-  // "running" shows only the running ones.
-  const running = fieldOf([x], {subagentsTree: "running"});
-  assert.equal(find(node((await panel({sid: "e_3", field: running})).host, x), cls("xedge")).length, 0);
+  for (const [subagentsTree, subagentNodes] of [["off", "beads"], ["running", "beads"], ["off", "rail"], ["running", "tab"]]) {
+    const f = fieldOf([x], {subagentsTree, subagentNodes});
+    const g = node((await panel({sid: "e_3", field: f})).host, x);
+    assert.deepEqual([find(g, cls("xedge")).length, find(g, cls("xcorner")).length], [0, 0], `${subagentsTree} ${subagentNodes}`);
+  }
 });
 
 test("a press on the Tab opens the list under it, a second press closes it; a row opens the session at that subagent", async () => {
@@ -308,6 +417,7 @@ test("with the subagents extension off, a session node has no edge marks and a l
     const g = node(host, x);
     assert.equal(find(g, cls("xedge")).length, 0);
     assert.equal(find(g, cls("xpart")).length, 0);
+    assert.equal(find(g, cls("xcorner")).length, 0);
     assert.equal(g.L.room ?? 0, 0);
     assert.equal(f.body.kids.length, 0);
   }
@@ -317,24 +427,11 @@ test("the hover card of a bead says its name, state and step; the Tab's says the
   const x = session({id: "e_5", subagents: [kid("a1", "running", 1), kid("a2", "done", 2, {parentId: "a1"})]});
   const f = fieldOf([x]);
   const {host} = await panel({sid: "e_5", field: f});
-  const bead = find(node(host, x), cls("subn"))[0];
+  const bead = marksOf(node(host, x)).find((m) => m.dataset.mark === "a1");
   const card = host.edgePart(bead).card();
   const text = card.map((n) => n.textContent).join(" | ");
   assert.match(text, /do a1 \| running.* \| step a1 \| 1 subagent of its own · 1 done \| click: open its session at Subagents/);
   f.settings.subagentNodes = "tab";
   const tab = find(node(host, x), cls("subx"))[0];
   assert.match(host.edgePart(tab).card().map((n) => n.textContent).join(" | "), /^1 subagent \| 1 running \| click: list them$/);
-});
-
-test("the beads that do not fit go behind a +N that lists only them", async () => {
-  const subs = Array.from({length: 30}, (_, i) => kid(`a${i}`, "done", i + 1));
-  const x = session({id: "e_6", subagents: subs});
-  const f = fieldOf([x]);
-  const {host} = await panel({sid: "e_6", field: f});
-  const g = node(host, x);
-  const shown = find(g, cls("subn")).length, [more] = find(g, cls("subx"));
-  assert.equal(more.dataset.list, "more");
-  assert.equal(find(more, cls("bead-more-n"))[0].text, `+${30 - shown}`);
-  host.edgePart(more).press({});
-  assert.equal(find(f.body.kids[0], cls("subpop-row")).length, 30 - shown);
 });

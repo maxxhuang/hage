@@ -94,7 +94,7 @@ const SETTINGS = [
     ["all", "All", "Every subagent the session ran shows under it. Subagent nodes fold the long list."]]],
   ["subagentNodes", "Subagent nodes", [
     ["tab", "Tab", "A tab hangs from the plate's bottom-right edge with a mark and a count per state. Click it for the list. In the Ledger, one count row opens the rows."],
-    ["beads", "Beads", "A mark per subagent, set into the plate's bottom edge in start order, then “+N”. A ring round a mark: it runs in the background. The Ledger shows every row."],
+    ["beads", "Beads", "A mark per subagent at the plate's bottom-left corner, the running ones first, then “+N”. Point at it to open the whole row. A ring round a mark: it runs in the background. The Ledger shows every row."],
     ["rail", "Rail", "Small pills under the plate (name, last step, bg), four of them, then “+N more”. The Ledger shows four rows and a “+N more” row."]]],
   ["skillsTree", "Skills on the node", [
     ["off", "Off", "The Constellation shows no skill uses. The session panel still lists them."],
@@ -2652,7 +2652,11 @@ function wireNodeParts(svg) {
     if (said) showCardWith(card(), said, e); else card().hidden = true;
   });
   svg.addEventListener("pointerover", (e) => Ext.hover(e.target, true));
-  svg.addEventListener("pointerout", (e) => Ext.hover(e.target, false, e.relatedTarget));
+  svg.addEventListener("pointerout", (e) => {
+    Ext.hover(e.target, false, e.relatedTarget);
+    // A row closing on this pointerout is removed before pointerleave, which then never comes.
+    if (!svg.contains(e.relatedTarget)) card().hidden = true;
+  });
   svg.addEventListener("pointerleave", () => { card().hidden = true; });
 }
 
@@ -3208,6 +3212,9 @@ addEventListener("blur", dropPresses);
 document.addEventListener("visibilitychange", () => { if (document.hidden) dropPresses(); });
 // A press outside an extension's popover closes it, before the press does anything else.
 addEventListener("pointerdown", (e) => { if (typeof Ext !== "undefined" && Ext) Ext.pressed(e); }, true);
+// A corner row left open by a pointer that went on to the panel or the header closes there: only the
+// views' own handlers see a pointer move off a redrawn row.
+addEventListener("pointerover", (e) => { if (typeof Ext !== "undefined" && Ext) Ext.cornerPointer(e.target); }, true);
 // A popover that follows its anchor moves with a scroll or a resize.
 addEventListener("scroll", () => { if (typeof Ext !== "undefined" && Ext) Ext.follow(); }, true);
 addEventListener("resize", () => { if (typeof Ext !== "undefined" && Ext) Ext.follow(); });

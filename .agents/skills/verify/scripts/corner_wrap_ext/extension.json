@@ -1,0 +1,7 @@
+{
+  "id": "cornerwide",
+  "name": "Corner wide",
+  "description": "Verify fixture (#1220): wide corner rows and a badge strip, by the name of the session's work folder",
+  "api": 143,
+  "page": "page.js"
+}
