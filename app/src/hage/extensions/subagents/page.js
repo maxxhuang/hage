@@ -70,7 +70,7 @@ const NAME_X = 16, NAME_SHARE = 0.58, STEP_GAP = 7, BG_GAP = 4, BG_INSET = 7, EN
 const listed = (subs, list) => (list === "more" ? T.rail(subs).more : T.top(subs));
 
 const subCard = (x, key, ctx) => {
-  const h = ctx.html, sub = (x.subagents || []).find((v) => v.id === key);
+  const h = ctx.html, sub = (x.subagents || []).find((v) => String(v.id) === key);
   if (!sub) return null;
   const st = stateOf(sub), own = T.nested(subsOf(x, ctx), T.chrono, [sub]).slice(1).map((r) => r.sub);
   return [h("div", {class: "subcard-h"}, mark(ctx.svg, st), h("b", {text: nameOf(sub)})),
@@ -209,16 +209,17 @@ function marks(hage) {
     draw, press, card,
   });
 
-  // Beads: one corner mark per top subagent, running first so the seats that fit are the live ones.
+  // Beads: one corner mark per top subagent, the running ones first in start order so the seats that fit are
+  // the live ones and a running one keeps its seat.
   hage.session.corner("beads", {
     corner: "bottom-left",
     order: 0,
-    marks: (x, ctx) => (styleOf(ctx) !== "beads" ? [] : T.byNow(T.top(subsOf(x, ctx))).map((sub) => {
-      const st = stateOf(sub), on = ctx.focus?.subagent === sub.id;
-      return {key: sub.id, title: `${nameOf(sub)} · ${st}`, icon: (svg) => [
+    marks: (x, ctx) => (styleOf(ctx) !== "beads" ? [] : T.beadOrder(T.top(subsOf(x, ctx))).map((sub) => {
+      const st = stateOf(sub), on = String(ctx.focus?.subagent) === String(sub.id);
+      return {key: String(sub.id), title: `${nameOf(sub)} · ${st}`, icon: (svg) => [
         sub.background ? svg("circle", {class: "bead-bg", cx: 6, cy: 6, r: 6.2}) : null, ...markShape(svg, st, 6, 6, 4.6, on)]};
     })),
-    card: (x, key, ctx) => subCard(x, key, ctx),
+    card: subCard,
     press: openSub,
   });
 }

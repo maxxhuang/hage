@@ -29,6 +29,13 @@ export const chrono = (subs) => [...subs].sort((a, b) => (a.startedAt || 0) - (b
 export const byNow = (subs) => [...subs].sort((a, b) =>
   ((stateOf(b) === "running") - (stateOf(a) === "running")) || (endOf(b) - endOf(a)));
 
+// The seats of the corner beads: running ones in start order, then the ended ones, the latest end first.
+// A running subagent never changes seat while it runs, so a press lands on the mark that was in view.
+export const beadOrder = (subs) => {
+  const running = subs.filter((s) => stateOf(s) === "running");
+  return [...chrono(running), ...byNow(subs.filter((s) => stateOf(s) !== "running"))];
+};
+
 // #253: a subagent whose parent is not in the list stands at the top.
 export function top(subs) {
   const ids = new Set(subs.map((s) => s.id));
