@@ -60,6 +60,12 @@ class Asker:
                 self._tty = None
         return self._tty
 
+    def close(self) -> None:
+        if self._tty is not None:
+            for stream in self._tty:
+                stream.close()
+            self._tty = None
+
     def confirm(self, question: str) -> bool | None:
         """True or False, or None when there is no terminal to ask on."""
         if self.yes:
@@ -88,6 +94,7 @@ class Entry:
 class Outcome:
     status: str  # done, failed, declined, skipped
     text: str = ""
+    command: str = ""
 
 
 @dataclass
@@ -160,23 +167,29 @@ async def run(
                 f"{_command(entry)}, when no session runs: it stops the daemon,"
                 " which ends every session hage drives"
             )
-    runnable = [e for e in entries if e.auto.key not in result.blocked]
+    # A service job takes PATH when it is written, so it runs after every fix that adds to PATH.
+    runnable = sorted(
+        (e for e in entries if e.auto.key not in result.blocked), key=lambda e: e.auto.service
+    )
 
-    inside = [e for e in runnable if not e.auto.outside]
-    go_on = True
-    if inside:
-        listed = ", ".join(e.auto.name for e in inside)
-        answer = asker.confirm(f"hage will set up: {listed}. Go on?")
-        if answer is None:
-            say(f"hage will set up: {listed}.")
-        go_on = answer is not False
-    for entry in runnable:
-        if entry.auto.outside:
-            await _run_outside(entry, paths, asker, result, say)
-        elif go_on:
-            await _run(entry.auto, paths, result, say)
-        else:
-            result.outcomes[entry.auto.key] = Outcome("declined")
+    try:
+        inside = [e for e in runnable if not e.auto.outside]
+        go_on = True
+        if inside:
+            listed = ", ".join(e.auto.name for e in inside)
+            answer = asker.confirm(f"hage will set up: {listed}. Go on?")
+            if answer is None:
+                say(f"hage will set up: {listed}.")
+            go_on = answer is not False
+        for entry in runnable:
+            if entry.auto.outside:
+                await _run_outside(entry, paths, asker, result, say)
+            elif go_on:
+                await _run(entry.auto, paths, result, say)
+            else:
+                result.outcomes[entry.auto.key] = Outcome("declined")
+    finally:
+        asker.close()
 
     after = await asyncio.to_thread(preflight.diagnose, paths, None, runs_agents)
     if not result.outcomes:
@@ -201,7 +214,7 @@ async def _run(auto: AutoFix, paths: Paths, result: Result, say: Callable[[str],
     try:
         report = await asyncio.to_thread(auto.run, paths)
     except FixFailed as exc:
-        result.outcomes[auto.key] = Outcome("failed", str(exc))
+        result.outcomes[auto.key] = Outcome("failed", str(exc), exc.command)
         return False
     except Exception as exc:  # noqa: BLE001 - one failed fix never stops the others
         result.outcomes[auto.key] = Outcome("failed", f"{type(exc).__name__}: {exc}")
@@ -252,7 +265,7 @@ async def _ask_and_run(
     if not answer:
         result.outcomes[auto.key] = Outcome("declined")
         return False
-    autofix.SESSION.tty = asker.tty
+    autofix.SESSION.tty = None if asker.yes else asker.tty
     return await _run(auto, paths, result, say)
 
 
@@ -271,7 +284,10 @@ def _left(after: preflight.Diagnosis, paths: Paths, result: Result) -> list[str]
                 f"  - {entry.auto.words}: {_command(entry)} ({outcome.text}; then run: hage setup)"
             )
         elif outcome.status == "failed":
-            lines.append(f"  - {entry.auto.words} failed ({outcome.text}); run: {_command(entry)}")
+            lines.append(
+                f"  - {entry.auto.words} failed ({outcome.text});"
+                f" run: {outcome.command or _command(entry)}"
+            )
         else:
             lines.append(f"  - {entry.auto.words}: {_command(entry)}{_why(outcome)}")
     for key, why in result.blocked.items():

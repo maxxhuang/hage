@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import plistlib
 import shutil
 import stat
 import sys
@@ -99,14 +100,21 @@ def homebrew_installer(tools: Path, tmp_path: Path) -> Path:
     )
 
 
+class Kept(io.StringIO):
+    """A terminal stream that `setup` may close and the test still reads."""
+
+    def close(self) -> None:
+        pass
+
+
 class Terminal:
     """The answers of a person at the terminal, and what hage asked."""
 
     def __init__(self) -> None:
-        self.asked = io.StringIO()
+        self.asked = Kept()
 
     def answers(self, text: str, monkeypatch) -> None:
-        monkeypatch.setattr(hage_setup, "open_tty", lambda: (io.StringIO(text), self.asked))
+        monkeypatch.setattr(hage_setup, "open_tty", lambda: (Kept(text), self.asked))
 
     @property
     def text(self) -> str:
@@ -758,3 +766,96 @@ async def test_setup_leaves_the_daemon_job_alone_while_a_session_runs(
     left = out.split("Left for you:")[1]
     assert "hage daemon install" in left
     assert "ends every session" in left
+
+
+async def test_the_login_jobs_run_after_node_so_their_path_holds_the_brew_folder(
+    tools,
+    paths,
+    adapter,
+    capsys,
+    tmp_path,
+    monkeypatch,
+    fake_launch_agent,  # noqa: F811
+):
+    script(tools, "claude")
+    (tools / "ps").unlink()
+    (tools / "ps").symlink_to(shutil.which("ps", path="/bin:/usr/bin"))
+    (tools / "rm").symlink_to(shutil.which("rm", path="/bin:/usr/bin"))
+    (tools / "launchctl").symlink_to(fake_launch_agent.folder.parent / "bin" / "launchctl")
+    folder = tmp_path / "homebrew" / "bin"
+    folder.mkdir(parents=True)
+    brew = fake_brew(folder, tmp_path / "stash")
+    monkeypatch.setenv("HAGE_BREW_PATHS", str(brew))
+    monkeypatch.setattr(preflight.sys, "platform", "darwin")
+    monkeypatch.setattr(web_agent, "serving", lambda p, port: True)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: True)
+    monkeypatch.setenv("HAGE_AUTOSTART", "1")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "setup", "--yes"])
+        out, err = capsys.readouterr()
+    assert code == 0, out + err
+    assert "installed claude-agent-acp" in out
+    for label in (launch_agent.LABEL, launch_agent.WEB_LABEL):
+        plist = plistlib.loads((fake_launch_agent.folder / f"{label}.plist").read_bytes())
+        assert str(folder) in plist["EnvironmentVariables"]["PATH"].split(os.pathsep), label
+
+
+async def test_a_plist_that_differs_and_is_not_loaded_is_left_with_the_force_command(
+    tools,
+    paths,
+    adapter,
+    capsys,
+    monkeypatch,
+    fake_launch_agent,  # noqa: F811
+):
+    (tools / "ps").unlink()
+    (tools / "ps").symlink_to(shutil.which("ps", path="/bin:/usr/bin"))
+    (tools / "rm").symlink_to(shutil.which("rm", path="/bin:/usr/bin"))
+    (tools / "launchctl").symlink_to(fake_launch_agent.folder.parent / "bin" / "launchctl")
+    fake_launch_agent.folder.mkdir(parents=True)
+    old = fake_launch_agent.folder / f"{launch_agent.LABEL}.plist"
+    old.write_bytes(
+        plistlib.dumps(
+            {"Label": launch_agent.LABEL, "ProgramArguments": [sys.executable, "-m", "elsewhere"]}
+        )
+    )
+    before = old.read_bytes()
+    fake_launch_agent.gone()
+    monkeypatch.setattr(preflight.sys, "platform", "darwin")
+    monkeypatch.setattr(web_agent, "serving", lambda p, port: True)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: True)
+    monkeypatch.setenv("HAGE_AUTOSTART", "1")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "setup", "--yes"])
+        out, err = capsys.readouterr()
+    assert "PlistConflict" not in out + err
+    assert code == 1, out + err
+    assert old.read_bytes() == before
+    left = out.split("Left for you:")[1]
+    assert left.count("hage daemon install --force") == 1
+    assert "RemoteError" not in out
+    assert "; run: hage daemon install --force" in left
+
+
+async def test_setup_closes_the_terminal_it_opened_and_opens_none_under_yes(
+    tools, home, capsys, monkeypatch
+):
+    script(tools, "claude")
+    fake_npm(tools)
+    opened: list[io.StringIO] = []
+
+    def open_pair():
+        pair = io.StringIO("y\ny\n"), io.StringIO()
+        opened.extend(pair)
+        return pair
+
+    monkeypatch.setattr(hage_setup, "open_tty", open_pair)
+    code, out = await setup(home, capsys)
+    assert code == 0, out
+    assert len(opened) == 2
+    assert all(stream.closed for stream in opened)
+
+    opened.clear()
+    (tools / "claude-agent-acp").unlink(missing_ok=True)
+    await setup(home, capsys, "--yes")
+    assert opened == []

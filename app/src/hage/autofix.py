@@ -36,7 +36,12 @@ NODE_STEP = (
 
 
 class FixFailed(Exception):
-    """A fix that did not work; the text is what the person reads."""
+    """A fix that did not work; the text is what the person reads. `command` is what they run
+    instead, when it is not the command of the fix."""
+
+    def __init__(self, text: str, command: str = "") -> None:
+        super().__init__(text)
+        self.command = command
 
 
 def _unblocked(paths: Paths) -> str | None:
@@ -371,6 +376,11 @@ def _install_service(paths: Paths, name: str) -> str:
         and launch_agent.print_job(job.label)[0] == 0
     ):
         return f"the {name} LaunchAgent is already installed and loaded"
+    if plist.exists() and (changed := launch_agent.differences(plist, job.body)):
+        raise FixFailed(
+            f"{plist} differs from what this install writes ({', '.join(changed)})",
+            f"hage {name} install --force",
+        )
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         if name == "daemon":
