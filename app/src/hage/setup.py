@@ -13,7 +13,7 @@ import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, TextIO
+from typing import Any, Literal, TextIO
 
 from . import autofix, preflight
 from .adapters.base import SESSION_ID_ENV
@@ -92,7 +92,7 @@ class Entry:
 
 @dataclass
 class Outcome:
-    status: str  # done, failed, declined, skipped
+    status: Literal["done", "failed", "declined", "skipped", "blocked by step"]
     text: str = ""
     command: str = ""
 
@@ -228,19 +228,15 @@ async def _run_outside(
 ) -> None:
     """The steps it needs, each asked for and run, then the fix itself."""
     for step in _steps(entry.auto, paths):
-        known = result.outcomes.get(step.key)
-        if known is not None:
-            if known.status != "done":
-                result.outcomes[entry.auto.key] = Outcome(
-                    "skipped", f"needs {step.label or step.words} first"
-                )
-                result.entries.setdefault(step.key, Entry(step, None))
-                return
-            continue
         result.entries.setdefault(step.key, Entry(step, None))
-        if not await _ask_and_run(step, paths, asker, result, say):
+        known = result.outcomes.get(step.key)
+        if known is None:
+            not_done = not await _ask_and_run(step, paths, asker, result, say)
+        else:
+            not_done = known.status != "done"
+        if not_done:
             result.outcomes[entry.auto.key] = Outcome(
-                "skipped", f"needs {step.label or step.words} first"
+                "blocked by step", f"needs {step.label or step.words} first"
             )
             return
     await _ask_and_run(entry.auto, paths, asker, result, say)
@@ -273,13 +269,11 @@ def _left(after: preflight.Diagnosis, paths: Paths, result: Result) -> list[str]
     """What only the person can do now: a fix that was blocked, declined, skipped or failed, then
     each required feature of a present agent that is still not available, then reminders."""
     lines: list[str] = []
-    seen: set[str] = set()
     for key, outcome in result.outcomes.items():
         if outcome.status == "done":
             continue
         entry = result.entries[key]
-        seen.add(key)
-        if outcome.status == "skipped" and outcome.text.startswith("needs"):
+        if outcome.status == "blocked by step":
             lines.append(
                 f"  - {entry.auto.words}: {_command(entry)} ({outcome.text}; then run: hage setup)"
             )
@@ -291,7 +285,6 @@ def _left(after: preflight.Diagnosis, paths: Paths, result: Result) -> list[str]
         else:
             lines.append(f"  - {entry.auto.words}: {_command(entry)}{_why(outcome)}")
     for key, why in result.blocked.items():
-        seen.add(key)
         lines.append(f"  - {result.entries[key].auto.words}: {why}")
     reported = set(result.outcomes) | set(result.blocked)
     for d in after.features:
