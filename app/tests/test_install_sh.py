@@ -363,6 +363,11 @@ def test_toad_pin_matches_the_one_doctor_checks():
 
 def fake_tools(sandbox: Sandbox, uname: str, *tools: str) -> None:
     write_exe(sandbox.bin / "uname", f'echo "{uname}"')
+    if uname == "Darwin":
+        developer = sandbox.root / "developer"
+        for name in ("git", "python3"):
+            write_exe(developer / "usr" / "bin" / name, "")
+        write_exe(sandbox.bin / "xcode-select", f'echo "{developer}"')
     for name in tools:
         write_exe(sandbox.bin / name, f'echo "{name} $*" >> "$CALLS"\n')
 
