@@ -85,7 +85,7 @@ hage setup --no-service      # leave out the daemon and web LaunchAgents
 | the `pi-acp` adapter at its tested version with `npm install -g` | pi is installed and the adapter is not |
 | Node.js with `brew install node`, first | an adapter needs npm and there is no npm, and Homebrew is there (or you agree to install it) |
 | Homebrew with its own installer | on macOS, an adapter needs Node.js and there is no Homebrew |
-| `xcode-select --install` | on macOS, `git` or `python3` is missing or only the `/usr/bin` stub |
+| `xcode-select --install` | on macOS, `python3` is missing or only the `/usr/bin` stub (`git` too, on a source install) |
 | hage's hook and skill, as `hage hook install` | for each coding agent that is installed |
 | Toad at its tested version with `uv tool install` | uv is on `PATH` and Toad is not up to date |
 | the first update check | it has not run, and the check is not off |
@@ -111,7 +111,13 @@ hage setup --no-service      # leave out the daemon and web LaunchAgents
   skipped or that failed, with its exact command, then each required feature that is still
   not available, such as a sign-in. The last line is `To check everything, run: hage doctor`. The
   exit code is 1 when a fix failed.
-- **A coding agent may not run it** (grant `setup`, never for an agent session).
+- **A coding agent may not run it** (grant `setup`, never for an agent session). A daemon from
+  before this check is asked who the caller is instead. With no daemon, setup refuses when
+  `HAGE_SESSION_ID` is set: start the daemon first.
+- **A running session keeps its daemon.** When the daemon has a live session, setup does not
+  install the daemon LaunchAgent, because that stops the daemon and ends the process of every
+  session hage drives. It lists `hage daemon install` under `Left for you:`; run it when no turn
+  runs. The web LaunchAgent is not held back.
 - A `hage doctor` row whose fix hage can do says `hage setup`, not the command.
 
 ### Source install
@@ -281,10 +287,13 @@ nobody, and agy's own policy decides.
 Each agent's version on which all of hage's real-agent tests last passed, and the date of that
 run. The tests run before each release (`just test-real`), and that run writes this table. hage
 may work on other versions too. The version is the one `hage doctor` reads from the named binary.
-When an installed agent is newer than its tested version, `hage doctor` warns with the state
-`untested`. The warning changes nothing else: no feature becomes unavailable. A binary newer than
-the range hage was built for, and older than no pin, is `untested`; one that breaks a pin is
-`broken`.
+When an installed agent is newer than its tested version, the `tested versions` group of
+`hage doctor` warns. That warning changes no feature.
+
+A separate check state, `untested`, is for a feature that needs a version range, when the binary
+is newer than the newest version hage measured for it and no pin is broken. Its feature is
+unavailable (a warning when the feature is optional, a FAIL when it is required), and its fix is
+"nothing to install; report it". A binary that breaks a pin is `broken`.
 
 | Agent | Tested with | Date |
 |---|---|---|

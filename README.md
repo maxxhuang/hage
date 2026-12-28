@@ -50,6 +50,9 @@ pinned one if you have none), and uv gets Python 3.14 for hage.
 curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh
 ```
 
+The installer ends with `hage setup`. It sets hage up for the agents you have, asks before each
+install outside hage's own folders, and lists what is left; `HAGE_NO_SETUP=1` skips it.
+
 A contributor installs from a checkout instead, with `uv tool install --editable hage/app` (it
 needs `git`). If your shell does not find `hage`, run `uv tool update-shell` and open a new
 shell. [`app/README.md`](app/README.md) gives the verify-first form, the packages for each
