@@ -61,7 +61,7 @@ OPT_IN = {
 }
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-CONCERN_SCRIPTS = ("concern_diff.py", "concern_lint.py", "concerns.py")
+CONCERN_SCRIPTS = ("concern_diff.py", "concern_lint.py", "concerns.py", "doc_map.py")
 
 
 def load_script(name: str):
@@ -109,10 +109,10 @@ def make_repo(root: Path, files: dict[str, str], branch: str = "main") -> Path:
 
 
 def script_files() -> dict[str, str]:
-    """The concern scripts and the concern list, to commit into a scratch repo."""
+    """The concern scripts, the concern list and the doc map, to commit into a scratch repo."""
     files = {f"scripts/{name}": (SCRIPTS / name).read_text() for name in CONCERN_SCRIPTS}
-    concerns = SCRIPTS.parent / "docs/agents/cross-cutting-concerns.md"
-    files["docs/agents/cross-cutting-concerns.md"] = concerns.read_text()
+    for doc in ("docs/agents/cross-cutting-concerns.md", "docs/agents/doc-map.md"):
+        files[doc] = (SCRIPTS.parent / doc).read_text()
     return files
 
 

@@ -1,4 +1,4 @@
-"""List the cross-cutting concerns that a change touches (`just concerns [BASE]`).
+"""List the concerns and the docs to recheck that a change touches (`just concerns [BASE]`).
 
 A concern's `Paths` bullet holds git pathspec globs (`:(glob)` rules: `*` and `?` stay in one
 directory, `**` crosses directories). A concern with no `Paths` is printed as "check by hand".
@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import concern_lint
+import doc_map
 from concern_diff import added_lines, changed_paths, header, no_base, resolve_base
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,8 +163,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(no_base(args.base))
         return 0
     concerns = load(LIST.read_text())
+    paths = changed_paths(ref)
     sys.stdout.write(header(ref))
-    sys.stdout.write(render(concerns, changed_paths(ref), ref))
+    sys.stdout.write(render(concerns, paths, ref))
+    sys.stdout.write("\n" + doc_map.render(doc_map.load(doc_map.MAP.read_text()), paths))
     sys.stdout.write("\nAdvisory lint (scripts/concern_lint.py):\n")
     sys.stdout.write(concern_lint.report(added_lines(ref)))
     return 0

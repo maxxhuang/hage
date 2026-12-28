@@ -8,10 +8,10 @@ do). Some concerns have their own checklist or map; the action then points to it
 
 1. **Start** every code change, feature or bug fix here, including ticketless work. Run
    `just concerns` (against `main`, or `just concerns <base>`). It prints the concerns whose paths
-   the change touches, with their trigger and action, and the concerns to check by hand. Read the
-   triggers of the concerns to check by hand, and identify the ones that match what you will change
-   or verify. Note each matching concern and its action in the issue (a map's fog or child issue),
-   or in your work notes if there is no issue.
+   the change touches, with their trigger and action, the concerns to check by hand, and the docs
+   to recheck ([doc map](doc-map.md)). Read the triggers of the concerns to check by hand, and
+   identify the ones that match what you will change or verify. Note each matching concern and its
+   action in the issue (a map's fog or child issue), or in your work notes if there is no issue.
 2. **Implement and verify** the matching actions in the same change. Follow the links for the
    affected contracts and test paths. If an action does not apply or a check cannot run, record
    why and what remains; link a follow-up if it exists. A follow-up does not replace a check
@@ -302,7 +302,9 @@ do). Some concerns have their own checklist or map; the action then points to it
 ### 13. Docs
 
 - **Trigger**: every change gets a docs check; update the docs when a documented contract changes.
-- **Action**: update `app/README.md` for user-facing changes (see `AGENTS.md`). When a headline
+- **Action**: recheck each entry that `just concerns` lists under "Docs to recheck" (the
+  [doc map](doc-map.md)), and give a new doc its entry there. Update `app/README.md` for
+  user-facing changes (see `AGENTS.md`). When a headline
   fact changes (the pitch, the supported agents table, install, quick start, the `just` recipes,
   the license), also update the root `README.md`. A new or changed term goes in `GLOSSARY.md`;
   a decision that is hard to reverse goes in `docs/adr/`. Follow the
