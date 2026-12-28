@@ -4,6 +4,9 @@
 
 Fixes and checks after the first release.
 
+- `install.sh` and `hage doctor` name a missing `git` or `python3`, and the command to install
+  it (`xcode-select --install` on macOS, `sudo apt install` where `apt-get` is found). A macOS stub
+  that only opens the install dialog counts as missing.
 - On macOS, the LaunchAgents of the daemon and `hage web` now carry the agent home folders that
   your shell sets (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, the cursor and XDG folders, `OPENCODE_DB`).
   A daemon under launchd now uses the same codex, cursor and opencode homes as one that you start
