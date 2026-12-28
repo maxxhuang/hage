@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from conftest import running_daemon
+from conftest import call, running_daemon
 from test_agent_access import agent  # noqa: F401
 from test_not_installed import bin_dir, home, script  # noqa: F401
 
@@ -717,3 +717,33 @@ async def test_a_session_may_not_run_setup_while_no_daemon_can_check_who_runs_it
     assert "start the daemon so that it can check who runs this" in capsys.readouterr().err
     assert logged(calls) == []
     assert not Path(os.environ[claude_hook.SETTINGS_ENV]).exists()
+
+
+async def test_setup_leaves_the_daemon_job_alone_while_a_session_runs(
+    tools,
+    paths,
+    adapter,
+    capsys,
+    monkeypatch,
+    fake_launch_agent,  # noqa: F811
+):
+    (tools / "ps").unlink()
+    (tools / "ps").symlink_to(shutil.which("ps", path="/bin:/usr/bin"))
+    (tools / "rm").symlink_to(shutil.which("rm", path="/bin:/usr/bin"))
+    (tools / "launchctl").symlink_to(fake_launch_agent.folder.parent / "bin" / "launchctl")
+    stopped: list[int] = []
+    monkeypatch.setattr(preflight.sys, "platform", "darwin")
+    monkeypatch.setattr(web_agent, "serving", lambda p, port: True)
+    monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: stopped.append(pid) or True)
+    monkeypatch.setenv("HAGE_AUTOSTART", "1")
+    async with running_daemon(paths, adapter):
+        await call(paths, "session.new", {"agent": "fake", "cwd": "/tmp"})
+        code = await _main(["--home", str(paths.home), "setup", "--yes"])
+        out, err = capsys.readouterr()
+        assert code == 0, out + err
+    assert stopped == []
+    assert not (fake_launch_agent.folder / f"{launch_agent.LABEL}.plist").exists()
+    assert "  - installed the web LaunchAgent" in out
+    left = out.split("Left for you:")[1]
+    assert "hage daemon install" in left
+    assert "ends every session" in left

@@ -59,6 +59,8 @@ class AutoFix:
     blocked: Callable[[Paths], str | None] = _unblocked
     # A job that runs at login; `--no-service` skips it.
     service: bool = False
+    # It stops the daemon, which ends the process of every session hage drives.
+    restarts_daemon: bool = False
     # It changes the system outside hage's own folders, so `hage setup` asks first.
     outside: bool = False
     # The exact command, for the question and the reminder.
@@ -328,6 +330,7 @@ def service_fix(name: str) -> AutoFix:
         f"keep hage {name} up at login with a LaunchAgent",
         lambda paths: _install_service(paths, name),
         service=True,
+        restarts_daemon=name == "daemon",
         label=f"{name} at login",
     )
 

@@ -145,6 +145,7 @@ async def run(
         out.flush()
 
     _, runs_agents = await cli._running_daemon(paths)
+    sessions_run = await _sessions_run(paths)
     before = await asyncio.to_thread(preflight.diagnose, paths, None, runs_agents)
     result = Result()
     asker = Asker(yes)
@@ -154,6 +155,11 @@ async def run(
         result.entries[entry.auto.key] = entry
         if (why := entry.auto.blocked(paths)) is not None:
             result.blocked[entry.auto.key] = why
+        elif entry.auto.restarts_daemon and sessions_run:
+            result.blocked[entry.auto.key] = (
+                f"{_command(entry)}, when no session runs: it stops the daemon,"
+                " which ends every session hage drives"
+            )
     runnable = [e for e in entries if e.auto.key not in result.blocked]
 
     inside = [e for e in runnable if not e.auto.outside]
@@ -286,6 +292,22 @@ def _left(after: preflight.Diagnosis, paths: Paths, result: Result) -> list[str]
             lines.append(f"  - {d.feature.words}: {fix.text}")
             lines += [f"      {command}" for command in fix.commands]
     return list(dict.fromkeys(lines))
+
+
+async def _sessions_run(paths: Paths) -> bool:
+    """Whether a running daemon has a live session. A daemon that cannot say is taken to have
+    one: no fix stops it then."""
+    try:
+        client = await Client.connect(paths)
+    except OSError, DaemonUnreachable:
+        return False
+    try:
+        listed = await client.call("session.list", {"tempCwd": "show"})
+    except RemoteError, DaemonUnreachable, OSError:
+        return True
+    finally:
+        await client.close()
+    return any(row["live"] for row in listed["sessions"])
 
 
 def _why(outcome: Outcome) -> str:
