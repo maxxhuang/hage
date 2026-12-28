@@ -668,8 +668,9 @@ that explains the member.
 - **Automatic fix** (#672): when hage can do a check's fix, pass `auto=` to its `Fix`:
   `hook_fix("<agent>")` for hage's hook and skill (it runs `install_hook` on the adapter's hook
   part), `npm_fix(key, spec)` for an ACP adapter that npm installs (Node.js is a step before it).
-  `hage setup` runs each key once; a doctor row then says `hage setup`. Today claude and codex
-  have the hook fix, and claude and pi the npm fix; the other agents' fixes stay text. A fix
+  `hage setup` runs each key once; a doctor row then says `hage setup`. Every agent whose checks
+  use `hook`, `channel`, `terminal_standing` or `agent_skill` has the hook fix; claude and pi have
+  the npm fix; the other fixes stay text. A fix
   that changes the system outside hage's folders is `outside=True` (`npm_fix` sets it): `hage
   setup` asks before it runs one.
 - **Agent-started turns** (optional, #231): if the agent can start a turn by itself (after a
