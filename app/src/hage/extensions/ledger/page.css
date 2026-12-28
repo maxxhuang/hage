@@ -179,8 +179,12 @@
 /* card G in the prose cell: no plate glow there; the state dot glows */
 .ext-ledger td.sd svg.view-node{display:block;overflow:visible;margin:6px 0 4px}
 .ext-ledger td.sd svg.view-node g.drag{cursor:inherit}
+/* An open corner row reaches over the rows drawn after this one. */
+.ext-ledger td.sd:has(> svg.view-node .xcorner.open){position:relative;z-index:3}
 .ext-ledger td.sd:has(> svg.view-node){max-width:none}
 .ext-ledger .sect:has(svg.view-node){overflow-x:auto}
+/* The section clips an open corner row that wraps below its last row: room for eight lines of 16 px. */
+.ext-ledger .sect[open]:has(svg.view-node .xcorner[data-over][data-corner^="bottom"]){padding-bottom:128px}
 .ext-ledger table.led tr:has(svg.view-node) > td{vertical-align:middle}
 /* the status glow: the row's state dot blooms, in one phase with every glow; steady at three quarters
    under a halo, with reduced motion, and for a loose end you have seen */

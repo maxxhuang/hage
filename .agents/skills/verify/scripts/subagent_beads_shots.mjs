@@ -104,7 +104,7 @@ try {
     await mouse("mouseMoved", 5, 5); await sleep(500);
     r.afterAway = await state(big);
     await shot("after-press-corner", clip(first, 640, 160));
-    // A pointer that leaves a redrawn row sends no pointerout; the next pointerover on any node part lets the row go.
+    // A pointer that leaves a redrawn row sends no pointerout; the next pointerover anywhere on the page lets the row go.
     const other = await centre(`.xcorner[data-sid="${small}"] .xmark circle`, null, false);
     if (other) { await mouse("mouseMoved", other.x, other.y); await sleep(500); await mouse("mouseMoved", 5, 5); await sleep(500); }
     r.afterOtherNode = await state(big);
