@@ -28,7 +28,7 @@ from typing import Any
 
 from . import dependencies, discovery, install, launch_agent, toad, update_check, version_check
 from . import store as store_module
-from .adapters.base import ProcessHandle, ProcessSignature, TestedWith
+from .adapters.base import AgentAdapter, ProcessHandle, ProcessSignature, TestedWith
 from .adapters.hook_files import file_kind
 from .agent_skill import AgentSkill
 from .autofix import AutoFix, hook_fix, service_fix, toad_fix, update_check_fix, xcode_fix
@@ -1371,7 +1371,7 @@ def declared(
 
 
 def diagnose(
-    paths: Paths, adapters: dict[str, Any] | None = None, running: Collection[str] = ()
+    paths: Paths, adapters: dict[str, AgentAdapter] | None = None, running: Collection[str] = ()
 ) -> Diagnosis:
     """`running`: the extensions whose agents a running daemon runs; one that is off on disk
     stays on until the daemon's next start."""
@@ -1437,21 +1437,21 @@ def _probe(
         return {**found, **dict(zip(new, looks, strict=True))}
 
 
-def _presence_checks(adapters: dict[str, Any], checks: dict[str, Check]) -> set[str]:
+def _presence_checks(adapters: dict[str, AgentAdapter], checks: dict[str, Check]) -> set[str]:
     return {
         c
         for adapter in adapters.values()
-        if getattr(adapter, "presence", None) is not None
+        if adapter.presence is not None
         for c in adapter.presence.checks
         if c in checks
     }
 
 
-def _absent(adapters: dict[str, Any], found: dict[str, Found]) -> dict[str, str]:
+def _absent(adapters: dict[str, AgentAdapter], found: dict[str, Found]) -> dict[str, str]:
     """An agent is absent when each of its binary checks is missing and none of its data exists."""
     absent: dict[str, str] = {}
     for name, adapter in adapters.items():
-        presence = getattr(adapter, "presence", None)
+        presence = adapter.presence
         if presence is None:
             continue
         looks = [found[c] for c in presence.checks if c in found]
