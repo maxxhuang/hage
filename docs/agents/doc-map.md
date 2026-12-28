@@ -295,13 +295,13 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### app/README.md § The session journal
 
 - **Kind**: living
-- **Describes**: `app/src/hage/journal.py`, `app/src/hage/turns.py`, `app/src/hage/tail.py`, `app/src/hage/history.py`, `app/src/hage/daemon.py`, `app/src/hage/cli.py`, `app/src/hage/extensions/omp/own_turns.py`, `app/src/hage/extensions/claude/transcripts.py`, `app/src/hage/adapters/transcripts.py`
+- **Describes**: `app/src/hage/journal.py`, `app/src/hage/turns.py`, `app/src/hage/tail.py`, `app/src/hage/history.py`, `app/src/hage/cli.py`, `app/src/hage/extensions/omp/own_turns.py`, `app/src/hage/extensions/claude/transcripts.py`, `app/src/hage/adapters/transcripts.py`
 - **Checked by**: manual
 
 ### app/README.md § Views: any ACP client
 
 - **Kind**: living
-- **Describes**: `app/src/hage/acp_proxy.py`, `app/src/hage/toad.py`, `app/src/hage/session_window.py`, `app/src/hage/journal.py`, `app/src/hage/open_trace.py`, `app/src/hage/adapters/transcripts.py`, `app/src/hage/web/toad_patch/**`, `app/src/hage/daemon.py`, `app/src/hage/cli.py`
+- **Describes**: `app/src/hage/acp_proxy.py`, `app/src/hage/toad.py`, `app/src/hage/session_window.py`, `app/src/hage/journal.py`, `app/src/hage/open_trace.py`, `app/src/hage/adapters/transcripts.py`, `app/src/hage/web/toad_patch/**`, `app/src/hage/cli.py`
 - **Checked by**: manual
 
 ### app/README.md § Model catalogs
@@ -325,13 +325,13 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### app/README.md § The reported model
 
 - **Kind**: living
-- **Describes**: `app/src/hage/shown_model.py`, `app/src/hage/web/static/shown-model.js`, `app/src/hage/adapters/records.py`, `app/src/hage/models.py`, `app/src/hage/daemon.py`, `app/src/hage/store.py`, `app/src/hage/cli.py`
+- **Describes**: `app/src/hage/shown_model.py`, `app/src/hage/web/static/shown-model.js`, `app/src/hage/adapters/records.py`, `app/src/hage/models.py`, `app/src/hage/store.py`, `app/src/hage/cli.py`
 - **Checked by**: manual
 
 ### app/README.md § Durability
 
 - **Kind**: living
-- **Describes**: `app/src/hage/store.py`, `app/src/hage/daemon.py`, `app/src/hage/update.py`, `app/src/hage/upgrade.py`, `app/src/hage/paths.py`, `app/src/hage/web/spare.py`, `app/src/hage/web/retention.py`, `app/src/hage/extensions/scheduler/store.py`, `app/src/hage/cli.py`
+- **Describes**: `app/src/hage/store.py`, `app/src/hage/daemon.py`, `app/src/hage/update.py`, `app/src/hage/upgrade.py`, `app/src/hage/paths.py`, `app/src/hage/web/spare.py`, `app/src/hage/web/retention.py`, `app/src/hage/extensions/scheduler/store.py`
 - **Checked by**: manual
 
 ### app/README.md § Prompt during a turn
@@ -397,7 +397,7 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### app/README.md § Tests
 
 - **Kind**: living
-- **Describes**: `justfile`, `app/tests/conftest.py`, `app/tests/waits.py`, `app/tests/REAL_AGENTS.md`, `.agents/skills/verify/**`, `.github/workflows/ci.yml`
+- **Describes**: `justfile`, `app/tests/REAL_AGENTS.md`, `.agents/skills/verify/**`, `.github/workflows/ci.yml`, `app/pyproject.toml`
 - **Checked by**: manual
 
 ### app/README.md § License
