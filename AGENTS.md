@@ -99,6 +99,7 @@ happen.
 | A test waits with `waits.until` or `waits.stays`, not a fixed sleep | `test_fixed_sleeps.py` (counts may only go down) |
 | A failed full-table `ps` read is `None`, never empty; core reads it through `discovery.table()`, an extension through `agent_api.process_table()` | `test_process_reads.py` |
 | Each CI check command also runs in `just check` | `test_ci_matches_check.py` |
+| A test never runs a real npm, brew, xcode-select or the Homebrew installer; it puts fakes on its PATH | `test_no_real_installers.py` (the conftest guard `no_real_setup_tools`) |
 | No private data in tracked files | `scripts/check-private-paths.sh` |
 | Each per-agent place in `adding-a-coding-agent.md` | `test_agent_guards.py` |
 | Each concern has a Trigger, an Action and an Enforced by; doc line budgets | `test_agent_docs.py` |
