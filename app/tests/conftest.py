@@ -1022,26 +1022,79 @@ def no_real_tty(monkeypatch):
     monkeypatch.setattr(setup, "open_tty", none)
 
 
-# `hage setup` runs npm, brew, uv and the Homebrew installer, and puts the folder of a real brew on
-# PATH. A test finds no real brew, runs no tool outside the temp folders, and runs no real installer.
+# `hage setup` and `hage update` run npm, brew, xcode-select and the Homebrew installer, and these
+# change the machine. A test once ran a real `npm install -g` through them (#672).
+INSTALLERS = frozenset({"npm", "brew", "xcode-select"})
+HOMEBREW_URL = "raw.githubusercontent.com/Homebrew/install"
+
+
+def _real_installer(args: Any, kwargs: dict[str, Any], allowed: tuple[str, ...]) -> str | None:
+    if isinstance(args, (str, bytes, os.PathLike)):
+        argv = [os.fsdecode(args)]
+    else:
+        argv = [os.fsdecode(a) for a in args]
+    command = " ".join(argv)
+    if any(HOMEBREW_URL in a for a in argv):
+        return (
+            f"a test ran the Homebrew installer: {command}; put a fake installer in tmp_path and"
+            " set autofix.HOMEBREW_COMMAND to it"
+        )
+    program = os.fsdecode(kwargs.get("executable") or argv[0])
+    name = os.path.basename(program)
+    probe = argv[1:] == ["--version"] or (name == "xcode-select" and argv[1:] == ["-p"])
+    if name not in INSTALLERS or probe:
+        return None
+    path = (kwargs.get("env") or os.environ).get("PATH", os.defpath)
+    found = program if os.sep in program else shutil.which(program, path=path)
+    if found is None or (os.path.realpath(found) + os.sep).startswith(allowed):
+        return None
+    return f"a test ran the real {name} ({found}): {command}; put a fake {name} on the test's PATH"
+
+
+def guard_installers(monkeypatch, *fakes: Path) -> list[str]:
+    """Make `subprocess.Popen` fail the test before it runs a real npm, brew or xcode-select (one
+    outside `fakes`) or the Homebrew installer; only `--version` and `xcode-select -p` run. The
+    failure is a BaseException, so hage's `except Exception` cannot take it for a failed fix.
+    Returns what it refused."""
+    allowed = tuple(os.path.realpath(p) + os.sep for p in fakes)
+    refused: list[str] = []
+
+    class Guarded(subprocess.Popen):
+        def __init__(self, args, *rest, **kwargs):
+            if problem := _real_installer(args, kwargs, allowed):
+                refused.append(problem)
+                pytest.fail(problem, pytrace=False)
+            super().__init__(args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", Guarded)
+    return refused
+
+
+# A test finds no real brew (`find_brew` puts its folder on PATH), runs no setup tool outside the
+# temp folders, and runs no real installer. A refusal that hage caught still fails the test here.
 @pytest.fixture(autouse=True)
-def no_real_setup_tools(monkeypatch):
+def no_real_setup_tools(monkeypatch, tmp_path_factory):
     from hage import autofix
 
     monkeypatch.setenv("HAGE_BREW_PATHS", "/nonexistent/hage-test-brew")
-    monkeypatch.setattr(autofix, "HOMEBREW_COMMAND", "exit 97")
+    scratch = (tmp_path_factory.getbasetemp(), Path(tempfile.gettempdir()), Path("/tmp"))
+    refused = guard_installers(monkeypatch, *scratch)
+    allowed = tuple(os.path.realpath(p) + os.sep for p in scratch)
     run_tool = autofix.run_tool
-    scratch = tuple(
-        os.path.realpath(p) + os.sep for p in (tempfile.gettempdir(), "/tmp", "/private/tmp")
-    )
 
     def only_fakes(argv, *args, **kwargs):
         found = shutil.which(argv[0])
-        if found is None or not (os.path.realpath(found) + os.sep).startswith(scratch):
-            raise AssertionError(f"a test ran {argv[0]}, which is not a fake binary: {found}")
+        if found and not (os.path.realpath(found) + os.sep).startswith(allowed):
+            refused.append(
+                f"a test ran {argv[0]} ({found}); put a fake {argv[0]} on the test's PATH"
+            )
+            pytest.fail(refused[-1], pytrace=False)
         return run_tool(argv, *args, **kwargs)
 
     monkeypatch.setattr(autofix, "run_tool", only_fakes)
+    yield
+    if refused:
+        pytest.fail("\n".join(refused), pytrace=False)
 
 
 # The daemon's update check asks PyPI or fetches a remote; a test never does.
