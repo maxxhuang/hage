@@ -132,6 +132,7 @@ def test_each_agent_has_its_own_skill_root(monkeypatch):
     }
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_has_a_skill_row_per_agent_fixed_by_hook_install(paths):
     def found(agent: str) -> str:
         return preflight.diagnose(paths).found[f"{agent}-skill-file"].state

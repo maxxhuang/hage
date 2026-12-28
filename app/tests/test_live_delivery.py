@@ -411,6 +411,7 @@ async def test_after_a_daemon_restart_the_channel_turn_is_recovered_or_closed(pa
     assert ended[running["requestId"]] == transcript.stat().st_size
 
 
+@pytest.mark.usefixtures("present_agents")
 async def test_doctor_names_a_running_agent_that_loaded_an_older_extension(paths, adapter):
     probe(paths, api=22)
     # pi's doctor checks are its adapter extension's.

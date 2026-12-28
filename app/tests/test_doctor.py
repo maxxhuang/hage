@@ -444,7 +444,7 @@ def test_the_create_error_names_the_package_and_points_to_doctor(bin_dir):
 
 
 async def test_doctor_exits_non_zero_when_a_required_feature_is_unavailable(bin_dir, home, capsys):
-    for name in REQUIRED_BINARIES[1:]:
+    for name in (*REQUIRED_BINARIES[1:], "npm"):
         script(bin_dir, name)
     assert await _main(["--home", str(home), "doctor"]) == 1
     out = capsys.readouterr().out

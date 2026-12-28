@@ -184,6 +184,11 @@ def agents_present(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
+def present_agents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return agents_present(tmp_path / "present", monkeypatch)
+
+
+@pytest.fixture
 def record(request) -> dict[str, Any]:
     """What an ask-lifecycle test saw, for the results file: `ask`, `delay`, `notes`."""
     request.node.ask_record = {"notes": []}

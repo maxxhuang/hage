@@ -426,6 +426,7 @@ def test_doctor_says_the_hook_of_an_agent_that_is_off_is_still_installed(paths: 
     assert found.state == "broken" and "hook installed, agent off" in found.reason
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_keeps_the_ids_of_pis_checks(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {"pi-acp", "pi", "pi-extension", "pi-channel", "pi-sessions"} <= set(diagnosis.found)
@@ -465,6 +466,7 @@ def test_omp_is_the_built_in_omp_extension(paths: Paths):
     }
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_keeps_the_ids_of_omps_checks(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {"omp", "omp-extension", "omp-channel", "omp-sessions"} <= set(diagnosis.found)
@@ -493,6 +495,7 @@ def test_agy_is_the_built_in_agy_extension(paths: Paths):
     }
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_keeps_the_ids_of_agys_checks(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {"agy", "agy-hook", "agy-summaries-db", "agy-sessions"} <= set(diagnosis.found)
@@ -544,6 +547,7 @@ def test_codex_is_the_built_in_codex_extension(paths: Paths):
     }
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_keeps_the_ids_of_codexs_checks(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {
@@ -626,6 +630,7 @@ def test_cursor_is_the_built_in_cursor_extension(paths: Paths):
     }
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_keeps_the_ids_of_cursors_checks(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {
@@ -659,6 +664,7 @@ def test_opencode_is_the_built_in_opencode_extension_after_cursor(paths: Paths):
     }
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_has_the_ids_of_opencodes_checks_and_features(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {"opencode", "opencode-db", "opencode-store", "opencode-login"} <= set(diagnosis.found)
@@ -674,7 +680,13 @@ def test_doctor_has_the_ids_of_opencodes_checks_and_features(paths: Paths):
     } <= {d.feature.id for d in diagnosis.features}
 
 
-def test_doctor_says_ok_for_the_opencode_store_when_there_is_none_yet(paths: Paths):
+def test_doctor_says_ok_for_the_opencode_store_when_there_is_none_yet(
+    paths: Paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    opencode = tmp_path / "opencode"
+    opencode.write_text("#!/bin/sh\necho 1.2.3\n")
+    opencode.chmod(0o755)
+    monkeypatch.setenv("HAGE_OPENCODE", str(opencode))
     diagnosis = preflight.diagnose(paths)
     assert diagnosis.found["opencode-store"].state == "ok"
     assert diagnosis.found["opencode-db"].state == "missing"
@@ -706,6 +718,7 @@ def test_core_has_no_agent_of_its_own(paths: Paths):
     assert not hasattr(hage.agents, "CORE_ORDER")
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_keeps_the_ids_of_claudes_checks(paths: Paths):
     diagnosis = preflight.diagnose(paths)
     assert {
