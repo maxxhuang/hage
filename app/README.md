@@ -76,7 +76,7 @@ not restarted.
 ```sh
 hage setup                  # ask, then set up
 hage setup --yes            # answer every question yes (same as HAGE_YES=1)
-hage setup --no-service      # leave out the daemon and web LaunchAgents
+hage setup --no-service     # leave out the daemon and web LaunchAgents
 ```
 
 | It sets up | When |
@@ -116,7 +116,7 @@ hage setup --no-service      # leave out the daemon and web LaunchAgents
   `HAGE_SESSION_ID` is set: start the daemon first.
 - **A running session keeps its daemon.** When the daemon has a live session, setup does not
   install the daemon LaunchAgent, because that stops the daemon and ends the process of every
-  session hage drives. It lists `hage daemon install` under `Left for you:`; run it when no turn
+  session hage drives. It lists `hage daemon install` under `Left for you:`; run it when no session
   runs. The web LaunchAgent is not held back.
 - A `hage doctor` row whose fix hage can do says `hage setup`, not the command.
 
