@@ -42,24 +42,61 @@ const ExtHost = (() => {
   const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
   // A mark's seat radius, the pitch between seats and the first seat's distance from the corner, before scaling.
   // The seat straddles the border with its lower third inside the card (top corners; mirrored below the bottom
-  // border), so it covers none of the card's text. The pill behind an open row reaches MARK_PAD past a seat.
+  // border), so it covers none of the card's text. The pill behind an open row reaches MARK_PAD past a seat on
+  // every side but the card's: there it stops at the seats' own inner edge.
   const MARK_R = 6.5, MARK_PITCH = 16, MARK_FIRST = 12, MARK_PAD = 3;
+  // The seat's label stops at +99: a third digit would not fit the disc.
+  const MORE_CAP = 99;
 
   // Where the marks of one corner sit, from the face box `at` ({l, t, r, b, w}): along the top border for a
   // top corner and the bottom border for a bottom one, inwards from the corner, in the order given. A corner
   // collapsed (`expanded` false) takes half its border at most; when the marks do not fit, the last seat that
   // fits is `more` (the count it stands for) and the marks before it show. Expanded, every mark has a seat,
   // at the same pitch, so a seat shared with the collapsed row keeps its place and size, and the pin seat
-  // (`pin`, the seat after the last mark) keeps the row open.
+  // (`pin`, the seat after the last mark) keeps the row open. The expanded row wraps at the face width into
+  // lines of the same pitch, never fewer seats than the collapsed row has, away from the card (up at a top
+  // corner, down at a bottom one), so its first line keeps the collapsed seats where they are.
   function cornerLayout({at, sc = 1, corner, marks, expanded = false}) {
     const pitch = MARK_PITCH * sc, first = MARK_FIRST * sc, r = MARK_R * sc;
-    const left = corner.endsWith("left"), cy = corner.startsWith("top") ? at.t - r / 3 : at.b + r / 3;
+    const left = corner.endsWith("left"), top = corner.startsWith("top"), cy = top ? at.t - r / 3 : at.b + r / 3;
     const cx = (i) => (left ? at.l + first + i * pitch : at.r - first - i * pitch);
     const fit = Math.max(1, Math.floor((at.w / 2 - r - first) / pitch) + 1);
-    const seat = (mark, i) => ({mark, cx: cx(i), cy});
-    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null, pin: expanded ? {cx: cx(marks.length), cy} : null};
+    const per = Math.max(fit, Math.floor((at.w - 2 * first) / pitch) + 1);
+    const spot = (i) => ({cx: cx(i % per), cy: cy + (top ? -1 : 1) * Math.floor(i / per) * pitch});
+    const seat = (mark, i) => ({mark, ...spot(i)});
+    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null, pin: expanded ? spot(marks.length) : null};
     const shown = fit - 1;
-    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, cx: cx(shown), cy}, pin: null};
+    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, ...spot(shown)}, pin: null};
+  }
+
+  // The backing of a row: from the seats' inner edge (the card's side) outwards, MARK_PAD past the seats
+  // sideways and outwards, one step where the last line is shorter. `pts` are its corners, `box` the bounds.
+  function cornerShape({layout, corner, sc = 1}) {
+    const r = MARK_R * sc, room = (MARK_R + MARK_PAD) * sc, sx = corner.endsWith("left") ? 1 : -1, dir = corner.startsWith("top") ? -1 : 1;
+    const items = [...layout.seats, layout.more, layout.pin].filter(Boolean), lines = [];
+    for (const p of items) {
+      const last = lines.at(-1);
+      if (last?.cy === p.cy) last.cx = p.cx; else lines.push({cy: p.cy, cx: p.cx});
+    }
+    const head = lines[0], tail = lines.at(-1), x0 = items[0].cx - sx * room, end = (l) => l.cx + sx * room;
+    const yIn = head.cy - dir * r, yOut = tail.cy + dir * room;
+    const pts = end(tail) === end(head)
+      ? [{x: x0, y: yIn}, {x: end(head), y: yIn}, {x: end(head), y: yOut}, {x: x0, y: yOut}]
+      : [{x: x0, y: yIn}, {x: end(head), y: yIn}, {x: end(head), y: lines.at(-2).cy + dir * MARK_PITCH * sc / 2},
+        {x: end(tail), y: lines.at(-2).cy + dir * MARK_PITCH * sc / 2}, {x: end(tail), y: yOut}, {x: x0, y: yOut}];
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x = Math.min(...xs), y = Math.min(...ys);
+    return {pts, box: {x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y}};
+  }
+
+  // `pts` as a closed path with each corner rounded to `radius` (less on a short side).
+  function roundedPath(pts, radius) {
+    const n = pts.length, turn = (a, p, b) => (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x);
+    const winding = pts.reduce((sum, p, i) => sum + p.x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * p.y, 0);
+    return pts.map((p, i) => {
+      const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], la = Math.hypot(a.x - p.x, a.y - p.y), lb = Math.hypot(b.x - p.x, b.y - p.y);
+      const d = Math.min(radius, la / 2, lb / 2), to = (q, l) => `${r1(p.x + (q.x - p.x) / l * d)} ${r1(p.y + (q.y - p.y) / l * d)}`;
+      return `${i ? "L" : "M"}${to(a, la)}A${r1(d)} ${r1(d)} 0 0 ${turn(a, p, b) * winding > 0 ? 1 : 0} ${to(b, lb)}`;
+    }).join("") + "Z";
   }
 
   const tone = (t) => (TONES.includes(t) ? t : "quiet");
@@ -828,6 +865,9 @@ const ExtHost = (() => {
       while (edge && !hasClass(edge, "xedge") && !hasClass(edge, "xcorner")) edge = edge.parentNode;
       return edge ? JSON.stringify([{...edge.dataset}, {...el.dataset}]) : null;
     }
+    // The pointer reached `target`, a place outside the node views: a row opened by a pointer that went
+    // elsewhere without a pointerout (it was redrawn under the pointer) closes. No part grows.
+    const cornerPointer = (target) => cornerHover(target, true);
     function hover(target, on, related = null) {
       cornerHover(target, on, related);
       let el = null;
@@ -921,10 +961,10 @@ const ExtHost = (() => {
     }
 
     function moreNode(more, sc) {
-      const s = deps.svg, g = s("g", {class: "xpart xmark xmore", dataset: {more: String(more.n)}},
+      const s = deps.svg, label = `+${Math.min(more.n, MORE_CAP)}`, g = s("g", {class: "xpart xmark xmore", dataset: {more: String(more.n)}},
         s("circle", {class: "xmark-seat", cx: more.cx, cy: more.cy, r: MARK_R * sc}),
-        s("text", {class: "xmark-more", x: more.cx, y: more.cy, "font-size": 7 * sc, "text-anchor": "middle",
-          "dominant-baseline": "central", text: `+${more.n}`}));
+        s("text", {class: "xmark-more", x: more.cx, y: more.cy, "font-size": (label.length > 2 ? 6 : 7) * sc, "text-anchor": "middle",
+          "dominant-baseline": "central", text: label}));
       cornerParts.set(g, {more: more.n});
       return g;
     }
@@ -1017,18 +1057,13 @@ const ExtHost = (() => {
           into.set(markId(item.id, p.mark.reg.ext, p.mark.reg.key, p.mark.mark.key), m);
           return m;
         }), layout.more && moreNode(layout.more, sc), layout.pin && pinNode(layout.pin, sc)];
-        const band = (layout) => {
-          const cxs = [...layout.seats.map((p) => p.cx), ...(layout.more ? [layout.more.cx] : []), ...(layout.pin ? [layout.pin.cx] : [])];
-          const x = Math.min(...cxs) - room;
-          return {x, y: (layout.more ?? layout.seats[0]).cy - room, w: Math.max(...cxs) + room - x, h: 2 * room};
-        };
         const closed = cornerLayout({at, sc, corner, marks, expanded: false});
         const col = s("g", {class: "xcol"}), kids = [col];
         if (closed.more) {
-          const hit = band(closed), back = band(cornerLayout({at, sc, corner, marks, expanded: true}));
-          col.append(s("rect", {class: "xhit", x: hit.x, y: hit.y, width: hit.w, height: hit.h}), ...row(closed, drawn.col));
-          kids.push(s("g", {class: "xexp"}, s("rect", {class: "xpill", x: back.x, y: back.y, width: back.w, height: back.h, rx: room}),
-            ...row(cornerLayout({at, sc, corner, marks, expanded: true}), drawn.exp)));
+          const whole = cornerLayout({at, sc, corner, marks, expanded: true}), hit = cornerShape({layout: closed, corner, sc}).box;
+          col.append(s("rect", {class: "xhit", x: r1(hit.x), y: r1(hit.y), width: r1(hit.w), height: r1(hit.h)}), ...row(closed, drawn.col));
+          kids.push(s("g", {class: "xexp"}, s("path", {class: "xpill", d: roundedPath(cornerShape({layout: whole, corner, sc}).pts, room)}),
+            ...row(whole, drawn.exp)));
         } else col.append(...row(closed, drawn.col));
         const open = Boolean(closed.more) && cornerOpen(id), pinned = Boolean(closed.more) && st.corner.pinned === id;
         const group = s("g", {class: "xcorner" + (open ? " open" : "") + (pinned ? " pinned" : ""),
@@ -2093,7 +2128,7 @@ const ExtHost = (() => {
       panelSections, panelToggles, panelTabHeads, panelTabBody, taskSections, hubBadges, wires, moveWires, views, view, settingsTabPages, sweep, polled,
       rows: () => st.rowsNow, loadedIds: () => (st.listed ? st.rowsNow.filter((r) => r.status === "loaded").map((r) => r.id) : null),
       settingsValues, setOn, saveSetting, settingTabs, setting: ownSetting,
-      dispatch, connect, escape, shortcut: shortcutKey, pressed, focus: focusOf, edgePart, hover, follow,
+      dispatch, connect, escape, shortcut: shortcutKey, pressed, focus: focusOf, edgePart, hover, cornerPointer, follow,
     };
   }
 
@@ -2178,7 +2213,7 @@ const ExtHost = (() => {
     return () => ctl.abort();
   }
 
-  return {create, sessionFacts, modelFacts, lines, followJournal, needsList, cornerLayout, CORNERS, NEEDS_KINDS, API_LEVEL, ANCHORS, TASK_ANCHORS, TONES, LAYER_KINDS, SESSION_SLOT, CORE_SETTINGS, PAGE_CORE_EVENTS};
+  return {create, sessionFacts, modelFacts, lines, followJournal, needsList, cornerLayout, cornerShape, CORNERS, NEEDS_KINDS, API_LEVEL, ANCHORS, TASK_ANCHORS, TONES, LAYER_KINDS, SESSION_SLOT, CORE_SETTINGS, PAGE_CORE_EVENTS};
 })();
 
 

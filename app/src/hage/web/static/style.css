@@ -901,8 +901,7 @@ button.xstatus.xpress:hover,button.xstatus.xpress:focus-visible{background:var(-
 .xmark.sig .xmark-seat{stroke:var(--signal)}
 .xmark-icon{fill:none;stroke:var(--ink);stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
 .xmark-glyph{fill:var(--ink);font-family:var(--sf);font-weight:600}
-.xmore .xmark-seat{fill:var(--wash)}
-.xmark-more{fill:var(--ink-soft);font-family:var(--sf);font-weight:600}
+.xmark-more{fill:var(--ink-soft);font-family:var(--sf);font-weight:700}
 .xbadge.xpress:hover rect{fill:var(--wash)}
 .flag.xflag.xpress:hover,.flag.xflag.xpress:focus-visible{background:var(--wash)}
 /* A layer: a modal over the page, on body, under the Close session dialog. */

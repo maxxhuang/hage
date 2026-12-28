@@ -3208,6 +3208,9 @@ addEventListener("blur", dropPresses);
 document.addEventListener("visibilitychange", () => { if (document.hidden) dropPresses(); });
 // A press outside an extension's popover closes it, before the press does anything else.
 addEventListener("pointerdown", (e) => { if (typeof Ext !== "undefined" && Ext) Ext.pressed(e); }, true);
+// A corner row left open by a pointer that went on to the panel or the header closes there: only the
+// views' own handlers see a pointer move off a redrawn row.
+addEventListener("pointerover", (e) => { if (typeof Ext !== "undefined" && Ext) Ext.cornerPointer(e.target); }, true);
 // A popover that follows its anchor moves with a scroll or a resize.
 addEventListener("scroll", () => { if (typeof Ext !== "undefined" && Ext) Ext.follow(); }, true);
 addEventListener("resize", () => { if (typeof Ext !== "undefined" && Ext) Ext.follow(); });

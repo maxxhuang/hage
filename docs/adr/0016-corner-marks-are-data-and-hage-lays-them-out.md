@@ -16,6 +16,7 @@ decided:
 - **hage owns the overflow.** Each corner uses at most half of its border. The last seat that fits
   shows "+N"; hovering a corner that overflows expands the full row over the border, at the same bead
   spacing and size, and a pin seat at the end of the open row (or a press on its backing) pins it.
+  The open row wraps at the width of the node's face, away from the card, so it stays within reach.
   A corner that fits never opens.
 - **A seat straddles the border.** Its disc lies mostly outside the card (a third of it inside,
   mirrored below the bottom border), so no mark covers the card's title or status line.
