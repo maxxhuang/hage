@@ -170,6 +170,23 @@ async def test_setup_installs_the_hook_and_the_skill_of_a_present_agent(
     assert logged(calls) == []
 
 
+async def test_setup_on_a_home_that_does_not_exist_yet_installs_the_hooks(
+    tools,
+    home,
+    capsys,
+    calls,  # noqa: F811
+):
+    script(tools, "claude")
+    script(tools, "claude-agent-acp")
+    script(tools, "codex")
+    fresh = home / "new-home"
+    code, out = await setup(fresh, capsys, "--yes")
+    assert code == 0, out
+    assert "  - installed hage's claude hook and skill" in out
+    assert "  - installed hage's codex hook" in out
+    assert "failed" not in out
+
+
 async def test_setup_leaves_an_agent_that_is_not_installed_alone(
     tools,
     home,

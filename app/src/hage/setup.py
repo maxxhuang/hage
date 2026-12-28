@@ -139,6 +139,7 @@ async def run(
     if refused := await _refused(paths, caller_facts):
         print(f"hage setup: {refused}", file=sys.stderr)
         return 1
+    paths.ensure()
 
     def say(line: str = "") -> None:
         print(line, file=out)
