@@ -161,7 +161,7 @@ after you say yes).
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
 | `herdr integration install cursor` (optional, with `herdr`) | Herdr's cursor hook, in `~/.cursor/hooks.json` (`herdr integration status` lists cursor as `current`) | **Focus in Herdr** does not find a cursor-agent chat that starts in a pane; hage still starts and moves one there |
 | `herdr integration install opencode` (optional, with `herdr`) | Herdr's opencode plugin, in `~/.config/opencode` (`herdr integration status` lists opencode as `current`; OpenCode reads it only with `XDG_CONFIG_HOME` unset or `~/.config`) | **Focus in Herdr** finds an opencode pane hage opened by its pane id only until `hage web` restarts, and does not find a pane hage did not open; hage still starts one there |
-| `toad` (optional) | `uv tool install batrachian-toad==0.6.20`, or only `uvx` on `PATH` (hage then runs `uvx --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
+| `toad` (optional) | `uv tool install --python 3.14 batrachian-toad==0.6.20` (the Python version hage runs on; Toad needs 3.14 or later), or only `uvx` on `PATH` (hage then runs `uvx --python 3.14 --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
 | `search` extra (optional, meaning search) | `uv tool install 'hage[search]'`, or `uv tool install --editable 'hage/app[search]'` for a source install | sessions, tasks and artifacts are found by their words only (see "hage extensions", `search`) |
 | `ps` | on Linux: `sudo apt install procps` | no session shows as live |
 | `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp, pi and opencode sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
@@ -1136,7 +1136,7 @@ then follows it live. hage stays the one writer; each view is a full controller:
 **Reach the terminal** in [The browser view](#the-browser-view)). To run it yourself, in the session's directory:
 
 ```sh
-uvx --from batrachian-toad@0.6.20 toad acp "hage acp-proxy <id>" <session-cwd>
+uvx --python 3.14 --from batrachian-toad@0.6.20 toad acp "hage acp-proxy <id>" <session-cwd>
 ```
 
 Toad's project panel hides when its config has `{"sidebar": {"hide": true}}`; Ctrl+B shows it.
@@ -5551,7 +5551,7 @@ The page also acts:
   Each open view is one Toad app and one `hage acp-proxy` on its session's Toad server (measured
   above); a conversation you leave is kept out of sight as described above, and the Toad server
   stops 30 s after its last view, or when
-  `hage web` exits. It uses `toad` on `PATH`, else `uvx --from batrachian-toad@0.6.20 toad` (the
+  `hage web` exits. It uses `toad` on `PATH`, else `uvx --python 3.14 --from batrachian-toad@0.6.20 toad` (the
   first start downloads it); with neither, the tab says how to install it. Toad's own config
   and state are under `~/.hage/toad/` (its log: `~/.hage/toad/serve.log`). Toad's agent log, every line it gets from `hage acp-proxy`,
   is one file for each session, `~/.hage/toad/state/toad/logs/<id>.txt`; a new Toad for the

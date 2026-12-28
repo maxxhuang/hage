@@ -20,6 +20,7 @@ import pytest
 from conftest import FakeAdapter, agents_present, call, running_daemon
 
 from hage import dependencies, discovery, launch_agent, preflight, version_check
+from hage import toad as hage_toad
 from hage.adapters.base import OperationUnavailable
 from hage.cli import _main
 from hage.extensions.agy import hook as agy_hook
@@ -216,7 +217,7 @@ def test_without_toad_or_uvx_watch_in_herdr_opens_hage_watch(bin_dir, home):
     assert toad.state == "unavailable" and toad.feature.level == "optional"
     assert toad.feature.impact == "Watch in Herdr opens hage watch instead of Toad"
     assert {u.check.id for u in toad.unmet} == {"toad", "uvx"}
-    assert "uv tool install batrachian-toad==0.6.20" in unmet(toad, "toad").check.fix.commands
+    assert f"uv tool install --python {hage_toad.PYTHON} batrachian-toad==0.6.20" in unmet(toad, "toad").check.fix.commands
 
 
 def test_a_check_on_another_os_is_not_applicable_and_does_not_probe(bin_dir, home, monkeypatch):

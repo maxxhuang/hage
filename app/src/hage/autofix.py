@@ -297,8 +297,7 @@ def toad_fix() -> AutoFix:
 
 def _install_toad(paths: Paths) -> str:
     installed = "batrachian-toad" in run_tool(["uv", "tool", "list"])
-    pin = f"batrachian-toad=={toad.VERSION}"
-    run_tool(["uv", "tool", "install", *(["--force"] if installed else []), pin])
+    run_tool([*toad.INSTALL[:3], *(["--force"] if installed else []), *toad.INSTALL[3:]])
     return f"installed Toad {toad.VERSION} with uv"
 
 

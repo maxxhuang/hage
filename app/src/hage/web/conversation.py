@@ -26,7 +26,7 @@ import websockets
 from ..open_trace import OpenTrace
 from ..open_trace import from_env as trace_from_env
 from ..paths import Paths
-from ..toad import PACKAGE as TOAD_PACKAGE
+from ..toad import INSTALL as TOAD_INSTALL
 from ..toad import argv as toad_argv
 from ..toad import proxy_command
 from .retention import (
@@ -358,7 +358,7 @@ class Conversations(SpareRefill, Retention):
         if not toad:
             raise NoToad(
                 "Toad is not installed and uvx is not on PATH: install uv, or Toad"
-                f" (uv tool install {TOAD_PACKAGE.replace('@', '==')})"
+                f" ({' '.join(TOAD_INSTALL)})"
             )
         port = free_port()
         proxy = proxy_command(self.paths, row["sessionId"], full_history=full_history)

@@ -17,7 +17,7 @@ from conftest import call, running_daemon
 from test_agent_access import agent  # noqa: F401
 from test_not_installed import bin_dir, home, script  # noqa: F401
 
-from hage import autofix, discovery, launch_agent, preflight, web_agent
+from hage import autofix, discovery, launch_agent, preflight, toad, web_agent
 from hage import daemon as daemon_module
 from hage import setup as hage_setup
 from hage.cli import _main
@@ -168,6 +168,21 @@ async def test_setup_installs_the_hook_and_the_skill_of_a_present_agent(
     assert Path(claude_hook.SKILL.path()).exists()
     assert "  - installed hage's claude hook and skill" in out
     assert logged(calls) == []
+
+
+async def test_setup_installs_toad_on_the_python_hage_runs_on(
+    tools,
+    home,
+    capsys,
+    tmp_path,
+    calls,  # noqa: F811
+):
+    (tools / "toad").unlink()
+    code, out = await setup(home, capsys, "--yes")
+    assert code == 0, out
+    assert "  - installed Toad 0.6.20 with uv" in out
+    installs = [c for c in (tmp_path / "uv.calls").read_text().splitlines() if " install " in c]
+    assert installs == [f"uv tool install --python {toad.PYTHON} batrachian-toad==0.6.20"]
 
 
 async def test_setup_on_a_home_that_does_not_exist_yet_installs_the_hooks(

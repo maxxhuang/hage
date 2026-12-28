@@ -14,6 +14,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -934,7 +935,6 @@ def _model_off(paths: Paths) -> str | None:
     return "off outside the default home; HAGE_INFERENCE=on turns it on"
 
 
-TOAD_PIN = toad.PACKAGE.replace("@", "==")
 
 WEB_SERVICE_FIX = Fix(
     "run `hage web install` to write the web LaunchAgent and load it",
@@ -1038,7 +1038,7 @@ CHECKS = (
         _iterm,
         ("darwin",),
     ),
-    binary("toad", Fix("install Toad", (f"uv tool install {TOAD_PIN}",), auto=toad_fix())),
+    binary("toad", Fix("install Toad", (shlex.join(toad.INSTALL),), auto=toad_fix())),
     binary(
         "uvx",
         Fix(
