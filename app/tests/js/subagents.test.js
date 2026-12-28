@@ -14,7 +14,9 @@ function el(tag, props = {}, kids = []) {
     classList: {
       contains: (c) => (node.attrs.class || "").split(" ").includes(c),
       add: (...cs) => { node.attrs.class = [...new Set([...(node.attrs.class || "").split(" ").filter(Boolean), ...cs])].join(" "); },
+      remove: (...cs) => { node.attrs.class = (node.attrs.class || "").split(" ").filter((c) => c && !cs.includes(c)).join(" "); },
     },
+    setAttribute: (k, v) => { node.attrs[k] = v; },
     append: (...ks) => {
       const added = ks.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false);
       for (const k of added) if (typeof k === "object") k.parentNode = node;
@@ -217,7 +219,8 @@ test("a bead shows its state's shape, a ring when it runs in the background, and
 test("a bead that outruns the corner's room is folded into the host's +N with the running ones kept, and the list is not drawn by the extension", async () => {
   const subs = [...Array.from({length: 29}, (_, i) => kid(`d${i}`, "done", i + 1)), kid("run", "running", 100)];
   const x = session({id: "e_6", subagents: subs});
-  const {host} = await panel({sid: "e_6", field: fieldOf([x])});
+  const field = fieldOf([x]);
+  const {host} = await panel({sid: "e_6", field});
   const g = node(host, x);
   const [corner] = find(g, cls("xcorner"));
   assert.ok(corner.dataset.over);
@@ -227,8 +230,12 @@ test("a bead that outruns the corner's room is folded into the host's +N with th
   const [more] = find(corner, cls("xmore"));
   assert.equal(more.dataset.more, String(30 - collapsed.length));
   assert.equal(find(g, cls("subx")).length, 0);
-  // The expanded row has every bead.
-  assert.equal(find(find(corner, cls("xexp"))[0], cls("xmark")).filter((m) => !m.dataset.more && !m.dataset.pin).length, 30);
+  // The whole row, drawn over the page while the corner is open, has every bead.
+  assert.equal(find(corner, cls("xexp")).length, 0);
+  Object.assign(corner, {isConnected: true, getScreenCTM: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0})});
+  host.hover(more, true);
+  const [row] = find(field.body, cls("xover"));
+  assert.equal(find(row, cls("xmark")).filter((m) => !m.dataset.more && !m.dataset.pin).length, 30);
 });
 
 test("a running bead keeps its seat while its subagent steps; running first, in start order, then the latest end", async () => {

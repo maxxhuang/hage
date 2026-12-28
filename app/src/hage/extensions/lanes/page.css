@@ -98,8 +98,6 @@
 .ext-lanes .lcard:has(svg.view-node){--plate-x:var(--pad-x);--mid:calc(var(--pad-y) + var(--plate-h) / 2)}
 .ext-lanes .lcard svg.view-node{display:block;overflow:visible}
 .ext-lanes .lcard svg.view-node g.drag{cursor:inherit}
-/* An open corner row reaches over the cards drawn after this one. */
-.ext-lanes .lcard:has(svg.view-node .xcorner.open){z-index:3}
 .ext-lanes .lcard.urg{outline:1px solid color-mix(in oklab,var(--hue,var(--ink-soft)) 55%,transparent);outline-offset:1px}
 .ext-lanes .lcard.picked{outline:2px solid var(--pick-edge);outline-offset:1px}
 .ext-lanes .lcard.dimmed{opacity:.55}

@@ -890,9 +890,10 @@ button.xstatus.xpress:hover,button.xstatus.xpress:focus-visible{background:var(-
 /* A pressable part on a node (an edge part, a pressable badge) grows from its own centre: the host's spring sets the scale. */
 .xedge .xpart,.xcorner .xpart,.xbadge.xpress{transform-box:fill-box;transform-origin:center}
 .xedge .xpart,.xcorner .xpart{cursor:pointer}
-/* The corner anchor: a mark is a seat and its icon. A corner that overflows has a second, whole row, shown while it is open (hovered or pinned); a corner that fits is never open. */
-.xcorner .xexp,.xcorner.open .xcol{display:none}
-.xcorner.open .xexp{display:block}
+/* The corner anchor: a mark is a seat and its icon. A corner that overflows draws its whole row in .xrows, over the page, while it is open (hovered or pinned) and hides its collapsed row; a corner that fits is never open. */
+.xcorner.open .xcol{display:none}
+.xrows{position:fixed;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:75}
+.xrows .xover{pointer-events:auto}
 .xhit{fill:transparent}
 .xpill{cursor:pointer;fill:var(--card);stroke:var(--rule);stroke-width:.75;filter:drop-shadow(0 2px 5px var(--shadow))}
 .xmark-seat{fill:var(--card);stroke:var(--ink-soft);stroke-width:1.2}
