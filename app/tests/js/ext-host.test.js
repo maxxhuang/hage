@@ -3794,3 +3794,33 @@ test("level 118: with no picker, hage.pickSession shows core's list: the session
   assert.equal(await picked, sessions[0]);
   assert.equal(body.kids.length, 0);
 });
+
+test("a row opened on a node the page kept shows this draw's hidden marks", async () => {
+  let tag = "old";
+  const {host, draw, body} = await cornerNode({regs: {a: (hage) => {
+    hage.session.corner("many", {corner: "top-left", order: 0,
+      marks: () => names(10).map((m) => (m === "m9" ? {key: m, icon: tag === "old" ? "O" : "N", title: tag} : SEAT(m)))});
+  }}});
+  const page = {kept: null};
+  const query = (root) => (sel) => {
+    const want = [...sel.matchAll(/\[data-(\w+)="([^"]*)"\]/g)].map(([, k, v]) => [k, v]);
+    const inRow = /\.(xcol|xexp) /.exec(sel)?.[1];
+    const pool = inRow ? find(find(root, cls(inRow))[0], cls("xmark")) : find(root, cls("xcorner"));
+    return pool.find((n) => want.every(([k, v]) => n.dataset[k] === v)) ?? null;
+  };
+  body.querySelector = (sel) => query(page.kept)(sel);
+  const poll = (keep) => {
+    const [g] = find(liveTree(draw()), cls("xcorner"));
+    if (keep === "new") { if (page.kept) liveTree(page.kept, false); page.kept = g; g.querySelector = query(g); } else liveTree(g, false);
+    return g;
+  };
+  const one = poll("new");
+  host.sweep();
+  tag = "new";          // only a mark past the collapsed seats changes: the page keeps poll 1's node
+  poll("keep");
+  host.sweep();
+  host.hover(marksIn(one, "xcol")[0], true);
+  const last = marksIn(rowOf(body, one), "xexp").at(-1);
+  const text = JSON.stringify(find(last, () => true).map((n) => n.attrs?.text ?? n.text ?? n.textContent ?? null));
+  assert.ok(text.includes("N"), "the open row draws m9 from this draw");
+});

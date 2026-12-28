@@ -1029,6 +1029,7 @@ const ExtHost = (() => {
         const {sid, corner} = rec.group.dataset;
         const group = onPage(deps.body?.(), `.xcorner[data-sid=${quoted(sid)}][data-corner=${quoted(corner)}]:not(.xover)`);
         if (!group || !cornerData.has(group)) { dropRow(rec); corners.delete(id); continue; }
+        if (cornerData.has(rec.group)) cornerData.set(group, cornerData.get(rec.group));
         const col = new Map();
         for (const [mid, old] of rec.col) {
           const {ext, reg, mark} = old.dataset;
