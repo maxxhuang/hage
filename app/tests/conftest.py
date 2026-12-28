@@ -156,6 +156,27 @@ def builtin(id_: str) -> Any:
     return module
 
 
+def agents_present(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Every built-in agent has its data folder under `root`, with no binary on PATH: doctor
+    then reports each missing binary, not "not installed" (#672). Returns the user's HOME."""
+    user = root / "agents-home"
+    for folder in (
+        ".claude/projects",
+        ".omp/agent/sessions",
+        ".pi/agent/sessions",
+        ".gemini/antigravity-cli",
+    ):
+        (user / folder).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(user))
+    (root / "codex" / "sessions").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CODEX_HOME", str(root / "codex"))
+    (root / "cursor" / "projects").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CURSOR_DATA_DIR", str(root / "cursor"))
+    (root / "opencode.db").touch()
+    monkeypatch.setenv("OPENCODE_DB", str(root / "opencode.db"))
+    return user
+
+
 @pytest.fixture
 def record(request) -> dict[str, Any]:
     """What an ask-lifecycle test saw, for the results file: `ask`, `delay`, `notes`."""

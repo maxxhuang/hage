@@ -47,6 +47,7 @@ from hage.agent_api import (
     PaneStart,
     Paths,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -309,6 +310,10 @@ class CodexAdapter(AgentAdapter):
             return None if code == 0 else f"codex queue exited {code}"
         except OSError as exc:
             return str(exc)
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(("codex",), lambda: [Path(self.files.root)])
 
     @property
     def static_capabilities(self) -> Capabilities:

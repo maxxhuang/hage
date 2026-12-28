@@ -28,6 +28,7 @@ from hage.adapters.base import (
     Capabilities,
     Discovered,
     HookPart,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     SpawnedProcess,
@@ -395,6 +396,27 @@ def preflight_problems(adapters: dict[str, Any]) -> list[str]:
         for f in features
         for r in f.requirements
         for c in r.checks
+        if c not in checks
+    ]
+    return problems
+
+
+def presence_problems(adapters: dict[str, Any]) -> list[str]:
+    """Without `presence`, `hage doctor` shows an agent the user does not have as a FAIL row,
+    and `hage setup` sets it up (#672)."""
+    step = follow("step 2, 'Write the adapter', `presence`")
+    checks, _ = preflight.declared(adapters, declared_by(adapters))
+    problems = [
+        f"{key}: the adapter sets no `presence`, so `hage doctor` cannot say the agent is not"
+        f" installed; {step}"
+        for key, adapter in adapters.items()
+        if getattr(adapter, "presence", None) is None
+    ]
+    problems += [
+        f"{key}: `presence.checks` names {c!r}, which no doctor check declares; {step}"
+        for key, adapter in adapters.items()
+        if getattr(adapter, "presence", None) is not None
+        for c in adapter.presence.checks
         if c not in checks
     ]
     return problems
@@ -901,6 +923,7 @@ GUARDS = [
     icon_problems,
     hook_problems,
     preflight_problems,
+    presence_problems,
     send_during_turn_problems,
     config_refusal_problems,
     handoff_problems,
@@ -999,6 +1022,19 @@ def test_an_agent_hage_can_drive_without_a_doctor_feature_fails_the_guard():
 
     [problem] = preflight_problems({**every_adapter(), "stub": Driven()})
     assert problem.startswith("stub:") and "checks()" in problem and "step 2" in problem
+
+
+def test_a_driven_agent_with_no_presence_fails_the_guard():
+    [problem] = presence_problems({**every_adapter(), "stub": Stub()})
+    assert problem.startswith("stub:") and "`presence`" in problem and "step 2" in problem
+
+
+def test_a_presence_naming_an_undeclared_check_fails_the_guard():
+    class Present(Stub):
+        presence = Presence(("nowhere",), lambda: [])
+
+    [problem] = presence_problems({**every_adapter(), "stub": Present()})
+    assert "'nowhere'" in problem
 
 
 def test_a_requirement_on_a_check_nobody_declares_fails_the_guard():

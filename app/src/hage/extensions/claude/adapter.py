@@ -42,6 +42,7 @@ from hage.agent_api import (
     Origin,
     PaneStart,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -515,6 +516,12 @@ class ClaudeAdapter(AgentAdapter):
     async def close(self) -> None:
         if self._channel is not None:
             await self._channel.close()
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(
+            ("claude", "claude-agent-acp"), lambda: [Path(os.path.expanduser(self.files.root))]
+        )
 
     @property
     def static_capabilities(self) -> Capabilities:

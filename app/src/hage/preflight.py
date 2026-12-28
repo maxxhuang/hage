@@ -114,7 +114,8 @@ class Unmet:
 @dataclass(frozen=True)
 class Diagnosed:
     feature: Feature
-    state: str  # available, unavailable, unknown, not applicable, off
+    # available, unavailable, unknown, not applicable, off, not installed
+    state: str
     unmet: tuple[Unmet, ...] = ()
     off_by: str | None = None
     met: tuple[Unmet, ...] = ()
@@ -128,6 +129,8 @@ class Diagnosis:
     extensions: list[dict[str, Any]] = field(default_factory=list)
     # The agents that are on, by name, in the agents' order.
     agents: dict[str, Any] = field(default_factory=dict)
+    # The agents with no binary and no data here, with what hage looked for.
+    absent: dict[str, str] = field(default_factory=dict)
 
 
 # -- checks ----------------------------------------------------------------------------
@@ -1288,20 +1291,80 @@ def diagnose(
     off = {
         f.id: (f.off(paths) if f.off else None) or _off_by_checks(f, checks_off) for f in features
     }
+    found = _probe(sorted(_presence_checks(adapters, checks)), checks, paths, {})
+    absent = _absent(adapters, found)
     wanted = sorted(
-        {c for f in features if not off[f.id] for r in f.requirements for c in r.checks}
+        {
+            c
+            for f in features
+            if not off[f.id] and f.group not in absent
+            for r in f.requirements
+            for c in r.checks
+        }
     )
-    with ThreadPoolExecutor(max_workers=max(1, len(wanted))) as pool:
-        found = dict(zip(wanted, pool.map(lambda c: _look(checks[c], paths), wanted), strict=True))
+    found = _probe(wanted, checks, paths, found)
     return Diagnosis(
         found,
         [
-            Diagnosed(f, "off", off_by=off[f.id]) if off[f.id] else _feature(f, checks, found)
+            Diagnosed(f, "not installed")
+            if f.group in absent
+            else Diagnosed(f, "off", off_by=off[f.id])
+            if off[f.id]
+            else _feature(f, checks, found)
             for f in features
         ],
         host.rows(),
         dict(adapters),
+        absent,
     )
+
+
+def _probe(
+    wanted: Iterable[str], checks: dict[str, Check], paths: Paths, found: dict[str, Found]
+) -> dict[str, Found]:
+    """`found` and the look at each check of `wanted` that it lacks."""
+    new = [c for c in wanted if c not in found]
+    with ThreadPoolExecutor(max_workers=max(1, len(new))) as pool:
+        looks = pool.map(lambda c: _look(checks[c], paths), new)
+        return {**found, **dict(zip(new, looks, strict=True))}
+
+
+def _presence_checks(adapters: dict[str, Any], checks: dict[str, Check]) -> set[str]:
+    return {
+        c
+        for adapter in adapters.values()
+        if getattr(adapter, "presence", None) is not None
+        for c in adapter.presence.checks
+        if c in checks
+    }
+
+
+def _absent(adapters: dict[str, Any], found: dict[str, Found]) -> dict[str, str]:
+    """An agent is absent when each of its binary checks is missing and none of its data exists."""
+    absent: dict[str, str] = {}
+    for name, adapter in adapters.items():
+        presence = getattr(adapter, "presence", None)
+        if presence is None:
+            continue
+        looks = [found[c] for c in presence.checks if c in found]
+        if any(f.state != "missing" for f in looks) or len(looks) != len(presence.checks):
+            continue
+        data = list(presence.data())
+        if any(path.exists() for path in data):
+            continue
+        absent[name] = ", ".join(
+            [f"no {_OVERRIDES.sub('', f.looked_for)}" for f in looks]
+            + [f"no {_tilde(path)}" for path in data]
+        )
+    return absent
+
+
+_OVERRIDES = re.compile(r" \(\w+ overrides\)")
+
+
+def _tilde(path: Path) -> str:
+    home = Path.home()
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
 
 
 def diagnose_feature(paths: Paths, checks: Iterable[Check], feature: Feature) -> Diagnosed:

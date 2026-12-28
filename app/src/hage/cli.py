@@ -2043,12 +2043,17 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
     width = max(len(d.feature.words) for d in diagnosis.features) + 2
     out: list[str] = []
     for group, features in preflight.groups(diagnosis.features).items():
+        if group in diagnosis.absent:
+            if not problems:
+                out += [group, _not_installed_line(group, diagnosis.absent[group])]
+            continue
         rows = [d for d in features if not problems or d.state not in _PASSING]
         if rows:
             out.append(group)
             for d in rows:
                 out += _feature_lines(d, width)
-    out += _doctor_models(paths, diagnosis.agents, problems)
+    present = {a: v for a, v in diagnosis.agents.items() if a not in diagnosis.absent}
+    out += _doctor_models(paths, present, problems)
     out += _doctor_tested_versions(preflight.tested_versions(diagnosis), problems)
     extension_lines, extensions_failed = _doctor_extensions(
         diagnosis, running, runs_agents, problems
@@ -2064,14 +2069,18 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
         print(f"\ndaemon log: {paths.log}")
     if failed:
         print(
-            f"\n{failed} required feature(s) unavailable. hage installs nothing; run the fix"
-            " yourself, then run hage doctor again."
+            f"\n{failed} required feature(s) unavailable; run the fixes above, then run hage"
+            " doctor again."
         )
     return 1 if failed else 0
 
 
 _DOCTOR_FLAGS = {"available": "ok", "off": "off", "not applicable": "n/a"}
-_PASSING = ("available", "off", "not applicable")
+_PASSING = ("available", "off", "not applicable", "not installed")
+
+
+def _not_installed_line(agent: str, looked_for: str) -> str:
+    return f"  {'--':<6}not installed ({looked_for}); nothing to do if you do not use {agent}"
 
 
 def _feature_lines(d: Any, width: int) -> list[str]:

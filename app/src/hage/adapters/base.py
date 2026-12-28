@@ -206,6 +206,15 @@ class TestedWith:
     date: str | None = None
 
 
+@dataclass(frozen=True)
+class Presence:
+    """What shows that an agent is on this machine. `checks`: the ids of the agent's own binary
+    checks; any one found means installed. `data`: files or folders that only the agent writes."""
+
+    checks: tuple[str, ...]
+    data: Callable[[], Iterable[Path]]
+
+
 def tested_file(adapter: object) -> Path:
     return Path(inspect.getfile(type(adapter))).with_name("tested.json")
 
@@ -837,6 +846,9 @@ class AgentAdapter:
     pane_asks: str | None = None
     hook_note: tuple[str, str] | None = None
     interrupt_title: str | None = None
+
+    # `None`: the agent is always present, so `hage doctor` never calls it not installed.
+    presence: Presence | None = None
 
     @property
     def tested_with(self) -> TestedWith | None:

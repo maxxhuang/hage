@@ -64,6 +64,7 @@ from hage.agent_api import (
     Origin,
     PaneStart,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -389,6 +390,16 @@ class OmpAdapter(AgentAdapter):
     def __init__(self, command: str | None = None, seen: ModelsSeen | None = None) -> None:
         self._command = command or os.environ.get("HAGE_OMP") or "omp"
         self._models = SessionModels(self.agent_type, seen, self.effort_key)
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(
+            ("omp",),
+            lambda: [
+                Path(os.path.expanduser(self.files.root)),
+                Path(os.path.expanduser(DAEMONS_ROOT)),
+            ],
+        )
 
     @property
     def static_capabilities(self) -> Capabilities:

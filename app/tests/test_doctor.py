@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import FakeAdapter, call, running_daemon
+from conftest import FakeAdapter, agents_present, call, running_daemon
 
 from hage import dependencies, discovery, launch_agent, preflight, version_check
 from hage.adapters.base import OperationUnavailable
@@ -68,6 +68,7 @@ def bin_dir(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv(claude_hook.SETTINGS_ENV, str(tmp_path / "settings.json"))
     monkeypatch.setenv(claude_hook.MANAGED_ENV, str(tmp_path / "managed.json"))
     monkeypatch.setenv(agy_hook.HOOKS_ENV, str(tmp_path / "hooks.json"))
+    agents_present(tmp_path, monkeypatch)
     return folder
 
 

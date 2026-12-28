@@ -67,6 +67,7 @@ from hage.agent_api import (
     Origin,
     Paths,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -392,6 +393,10 @@ class PiAdapter(AgentAdapter):
         self._models = SessionModels(self.agent_type, seen, self.effort_key)
         self._pi = pi or os.environ.get("HAGE_PI") or "pi"
         self._version_checked = False
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(("pi", "pi-acp"), lambda: [Path(os.path.expanduser(self.files.root))])
 
     @property
     def static_capabilities(self) -> Capabilities:

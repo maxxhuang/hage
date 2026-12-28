@@ -62,6 +62,7 @@ from hage.agent_api import (
     Origin,
     PaneStart,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -429,6 +430,10 @@ class CursorAdapter(AgentAdapter):
         return found[0] if found else None
 
     # -- the agent's own commands and contract -----------------------------------------
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(("cursor-agent",), lambda: [Path(self.projects), Path(self.chats)])
 
     @property
     def static_capabilities(self) -> Capabilities:
