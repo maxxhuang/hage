@@ -6012,7 +6012,7 @@ the list that a Tab or the Rail's `+N more` opens show them under it, indented o
   open at. The seats straddle the bottom border. They take at most half of it: the last seat that
   fits shows `+N`, and pointing at the corner opens the whole row over the border, in lines of the
   node's width when it is long (a pin seat or a press on the row keeps it open, Esc or a press
-  outside closes it), as for every corner mark. A running subagent keeps its seat while it runs. They
+  outside closes it), as for every corner mark. A step does not move a running subagent's bead: it keeps its place while it and the ones before it run (when an earlier one ends, the later ones move up). They
   add no height to the node.
 - **Rail** (the default): small pills under the plate (name, last step, `bg`) on a double hairline that ends in
   a bar: running first, four of them, then `+N more`, which lists the rest. Only the Rail takes

@@ -30,7 +30,7 @@ export const byNow = (subs) => [...subs].sort((a, b) =>
   ((stateOf(b) === "running") - (stateOf(a) === "running")) || (endOf(b) - endOf(a)));
 
 // The seats of the corner beads: running ones in start order, then the ended ones, the latest end first.
-// A running subagent never changes seat while it runs, so a press lands on the mark that was in view.
+// A step does not move a running subagent; it keeps its place while it and the ones before it run.
 export const beadOrder = (subs) => {
   const running = subs.filter((s) => stateOf(s) === "running");
   return [...chrono(running), ...byNow(subs.filter((s) => stateOf(s) !== "running"))];

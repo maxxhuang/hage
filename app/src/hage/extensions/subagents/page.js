@@ -56,7 +56,9 @@ const mark = (svg, state) => svg("svg", {class: "sm-icon", viewBox: "0 0 12 12",
 
 // ---------------------------------------------------------------- the beads and the node edge
 
-const lit = (ctx, sid, sub) => ctx.picked === sid && ctx.focus?.subagent === sub.id;
+// An id from a record may be a number, the one `open` carries a string.
+const focused = (focus, id) => focus?.subagent != null && String(focus.subagent) === String(id);
+const lit = (ctx, sid, sub) => ctx.picked === sid && focused(ctx.focus, sub.id);
 const subsOf = (x, ctx) => T.shown(x, ctx.settings("subagentsTree"));
 const styleOf = (ctx) => ctx.settings("subagentNodes");
 const font = (px, weight = 400) => `${weight} ${px}px`;
@@ -120,7 +122,7 @@ function marks(hage) {
     // stacks their rooms.
     const b = ctx.room?.t ?? at.b;
     const x0 = l + 0.5 * PH_BASE * sc;
-    const node = (sub, ...kids) => ctx.part(s("g", {class: "subn" + (ctx.focus?.subagent === sub.id ? " subn-focus" : ""),
+    const node = (sub, ...kids) => ctx.part(s("g", {class: "subn" + (focused(ctx.focus, sub.id) ? " subn-focus" : ""),
       dataset: {sub: sub.id}}, kids));
     const opener = (list, ...kids) => {
       const el = ctx.part(s("g", {class: "subx" + (isOpen(x.id, list) ? " subx-open" : ""), dataset: {list}}, kids));
@@ -210,12 +212,12 @@ function marks(hage) {
   });
 
   // Beads: one corner mark per top subagent, the running ones first in start order so the seats that fit are
-  // the live ones and a running one keeps its seat.
+  // the live ones. A step does not move a running one.
   hage.session.corner("beads", {
     corner: "bottom-left",
     order: 0,
     marks: (x, ctx) => (styleOf(ctx) !== "beads" ? [] : T.beadOrder(T.top(subsOf(x, ctx))).map((sub) => {
-      const st = stateOf(sub), on = String(ctx.focus?.subagent) === String(sub.id);
+      const st = stateOf(sub), on = focused(ctx.focus, sub.id);
       return {key: String(sub.id), title: `${nameOf(sub)} · ${st}`, icon: (svg) => [
         sub.background ? svg("circle", {class: "bead-bg", cx: 6, cy: 6, r: 6.2}) : null, ...markShape(svg, st, 6, 6, 4.6, on)]};
     })),
@@ -251,7 +253,7 @@ function rows(x, ctx) {
       const sub = r.sub, st = stateOf(sub);
       return {key: sub.id, level: r.level, mark: mark(ctx.svg, st), kind: sub.type || null,
         state: h("span", {class: `sst sst-${st}`, text: st}), flags: ["subagent", sub.background ? "bg" : null].filter(Boolean),
-        age: ageNow(sub), title: nameOf(sub), line: stepOf(sub), lit: ctx.focus?.subagent === sub.id,
+        age: ageNow(sub), title: nameOf(sub), line: stepOf(sub), lit: focused(ctx.focus, sub.id),
         press: (e) => ctx.open(x.id, e, {subagent: sub.id})};
     }
     const some = r.more || T.top(subs);
@@ -278,7 +280,7 @@ function body(sid, focus, ctx) {
         h("span", {class: "sub-type mono", text: r.type}),
         h("span", {class: "sub-bg mono", text: r.bg ? "bg" : ""}),
         h("span", {class: "sub-step", title: r.step, text: r.step})));
-    if (focus?.subagent === r.id) {
+    if (focused(focus, r.id)) {
       li.classList.add("sub-focus");
       focus.reveal(li);
     }

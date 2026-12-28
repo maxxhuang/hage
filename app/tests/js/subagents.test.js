@@ -276,6 +276,30 @@ test("a subagent id that is not a string still has a bead, a card and a press", 
   assert.deepEqual(marksOf(node(host, x)).filter((m) => find(m, cls("sm-lit")).length).map((m) => m.dataset.mark), ["8"]);
 });
 
+test("a running bead moves up only when an earlier running subagent ends, not when a step happens", async () => {
+  const mk = (first, step = 0) => [kid("r1", first, 1, {endedAt: 50}), kid("r2", "running", 2, {lastAt: step}), kid("r3", "running", 3)];
+  const x = session({id: "e_10", subagents: mk("running")});
+  const {host} = await panel({sid: "e_10", field: fieldOf([x])});
+  const order = (y) => marksOf(node(host, y)).map((m) => m.dataset.mark);
+  assert.deepEqual(order(x), ["r1", "r2", "r3"]);
+  assert.deepEqual(order({...x, subagents: mk("running", 99)}), ["r1", "r2", "r3"], "a step of r2 moves nothing");
+  assert.deepEqual(order({...x, subagents: mk("done")}), ["r2", "r3", "r1"], "r1 ended: the running ones before it are gone, so r2 and r3 move up and r1 takes the ended ones' place");
+});
+
+test("a numeric subagent id is lit in the Rail node and in the list once the panel is opened at it", async () => {
+  const subs = [{id: 7, state: "running", startedAt: 1, description: "do 7", lastStep: "step 7"}, {id: 8, state: "done", startedAt: 2, description: "do 8"}];
+  const x = session({id: "e_11", subagents: subs});
+  const f = fieldOf([x], {subagentNodes: "rail"});
+  const made = await panel({sid: "e_11", field: f, replies: [{readable: true, subagents: subs}]});
+  made.draw();
+  await settle();
+  const pills = (y) => find(node(made.host, y), cls("subn"));
+  assert.deepEqual(pills(x).map((p) => cls("subn-focus")(p)), [false, false]);
+  made.host.edgePart(pills(x)[1]).press({});
+  assert.deepEqual(pills(x).map((p) => cls("subn-focus")(p)), [false, true], "the focus carries the id as a string");
+  assert.deepEqual(find(made.draw().mount, cls("sub-focus")).map((li) => li.textContent.startsWith("do 8")), [true]);
+});
+
 test("the Rail takes room under the face for its pills; the Tab hangs from the bottom-right border", async () => {
   const x = session({id: "e_2", subagents: [kid("a1", "running", 1), kid("a2", "failed", 2)]});
   const rail = fieldOf([x], {subagentNodes: "rail"});
