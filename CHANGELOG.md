@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.2
+
+A guided setup in the installer.
+
+- After the install, `install.sh` sets hage up and asks first, on the terminal. It offers to
+  install what hage needs for the agents you have: the Xcode Command Line Tools, Homebrew and
+  Node.js on macOS, the Claude adapter (`claude-agent-acp`), the hage hooks for `claude` and
+  `codex`, Toad, and on macOS the daemon and `hage web` at login. It ends with what it set up and
+  the steps left for you. `HAGE_YES=1` answers yes; `HAGE_NO_SETUP=1` skips the setup.
+
 ## v0.1.1
 
 Fixes and checks after the first release.

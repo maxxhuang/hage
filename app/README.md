@@ -32,6 +32,19 @@ curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh
 hage doctor                                        # what is missing, what you lose, and the fix
 ```
 
+- **After the install, the installer sets hage up, and asks first.** Each question reads its
+  answer from the terminal (`[Y/n]`; Enter is yes). For each install outside hage it asks once:
+  the Xcode Command Line Tools (`xcode-select --install`) on macOS when `git` or `python3` is
+  missing; when `claude` is on `PATH` and `claude-agent-acp` is not, the adapter
+  (`npm install -g @agentclientprotocol/claude-agent-acp`), and before it, on macOS, Node.js
+  (`brew install node`) and Homebrew when they are missing. On Linux it prints
+  `sudo apt install nodejs npm` and never runs `sudo`. Then it asks once for hage's own setup:
+  `hage hook install` for `claude` and `codex` when they are on `PATH`, Toad (`uv tool install`,
+  skipped when `toad` is on `PATH`), and on macOS `hage daemon install` and `hage web install`.
+  It ends with what it set up and the steps left for you, each with its command. A no, a failed
+  step or no terminal (as in CI) installs nothing and puts the step on that list.
+  `HAGE_YES=1` answers yes to each question; `HAGE_NO_SETUP=1` skips the setup.
+
 - **The installer** needs `sh`, `curl`, `awk`, `sed`, `grep`, `mktemp`, and `sha256sum` or
   `shasum`. It uses the uv on `PATH` when that is 0.9.13 or later. If uv is missing, it downloads
   the uv that the release pins, after it checks the installer's SHA-256. If uv is older, it stops
@@ -1504,6 +1517,8 @@ one writer: two processes on it never see each other's turns and damage its reco
 |---|---|
 | `HAGE_HOME` | State directory (default `~/.hage`). Keep it short — a unix socket path is capped near 100 bytes. |
 | `HAGE_VERSION` | Read by `install.sh` only: the hage version to install (default: the version of the release that published the script). |
+| `HAGE_YES` | Read by `install.sh` only: `1` answers yes to each setup question (see "Install"). |
+| `HAGE_NO_SETUP` | Read by `install.sh` only: `1` skips the setup after the install. |
 | `HAGE_SESSION_ID` | Set by hage, not by you: the hage session id in the process of a session hage starts, with `HAGE_HOME` set to the home of the daemon that started it, so `hage describe` and `hage name` find their own session (see "Your own session"). |
 | `HAGE_INFERENCE` | `off` stops the model summaries (Subject, Activity, History text, artifact descriptions) and meaning search; `on` turns them on. Unset, they run only in the default `~/.hage`: a test home summarises nothing unless told. |
 | `HAGE_AUTOSTART` | `0` stops the lazy start: a command with no daemon running fails with "daemon is not running" instead of starting one. The tests set it. |
