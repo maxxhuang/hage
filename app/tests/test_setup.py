@@ -349,7 +349,7 @@ async def test_a_declined_node_skips_the_adapter_and_leaves_both_commands(
     assert logged(calls) == []
     left = out.split("Left for you:")[1]
     assert "brew install node" in left
-    assert "needs Node.js first" in left
+    assert f"npm install -g {CLAUDE_ACP} (needs Node.js first; then run: hage setup)" in left
     assert "Install the Claude adapter" not in terminal.text
 
 

@@ -257,7 +257,9 @@ def _left(after: preflight.Diagnosis, paths: Paths, result: Result) -> list[str]
         entry = result.entries[key]
         seen.add(key)
         if outcome.status == "skipped" and outcome.text.startswith("needs"):
-            lines.append(f"  - {entry.auto.words}: {outcome.text}; then run: hage setup")
+            lines.append(
+                f"  - {entry.auto.words}: {_command(entry)} ({outcome.text}; then run: hage setup)"
+            )
         elif outcome.status == "failed":
             lines.append(f"  - {entry.auto.words} failed ({outcome.text}); run: {_command(entry)}")
         else:
