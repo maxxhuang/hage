@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.1.1
+
+Fixes and checks after the first release.
+
+- `install.sh` and `hage doctor` name a missing `git` or `python3`, and the command to install
+  it (`xcode-select --install` on macOS, `sudo apt install` where `apt-get` is found). A macOS stub
+  that only opens the install dialog counts as missing.
+- On macOS, the LaunchAgents of the daemon and `hage web` now carry the agent home folders that
+  your shell sets (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, the cursor and XDG folders, `OPENCODE_DB`).
+  A daemon under launchd now uses the same codex, cursor and opencode homes as one that you start
+  by hand. Run `hage daemon install --force` and `hage web install --force` to write them.
+- `hage doctor` checks the on-disk format of claude, omp, pi, agy, codex and cursor, and warns when
+  an agent writes a format that hage does not read.
+- `hage doctor` tells you when macOS does not let `terminal-notifier` show notifications.
+- `hage web` shows the skills that a session used as beads on its node, with a card for each and a
+  Settings tab for the icons.
+- `hage web` fits its layout to the window, also with a scrollbar, and shows a failed schedules
+  read in the Table, Agenda and Cards views.
+- A cursor stop cancels a running turn first. A codex steer into a turn that just ended reports the
+  session as idle; any other failed steer is refused with its error. An ask wait ends when the turn
+  ends with no ask.
+
 ## v0.1.0
 
 The first release of hage on PyPI.
