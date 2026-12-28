@@ -206,6 +206,14 @@ class TestedWith:
     date: str | None = None
 
 
+def install_hook(part: HookPart, home: Path, socket_path: Path) -> dict[str, Any]:
+    """What `hage hook install` does for one agent: its hook, and the hage skill when the agent
+    has one. The daemon's handler and `hage setup` both call it."""
+    result = part.install(home, socket_path)
+    skill = getattr(part, "skill", None)
+    return {**result, "skill": skill.install(home) if skill else None}
+
+
 @dataclass(frozen=True)
 class Presence:
     """What shows that an agent is on this machine. `checks`: the ids of the agent's own binary

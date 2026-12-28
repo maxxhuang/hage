@@ -58,6 +58,7 @@ from hage.agent_api import (
     conversation_on_disk,
     diagnose_feature,
     folder,
+    hook_fix,
     hook_off,
     in_folder,
     is_default_home,
@@ -509,7 +510,11 @@ class CodexAdapter(AgentAdapter):
             Check(
                 "codex-hook",
                 "file",
-                Fix("install hage's codex hook", ("hage hook install --agent codex",)),
+                Fix(
+                    "install hage's codex hook",
+                    ("hage hook install --agent codex",),
+                    auto=hook_fix("codex"),
+                ),
                 lambda paths: codex_doctor.hook_found(paths.home, self._command, self._home),
             ),
             folder("codex-sessions", self.files.root, unused),

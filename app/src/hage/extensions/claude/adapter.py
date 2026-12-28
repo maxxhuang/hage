@@ -59,10 +59,12 @@ from hage.agent_api import (
     dead_hooks,
     flag_value,
     folder,
+    hook_fix,
     hook_off,
     names_below,
     needs,
     not_found,
+    npm_fix,
     read_only,
     spawn,
     steer_result_of,
@@ -144,6 +146,11 @@ ACP = binary(
         "install claude-agent-acp",
         ("npm install -g @agentclientprotocol/claude-agent-acp",),
         "HAGE_CLAUDE_ACP",
+        auto=npm_fix(
+            "claude-agent-acp",
+            "@agentclientprotocol/claude-agent-acp",
+            "the Claude adapter (claude-agent-acp)",
+        ),
     ),
 )
 CREATE = Feature(
@@ -158,7 +165,11 @@ CREATE = Feature(
 
 def dialog_check() -> Check:
     """An install from before a hook event hage observes leaves the hook PARTIAL."""
-    fix = Fix("install hage's claude hook again", ("hage hook install --agent claude",))
+    fix = Fix(
+        "install hage's claude hook again",
+        ("hage hook install --agent claude",),
+        auto=hook_fix("claude"),
+    )
     return Check("claude-dialog", "file", fix, _dialog)
 
 

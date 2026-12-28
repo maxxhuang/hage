@@ -167,6 +167,7 @@ from .adapters.transcripts import (
 )
 from .agent_schedules import view as agent_schedule_view
 from .agent_skill import AgentSkill
+from .autofix import AutoFix, hook_fix, npm_fix, npm_global
 from .discovery import is_alive, processes
 from .ids import new_request_id
 from .inference import NO_SESSION_PERSISTENCE
@@ -383,6 +384,10 @@ __all__ = [
     "Feature",
     "Fix",
     "Presence",
+    "AutoFix",
+    "hook_fix",
+    "npm_fix",
+    "npm_global",
     "Found",
     "binary",
     "channel",

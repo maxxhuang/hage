@@ -309,7 +309,7 @@ def claude_session(registry: Path, pid: int, socket_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("version", "state"),
-    [("2.1.285", "ok"), ("2.1.293", "ok"), ("2.1.284", "too old"), ("2.1.317", "broken")],
+    [("2.1.285", "ok"), ("2.1.293", "ok"), ("2.1.284", "too old"), ("2.1.317", "untested")],
 )
 def test_claude_live_delivery_needs_a_claude_in_the_measured_range(
     bin_dir, home, claude_registry, version, state
@@ -445,7 +445,10 @@ async def test_doctor_exits_non_zero_when_a_required_feature_is_unavailable(bin_
     assert await _main(["--home", str(home), "doctor"]) == 1
     out = capsys.readouterr().out
     assert "without it, you cannot create or resume claude sessions" in out
-    assert "npm install -g @agentclientprotocol/claude-agent-acp" in out
+    assert (
+        "fix: install claude-agent-acp, or set HAGE_CLAUDE_ACP to its location\n          hage setup"
+        in out
+    )
     assert not (home / "daemon.sock").exists()
 
 
@@ -959,7 +962,7 @@ def _ok_feature_lines(show_found: bool, home: Path) -> list[str]:
         show_found=show_found,
     )
     diagnosed = preflight.diagnose_feature(Paths(home), [check], feature)
-    return _feature_lines(diagnosed, 20)
+    return _feature_lines(diagnosed, 20, Paths(home))
 
 
 def test_an_ok_check_of_a_show_found_feature_prints_its_found_and_reason(home):

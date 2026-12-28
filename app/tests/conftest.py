@@ -1011,6 +1011,39 @@ def no_real_banners(monkeypatch):
     monkeypatch.setenv("HAGE_NOTIFY", "off")
 
 
+# `hage setup` asks on /dev/tty; a test never reads the real one, it sets `setup.open_tty` itself.
+@pytest.fixture(autouse=True)
+def no_real_tty(monkeypatch):
+    from hage import setup
+
+    def none():
+        raise OSError("no terminal in a test")
+
+    monkeypatch.setattr(setup, "open_tty", none)
+
+
+# `hage setup` runs npm, brew, uv and the Homebrew installer, and puts the folder of a real brew on
+# PATH. A test finds no real brew, runs no tool outside the temp folders, and runs no real installer.
+@pytest.fixture(autouse=True)
+def no_real_setup_tools(monkeypatch):
+    from hage import autofix
+
+    monkeypatch.setenv("HAGE_BREW_PATHS", "/nonexistent/hage-test-brew")
+    monkeypatch.setattr(autofix, "HOMEBREW_COMMAND", "exit 97")
+    run_tool = autofix.run_tool
+    scratch = tuple(
+        os.path.realpath(p) + os.sep for p in (tempfile.gettempdir(), "/tmp", "/private/tmp")
+    )
+
+    def only_fakes(argv, *args, **kwargs):
+        found = shutil.which(argv[0])
+        if found is None or not (os.path.realpath(found) + os.sep).startswith(scratch):
+            raise AssertionError(f"a test ran {argv[0]}, which is not a fake binary: {found}")
+        return run_tool(argv, *args, **kwargs)
+
+    monkeypatch.setattr(autofix, "run_tool", only_fakes)
+
+
 # The daemon's update check asks PyPI or fetches a remote; a test never does.
 @pytest.fixture(autouse=True)
 def no_update_check(monkeypatch):
