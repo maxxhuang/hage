@@ -2652,7 +2652,11 @@ function wireNodeParts(svg) {
     if (said) showCardWith(card(), said, e); else card().hidden = true;
   });
   svg.addEventListener("pointerover", (e) => Ext.hover(e.target, true));
-  svg.addEventListener("pointerout", (e) => Ext.hover(e.target, false, e.relatedTarget));
+  svg.addEventListener("pointerout", (e) => {
+    Ext.hover(e.target, false, e.relatedTarget);
+    // A row closing on this pointerout is removed before pointerleave, which then never comes.
+    if (!svg.contains(e.relatedTarget)) card().hidden = true;
+  });
   svg.addEventListener("pointerleave", () => { card().hidden = true; });
 }
 
