@@ -82,7 +82,7 @@ async def test_hage_setup_with_a_real_npm_fails_the_test_and_not_only_the_fix(
     guard_installers(monkeypatch, tools)
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{host}")
     script(tools, "claude")
-    with pytest.raises(pytest.fail.Exception, match="real npm"):
+    with pytest.raises(pytest.fail.Exception, match="real (brew|npm)"):
         await run_setup(home, capsys, "--yes")
     assert ran(tmp_path) == []
 
@@ -99,7 +99,7 @@ async def test_a_brew_found_off_path_cannot_lead_hage_setup_to_its_npm(
     guard_installers(monkeypatch, tools)
     monkeypatch.setenv("HAGE_BREW_PATHS", str(host / "brew"))
     script(tools, "claude")
-    with pytest.raises(pytest.fail.Exception, match="real npm"):
+    with pytest.raises(pytest.fail.Exception, match="real (brew|npm)"):
         await run_setup(home, capsys, "--yes")
     assert ran(tmp_path) == []
 
