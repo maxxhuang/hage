@@ -624,6 +624,17 @@ async def test_brew_is_found_in_the_folders_hage_brew_paths_names(
     assert logged(calls) == ["brew install node", f"npm install -g {CLAUDE_ACP}"]
 
 
+def test_a_check_for_brew_does_not_change_path(tools, paths, tmp_path, monkeypatch):  # noqa: F811
+    folder = tmp_path / "homebrew" / "bin"
+    folder.mkdir(parents=True)
+    brew = fake_brew(folder, tmp_path / "stash")
+    monkeypatch.setenv("HAGE_BREW_PATHS", str(brew))
+    path = os.environ["PATH"]
+    assert autofix.find_brew()
+    assert autofix.npm_blocked(paths) is None
+    assert os.environ["PATH"] == path
+
+
 async def test_linux_names_the_apt_command_and_never_runs_sudo_or_apt(
     tools,
     home,

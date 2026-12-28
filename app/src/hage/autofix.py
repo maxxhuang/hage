@@ -169,16 +169,21 @@ def _install_homebrew(paths: Paths) -> str:
     return "installed Homebrew"
 
 
-def find_brew() -> bool:
-    """`brew` on PATH, else in the folders where the Homebrew installer puts it (HAGE_BREW_PATHS
-    names others); that folder then goes on this process's PATH, for the npm that follows."""
-    if shutil.which("brew"):
-        return True
+def find_brew() -> str | None:
+    """The `brew` on PATH, else the one in the folders where the Homebrew installer puts it
+    (HAGE_BREW_PATHS names others). It changes nothing: `hage doctor` calls it too."""
+    if found := shutil.which("brew"):
+        return found
     for brew in os.environ.get("HAGE_BREW_PATHS", BREW_PATHS).split():
         if os.access(brew, os.X_OK):
-            os.environ["PATH"] = os.path.dirname(brew) + os.pathsep + os.environ["PATH"]
-            return True
-    return False
+            return brew
+    return None
+
+
+def _brew_on_path() -> None:
+    """Put brew's folder on this process's PATH, for the node and npm that brew installs."""
+    if (brew := find_brew()) and not shutil.which("brew"):
+        os.environ["PATH"] = os.path.dirname(brew) + os.pathsep + os.environ["PATH"]
 
 
 def _before_node(paths: Paths) -> tuple[AutoFix, ...]:
@@ -198,18 +203,19 @@ def _node() -> AutoFix:
     )
 
 
-def _node_blocked(paths: Paths | None = None) -> str | None:
+def _node_blocked(paths: Paths) -> str | None:
     return None if find_brew() or sys.platform == "darwin" else NODE_STEP
 
 
 def _install_node(paths: Paths) -> str:
+    _brew_on_path()
     run_tool(["brew", "install", "node"], INSTALLER_LIMIT, {"HOMEBREW_NO_ENV_HINTS": "1"})
     if shutil.which("npm") is None:
         raise FixFailed("npm is still not on PATH after brew install node")
     return "installed Node.js with Homebrew"
 
 
-def npm_blocked(paths: Paths | None = None) -> str | None:
+def npm_blocked(paths: Paths) -> str | None:
     """Why npm cannot be had here: no npm, and no Homebrew to get Node.js with."""
     return None if shutil.which("npm") else _node_blocked(paths)
 
