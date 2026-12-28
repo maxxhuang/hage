@@ -14,6 +14,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -28,9 +29,10 @@ from typing import Any
 
 from . import dependencies, discovery, install, launch_agent, toad, update_check, version_check
 from . import store as store_module
-from .adapters.base import ProcessHandle, ProcessSignature, TestedWith
+from .adapters.base import AgentAdapter, ProcessHandle, ProcessSignature, TestedWith
 from .adapters.hook_files import file_kind
 from .agent_skill import AgentSkill
+from .autofix import AutoFix, hook_fix, service_fix, toad_fix, update_check_fix, xcode_fix
 from .paths import Paths, SocketPathTooLong, is_default_home
 from .upgrade import UV_MINIMUM
 
@@ -41,8 +43,9 @@ _APT = shutil.which("apt-get") is not None
 # macOS ships `git` and `python3` here as stubs that open the command-line tools install dialog.
 _XCODE_STUBS = Path("/usr/bin") if sys.platform == "darwin" else None
 # Best first: a requirement that one of several checks meets takes the best of their states.
-CHECK_STATES = ("ok", "unknown", "not applicable", "too old", "broken", "missing")
-FAILED = ("missing", "too old", "broken")
+CHECK_STATES = ("ok", "unknown", "not applicable", "untested", "too old", "broken", "missing")
+# `untested`: a version above a range hage was tested on; the feature is unavailable until it is.
+FAILED = ("missing", "untested", "too old", "broken")
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,8 @@ class Fix:
     commands: tuple[str, ...] = ()
     # The variable that points hage at another location.
     override: str | None = None
+    # What `hage setup` does for it. A row with one prints `hage setup`, not the commands.
+    auto: AutoFix | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,8 @@ class Found:
     found: str = "nothing"
     version: str | None = None
     reason: str | None = None
+    # The fix for this state, over the check's own (Herdr is installed but its server is down).
+    fix: Fix | None = None
 
 
 @dataclass(frozen=True)
@@ -112,12 +119,14 @@ class Unmet:
     # Per requirement: one Herdr can be too old for one feature and new enough for another.
     state: str
     reason: str | None
+    fix: Fix
 
 
 @dataclass(frozen=True)
 class Diagnosed:
     feature: Feature
-    state: str  # available, unavailable, unknown, not applicable, off
+    # available, unavailable, unknown, not applicable, off, not installed
+    state: str
     unmet: tuple[Unmet, ...] = ()
     off_by: str | None = None
     met: tuple[Unmet, ...] = ()
@@ -131,6 +140,8 @@ class Diagnosis:
     extensions: list[dict[str, Any]] = field(default_factory=list)
     # The agents that are on, by name, in the agents' order.
     agents: dict[str, Any] = field(default_factory=dict)
+    # The agents with no binary and no data here, with what hage looked for.
+    absent: dict[str, str] = field(default_factory=dict)
 
 
 # -- checks ----------------------------------------------------------------------------
@@ -157,7 +168,11 @@ def binary(
 
 
 def hook(name: str, agent: str, state_of: Callable[[Path], dict[str, Any]]) -> Check:
-    fix = Fix(f"install hage's {agent} hook", (f"hage hook install --agent {agent}",))
+    fix = Fix(
+        f"install hage's {agent} hook",
+        (f"hage hook install --agent {agent}",),
+        auto=hook_fix(agent),
+    )
     return Check(name, "file", fix, lambda paths: _hook(state_of(paths.home)))
 
 
@@ -241,6 +256,7 @@ def channel(name: str, agent: str, state_of: Callable[[Path], dict[str, Any]]) -
         f"reinstall hage's {agent} extension, then restart each {agent} process that"
         " loaded the old one",
         (f"hage hook install --agent {agent}",),
+        auto=hook_fix(agent),
     )
     return Check(name, "file", fix, lambda paths: _channel(agent, state_of(paths.home), paths))
 
@@ -253,6 +269,7 @@ def terminal_standing(
     fix = Fix(
         f"install hage's {agent} hook, which carries the standing route",
         (f"hage hook install --agent {agent}",),
+        auto=hook_fix(agent),
     )
 
     def probe(paths: Paths) -> Found:
@@ -287,6 +304,7 @@ def agent_skill(skill: AgentSkill) -> tuple[Check, Feature]:
     fix = Fix(
         f"install hage's {agent} hook, which writes the hage skill",
         (f"hage hook install --agent {agent}",),
+        auto=hook_fix(agent),
     )
 
     def probe(paths: Paths) -> Found:
@@ -463,6 +481,10 @@ def _is_xcode_stub(path: str, name: str) -> bool:
         return False
     state, out, _ = _run(["xcode-select", "-p"])
     return state != "ok" or not os.access(Path(out.strip()) / "usr" / "bin" / name, os.X_OK)
+
+
+def _xcode() -> AutoFix | None:
+    return xcode_fix() if sys.platform == "darwin" else None
 
 
 def os_install(package: str, system: str = sys.platform, apt: bool = _APT) -> tuple[str, ...]:
@@ -642,6 +664,9 @@ def _socket(paths: Paths) -> Found:
     return Found("ok", looked_for, f"{socket} ({len(str(socket).encode())} bytes)")
 
 
+HERDR_START = Fix("start Herdr: run `herdr` in a terminal, or `herdr server` for a headless server")
+
+
 def _herdr(paths: Paths) -> Found:
     looked_for = "herdr on PATH, and its server"
     path = shutil.which("herdr")
@@ -655,7 +680,9 @@ def _herdr(paths: Paths) -> Found:
     except ValueError, AttributeError:
         return Found("unknown", looked_for, path, reason=f"`herdr status --json` said {said!r}")
     if not server.get("running"):
-        return Found("broken", looked_for, path, reason="its server is not running")
+        return Found(
+            "broken", looked_for, path, reason="its server is not running", fix=HERDR_START
+        )
     version = server.get("version")
     return Found("ok", looked_for, f"{path} (server {version})", version)
 
@@ -761,7 +788,13 @@ def _update_check(paths: Paths) -> Found:
         )
     record = update_check.load(paths)
     if record is None:
-        return Found("unknown", looked_for, "not checked yet", reason="no check has run")
+        return Found(
+            "unknown",
+            looked_for,
+            "not checked yet",
+            reason="no check has run",
+            fix=Fix("run the first update check", ("hage setup",), auto=update_check_fix()),
+        )
     if record.get("error"):
         return Found(
             "broken", looked_for, "failed", reason=f"the last check failed: {record['error']}"
@@ -794,25 +827,49 @@ def _install(paths: Paths) -> Found:
 
 
 def _web_launch_agent(paths: Paths) -> Found:
-    looked_for = f"the web LaunchAgent, {launch_agent.WEB_LABEL}"
+    return _launch_agent_found(
+        paths, launch_agent.WEB_LABEL, "web", paths.web_stopped_marker, WEB_SERVICE_FIX
+    )
+
+
+def _daemon_launch_agent(paths: Paths) -> Found:
+    return _launch_agent_found(
+        paths, launch_agent.LABEL, "daemon", paths.stopped_marker, DAEMON_SERVICE_FIX
+    )
+
+
+def _launch_agent_found(paths: Paths, label: str, name: str, stopped: Path, fix: Fix) -> Found:
+    """`none installed` is not applicable: a person who never ran the install is not warned, but
+    the found state carries the fix that `hage setup` runs."""
+    looked_for = f"the {name} LaunchAgent, {label}"
     if not launch_agent.serves(paths.home):
         return Found(
             "not applicable", looked_for, reason="a LaunchAgent serves the default home only"
         )
-    plist = launch_agent.plist_path(launch_agent.WEB_LABEL)
+    plist = launch_agent.plist_path(label)
     if not plist.exists():
-        return Found("not applicable", looked_for, reason="none installed")
-    if paths.web_stopped_marker.exists():
+        return Found("not applicable", looked_for, reason="none installed", fix=fix)
+    if stopped.exists():
         return Found(
             "not applicable",
             looked_for,
             str(plist),
-            reason="stopped on purpose by `hage web stop`; `hage web start` starts it",
+            reason=f"stopped on purpose by `hage {name} stop`; `hage {name} start` starts it",
         )
+    replace = Fix(
+        f"replace the plist with the one this hage writes: run `hage {name} install --force`",
+        (f"hage {name} install --force",),
+    )
     try:
         body = plistlib.loads(plist.read_bytes())
     except OSError, ValueError:
-        return Found("broken", looked_for, str(plist), reason=f"{plist} is not a readable plist")
+        return Found(
+            "broken",
+            looked_for,
+            str(plist),
+            reason=f"{plist} is not a readable plist",
+            fix=replace,
+        )
     arguments = body.get("ProgramArguments") if isinstance(body, dict) else None
     program = arguments[0] if isinstance(arguments, list) and arguments else None
     if program != sys.executable:
@@ -821,14 +878,15 @@ def _web_launch_agent(paths: Paths) -> Found:
             looked_for,
             str(plist),
             reason=f"it runs {program}, not this hage ({sys.executable})",
+            fix=replace,
         )
-    code, _ = launch_agent.print_job(launch_agent.WEB_LABEL)
+    code, _ = launch_agent.print_job(label)
     if code == launch_agent.NOT_LOADED:
         return Found(
             "broken",
             looked_for,
             str(plist),
-            reason="the job is not loaded, so launchd does not run hage web",
+            reason=f"the job is not loaded, so launchd does not run hage {name}",
         )
     if code != 0:
         return Found("unknown", looked_for, str(plist), reason=f"launchctl exited {code}")
@@ -877,7 +935,16 @@ def _model_off(paths: Paths) -> str | None:
     return "off outside the default home; HAGE_INFERENCE=on turns it on"
 
 
-TOAD_PIN = toad.PACKAGE.replace("@", "==")
+WEB_SERVICE_FIX = Fix(
+    "run `hage web install` to write the web LaunchAgent and load it",
+    ("hage web install",),
+    auto=service_fix("web"),
+)
+DAEMON_SERVICE_FIX = Fix(
+    "run `hage daemon install` to write the daemon LaunchAgent and load it",
+    ("hage daemon install",),
+    auto=service_fix("daemon"),
+)
 
 CHECKS = (
     Check(
@@ -923,6 +990,7 @@ CHECKS = (
         Fix(
             "install Python 3 so that `python3` is on PATH; hook shims run with it",
             os_install("python3"),
+            auto=_xcode(),
         ),
         xcode_stub=True,
     ),
@@ -936,7 +1004,11 @@ CHECKS = (
     Check(
         "git",
         "binary",
-        Fix("install git so that `hage update` can pull a checkout", os_install("git")),
+        Fix(
+            "install git so that `hage update` can pull a checkout",
+            os_install("git"),
+            auto=_xcode(),
+        ),
         _git,
     ),
     Check(
@@ -965,7 +1037,7 @@ CHECKS = (
         _iterm,
         ("darwin",),
     ),
-    binary("toad", Fix("install Toad", (f"uv tool install {TOAD_PIN}",))),
+    binary("toad", Fix("install Toad", (shlex.join(toad.INSTALL),), auto=toad_fix())),
     binary(
         "uvx",
         Fix(
@@ -1001,16 +1073,8 @@ CHECKS = (
         lambda paths: _binary("claude", None, ("--version",)),
         off=_model_off,
     ),
-    Check(
-        "web-launch-agent",
-        "file",
-        Fix(
-            "run `hage web install` to write the web LaunchAgent and load it",
-            ("hage web install",),
-        ),
-        _web_launch_agent,
-        ("darwin",),
-    ),
+    Check("web-launch-agent", "file", WEB_SERVICE_FIX, _web_launch_agent, ("darwin",)),
+    Check("daemon-launch-agent", "file", DAEMON_SERVICE_FIX, _daemon_launch_agent, ("darwin",)),
     Check(
         "dependencies",
         "file",
@@ -1119,6 +1183,15 @@ CORE = (
         "core",
         "`hage web` does not start at login, and launchd does not bring it back after a crash",
         (needs("web-launch-agent"),),
+        show_found=True,
+    ),
+    Feature(
+        "daemon-launch-agent",
+        "Keep the daemon up at login, with its LaunchAgent",
+        "optional",
+        "core",
+        "the daemon does not start at login, and launchd does not bring it back after a crash",
+        (needs("daemon-launch-agent"),),
         show_found=True,
     ),
     Feature(
@@ -1296,7 +1369,7 @@ def declared(
 
 
 def diagnose(
-    paths: Paths, adapters: dict[str, Any] | None = None, running: Collection[str] = ()
+    paths: Paths, adapters: dict[str, AgentAdapter] | None = None, running: Collection[str] = ()
 ) -> Diagnosis:
     """`running`: the extensions whose agents a running daemon runs; one that is off on disk
     stays on until the daemon's next start."""
@@ -1324,20 +1397,78 @@ def diagnose(
     off = {
         f.id: (f.off(paths) if f.off else None) or _off_by_checks(f, checks_off) for f in features
     }
+    found = _probe(sorted(_presence_checks(adapters, checks)), checks, paths, {})
+    absent = _absent(adapters, found)
     wanted = sorted(
-        {c for f in features if not off[f.id] for r in f.requirements for c in r.checks}
+        {
+            c
+            for f in features
+            if not off[f.id] and f.group not in absent
+            for r in f.requirements
+            for c in r.checks
+        }
     )
-    with ThreadPoolExecutor(max_workers=max(1, len(wanted))) as pool:
-        found = dict(zip(wanted, pool.map(lambda c: _look(checks[c], paths), wanted), strict=True))
+    found = _probe(wanted, checks, paths, found)
     return Diagnosis(
         found,
         [
-            Diagnosed(f, "off", off_by=off[f.id]) if off[f.id] else _feature(f, checks, found)
+            Diagnosed(f, "not installed")
+            if f.group in absent
+            else Diagnosed(f, "off", off_by=off[f.id])
+            if off[f.id]
+            else _feature(f, checks, found)
             for f in features
         ],
         host.rows(),
         dict(adapters),
+        absent,
     )
+
+
+def _probe(
+    wanted: Iterable[str], checks: dict[str, Check], paths: Paths, found: dict[str, Found]
+) -> dict[str, Found]:
+    new = [c for c in wanted if c not in found]
+    with ThreadPoolExecutor(max_workers=max(1, len(new))) as pool:
+        looks = pool.map(lambda c: _look(checks[c], paths), new)
+        return {**found, **dict(zip(new, looks, strict=True))}
+
+
+def _presence_checks(adapters: dict[str, AgentAdapter], checks: dict[str, Check]) -> set[str]:
+    return {
+        c
+        for adapter in adapters.values()
+        if adapter.presence is not None
+        for c in adapter.presence.checks
+        if c in checks
+    }
+
+
+def _absent(adapters: dict[str, AgentAdapter], found: dict[str, Found]) -> dict[str, str]:
+    absent: dict[str, str] = {}
+    for name, adapter in adapters.items():
+        presence = adapter.presence
+        if presence is None:
+            continue
+        looks = [found[c] for c in presence.checks if c in found]
+        if any(f.state != "missing" for f in looks) or len(looks) != len(presence.checks):
+            continue
+        data = list(presence.data())
+        if any(path.exists() for path in data):
+            continue
+        absent[name] = ", ".join(
+            [f"no {_OVERRIDES.sub('', f.looked_for)}" for f in looks]
+            + [f"no {_tilde(path)}" for path in data]
+        )
+    return absent
+
+
+_OVERRIDES = re.compile(r" \(\w+ overrides\)")
+
+
+def _tilde(path: Path) -> str:
+    home = Path.home()
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
 
 
 def diagnose_feature(paths: Paths, checks: Iterable[Check], feature: Feature) -> Diagnosed:
@@ -1388,10 +1519,26 @@ def _feature(feature: Feature, checks: dict[str, Check], found: dict[str, Found]
     return Diagnosed(feature, state, tuple(unmet), met=tuple(met))
 
 
+UNTESTED_FIX = Fix(
+    "nothing to install: hage turns this feature on after a test with this version; report it at"
+    " https://github.com/maxxhuang/hage/issues"
+)
+
+
+def shown_fix(fix: Fix, paths: Paths) -> Fix:
+    auto = fix.auto
+    if auto is None:
+        return fix
+    if (why := auto.blocked(paths)) is not None:
+        return Fix(why, override=fix.override)
+    return Fix(fix.text, ("hage setup",), fix.override)
+
+
 def _meets(check: Check, found: Found, requirement: Requirement) -> Unmet:
     at_least, at_most = requirement.at_least, requirement.at_most
+    fix = found.fix or check.fix
     if found.state != "ok" or (at_least is None and at_most is None):
-        return Unmet(check, found, found.state, found.reason)
+        return Unmet(check, found, found.state, found.reason, fix)
     lowest = ".".join(map(str, at_least or ()))
     newest = ".".join(map(str, at_most or ()))
     release = version_check.numbers(found.version)
@@ -1399,17 +1546,17 @@ def _meets(check: Check, found: Found, requirement: Requirement) -> Unmet:
         wanted = f"{lowest} or later" if at_most is None else lowest
         if at_most is not None and newest != lowest:
             wanted = f"{lowest} to {newest}"
-        return Unmet(check, found, "unknown", f"could not read its version; {wanted} is needed")
-    if at_least is not None and release < at_least:
-        return Unmet(check, found, "too old", f"{found.version} is older than {lowest}")
-    if at_most is not None and release > at_most:
         return Unmet(
-            check,
-            found,
-            "broken",
-            f"{found.version} is newer than {newest}, the newest version measured",
+            check, found, "unknown", f"could not read its version; {wanted} is needed", fix
         )
-    return Unmet(check, found, "ok", None)
+    if at_least is not None and release < at_least:
+        return Unmet(check, found, "too old", f"{found.version} is older than {lowest}", fix)
+    if at_most is not None and release > at_most:
+        reason = f"{found.version} is newer than {newest}, the newest version"
+        if at_least != at_most:
+            return Unmet(check, found, "untested", f"{reason} tested", UNTESTED_FIX)
+        return Unmet(check, found, "broken", f"{reason} measured", fix)
+    return Unmet(check, found, "ok", None, fix)
 
 
 def failed(diagnosis: Diagnosis) -> list[Diagnosed]:

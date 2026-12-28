@@ -21,9 +21,10 @@ SHELLS = [
 ]
 
 FAKE_UV = """\
-case "$1 $2" in
+case "$1 $2 $3" in
     "--version "*) echo "uv $FAKE_UV_VERSION (test)" ;;
-    "tool dir") echo "$FAKE_TOOL_DIR" ;;
+    "tool dir --bin") echo "$FAKE_TOOL_BIN" ;;
+    "tool dir ") echo "$FAKE_TOOL_DIR" ;;
     *) echo "uv $*" >> "$CALLS" ;;
 esac
 """
@@ -41,12 +42,14 @@ class Sandbox:
     bin: Path = field(init=False)
     home: Path = field(init=False)
     tool_dir: Path = field(init=False)
+    tool_bin: Path = field(init=False)
     calls_file: Path = field(init=False)
 
     def __post_init__(self) -> None:
         self.bin = self.root / "bin"
         self.home = self.root / "home"
         self.tool_dir = self.root / "tools"
+        self.tool_bin = self.root / "tool-bin"
         self.calls_file = self.root / "calls.log"
         self.bin.mkdir()
         self.home.mkdir()
@@ -71,8 +74,7 @@ class Sandbox:
             "CALLS": str(self.calls_file),
             "FAKE_UV_VERSION": uv_version,
             "FAKE_TOOL_DIR": str(self.tool_dir),
-            "HAGE_TTY": str(self.root / "no-terminal" / "tty"),
-            "HAGE_BREW_PATHS": str(self.root / "no-brew"),
+            "FAKE_TOOL_BIN": str(self.tool_bin),
             **env,
         }
         return subprocess.run(
@@ -248,128 +250,120 @@ def test_rerun_over_a_source_install_refuses_and_names_hage_update(sandbox, shel
     assert sandbox.calls() == []
 
 
+FAKE_HAGE = 'echo "hage $* yes=${HAGE_YES:-} tty=${HAGE_TTY:-}" >> "$CALLS"\n'
+
+
+def fake_hage(sandbox: Sandbox, tail: str = "") -> None:
+    write_exe(sandbox.tool_bin / "hage", FAKE_HAGE + tail)
+
+
 @pytest.mark.parametrize("shell", SHELLS)
-def test_install_without_a_terminal_sets_up_nothing_and_lists_the_steps(sandbox, shell):
-    fake_tools(sandbox, "Darwin", "hage", "claude", "codex", "npm")
+def test_install_ends_with_setup_run_from_the_uv_tool_bin_folder(sandbox, shell):
+    fake_hage(sandbox)
 
     done = sandbox.run(shell, HAGE_VERSION="0.1.0")
 
     assert done.returncode == 0, done.stderr
-    assert sandbox.calls() == ["uv tool install --python 3.14 hage==0.1.0"]
-    assert (
-        "install the Claude adapter (claude-agent-acp): npm install -g @agentclientprotocol/claude-agent-acp"
-        in done.stdout
-    )
-    assert "To check everything, run: hage doctor" in done.stdout
-
-
-@pytest.mark.parametrize("shell", SHELLS)
-def test_yes_to_all_on_macos_sets_up_claude_and_codex(sandbox, shell):
-    fake_tools(sandbox, "Darwin", "hage", "claude", "codex", "npm")
-
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1")
-
-    assert done.returncode == 0, done.stderr
     assert sandbox.calls() == [
         "uv tool install --python 3.14 hage==0.1.0",
-        "npm install -g @agentclientprotocol/claude-agent-acp",
-        "hage hook install --agent claude",
-        "hage hook install --agent codex",
-        "uv tool install --python 3.14 batrachian-toad==0.6.20",
-        "hage daemon install",
-        "hage web install",
+        "hage setup yes= tty=",
     ]
-    assert "Left for you" not in done.stdout
+    assert "hage 0.1.0 is installed." in done.stdout
+    assert "uv tool update-shell" in done.stdout
 
 
 @pytest.mark.parametrize("shell", SHELLS)
-@pytest.mark.parametrize(("answer", "ran"), [("y", True), ("", True), ("n", False)])
-def test_terminal_answer_decides_each_install(sandbox, shell, answer, ran):
-    fake_tools(sandbox, "Darwin", "hage", "claude", "npm")
-    tty = sandbox.root / "tty"
-    tty.write_text(answer + "\n")
+def test_hage_on_path_runs_setup_without_the_tool_bin_folder(sandbox, shell):
+    write_exe(sandbox.bin / "hage", FAKE_HAGE)
 
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_TTY=str(tty))
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0")
 
     assert done.returncode == 0, done.stderr
-    assert ("npm install -g @agentclientprotocol/claude-agent-acp" in sandbox.calls()) is ran
-    assert ("hage hook install --agent claude" in sandbox.calls()) is ran
-    assert ("Left for you" in done.stdout) is not ran
-    assert (
-        "Install the Claude adapter (claude-agent-acp) now with: npm install -g" in tty.read_text()
-    )
+    assert sandbox.calls()[-1] == "hage setup yes= tty="
+    assert "update-shell" not in done.stdout
 
 
 @pytest.mark.parametrize("shell", SHELLS)
-def test_present_adapter_and_toad_are_not_installed_again(sandbox, shell):
-    fake_tools(sandbox, "Linux", "hage", "claude", "claude-agent-acp", "toad")
+def test_yes_and_the_terminal_path_reach_setup_in_the_environment(sandbox, shell):
+    fake_hage(sandbox)
 
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1")
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1", HAGE_TTY="/tmp/answers")
 
     assert done.returncode == 0, done.stderr
-    assert sandbox.calls() == [
-        "uv tool install --python 3.14 hage==0.1.0",
-        "hage hook install --agent claude",
-    ]
+    assert sandbox.calls()[-1] == "hage setup yes=1 tty=/tmp/answers"
 
 
 @pytest.mark.parametrize("shell", SHELLS)
-def test_linux_without_npm_names_apt_and_never_runs_sudo(sandbox, shell):
-    fake_tools(sandbox, "Linux", "hage", "claude", "toad", "sudo")
+def test_no_setup_skips_setup_and_names_the_command(sandbox, shell):
+    fake_hage(sandbox)
 
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1")
-
-    assert done.returncode == 0, done.stderr
-    assert "sudo apt install nodejs npm" in done.stdout
-    assert not any(call.startswith("sudo") for call in sandbox.calls())
-
-
-@pytest.mark.parametrize("shell", SHELLS)
-def test_macos_without_npm_installs_node_with_homebrew(sandbox, shell):
-    fake_tools(sandbox, "Darwin", "hage", "claude", "toad", "brew")
-
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1")
-
-    assert done.returncode == 0, done.stderr
-    assert "brew install node" in sandbox.calls()
-
-
-@pytest.mark.parametrize("shell", SHELLS)
-def test_failed_setup_steps_do_not_fail_the_install(sandbox, shell):
-    fake_tools(sandbox, "Darwin", "claude", "npm")
-    write_exe(sandbox.bin / "hage", 'echo "hage $*" >> "$CALLS"\nexit 1\n')
-
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1")
-
-    assert done.returncode == 0, done.stderr
-    assert "hage hooks for claude failed; run: hage hook install --agent claude" in done.stdout
-
-
-@pytest.mark.parametrize("shell", SHELLS)
-def test_no_setup_skips_every_setup_step(sandbox, shell):
-    fake_tools(sandbox, "Darwin", "hage", "claude", "npm")
-
-    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_YES="1", HAGE_NO_SETUP="1")
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0", HAGE_NO_SETUP="1", HAGE_YES="1")
 
     assert done.returncode == 0, done.stderr
     assert sandbox.calls() == ["uv tool install --python 3.14 hage==0.1.0"]
+    assert "To set it up, run: hage setup" in done.stdout
 
 
-def test_toad_pin_matches_the_one_doctor_checks():
-    from hage import toad
+@pytest.mark.parametrize("shell", SHELLS)
+def test_a_failed_setup_does_not_fail_the_install(sandbox, shell):
+    fake_hage(sandbox, "exit 1\n")
 
-    assert f'TOAD_PIN="{toad.PACKAGE.replace("@", "==")}"' in INSTALL.read_text()
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0")
+
+    assert done.returncode == 0, done.stderr
+    assert sandbox.calls()[-1] == "hage setup yes= tty="
+    assert "see above, then run: hage setup" in done.stdout
+    assert "uv tool update-shell" in done.stdout
 
 
-def fake_tools(sandbox: Sandbox, uname: str, *tools: str) -> None:
-    write_exe(sandbox.bin / "uname", f'echo "{uname}"')
-    if uname == "Darwin":
-        developer = sandbox.root / "developer"
-        for name in ("git", "python3"):
-            write_exe(developer / "usr" / "bin" / name, "")
-        write_exe(sandbox.bin / "xcode-select", f'echo "{developer}"')
-    for name in tools:
-        write_exe(sandbox.bin / name, f'echo "{name} $*" >> "$CALLS"\n')
+@pytest.mark.parametrize("shell", SHELLS)
+def test_setup_cannot_read_the_rest_of_a_piped_script(sandbox, shell):
+    fake_hage(sandbox, "cat > /dev/null\n")
+    env = {
+        "PATH": f"{sandbox.bin}:/usr/bin:/bin",
+        "HOME": str(sandbox.home),
+        "CALLS": str(sandbox.calls_file),
+        "FAKE_UV_VERSION": "0.13.9",
+        "FAKE_TOOL_DIR": str(sandbox.tool_dir),
+        "FAKE_TOOL_BIN": str(sandbox.tool_bin),
+        "HAGE_VERSION": "0.1.0",
+    }
+
+    done = subprocess.run(
+        [shell], input=INSTALL.read_text(), env=env, capture_output=True, text=True, timeout=60
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert sandbox.calls()[-1] == "hage setup yes= tty="
+    assert "uv tool update-shell" in done.stdout
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_missing_hage_binary_names_the_command_to_run_later(sandbox, shell):
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0")
+
+    assert done.returncode == 0, done.stderr
+    assert f"hage is not at {sandbox.tool_bin}/hage" in done.stdout
+    assert "run: hage setup" in done.stdout
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_missing_uv_bin_folder_says_hage_was_not_found_and_names_no_path(sandbox, shell):
+    write_exe(sandbox.bin / "uv", FAKE_UV.replace('echo "$FAKE_TOOL_BIN"', "exit 2"))
+
+    done = sandbox.run(shell, HAGE_VERSION="0.1.0")
+
+    assert done.returncode == 0, done.stderr
+    assert "/hage" not in done.stdout.replace("hage setup", "")
+    assert "could not find hage" in done.stdout
+    assert "When hage is on PATH, run: hage setup" in done.stdout
+
+
+def test_install_sh_holds_no_setup_step_of_its_own():
+    text = INSTALL.read_text()
+
+    for word in ("npm install", "brew install", "hook install", "TOAD_PIN", "launchctl"):
+        assert word not in text, word
 
 
 @pytest.mark.parametrize("shell", SHELLS)

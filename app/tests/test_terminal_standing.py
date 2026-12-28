@@ -285,6 +285,7 @@ def test_the_omp_extension_state_says_whether_it_has_the_route(paths, tmp_path, 
     assert omp_hook.state(paths.home)["standing"] is False
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_doctor_has_a_terminal_standing_row_per_agent_fixed_by_hook_install(
     paths, tmp_path, monkeypatch
 ):

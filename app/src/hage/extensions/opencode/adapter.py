@@ -55,6 +55,7 @@ from hage.agent_api import (
     PaneStart,
     Paths,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ReadResult,
     SessionModels,
@@ -308,6 +309,10 @@ class OpencodeAdapter(AgentAdapter):
         self._warned: set[str] = set()
         self._models = SessionModels(self.agent_type, seen)
         self._records = Records(lambda: self.home.processes)
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(("opencode",), lambda: [Path(self.store)] if self.store else [])
 
     @property
     def store(self) -> str | None:

@@ -35,6 +35,7 @@ from hage.agent_api import (
     Origin,
     PaneStart,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -177,6 +178,10 @@ class AgyAdapter(AgentAdapter):
         self._command = list(command or [os.environ.get("HAGE_AGY") or "agy"])
         # The daemon's home: whether its hook is installed decides the gate of an agy it starts.
         self.hage_home: Path | None = None
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(("agy",), lambda: [Path(self._home)])
 
     @property
     def static_capabilities(self) -> Capabilities:

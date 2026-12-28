@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.3
+
+`hage setup` sets hage up for the agents you have, and the installer runs it.
+
+- `hage setup` (new) runs the automatic fixes of the `hage doctor` checks that fail: the ACP
+  adapters, the hooks and skills of each agent on the machine (claude, codex, omp, pi), Toad, the
+  update check, and on macOS the daemon and `hage web` at login. A second run prints "nothing to
+  set up".
+- Each install outside hage (`npm install -g ...`, `brew install node`, the Homebrew installer,
+  `xcode-select --install`) asks [Y/n] on the terminal first. `--yes` or `HAGE_YES=1` answers yes.
+  With no terminal, or after a no, setup names the command. On Linux it prints the apt command and
+  never runs sudo.
+- `install.sh` ends with `hage setup`. `HAGE_NO_SETUP=1` skips it.
+- `hage doctor`: an agent that is not on the machine is one "not installed" line, not a FAIL row.
+  A version newer than the tested range is "untested", not "broken". The Herdr row says how to
+  start Herdr.
+- Toad installs on the Python that hage runs on, also in `hage upgrade` (Toad 0.6.20 needs 3.14).
+
 ## v0.1.2
 
 A guided setup in the installer.

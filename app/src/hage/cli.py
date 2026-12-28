@@ -425,6 +425,20 @@ def _parser() -> argparse.ArgumentParser:
         help="only the failing and warning rows, or 'all checks pass'",
     )
 
+    p_setup = sub.add_parser(
+        "setup", help="set hage up for the coding agents this machine has: adapters, hooks, Toad"
+    )
+    p_setup.add_argument(
+        "--no-service",
+        action="store_true",
+        help="leave the LaunchAgents of the daemon and hage web alone",
+    )
+    p_setup.add_argument(
+        "--yes",
+        action="store_true",
+        help="answer yes to every question (also HAGE_YES=1)",
+    )
+
     p_update = sub.add_parser(
         "update",
         help="install the new hage and restart it, after the busy sessions finish",
@@ -1305,6 +1319,10 @@ async def _main(argv: list[str]) -> int:
         return await _web(paths, args.port or web_agent.DEFAULT_PORT, args.open)
     if args.command == "doctor":
         return await doctor(paths, problems=args.problems)
+    if args.command == "setup":
+        from . import setup as hage_setup
+
+        return await hage_setup.run(paths, _caller_facts, service=not args.no_service, yes=args.yes)
     if args.command == "update-companions":
         return hage_update.print_companions(paths)
     if args.command == "update" and args.json and not args.check:
@@ -2066,12 +2084,17 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
     width = max(len(d.feature.words) for d in diagnosis.features) + 2
     out: list[str] = []
     for group, features in preflight.groups(diagnosis.features).items():
+        if group in diagnosis.absent:
+            if not problems:
+                out += [group, _not_installed_line(group, diagnosis.absent[group])]
+            continue
         rows = [d for d in features if not problems or d.state not in _PASSING]
         if rows:
             out.append(group)
             for d in rows:
-                out += _feature_lines(d, width)
-    out += _doctor_models(paths, diagnosis.agents, problems)
+                out += _feature_lines(d, width, paths)
+    present = {a: v for a, v in diagnosis.agents.items() if a not in diagnosis.absent}
+    out += _doctor_models(paths, present, problems)
     out += _doctor_tested_versions(preflight.tested_versions(diagnosis), problems)
     extension_lines, extensions_failed = _doctor_extensions(
         diagnosis, running, runs_agents, problems
@@ -2087,17 +2110,23 @@ async def doctor(paths: Paths, problems: bool = False) -> int:
         print(f"\ndaemon log: {paths.log}")
     if failed:
         print(
-            f"\n{failed} required feature(s) unavailable. hage installs nothing; run the fix"
-            " yourself, then run hage doctor again."
+            f"\n{failed} required feature(s) unavailable; run the fixes above, then run hage"
+            " doctor again."
         )
     return 1 if failed else 0
 
 
 _DOCTOR_FLAGS = {"available": "ok", "off": "off", "not applicable": "n/a"}
-_PASSING = ("available", "off", "not applicable")
+_PASSING = ("available", "off", "not applicable", "not installed")
 
 
-def _feature_lines(d: Any, width: int) -> list[str]:
+def _not_installed_line(agent: str, looked_for: str) -> str:
+    return f"  {'--':<6}not installed ({looked_for}); nothing to do if you do not use {agent}"
+
+
+def _feature_lines(d: Any, width: int, paths: Paths) -> list[str]:
+    from . import preflight
+
     lines = [
         f"  {_DOCTOR_FLAGS.get(d.state) or ('FAIL' if d.feature.level == 'required' else 'warn'):<6}"
         f"{d.feature.words:<{width}}{d.off_by or ''}".rstrip()
@@ -2113,16 +2142,13 @@ def _feature_lines(d: Any, width: int) -> list[str]:
             f"{'':<8}{u.check.id}: {u.state}{said}; looked for {u.found.looked_for},"
             f" found {u.found.found}"
         )
-        if u.state in ("missing", "too old", "broken"):
+        if u.state in preflight.FAILED or (u.state == "unknown" and u.found.fix is not None):
+            fix = preflight.shown_fix(u.fix, paths)
             lines.append(
-                f"{'':<8}fix: {u.check.fix.text}"
-                + (
-                    f", or set {u.check.fix.override} to its location"
-                    if u.check.fix.override
-                    else ""
-                )
+                f"{'':<8}fix: {fix.text}"
+                + (f", or set {fix.override} to its location" if fix.override else "")
             )
-            lines += [f"{'':<10}{command}" for command in u.check.fix.commands]
+            lines += [f"{'':<10}{command}" for command in fix.commands]
     return lines
 
 

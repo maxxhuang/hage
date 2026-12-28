@@ -13,6 +13,9 @@ from .paths import Paths
 
 PACKAGE = "batrachian-toad@0.6.20"
 VERSION = PACKAGE.split("@")[1]
+# Toad needs Python 3.14 or later; uv left alone can pick an older one, where the build fails.
+PYTHON = f"{sys.version_info.major}.{sys.version_info.minor}"
+INSTALL = ("uv", "tool", "install", "--python", PYTHON, f"batrachian-toad=={VERSION}")
 # A sitecustomize that fits Toad to hage: its prompt keys, and its busy bar for any view's turn.
 PATCH = Path(__file__).parent / "web" / "toad_patch"
 
@@ -22,7 +25,7 @@ def argv() -> list[str] | None:
     if found := shutil.which("toad"):
         return [found]
     if uvx := shutil.which("uvx"):
-        return [uvx, "--from", PACKAGE, "toad"]
+        return [uvx, "--python", PYTHON, "--from", PACKAGE, "toad"]
     return None
 
 

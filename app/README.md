@@ -17,34 +17,25 @@ through a hook.
 
 ## Install
 
-hage runs on macOS or Linux. On a clean machine, first get the tools that hage itself needs:
-
-| Platform | Run |
-|---|---|
-| macOS | `xcode-select --install` (gives `git` and the `python3` that the hook shims run with) |
-| Debian, Ubuntu | `sudo apt install git curl procps lsof python3` |
-
-Then install hage with the release installer. It installs the latest release, which is on PyPI,
-with uv into uv's tool folder, and puts `hage` in `~/.local/bin`:
+hage runs on macOS or Linux. Install it with the release installer. It installs the latest
+release, which is on PyPI, with uv into uv's tool folder, puts `hage` in `~/.local/bin`, and ends
+by running `hage setup`:
 
 ```sh
 curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh
-hage doctor                                        # what is missing, what you lose, and the fix
 ```
 
-- **After the install, the installer sets hage up, and asks first.** Each question reads its
-  answer from the terminal (`[Y/n]`; Enter is yes). For each install outside hage it asks once:
-  the Xcode Command Line Tools (`xcode-select --install`) on macOS when `git` or `python3` is
-  missing; when `claude` is on `PATH` and `claude-agent-acp` is not, the adapter
-  (`npm install -g @agentclientprotocol/claude-agent-acp`), and before it, on macOS, Node.js
-  (`brew install node`) and Homebrew when they are missing. On Linux it prints
-  `sudo apt install nodejs npm` and never runs `sudo`. Then it asks once for hage's own setup:
-  `hage hook install` for `claude` and `codex` when they are on `PATH`, Toad (`uv tool install`,
-  skipped when `toad` is on `PATH`), and on macOS `hage daemon install` and `hage web install`.
-  It ends with what it set up and the steps left for you, each with its command. A no, a failed
-  step or no terminal (as in CI) installs nothing and puts the step on that list.
-  `HAGE_YES=1` answers yes to each question; `HAGE_NO_SETUP=1` skips the setup.
-
+- **`hage setup` does the setup; the installer only calls it.** It runs by its path in uv's tool
+  folder, with stdin on `/dev/null` (under `curl | sh`, stdin holds the rest of the script).
+  `hage setup` asks on the terminal (`/dev/tty`), and installs what hage needs for the coding
+  agents you have, after you say yes. It names each step that you decline, and each that fails,
+  with its exact command. See "hage setup" below. Run it again at any time.
+- **`HAGE_NO_SETUP=1`** makes the installer skip it and print `To set it up, run: hage setup`.
+  `HAGE_YES=1` and `HAGE_TTY` reach `hage setup` through the environment: `HAGE_YES=1` answers
+  every question yes (for CI). When `hage setup` exits non-zero, the installer prints
+  `see above, then run: hage setup` and still exits 0, because hage is installed.
+- **On a clean Debian or Ubuntu**, get the tools that hage needs first, since `hage setup` never
+  runs `sudo`: `sudo apt install git curl procps lsof python3`.
 - **The installer** needs `sh`, `curl`, `awk`, `sed`, `grep`, `mktemp`, and `sha256sum` or
   `shasum`. It uses the uv on `PATH` when that is 0.9.13 or later. If uv is missing, it downloads
   the uv that the release pins, after it checks the installer's SHA-256. If uv is older, it stops
@@ -52,7 +43,8 @@ hage doctor                                        # what is missing, what you l
 - **The installer first checks `git` and `python3`.** When one is missing (on macOS, also when
   only the `/usr/bin` stub is there because the command-line tools are not installed), it warns
   and prints `xcode-select --install` on macOS, or `sudo apt install <missing>` where `apt-get`
-  is, or names the tools. It then goes on, since hage installs and runs without them.
+  is, or names the tools. It then goes on, since hage installs and runs without them. `hage setup`
+  offers `xcode-select --install` on macOS.
 - **Python 3.14** is not a step: uv downloads it for hage if the machine does not have it. The
   hook shims are separate, and run with any `python3` on `PATH` (3.9 or later).
 - **Another version**: `HAGE_VERSION=0.1.0 sh install.sh` (see "Configuration").
@@ -73,6 +65,60 @@ hage doctor                                        # what is missing, what you l
 - **`hage --version`** shows the version and the install channel. `release` is a release install.
   `source, main@abc1234, dirty` is a checkout on `main` at that commit with tracked changes.
   `unmanaged` means hage was installed some other way; hage cannot upgrade it.
+
+### hage setup
+
+`hage setup` reads the same diagnosis as `hage doctor`, runs the automatic fix of each unmet check
+once, reads the diagnosis again, and prints what only you can do. It is safe to run again: it
+acts only on a check that is still unmet, and a LaunchAgent that already runs the right plist is
+not restarted.
+
+```sh
+hage setup                  # ask, then set up
+hage setup --yes            # answer every question yes (same as HAGE_YES=1)
+hage setup --no-service     # leave out the daemon and web LaunchAgents
+```
+
+| It sets up | When |
+|---|---|
+| the `claude-agent-acp` adapter with `npm install -g` | claude is installed and the adapter is not |
+| the `pi-acp` adapter at its tested version with `npm install -g` | pi is installed and the adapter is not |
+| Node.js with `brew install node`, first | an adapter needs npm and there is no npm, and Homebrew is there (or you agree to install it) |
+| Homebrew with its own installer | on macOS, an adapter needs Node.js and there is no Homebrew |
+| `xcode-select --install` | on macOS, `python3` is missing or only the `/usr/bin` stub (`git` too, on a source install) |
+| hage's hook and skill, as `hage hook install` | for each coding agent that is installed |
+| Toad at its tested version with `uv tool install` | uv is on `PATH` and Toad is not up to date |
+| the first update check | it has not run, and the check is not off |
+| the daemon and web LaunchAgents | on macOS with the default hage home; `--no-service` skips them |
+
+- **What it asks.** One line first: `hage will set up: claude hook, codex hook, Toad, ... Go on?
+  [Y/n]`. It lists what changes only hage's own folders; `n` skips those fixes. Before each
+  fix that changes the system outside hage's folders (`npm install -g`, `brew install node`, the
+  Homebrew installer, `xcode-select --install`) it asks `Install <what> now with: <exact
+  command>? [Y/n]`. An empty answer is yes. Answers come from `/dev/tty`; the path in `HAGE_TTY`
+  replaces it.
+- **No terminal.** The fixes inside hage's folders still run. Each fix outside them becomes a
+  line under `Left for you:` with its exact command.
+- **`--yes` and `HAGE_YES=1`** ask nothing and run every fix, the Homebrew installer with
+  `NONINTERACTIVE=1`.
+- **Homebrew** is the `brew` on `PATH`, else `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`
+  (`HAGE_BREW_PATHS` names others). `xcode-select --install` opens a macOS dialog and returns;
+  run `hage setup` again when the dialog ends.
+- **Linux.** It never runs `sudo`. A missing package is a line under `Left for you:`, such as
+  `sudo apt install nodejs npm`. The systemd user unit for the daemon is not set up (not
+  measured on Linux).
+- **The end.** `Set up:` lists what it did. `Left for you:` lists each fix you declined, that was
+  skipped or that failed, with its exact command, then each required feature that is still
+  not available, such as a sign-in. The last line is `To check everything, run: hage doctor`. The
+  exit code is 1 when a fix failed.
+- **A coding agent may not run it** (grant `setup`, never for an agent session). A daemon from
+  before this check is asked who the caller is instead. With no daemon, setup refuses when
+  `HAGE_SESSION_ID` is set: start the daemon first.
+- **A running session keeps its daemon.** When the daemon has a live session, setup does not
+  install the daemon LaunchAgent, because that stops the daemon and ends the process of every
+  session hage drives. It lists `hage daemon install` under `Left for you:`; run it when no session
+  runs. The web LaunchAgent is not held back.
+- A `hage doctor` row whose fix hage can do says `hage setup`, not the command.
 
 ### Source install
 
@@ -96,9 +142,10 @@ Measured on 2026-10-24 on a fresh `debian:bookworm-slim` container and on macOS 
 `HOME`: these source steps install hage, `hage ls` starts the daemon, and `hage web` serves the
 page. `hage doctor` then lists only the agents that are not installed.
 
-hage installs no agent. Install the ones you use; `hage doctor` prints the same commands. The
-`npm` installs below need [Node.js](https://nodejs.org/) with `npm` (on macOS: `brew install
-node`).
+hage installs no agent. Install the ones you use. `hage doctor` prints the commands below; for a
+check that `hage setup` fixes, it says `hage setup` instead. The `npm` installs below need
+[Node.js](https://nodejs.org/) with `npm` (on macOS: `brew install node`, which `hage setup` runs
+after you say yes).
 
 | Check | Install | Without it |
 |---|---|---|
@@ -114,7 +161,7 @@ node`).
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
 | `herdr integration install cursor` (optional, with `herdr`) | Herdr's cursor hook, in `~/.cursor/hooks.json` (`herdr integration status` lists cursor as `current`) | **Focus in Herdr** does not find a cursor-agent chat that starts in a pane; hage still starts and moves one there |
 | `herdr integration install opencode` (optional, with `herdr`) | Herdr's opencode plugin, in `~/.config/opencode` (`herdr integration status` lists opencode as `current`; OpenCode reads it only with `XDG_CONFIG_HOME` unset or `~/.config`) | **Focus in Herdr** finds an opencode pane hage opened by its pane id only until `hage web` restarts, and does not find a pane hage did not open; hage still starts one there |
-| `toad` (optional) | `uv tool install batrachian-toad==0.6.20`, or only `uvx` on `PATH` (hage then runs `uvx --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
+| `toad` (optional) | `uv tool install --python 3.14 batrachian-toad==0.6.20` (the Python version hage runs on; Toad needs 3.14 or later), or only `uvx` on `PATH` (hage then runs `uvx --python 3.14 --from batrachian-toad@0.6.20 toad`) | no **Conversation** tab in hage web (it says how to install Toad), and **Watch in Herdr** opens `hage watch` instead of Toad |
 | `search` extra (optional, meaning search) | `uv tool install 'hage[search]'`, or `uv tool install --editable 'hage/app[search]'` for a source install | sessions, tasks and artifacts are found by their words only (see "hage extensions", `search`) |
 | `ps` | on Linux: `sudo apt install procps` | no session shows as live |
 | `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp, pi and opencode sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
@@ -240,8 +287,13 @@ nobody, and agy's own policy decides.
 Each agent's version on which all of hage's real-agent tests last passed, and the date of that
 run. The tests run before each release (`just test-real`), and that run writes this table. hage
 may work on other versions too. The version is the one `hage doctor` reads from the named binary.
-When an installed agent is newer than its tested version, `hage doctor` warns. The warning changes
-nothing else: no feature becomes unavailable.
+When an installed agent is newer than its tested version, the `tested versions` group of
+`hage doctor` warns. That warning changes no feature.
+
+A separate check state, `untested`, is for a feature that needs a version range, when the binary
+is newer than the newest version hage measured for it and no pin is broken. Its feature is
+unavailable (a warning when the feature is optional, a FAIL when it is required), and its fix is
+"nothing to install; report it". A binary that breaks a pin is `broken`.
 
 | Agent | Tested with | Date |
 |---|---|---|
@@ -1084,7 +1136,7 @@ then follows it live. hage stays the one writer; each view is a full controller:
 **Reach the terminal** in [The browser view](#the-browser-view)). To run it yourself, in the session's directory:
 
 ```sh
-uvx --from batrachian-toad@0.6.20 toad acp "hage acp-proxy <id>" <session-cwd>
+uvx --python 3.14 --from batrachian-toad@0.6.20 toad acp "hage acp-proxy <id>" <session-cwd>
 ```
 
 Toad's project panel hides when its config has `{"sidebar": {"hide": true}}`; Ctrl+B shows it.
@@ -1517,8 +1569,10 @@ one writer: two processes on it never see each other's turns and damage its reco
 |---|---|
 | `HAGE_HOME` | State directory (default `~/.hage`). Keep it short — a unix socket path is capped near 100 bytes. |
 | `HAGE_VERSION` | Read by `install.sh` only: the hage version to install (default: the version of the release that published the script). |
-| `HAGE_YES` | Read by `install.sh` only: `1` answers yes to each setup question (see "Install"). |
-| `HAGE_NO_SETUP` | Read by `install.sh` only: `1` skips the setup after the install. |
+| `HAGE_YES` | `1` answers yes to each question of `hage setup`, like `--yes`. `install.sh` passes it on (see "Install"). |
+| `HAGE_NO_SETUP` | Read by `install.sh` only: `1` skips `hage setup` after the install. |
+| `HAGE_TTY` | The file `hage setup` asks on and reads answers from (default `/dev/tty`). The tests set it. |
+| `HAGE_BREW_PATHS` | The places where `hage setup` looks for `brew` when it is not on `PATH` (default `/opt/homebrew/bin/brew /usr/local/bin/brew`). The tests set it. |
 | `HAGE_SESSION_ID` | Set by hage, not by you: the hage session id in the process of a session hage starts, with `HAGE_HOME` set to the home of the daemon that started it, so `hage describe` and `hage name` find their own session (see "Your own session"). |
 | `HAGE_INFERENCE` | `off` stops the model summaries (Subject, Activity, History text, artifact descriptions) and meaning search; `on` turns them on. Unset, they run only in the default `~/.hage`: a test home summarises nothing unless told. |
 | `HAGE_AUTOSTART` | `0` stops the lazy start: a command with no daemon running fails with "daemon is not running" instead of starting one. The tests set it. |
@@ -5512,7 +5566,7 @@ The page also acts:
   Each open view is one Toad app and one `hage acp-proxy` on its session's Toad server (measured
   above); a conversation you leave is kept out of sight as described above, and the Toad server
   stops 30 s after its last view, or when
-  `hage web` exits. It uses `toad` on `PATH`, else `uvx --from batrachian-toad@0.6.20 toad` (the
+  `hage web` exits. It uses `toad` on `PATH`, else `uvx --python 3.14 --from batrachian-toad@0.6.20 toad` (the
   first start downloads it); with neither, the tab says how to install it. Toad's own config
   and state are under `~/.hage/toad/` (its log: `~/.hage/toad/serve.log`). Toad's agent log, every line it gets from `hage acp-proxy`,
   is one file for each session, `~/.hage/toad/state/toad/logs/<id>.txt`; a new Toad for the

@@ -171,7 +171,7 @@ def _toad() -> str | None:
     plan = _toad_plan()
     if plan is None:
         return None
-    _uv(["tool", "install", f"batrachian-toad=={toad.VERSION}"])
+    _uv(list(toad.INSTALL[1:]))
     return f"upgraded {plan}"
 
 

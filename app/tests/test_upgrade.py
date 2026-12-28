@@ -102,7 +102,7 @@ def test_toad_is_upgraded_only_when_uv_installed_it_at_another_version(monkeypat
     _toad_listing(monkeypatch, "batrachian-toad v0.6.19\n- toad\nit2 v0.2.3\n- it2\n")
     monkeypatch.setattr(upgrade.shutil, "which", lambda name: None)
     assert upgrade.install_companions({}) == ["upgraded Toad 0.6.19 -> 0.6.20"]
-    assert uv_calls == [["tool", "install", "batrachian-toad==0.6.20"]]
+    assert uv_calls == [["tool", "install", "--python", toad.PYTHON, "batrachian-toad==0.6.20"]]
 
 
 def test_toad_at_the_pin_or_not_installed_by_uv_is_left_alone(monkeypatch, uv_calls):
@@ -183,7 +183,7 @@ def test_the_companions_are_pinned_by_the_installed_hage_not_the_running_one(
     ]
     assert log.read_text().splitlines() == [
         "tool list",
-        f"tool install batrachian-toad=={toad_pin}",
+        f"tool install --python {toad.PYTHON} batrachian-toad=={toad_pin}",
         f"install -g pi-acp@{pi_pin}",
     ]
 

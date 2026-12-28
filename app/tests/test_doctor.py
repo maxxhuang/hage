@@ -17,9 +17,10 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import FakeAdapter, call, running_daemon
+from conftest import FakeAdapter, agents_present, call, running_daemon
 
 from hage import dependencies, discovery, launch_agent, preflight, version_check
+from hage import toad as hage_toad
 from hage.adapters.base import OperationUnavailable
 from hage.cli import _main
 from hage.extensions.agy import hook as agy_hook
@@ -68,6 +69,7 @@ def bin_dir(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv(claude_hook.SETTINGS_ENV, str(tmp_path / "settings.json"))
     monkeypatch.setenv(claude_hook.MANAGED_ENV, str(tmp_path / "managed.json"))
     monkeypatch.setenv(agy_hook.HOOKS_ENV, str(tmp_path / "hooks.json"))
+    agents_present(tmp_path, monkeypatch)
     return folder
 
 
@@ -215,7 +217,10 @@ def test_without_toad_or_uvx_watch_in_herdr_opens_hage_watch(bin_dir, home):
     assert toad.state == "unavailable" and toad.feature.level == "optional"
     assert toad.feature.impact == "Watch in Herdr opens hage watch instead of Toad"
     assert {u.check.id for u in toad.unmet} == {"toad", "uvx"}
-    assert "uv tool install batrachian-toad==0.6.20" in unmet(toad, "toad").check.fix.commands
+    assert (
+        f"uv tool install --python {hage_toad.PYTHON} batrachian-toad==0.6.20"
+        in unmet(toad, "toad").check.fix.commands
+    )
 
 
 def test_a_check_on_another_os_is_not_applicable_and_does_not_probe(bin_dir, home, monkeypatch):
@@ -308,7 +313,7 @@ def claude_session(registry: Path, pid: int, socket_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("version", "state"),
-    [("2.1.285", "ok"), ("2.1.293", "ok"), ("2.1.284", "too old"), ("2.1.317", "broken")],
+    [("2.1.285", "ok"), ("2.1.293", "ok"), ("2.1.284", "too old"), ("2.1.317", "untested")],
 )
 def test_claude_live_delivery_needs_a_claude_in_the_measured_range(
     bin_dir, home, claude_registry, version, state
@@ -439,12 +444,15 @@ def test_the_create_error_names_the_package_and_points_to_doctor(bin_dir):
 
 
 async def test_doctor_exits_non_zero_when_a_required_feature_is_unavailable(bin_dir, home, capsys):
-    for name in REQUIRED_BINARIES[1:]:
+    for name in (*REQUIRED_BINARIES[1:], "npm"):
         script(bin_dir, name)
     assert await _main(["--home", str(home), "doctor"]) == 1
     out = capsys.readouterr().out
     assert "without it, you cannot create or resume claude sessions" in out
-    assert "npm install -g @agentclientprotocol/claude-agent-acp" in out
+    assert (
+        "fix: install claude-agent-acp, or set HAGE_CLAUDE_ACP to its location\n          hage setup"
+        in out
+    )
     assert not (home / "daemon.sock").exists()
 
 
@@ -958,7 +966,7 @@ def _ok_feature_lines(show_found: bool, home: Path) -> list[str]:
         show_found=show_found,
     )
     diagnosed = preflight.diagnose_feature(Paths(home), [check], feature)
-    return _feature_lines(diagnosed, 20)
+    return _feature_lines(diagnosed, 20, Paths(home))
 
 
 def test_an_ok_check_of_a_show_found_feature_prints_its_found_and_reason(home):

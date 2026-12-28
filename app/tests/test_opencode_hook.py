@@ -146,6 +146,7 @@ def row(home: Path):
     return preflight.diagnose(Paths(home)).found["opencode-plugin"]
 
 
+@pytest.mark.usefixtures("present_agents")
 def test_the_doctor_row_reads_missing_ok_and_too_old(tmp_path) -> None:
     assert row(tmp_path).state == "missing"
     HOOK.install(tmp_path, tmp_path / "d.sock")

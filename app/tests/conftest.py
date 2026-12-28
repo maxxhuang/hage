@@ -162,6 +162,32 @@ def builtin(id_: str) -> Any:
     return module
 
 
+def agents_present(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Give every built-in agent a data folder under `root`: doctor then reports each missing
+    binary, not "not installed" (#672). Returns the user's HOME."""
+    user = root / "agents-home"
+    for folder in (
+        ".claude/projects",
+        ".omp/agent/sessions",
+        ".pi/agent/sessions",
+        ".gemini/antigravity-cli",
+    ):
+        (user / folder).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(user))
+    (root / "codex" / "sessions").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CODEX_HOME", str(root / "codex"))
+    (root / "cursor" / "projects").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CURSOR_DATA_DIR", str(root / "cursor"))
+    (root / "opencode.db").touch()
+    monkeypatch.setenv("OPENCODE_DB", str(root / "opencode.db"))
+    return user
+
+
+@pytest.fixture
+def present_agents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return agents_present(tmp_path / "present", monkeypatch)
+
+
 @pytest.fixture
 def record(request) -> dict[str, Any]:
     """What an ask-lifecycle test saw, for the results file: `ask`, `delay`, `notes`."""
@@ -994,6 +1020,90 @@ def no_conv_memory_env(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_real_banners(monkeypatch):
     monkeypatch.setenv("HAGE_NOTIFY", "off")
+
+
+# `hage setup` asks on /dev/tty; a test never reads the real one, it sets `setup.open_tty` itself.
+@pytest.fixture(autouse=True)
+def no_real_tty(monkeypatch):
+    from hage import setup
+
+    def none():
+        raise OSError("no terminal in a test")
+
+    monkeypatch.setattr(setup, "open_tty", none)
+
+
+INSTALLERS = frozenset({"npm", "brew", "xcode-select"})
+HOMEBREW_URL = "raw.githubusercontent.com/Homebrew/install"
+
+
+def _real_installer(args: Any, kwargs: dict[str, Any], allowed: tuple[str, ...]) -> str | None:
+    if isinstance(args, (str, bytes, os.PathLike)):
+        argv = [os.fsdecode(args)]
+    else:
+        argv = [os.fsdecode(a) for a in args]
+    command = " ".join(argv)
+    if any(HOMEBREW_URL in a for a in argv):
+        return (
+            f"a test ran the Homebrew installer: {command}; put a fake installer in tmp_path and"
+            " set autofix.HOMEBREW_COMMAND to it"
+        )
+    program = os.fsdecode(kwargs.get("executable") or argv[0])
+    name = os.path.basename(program)
+    probe = argv[1:] == ["--version"] or (name == "xcode-select" and argv[1:] == ["-p"])
+    if name not in INSTALLERS or probe:
+        return None
+    path = (kwargs.get("env") or os.environ).get("PATH", os.defpath)
+    found = program if os.sep in program else shutil.which(program, path=path)
+    if found is None or (os.path.realpath(found) + os.sep).startswith(allowed):
+        return None
+    return f"a test ran the real {name} ({found}): {command}; put a fake {name} on the test's PATH"
+
+
+def guard_installers(monkeypatch, *fakes: Path) -> list[str]:
+    """Make `subprocess.Popen` fail the test before it runs a real npm, brew or xcode-select (one
+    outside `fakes`) or the Homebrew installer; only `--version` and `xcode-select -p` run. The
+    failure is a BaseException, so `except Exception` cannot take it for a failed fix. Returns
+    what it refused."""
+    allowed = tuple(os.path.realpath(p) + os.sep for p in fakes)
+    refused: list[str] = []
+
+    class Guarded(subprocess.Popen):
+        def __init__(self, args, *rest, **kwargs):
+            if problem := _real_installer(args, kwargs, allowed):
+                refused.append(problem)
+                pytest.fail(problem, pytrace=False)
+            super().__init__(args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", Guarded)
+    return refused
+
+
+# No real brew, setup tool or installer runs in a test. The teardown fails the test for a refusal
+# that did not end it.
+@pytest.fixture(autouse=True)
+def no_real_setup_tools(monkeypatch, tmp_path_factory):
+    from hage import autofix
+
+    monkeypatch.setenv("HAGE_BREW_PATHS", "/nonexistent/hage-test-brew")
+    scratch = (tmp_path_factory.getbasetemp(), Path(tempfile.gettempdir()), Path("/tmp"))
+    refused = guard_installers(monkeypatch, *scratch)
+    allowed = tuple(os.path.realpath(p) + os.sep for p in scratch)
+    run_tool = autofix.run_tool
+
+    def only_fakes(argv, *args, **kwargs):
+        found = shutil.which(argv[0])
+        if found and not (os.path.realpath(found) + os.sep).startswith(allowed):
+            refused.append(
+                f"a test ran {argv[0]} ({found}); put a fake {argv[0]} on the test's PATH"
+            )
+            pytest.fail(refused[-1], pytrace=False)
+        return run_tool(argv, *args, **kwargs)
+
+    monkeypatch.setattr(autofix, "run_tool", only_fakes)
+    yield
+    if refused:
+        pytest.fail("\n".join(refused), pytrace=False)
 
 
 # The daemon's update check asks PyPI or fetches a remote; a test never does.

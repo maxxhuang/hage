@@ -67,6 +67,7 @@ from .adapters.base import (
     ReadResult,
     SteerResult,
     UnsupportedOperation,
+    install_hook,
     sessions_held,
 )
 from .adapters.models import (
@@ -4267,9 +4268,8 @@ class Daemon:
 
     async def _rpc_hook_install(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         part = self._hook_part(params)
-        result = part.install(self.paths.home, self.paths.socket)
-        skill = s.install(self.paths.home) if (s := _skill_of(part)) else None
-        return {"written": None, **result, "skill": skill, "state": self._hook_state(part)}
+        result = install_hook(part, self.paths.home, self.paths.socket)
+        return {"written": None, **result, "state": self._hook_state(part)}
 
     async def _rpc_hook_uninstall(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         part = self._hook_part(params, off_too=True)
@@ -4327,6 +4327,10 @@ class Daemon:
             "backup": str(backup) if backup else None,
             "changed": written["changed"],
         }
+
+    async def _rpc_setup_check(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
+        """The check of `hage setup` for its caller (grants: never for an agent)."""
+        return {}
 
     async def _rpc_control_daemon(self, params: dict[str, Any], send: Any) -> dict[str, Any]:
         """The check of `hage daemon start|stop|restart` for its caller (grants: never for an agent)."""

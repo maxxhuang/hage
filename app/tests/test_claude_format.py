@@ -81,6 +81,7 @@ def test_a_transcript_with_no_version_has_no_marker(home):
 
 
 def test_with_no_transcript_the_check_is_ok_and_says_no_file_yet(home):
+    (home / ".claude" / "projects").mkdir(parents=True)
     diagnosed, row = format_row(home)
     assert (diagnosed.state, row.state, row.found.found) == ("available", "ok", "no file yet")
 

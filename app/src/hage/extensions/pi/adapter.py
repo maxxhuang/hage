@@ -67,6 +67,7 @@ from hage.agent_api import (
     Origin,
     Paths,
     PermissionGate,
+    Presence,
     ProcessHandle,
     ProcessSignature,
     ReadResult,
@@ -88,6 +89,7 @@ from hage.agent_api import (
     names_below,
     needs,
     not_found,
+    npm_fix,
     omp_identity,
     omp_updates,
     pi_family_records,
@@ -149,7 +151,12 @@ def _npm_version(package: str) -> Callable[[str], str | None]:
 
 PI_ACP = binary(
     "pi-acp",
-    Fix("install pi-acp", (f"npm install -g pi-acp@{PI_ACP_VERSION}",), "HAGE_PI_ACP"),
+    Fix(
+        "install pi-acp",
+        (f"npm install -g pi-acp@{PI_ACP_VERSION}",),
+        "HAGE_PI_ACP",
+        auto=npm_fix("pi-acp", f"pi-acp@{PI_ACP_VERSION}"),
+    ),
     version_of=_npm_version("pi-acp"),
 )
 PI = binary("pi", Fix("install pi", ("npm install -g @earendil-works/pi-coding-agent",), "HAGE_PI"))
@@ -392,6 +399,10 @@ class PiAdapter(AgentAdapter):
         self._models = SessionModels(self.agent_type, seen, self.effort_key)
         self._pi = pi or os.environ.get("HAGE_PI") or "pi"
         self._version_checked = False
+
+    @property
+    def presence(self) -> Presence:
+        return Presence(("pi", "pi-acp"), lambda: [Path(os.path.expanduser(self.files.root))])
 
     @property
     def static_capabilities(self) -> Capabilities:

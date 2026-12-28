@@ -74,6 +74,7 @@ CORE: dict[str, tuple[str, str]] = {
     "settings.get": (NEVER, "settings"),
     "settings.set": (NEVER, "settings"),
     "settings.acting": (NEVER, "settings"),
+    "setup.check": (NEVER, "setup"),
     "hook.install": (NEVER, "hook install"),
     "hook.uninstall": (NEVER, "hook uninstall"),
     "hook.prune": (NEVER, "hook prune"),
