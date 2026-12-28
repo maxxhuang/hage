@@ -32,13 +32,14 @@ from pydantic import BaseModel, ValidationError
 from . import grants, hops, jsonrpc
 from .adapters.base import Cursor
 from .adapters.models import ModelCatalog
-from .cli import core_commands
+from .cli import asks_help, core_commands
 from .extension_api import (
     ACCESS_LEVEL,
     API_LEVEL,
     CHANNEL_LEVEL,
     CORE_EVENTS,
     FORGET_LEVEL,
+    HELP_LEVEL,
     OLDEST_API_LEVEL,
     ORIGIN_ACTING_RULE,
     ORIGIN_PREPARED_REPLY,
@@ -288,6 +289,8 @@ class Manifest:
     access_methods: dict[str, str] = field(default_factory=dict)
     # The `session.list` data it needs while loaded (API level 143): "skills".
     session_data: tuple[str, ...] = ()
+    # `<command>` or `<command> <verb>` → the file of its help (API level 144).
+    help: dict[str, str] = field(default_factory=dict)
 
 
 def _whole(value: Any) -> bool:
@@ -425,6 +428,16 @@ def read_manifest(folder: Path, source: str) -> Manifest:
         raise BadManifest(f"sessionData is a list of: {', '.join(SESSION_DATA)}")
     if "sessionData" in raw and raw["api"] < SESSION_DATA_LEVEL:
         raise BadManifest(f"sessionData needs api {SESSION_DATA_LEVEL} or more")
+    help_files = raw.get("help", {})
+    if not isinstance(help_files, dict) or not all(
+        isinstance(k, str) and _help_key(k, commands) and isinstance(v, str)
+        for k, v in help_files.items()
+    ):
+        raise BadManifest('help is {"<command>" or "<command> <verb>": "<file>", …}')
+    if "help" in raw and raw["api"] < HELP_LEVEL:
+        raise BadManifest(f"help needs api {HELP_LEVEL} or more")
+    for key, file in help_files.items():
+        _entry(folder, file, f"help {key!r}")
     return Manifest(
         id=folder.name,
         name=raw["name"],
@@ -445,7 +458,13 @@ def read_manifest(folder: Path, source: str) -> Manifest:
         access_commands=access_commands,
         access_methods=access_methods,
         session_data=tuple(dict.fromkeys(session_data)),
+        help=dict(help_files),
     )
+
+
+def _help_key(key: str, commands: dict[str, str]) -> bool:
+    words = key.split(" ")
+    return len(words) <= 2 and words[0] in commands and all(words)
 
 
 def _access(
@@ -494,6 +513,23 @@ def command_access(manifest: Manifest, name: str, argv: list[str]) -> tuple[str 
     if "*" in decl:
         return decl["*"], name
     return manifest.access_methods.get(verb.replace(" ", "-")), f"{name} {verb}"
+
+
+def command_help(manifest: Manifest, name: str, argv: list[str]) -> str | None:
+    """The help text that `hage <name> <argv…>` asks for, or None when it asks for none. No word
+    asks for it when the command has a help file; a help word asks for the help of the verb
+    before it when that verb has a file (`assistant rules -h`), else for the command's. A
+    command with no help file gets a line from its manifest."""
+    verb = f"{name} {argv[0]}" if argv else None
+    if verb in manifest.help and asks_help(argv[1:]):
+        key = verb
+    elif asks_help(argv) or (not argv and name in manifest.help):
+        key = name
+    else:
+        return None
+    if key not in manifest.help:
+        return f"hage {name}: a command of the {manifest.name} extension: {manifest.description}"
+    return (manifest.folder / manifest.help[key]).read_text()
 
 
 def _on_step(decl: dict[str, Any], value: float) -> bool:
@@ -1348,6 +1384,62 @@ def _cyclic(graph: dict[str, list[str]]) -> dict[str, str]:
     return out
 
 
+def _daemon_settings(paths: Paths) -> dict[str, Any]:
+    try:
+        loaded = json.loads(paths.settings.read_text())
+    except OSError, ValueError:
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def disabled(paths: Paths) -> list[str]:
+    ids = _daemon_settings(paths).get("disabledExtensions")
+    return [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+
+
+def find(builtins: Path, local: Path) -> list[Row]:
+    """A row for each extension folder, built-ins first; a built-in with a local copy is
+    shadowed. Reads only the folders."""
+    rows: list[Row] = []
+    for source, root in (("built-in", builtins), ("local", local)):
+        if not root.is_dir():
+            continue
+        for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+            if folder.name.startswith((".", "_")) or _only_pycache(folder):
+                continue
+            try:
+                rows.append(Row(folder.name, source, read_manifest(folder, source)))
+            except BadManifest as exc:
+                rows.append(Row(folder.name, source, None, "failed", str(exc)))
+    local_ids = {r.id for r in rows if r.source == "local"}
+    for r in rows:
+        if r.source == "built-in" and r.id in local_ids:
+            r.status, r.reason = "shadowed", "a local copy replaces it"
+        elif r.source == "local" and any(b.id == r.id for b in rows if b.source == "built-in"):
+            r.shadows = True
+    return rows
+
+
+def offline_commands(paths: Paths) -> dict[str, Manifest]:
+    """Each command → the manifest of the extension that gives it, from the extension folders
+    and the settings file alone, with no daemon: not shadowed, failed, off, at another API level,
+    or with a `needs` that is not there. A daemon can differ only by an extension that failed in
+    its load."""
+    off = set(disabled(paths))
+    ready = {
+        r.id: r.manifest
+        for r in find(BUILTINS, paths.home / "extensions")
+        if r.status is None
+        and r.manifest is not None
+        and r.id not in off
+        and OLDEST_API_LEVEL <= r.manifest.api <= API_LEVEL
+    }
+    while missing := [i for i, m in ready.items() if not set(m.needs) <= set(ready)]:
+        for i in missing:
+            del ready[i]
+    return {name: m for m in ready.values() for name in m.commands if name not in CORE_COMMANDS}
+
+
 class ExtensionHost:
     def __init__(
         self, paths: Paths, *, core: Core | None = None, builtins: Path | None = None
@@ -1497,19 +1589,11 @@ class ExtensionHost:
 
     # -- settings files ------------------------------------------------------------
 
-    def _daemon_settings(self) -> dict[str, Any]:
-        try:
-            loaded = json.loads(self.paths.settings.read_text())
-        except OSError, ValueError:
-            return {}
-        return loaded if isinstance(loaded, dict) else {}
-
     def disabled(self) -> list[str]:
-        ids = self._daemon_settings().get("disabledExtensions")
-        return [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+        return disabled(self.paths)
 
     def set_disabled(self, id_: str, off: bool) -> None:
-        stored = self._daemon_settings()
+        stored = _daemon_settings(self.paths)
         ids = [i for i in self.disabled() if i != id_] + ([id_] if off else [])
         stored["disabledExtensions"] = sorted(ids)
         temp = self.paths.settings.with_name(self.paths.settings.name + ".tmp")
@@ -1518,31 +1602,11 @@ class ExtensionHost:
 
     # -- finding and loading -------------------------------------------------------
 
-    def _find(self) -> list[Row]:
-        rows: list[Row] = []
-        for source, root in (("built-in", self.builtins), ("local", self.local)):
-            if not root.is_dir():
-                continue
-            for folder in sorted(p for p in root.iterdir() if p.is_dir()):
-                if folder.name.startswith((".", "_")) or _only_pycache(folder):
-                    continue
-                try:
-                    rows.append(Row(folder.name, source, read_manifest(folder, source)))
-                except BadManifest as exc:
-                    rows.append(Row(folder.name, source, None, "failed", str(exc)))
-        local = {r.id for r in rows if r.source == "local"}
-        out: list[Row] = []
-        for r in rows:
-            if r.source == "built-in" and r.id in local:
-                r.status, r.reason = "shadowed", "a local copy replaces it"
-                log.warning("extension %s: local copy shadows built-in", r.id)
-            elif r.source == "local" and any(b.id == r.id for b in rows if b.source == "built-in"):
-                r.shadows = True
-            out.append(r)
-        return out
-
     def _build(self, register_off: bool) -> LoadedSet:
-        rows = self._find()
+        rows = find(self.builtins, self.local)
+        for r in rows:
+            if r.status == "shadowed":
+                log.warning("extension %s: local copy shadows built-in", r.id)
         active = {r.id: r for r in rows if r.status != "shadowed"}
         disabled = set(self.disabled())
         for r in active.values():
@@ -2437,7 +2501,7 @@ class ExtensionHost:
         decl = next((s for s in m.settings if s["key"] == key), None)
         if decl is None:
             raise KeyError(f"extension {m.id} declares no setting {key!r}")
-        stored = (self._daemon_settings().get("extensions") or {}).get(m.id) or {}
+        stored = (_daemon_settings(self.paths).get("extensions") or {}).get(m.id) or {}
         value = stored.get(key) if isinstance(stored, dict) else None
         return (
             value
@@ -2478,15 +2542,15 @@ class ExtensionHost:
                 f" those are {', '.join(CORE_SETTINGS)}"
             )
         if key == "assistantActing":
-            return self._daemon_settings().get("assistantActing") is True
+            return _daemon_settings(self.paths).get("assistantActing") is True
         if key == "agentAccess":
-            return grants.switches(self._daemon_settings().get("agentAccess"))
+            return grants.switches(_daemon_settings(self.paths).get("agentAccess"))
         if key == "maxHops":
-            return hops.limit(self._daemon_settings())
+            return hops.limit(_daemon_settings(self.paths))
         if key == "historyCount":
             from . import history
 
-            return history.settings(self._daemon_settings().get("history"))["count"]
+            return history.settings(_daemon_settings(self.paths).get("history"))["count"]
         from .web import settings as web_settings
 
         return web_settings.load(self.paths.web_settings)[key]

@@ -1,0 +1,5 @@
+usage: hage assistant acts [--json]
+       hage assistant acts stop <item>
+
+acts lists what the Assistant did as you (the last record days). stop stops an act that waits
+its delay; only the human stops one.

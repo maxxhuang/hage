@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -18,14 +19,7 @@ from hage.extension_api import CommandCall, CommandResult, Hage
 from .acting import ALL, ActingRule, Scope, checked, in_scope
 
 KEY = "acting"
-USAGE = """usage: hage assistant rules [list] [--json]
-       hage assistant rules add --kind approval|decision|offer --condition <words>
-                                --answer <text> [--scope all|task:<task>|session:<session>]
-                                [--never] [--off]
-       hage assistant rules on|off <rule id>
-
-Only the human adds an acting rule or turns one on or off: an agent session is refused.
-A rule acts only while acting for you (assistantActing) is on."""
+USAGE = (Path(__file__).parent / "help" / "assistant-rules.txt").read_text().removesuffix("\n")
 AGENT_REFUSED = (
     "only the human writes or turns on an acting rule; this runs in agent session {sid}, so"
     " hage refuses it. Propose the rule to the human; they add it in hage web or their shell"
