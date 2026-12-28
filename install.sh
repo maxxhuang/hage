@@ -4,6 +4,7 @@ set -eu
 
 STAMPED_VERSION=""
 PYTHON_VERSION="3.14"
+XCODE_STUBS="/usr/bin"
 UV_MINIMUM="0.9.13"
 UV_VERSION="0.13.9"
 UV_INSTALLER_SHA256="ccc888115ac831bd9c30855c1d4abeae32fce679701d2aac8e72eb0beffb41c2"
@@ -26,6 +27,32 @@ version_at_least() {
         case $_want in *.*) _want=${_want#*.} ;; *) _want= ;; esac
     done
     return 0
+}
+
+# has_tool NAME: NAME is on PATH and is not a macOS stub, which only opens the install dialog.
+has_tool() {
+    _path="$(command -v "$1")" || return 1
+    if [ "$(uname -s)" = Darwin ] && [ "$_path" = "$XCODE_STUBS/$1" ]; then
+        _dev="$(xcode-select -p 2>/dev/null)" && [ -x "$_dev/usr/bin/$1" ]
+        return
+    fi
+}
+
+warn_missing_prerequisites() {
+    missing=
+    for tool in git python3; do
+        has_tool "$tool" || missing="${missing:+$missing }$tool"
+    done
+    [ -n "$missing" ] || return 0
+    printf 'install.sh: warning: missing %s; hook shims run with python3, and hage update of a checkout needs git\n' \
+        "$missing" >&2
+    if [ "$(uname -s)" = Darwin ]; then
+        printf 'install.sh: to install them, run: xcode-select --install\n' >&2
+    elif command -v apt-get >/dev/null 2>&1; then
+        printf 'install.sh: to install them, run: sudo apt install %s\n' "$missing" >&2
+    else
+        printf 'install.sh: install them with the package manager of your system\n' >&2
+    fi
 }
 
 sha256_of() {
@@ -57,6 +84,8 @@ install_pinned_uv() {
     done
     [ -n "$UV" ] || die "uv was not found after its installer ran"
 }
+
+warn_missing_prerequisites
 
 if UV="$(command -v uv)"; then
     found="$("$UV" --version | sed -n 's/^uv \([0-9][0-9.]*\).*/\1/p')"

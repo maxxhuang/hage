@@ -781,6 +781,62 @@ def test_git_is_needed_only_by_a_source_install(bin_dir, home, monkeypatch):
     assert unmet(feature(diagnosis, "source-update"), "git").state == "missing"
 
 
+@pytest.mark.parametrize(
+    ("system", "apt", "expected"),
+    [
+        ("darwin", False, ("xcode-select --install",)),
+        ("linux", True, ("sudo apt install git",)),
+        ("linux", False, ()),
+    ],
+)
+def test_os_install_is_the_one_command_of_the_platform(system, apt, expected):
+    assert preflight.os_install("git", system, apt) == expected
+
+
+@pytest.mark.parametrize("check_id", ["python3", "git"])
+def test_the_python3_and_git_fixes_carry_the_os_install_command(check_id):
+    check = next(c for c in preflight.CHECKS if c.id == check_id)
+
+    assert check.fix.commands == preflight.os_install(check_id)
+
+
+def command_line_tools(tmp_path, name) -> str:
+    developer = tmp_path / "CommandLineTools"
+    (developer / "usr" / "bin").mkdir(parents=True)
+    script(developer / "usr" / "bin", name, "")
+    return f'echo "{developer}"'
+
+
+def stub_found(bin_dir, home, monkeypatch, tmp_path, name, xcode_select):
+    marker = tmp_path / "stub-ran"
+    script(bin_dir, name, f"echo ran > {marker}")
+    script(bin_dir, "xcode-select", xcode_select)
+    monkeypatch.setattr(preflight, "_XCODE_STUBS", bin_dir)
+    source = InstallChannel("source", "0.1.0", checkout=home, branch="main", commit="abc1234")
+    monkeypatch.setattr(preflight.install, "install_channel", lambda: source)
+    return preflight.diagnose(Paths(home)).found[name], marker
+
+
+@pytest.mark.parametrize("name", ["python3", "git"])
+def test_a_macos_stub_without_command_line_tools_is_missing_and_never_run(
+    bin_dir, home, monkeypatch, tmp_path, name
+):
+    found, marker = stub_found(bin_dir, home, monkeypatch, tmp_path, name, "exit 2")
+
+    assert found.state == "missing"
+    assert "command-line tools" in found.reason
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("name", ["python3", "git"])
+def test_a_macos_stub_with_command_line_tools_is_ok(bin_dir, home, monkeypatch, tmp_path, name):
+    tools = command_line_tools(tmp_path, name)
+
+    found, _ = stub_found(bin_dir, home, monkeypatch, tmp_path, name, tools)
+
+    assert found.state == "ok"
+
+
 def test_npm_is_needed_only_where_npm_installed_pi_acp(bin_dir, home, tmp_path):
     upgrade = feature(preflight.diagnose(Paths(home)), "pi-acp-upgrade")
     assert upgrade.state == "not applicable"

@@ -9,6 +9,7 @@
 - `install-sh-uv-missing`: no uv on `PATH` downloads the pinned installer, and runs it only when its SHA-256 matches the pin; a mismatch stops the script.
 - `install-sh-rerun`: over a release install, the script runs `uv tool install --force` (the repair); over a source install, it stops with `hage is a source install (a checkout); run: hage update`.
 - `install-sh-path`: when `hage` is not on `PATH` after the install, the script prints `uv tool update-shell`.
+- `install-sh-prereqs`: before the uv lookup, the script checks `git` and `python3`. When one is missing (on macOS, also a `/usr/bin` stub while `xcode-select -p` fails or its folder has no executable `usr/bin/<tool>`), it prints `install.sh: warning: missing <tools>; ...` and the one install command (`xcode-select --install` on macOS, `sudo apt install <missing>` where `apt-get` is, else a line naming the package manager of the system) on stderr, and goes on: exit code and install call are unchanged. It never runs a stub.
 - `install-sh-no-version`: a copy with no stamped version and no `HAGE_VERSION` stops with `install.sh: this install.sh has no version; use a release copy, or set HAGE_VERSION`; nothing is installed.
 
 ## How to get to it (user POV)
@@ -42,6 +43,7 @@ Preconditions: a vh instance (`"$VH" up`) for `"$VH" record`; the baseline in `R
 
 - The release-style proof is a local wheel and a stamped copy, not the GitHub release asset. The one-liner itself is proven only after the first release is published.
 - `install-sh-no-version` is proven by `app/tests/test_install_sh.py` (`test_copy_without_a_version_stops_before_installing`); an unstamped worktree copy run with no `HAGE_VERSION` shows it.
+- `install-sh-prereqs` is proven by `app/tests/test_install_sh.py` with fake tools and a fake `uname`; a real clean macOS is not driven.
 - `install-sh-uv-missing` downloads from `astral.sh`, so it needs network. Without it, the script stops with `could not download`. The SHA-256 mismatch branch is proven by `app/tests/test_install_sh.py` with a fake installer.
 - The fresh, rerun and source runs need network to PyPI: `UV_FIND_LINKS` holds only the hage wheel, and uv resolves its dependencies from PyPI.
 - `uv tool install` with `--python 3.14` downloads Python when the machine does not have it; the run is slower then.
