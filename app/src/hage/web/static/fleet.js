@@ -94,7 +94,7 @@ const SETTINGS = [
     ["all", "All", "Every subagent the session ran shows under it. Subagent nodes fold the long list."]]],
   ["subagentNodes", "Subagent nodes", [
     ["tab", "Tab", "A tab hangs from the plate's bottom-right edge with a mark and a count per state. Click it for the list. In the Ledger, one count row opens the rows."],
-    ["beads", "Beads", "A mark per subagent, set into the plate's bottom edge in start order, then “+N”. A ring round a mark: it runs in the background. The Ledger shows every row."],
+    ["beads", "Beads", "A mark per subagent at the plate's bottom-left corner, the running ones first, then “+N”. Point at it to open the whole row. A ring round a mark: it runs in the background. The Ledger shows every row."],
     ["rail", "Rail", "Small pills under the plate (name, last step, bg), four of them, then “+N more”. The Ledger shows four rows and a “+N more” row."]]],
   ["skillsTree", "Skills on the node", [
     ["off", "Off", "The Constellation shows no skill uses. The session panel still lists them."],

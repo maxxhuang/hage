@@ -6000,7 +6000,7 @@ no end to it at a next turn. A subagent is part of its session, never a session 
 line. A subagent's own subagents are not marks of the session: the Tab, the Beads, the Rail and a
 Tray row count only the subagents the session started, a Rail pill says `+N` for the ones under
 it, and a bead's card says how many it started. The Ledger (in a Plain row), the session panel and
-the list that a Tab or `+N` opens show them under it, indented one step per level.
+the list that a Tab or the Rail's `+N more` opens show them under it, indented one step per level.
 **Subagent nodes** chooses the shape, in every Lineage style:
 
 - **Tab**: a tab with a mark and a count per state, and a violet bar while one runs. It hangs
@@ -6021,7 +6021,7 @@ the list that a Tab or `+N` opens show them under it, indented one step per leve
 The marks are the same everywhere: running a violet dot, done a grey dot, stopped a grey square,
 failed an ink dot with ×, ended a hollow ring (nothing recorded how it went). None is crimson: a
 subagent never needs you; its session says so if it waits on you. A Tray row shows up to five
-marks before its state, then `+N`; they are not buttons. The list that a Tab or a `+N` opens is a
+marks before its state, then `+N`; they are not buttons. The list that a Tab or the Rail's `+N more` opens is a
 glass layer that grows out of its node, follows it, and goes back into it (Esc, a click outside, or
 a second click on the Tab closes it). A mark grows a little under the pointer. Pointing at a mark
 shows the hover card (name, state, age, type, last step), unless **Hover** is off. A click on a

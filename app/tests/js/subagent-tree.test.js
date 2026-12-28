@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const SubagentTree = require("../../src/hage/web/static/subagent-tree.js");
 
-const {shown, counts, beads, rail, tray, room, mark} = SubagentTree;
+const {shown, counts, rail, tray, room, mark} = SubagentTree;
 
 const sub = (id, state, extra = {}) => ({id, state, startedAt: 100, ...extra});
 
@@ -47,16 +47,6 @@ test("each state has its own mark, and none of them is crimson", () => {
     ["dot", "dot", "square", "cut", "ring"]);
 });
 
-test("beads go in start order up to the cap, then +N; the running ones always stay", () => {
-  const subs = Array.from({length: 10}, (_, i) => sub(`s${i}`, i === 8 ? "running" : "done", {startedAt: i, endedAt: i + 0.5}));
-  const {shown: seen, more} = beads(subs, 4);
-  assert.equal(seen.length, 3);
-  assert.ok(seen.some((s) => s.id === "s8"));
-  assert.deepEqual(seen.map((s) => s.startedAt), [...seen.map((s) => s.startedAt)].sort((a, b) => a - b));
-  assert.equal(more.length, 7);
-  assert.deepEqual(beads(subs.slice(0, 4), 4), {shown: subs.slice(0, 4), more: []});
-});
-
 test("the rail shows four, running first, then +N more; five fit with no fold", () => {
   const subs = Array.from({length: 7}, (_, i) => sub(`s${i}`, i === 6 ? "running" : "done", {endedAt: 100 + i}));
   const r = rail(subs);
@@ -76,7 +66,6 @@ test("a tray row shows up to five marks, running first, and how many more", () =
 test("the room under a plate: none with no subagent, else as the style needs", () => {
   assert.equal(room("tab", []), 0);
   assert.equal(room("tab", [sub("a", "running")]), room("tab", Array(12).fill(sub("a", "done"))));
-  assert.ok(room("beads", [sub("a", "done")]) > 0);
   const one = room("rail", [sub("a", "done")]), four = room("rail", Array(4).fill(sub("a", "done")));
   assert.ok(four > one);
   assert.ok(room("rail", Array(9).fill(sub("a", "done"))) > four, "the +N more row takes room");
@@ -105,7 +94,6 @@ test("the plate's marks count only the top subagents; each says how many are und
   assert.equal(SubagentTree.under(subs[1], subs), 1);
   assert.equal(room("tab", subs), room("tab", [subs[0]]));
   assert.deepEqual(rail(subs).rows.map((s) => s.id), ["a"]);
-  assert.deepEqual(beads(subs, 6).shown.map((s) => s.id), ["a"]);
   assert.deepEqual(tray(subs).shown.map((s) => s.id), ["a"]);
 });
 
