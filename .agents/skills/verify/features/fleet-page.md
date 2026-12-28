@@ -100,7 +100,7 @@
 - `fleet-subagent-tab-jobs` (#916): with **Subagent nodes** Tab, the subagent Tab of a session
   that runs background jobs hangs from the bottom of the job rail: it covers no job pill and no
   `+N more` line, with one job and with six, in the Constellation, Lanes and the Ledger. The Rail
-  stacks under the job rail, and Beads stay on the face's bottom border ("Subagent Tab under the
+  stacks under the job rail, and Beads are bottom-left corner marks on the face's bottom border ("Subagent Tab under the
   job rail" below).
 - `fleet-missed-hints` (#733): every row change reaches the page by a hint. After any fleet-page
   check, run `"$VH" hage doctor`: a `missed-hints` row that is not `ok` (a field came only by the
@@ -306,7 +306,7 @@ Preconditions: the baseline in `README.md`.
   `.xedge.ext-background-jobs[data-sid="<id>"]` `rect.jpill, rect.jn-hit`. With one job and with
   six (four pills and `+2 more`), no Tab box meets a pill box, and `document.elementFromPoint`
   inside the Tab gives the Tab. Save `rail`, then `beads`, and read again: the first Rail pill
-  starts below the last job pill, and the beads sit on the face's bottom edge, above the job rail.
+  starts below the last job pill, and the beads sit at the bottom-left corner of the face (`.xcorner[data-corner="bottom-left"]`), above the job rail.
   On the code before #916, the Tab box meets the first job pill.
 - **Lanes card look (#629).** The sessions of the Lanes entry, plus eight codex sessions in task
   `billing` with prompt `slow`, so Running holds a long lane. From the skill folder `node

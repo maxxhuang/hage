@@ -449,10 +449,12 @@ records; `hage.call` inside it throws.
   with `{anchor: () => ctx.mark(key)}`: the host gives the mark's element that the pointer can see on
   the page (the pressed one while it stays in the row that is shown, else the page's own, also when a
   redraw kept the previous node), and keeps the mark's row open until the popover closes (`skill-beads`
-  does). Marks that are not at a corner stay edges.
+  does). Marks that are not at a corner stay edges. `subagents` gives its beads as corner marks
+  (bottom-left, order 0) and keeps its Rail and Tab as edges.
 - **Marks on the node's border are `hage.session.edge`** (level 25), not a wrap: a wrap draws
   the face, and an edge is drawn outside every wrap. Draw from the face box `at`; return a
-  `measure` only for space under the face (the Rail), as beads and a Tab sit on the border.
+  `measure` only for space under the face (the Rail), as a Tab sits on the border and beads are
+  corner marks.
   Edges under the face stack in load order, and `ctx.room.t` is where yours starts. To hang
   under another extension's edge, put its id in `wants` (`subagents` wants `background-jobs`).
   For room on the node's right (`skills`' Rail) give `side: "right"` (level 31) and have `measure`

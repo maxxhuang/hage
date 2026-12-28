@@ -20,7 +20,7 @@ decided:
 - **A seat straddles the border.** Its disc lies mostly outside the card (a third of it inside,
   mirrored below the bottom border), so no mark covers the card's title or status line.
 - **A corner mark is never placed by its extension.** Node edges stay for marks that are not at a
-  corner (subagent beads, the skills rail) until a corner fits them.
+  corner (the subagent Rail and Tab, the skills rail) until a corner fits them.
 
 Considered: an option on `hage.session.edge` that gives an extension the corner point and the
 width used before it. It was smaller, but it kept spacing and overflow in each extension, and one
