@@ -16,17 +16,14 @@ from pathlib import Path
 
 import concern_lint
 import doc_map
+import headed_list
 from concern_diff import added_lines, changed_paths, header, no_base, resolve_base
+from headed_list import ENFORCED_BY, TICK, glob_matches
 
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "docs" / "agents" / "cross-cutting-concerns.md"
 
-HEADING = re.compile(r"^### (\d+)\. (.+)$")
-FIELD = re.compile(r"^- \*\*([^*]+)\*\*(?: \([^)]*\))?: ?(.*)$")
-TICK = re.compile(r"`([^`]+)`")
-ENFORCED_BY = re.compile(
-    r"manual|(`[^`]+`( \(advisory\))?)(, `[^`]+`( \(advisory\))?)*(; partly manual)?"
-)
+HEADING = re.compile(r"^(\d+)\. (.+)$")
 
 
 @dataclass
@@ -41,33 +38,13 @@ class Concern:
 
 
 def load(text: str) -> list[Concern]:
-    """The concerns, with the bold fields of each. `####` sub-sections hold no fields."""
+    """The concerns, with the bold fields of each."""
     concerns: list[Concern] = []
-    current: Concern | None = None
-    label: str | None = None
-    in_subsection = False
-    for line in text.splitlines():
-        if line.startswith("### "):
-            heading = HEADING.match(line)
-            if heading:
-                current = Concern(int(heading.group(1)), heading.group(2).strip())
-            else:
-                current = Concern(None, line[len("### ") :].strip())
-            concerns.append(current)
-            label, in_subsection = None, False
-        elif line.startswith(("# ", "## ")):
-            current, label = None, None
-        elif line.startswith("#"):
-            label, in_subsection = None, True
-        elif current is None or in_subsection:
-            continue
-        elif match := FIELD.match(line):
-            label = match.group(1).strip()
-            current.fields.setdefault(label, []).append(match.group(2).strip())
-        elif label and line.startswith("  ") and line.strip():
-            current.fields[label][-1] += " " + line.strip()
+    for item in headed_list.load(text):
+        if heading := HEADING.match(item.title):
+            concerns.append(Concern(int(heading.group(1)), heading.group(2).strip(), item.fields))
         else:
-            label = None
+            concerns.append(Concern(None, item.title, item.fields))
     return concerns
 
 
@@ -102,32 +79,6 @@ def problems(text: str, tracked: Collection[str]) -> list[str]:
     elif numbers != list(range(1, len(numbers) + 1)):
         found.append(f"concern numbers are {numbers}, want 1..{len(numbers)} in order")
     return found
-
-
-def glob_matches(glob: str, path: str) -> bool:
-    return re.fullmatch(_glob_regex(glob), path) is not None
-
-
-def _glob_regex(glob: str) -> str:
-    parts: list[str] = []
-    i = 0
-    while i < len(glob):
-        if glob.startswith("**/", i) and (i == 0 or glob[i - 1] == "/"):
-            parts.append("(?:.*/)?")
-            i += 3
-        elif glob.startswith("/**", i) and i + 3 == len(glob):
-            parts.append("/.*")
-            i += 3
-        elif glob[i] == "*":
-            parts.append("[^/]*")
-            i += 1
-        elif glob[i] == "?":
-            parts.append("[^/]")
-            i += 1
-        else:
-            parts.append(re.escape(glob[i]))
-            i += 1
-    return "".join(parts)
 
 
 def matching(concerns: list[Concern], paths: list[str]) -> list[Concern]:
@@ -166,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     paths = changed_paths(ref)
     sys.stdout.write(header(ref))
     sys.stdout.write(render(concerns, paths, ref))
-    sys.stdout.write("\n" + doc_map.render(doc_map.load(doc_map.MAP.read_text()), paths))
+    sys.stdout.write("\n" + doc_map.report(paths))
     sys.stdout.write("\nAdvisory lint (scripts/concern_lint.py):\n")
     sys.stdout.write(concern_lint.report(added_lines(ref)))
     return 0

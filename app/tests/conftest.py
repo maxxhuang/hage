@@ -61,7 +61,13 @@ OPT_IN = {
 }
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-CONCERN_SCRIPTS = ("concern_diff.py", "concern_lint.py", "concerns.py", "doc_map.py")
+CONCERN_SCRIPTS = (
+    "concern_diff.py",
+    "concern_lint.py",
+    "concerns.py",
+    "doc_map.py",
+    "headed_list.py",
+)
 
 
 def load_script(name: str):

@@ -1,6 +1,6 @@
 """The doc map (docs/agents/doc-map.md): the code each tracked doc describes, and what checks it.
 
-An entry is a `###` heading with bold fields, as in the concern list. The heading is a doc path, a
+An entry is a `###` heading with bold fields (`headed_list.py`), as in the concern list. The heading is a doc path, a
 record glob, or `<path> § <## heading>` for one section of a doc whose entry has `Sections: yes`.
 `Describes` holds code globs, matched as the concern `Paths` are.
 """
@@ -12,13 +12,14 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import concerns  # concerns.py imports this module: reach its names as attributes, at call time
+import headed_list
+from headed_list import ENFORCED_BY, TICK, glob_matches
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "docs" / "agents" / "doc-map.md"
 SECTION = " § "
 KINDS = ("living", "record")
-FENCE = re.compile(r"^(```|~~~)")
+FENCE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 
 
 @dataclass
@@ -49,18 +50,18 @@ class Entry:
 
     @property
     def describes(self) -> list[str]:
-        return concerns.TICK.findall(" ".join(self.fields.get("Describes", [])))
+        return TICK.findall(" ".join(self.fields.get("Describes", [])))
 
     @property
     def checked_by(self) -> str:
         return " ".join(self.fields.get("Checked by", []))
 
     def covers(self, path: str) -> bool:
-        return concerns.glob_matches(self.doc, path) if self.is_glob else self.doc == path
+        return glob_matches(self.doc, path) if self.is_glob else self.doc == path
 
 
 def load(text: str) -> list[Entry]:
-    return [Entry(c.title, c.fields) for c in concerns.load(text)]
+    return [Entry(item.title, item.fields) for item in headed_list.load(text)]
 
 
 def is_doc(path: str) -> bool:
@@ -68,13 +69,17 @@ def is_doc(path: str) -> bool:
 
 
 def headings(text: str) -> list[str]:
-    """The `##` headings, outside code fences."""
+    """The `##` headings, outside code fences. A fence closes on its own marker, at least as long."""
     found: list[str] = []
-    fenced = False
+    fence = ""
     for line in text.splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced and line.startswith("## "):
+        if match := FENCE.match(line):
+            marker, rest = match.groups()
+            if not fence:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence) and not rest.strip():
+                fence = ""
+        elif not fence and line.startswith("## "):
             found.append(line[len("## ") :].strip())
     return found
 
@@ -95,15 +100,15 @@ def _entry_problems(entry: Entry, tracked: Collection[str]) -> list[str]:
     found += [
         f"{name}: Describes glob {glob!r} matches no tracked path"
         for glob in entry.describes
-        if not any(concerns.glob_matches(glob, p) for p in tracked)
+        if not any(glob_matches(glob, p) for p in tracked)
     ]
     checked = entry.fields.get("Checked by", [])
-    if len(checked) != 1 or not concerns.ENFORCED_BY.fullmatch(checked[0]):
+    if len(checked) != 1 or not ENFORCED_BY.fullmatch(checked[0]):
         found.append(f"{name}: want one Checked by line, manual or backticked paths")
     else:
         found += [
             f"{name}: Checked by names an untracked path: {path}"
-            for path in concerns.TICK.findall(checked[0])
+            for path in TICK.findall(checked[0])
             if path not in tracked
         ]
     return found
@@ -139,9 +144,7 @@ def _section_problems(path: str, have: list[str], named: list[str | None]) -> li
 
 def recheck(entries: list[Entry], paths: list[str]) -> list[Entry]:
     """The entries whose Describes globs the changed paths touch."""
-    return [
-        e for e in entries if any(concerns.glob_matches(g, p) for g in e.describes for p in paths)
-    ]
+    return [e for e in entries if any(glob_matches(g, p) for g in e.describes for p in paths)]
 
 
 def render(entries: list[Entry], paths: list[str]) -> str:
@@ -150,3 +153,10 @@ def render(entries: list[Entry], paths: list[str]) -> str:
     if not hits:
         return f"{title} none\n"
     return "\n".join([title, *(f"  {e.heading} (checked by: {e.checked_by})" for e in hits)]) + "\n"
+
+
+def report(paths: list[str]) -> str:
+    """The "Docs to recheck" block for the changed paths, read from the map on disk."""
+    if not MAP.exists():
+        return "Docs to recheck: no docs/agents/doc-map.md, skipped\n"
+    return render(load(MAP.read_text()), paths)

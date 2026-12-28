@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from functools import cache
 from pathlib import Path
 
+import pytest
 from conftest import commit, git, load_script, make_repo, run_script, script_files
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -123,6 +123,34 @@ def test_a_heading_inside_a_code_fence_needs_no_entry():
     assert doc_map.headings(SPLIT) == ["One", "Two"]
 
 
+def test_a_fence_closes_only_on_its_own_marker_at_least_as_long():
+    text = "````\n~~~\n## Hidden\n```\n## Hidden too\n`````\n## Shown\n~~~ python\n## In tildes\n~~~~\n"
+
+    assert doc_map.headings(text) == ["Shown"]
+
+
+def test_an_entry_for_a_doc_that_does_not_exist_fails():
+    text = SAMPLE + "\n### docs/gone.md\n\n- **Kind**: record\n- **Checked by**: manual\n"
+
+    assert any("### docs/gone.md" in p and "names no tracked doc" in p for p in problems(text))
+
+
+def test_a_section_entry_named_twice_fails():
+    two = SAMPLE[SAMPLE.index("### app/README.md § Two") : SAMPLE.index("### docs/research/**")]
+    text = SAMPLE.replace(two, two + two)
+
+    assert any("'## Two'" in p and "more than one entry" in p for p in problems(text))
+
+
+@pytest.mark.parametrize(
+    "checked", ["manual; `app/tests/test_cli.py`", "`app/tests/test_cli.py`, manual"]
+)
+def test_checked_by_manual_mixed_with_a_path_fails(checked):
+    text = SAMPLE.replace("- **Checked by**: manual\n", f"- **Checked by**: {checked}\n", 1)
+
+    assert any("### README.md" in p and "Checked by" in p for p in problems(text))
+
+
 def test_a_describes_glob_that_matches_no_tracked_path_fails():
     text = SAMPLE.replace("`app/src/hage/*.py`", "`app/src/gone/*.py`")
 
@@ -200,21 +228,37 @@ def test_just_concerns_prints_the_sections_a_diff_touches(tmp_path):
     done = run_script(repo, "scripts/concerns.py", "main")
 
     assert done.returncode == 0, done.stderr
-    block = done.stdout.split("Docs to recheck (docs/agents/doc-map.md):\n", 1)[1]
-    assert block.startswith(
+    block = done.stdout.split("\n\nAdvisory lint", 1)[0].split("\n\n")[-1]
+    assert block == (
+        "Docs to recheck (docs/agents/doc-map.md):\n"
         "  README.md (checked by: manual)\n"
         "  app/README.md § One (checked by: `app/tests/test_cli.py`; partly manual)\n"
-        "  app/README.md § Two (checked by: manual)\n"
+        "  app/README.md § Two (checked by: manual)"
     )
 
 
-@cache
-def tracked_files() -> frozenset[str]:
-    return frozenset(concern_diff.tracked_files())
+def test_just_concerns_without_a_doc_map_skips_the_block(tmp_path):
+    files = script_files()
+    del files["docs/agents/doc-map.md"]
+    repo = make_repo(tmp_path, files)
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, {"app/src/hage/cli.py": "x = 1\n"})
+
+    done = run_script(repo, "scripts/concerns.py", "main")
+
+    assert done.returncode == 0, done.stderr
+    assert "Docs to recheck: no docs/agents/doc-map.md, skipped\n" in done.stdout
+
+
+def worktree_files() -> frozenset[str]:
+    """The tracked and the new, not ignored files that are on disk, so a new doc fails before
+    `git add` and a deleted one before it is staged."""
+    names = concern_diff.tracked_files() + concern_diff.untracked_files()
+    return frozenset(p for p in names if (ROOT / p).is_file())
 
 
 def test_the_doc_map_is_complete_and_true():
-    tracked = tracked_files()
-    docs = {p: (ROOT / p).read_text(errors="replace") for p in tracked if doc_map.is_doc(p)}
+    files = worktree_files()
+    docs = {p: (ROOT / p).read_text(errors="replace") for p in files if doc_map.is_doc(p)}
 
-    assert doc_map.problems(doc_map.MAP.read_text(), docs, tracked) == []
+    assert doc_map.problems(doc_map.MAP.read_text(), docs, files) == []
