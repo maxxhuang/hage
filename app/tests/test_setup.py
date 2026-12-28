@@ -536,3 +536,129 @@ async def test_no_service_leaves_the_login_jobs_alone(
     assert "LaunchAgent" not in out
     assert not fake_launch_agent.folder.exists() or not list(fake_launch_agent.folder.iterdir())
     assert stat.S_ISDIR(os.stat(home).st_mode)
+
+
+real_open_tty = hage_setup.open_tty
+
+
+async def test_a_new_mac_with_claude_and_codex_is_set_up_and_a_rerun_has_nothing_to_do(
+    tools,
+    home,
+    capsys,
+    calls,  # noqa: F811
+):
+    script(tools, "claude")
+    script(tools, "codex")
+    fake_npm(tools)
+    code, out = await setup(home, capsys, "--yes")
+    assert code == 0, out
+    assert logged(calls) == [f"npm install -g {CLAUDE_ACP}"]
+    set_up, _, tail = out.partition("Set up:\n")[2].partition("not installed:")
+    assert "  - installed claude-agent-acp with npm" in set_up
+    assert "  - installed hage's claude hook" in set_up
+    assert "  - installed hage's codex hook" in set_up
+    assert "Left for you:" not in out
+    assert out.rstrip().endswith("To check everything, run: hage doctor")
+    _, again = await setup(home, capsys, "--yes")
+    assert "nothing to set up" in again
+    assert logged(calls) == [f"npm install -g {CLAUDE_ACP}"]
+
+
+async def test_the_terminal_is_the_file_that_hage_tty_names(
+    tools,
+    home,
+    capsys,
+    calls,
+    tmp_path,
+    monkeypatch,  # noqa: F811
+):
+    script(tools, "claude")
+    fake_npm(tools)
+    answers = tmp_path / "tty"
+    answers.write_text("y\ny\n")
+    monkeypatch.setattr(hage_setup, "open_tty", real_open_tty)
+    monkeypatch.setenv("HAGE_TTY", str(answers))
+    code, out = await setup(home, capsys)
+    assert code == 0, out
+    assert logged(calls) == [f"npm install -g {CLAUDE_ACP}"]
+    assert (
+        f"Install the Claude adapter (claude-agent-acp) now with: npm install -g {CLAUDE_ACP}? [Y/n]"
+        in (answers.read_text())
+    )
+
+
+async def test_a_hage_tty_that_cannot_be_opened_is_no_terminal(
+    tools,
+    home,
+    capsys,
+    calls,
+    tmp_path,
+    monkeypatch,  # noqa: F811
+):
+    script(tools, "claude")
+    fake_npm(tools)
+    monkeypatch.setattr(hage_setup, "open_tty", real_open_tty)
+    monkeypatch.setenv("HAGE_TTY", str(tmp_path / "no-such-folder" / "tty"))
+    code, out = await setup(home, capsys)
+    assert code == 0, out
+    assert logged(calls) == []
+    assert f"npm install -g {CLAUDE_ACP}" in out.split("Left for you:")[1]
+
+
+async def test_brew_is_found_in_the_folders_hage_brew_paths_names(
+    tools,
+    home,
+    capsys,
+    calls,
+    tmp_path,
+    monkeypatch,  # noqa: F811
+):
+    script(tools, "claude")
+    folder = tmp_path / "homebrew" / "bin"
+    folder.mkdir(parents=True)
+    brew = fake_brew(folder, tmp_path / "stash")
+    monkeypatch.setenv("HAGE_BREW_PATHS", f"{tmp_path / 'missing' / 'brew'} {brew}")
+    code, out = await setup(home, capsys, "--yes")
+    assert code == 0, out
+    assert logged(calls) == ["brew install node", f"npm install -g {CLAUDE_ACP}"]
+
+
+async def test_linux_names_the_apt_command_and_never_runs_sudo_or_apt(
+    tools,
+    home,
+    capsys,
+    calls,
+    monkeypatch,  # noqa: F811
+):
+    monkeypatch.setattr(autofix.sys, "platform", "linux")
+    script(tools, "claude")
+    for name in ("sudo", "apt", "apt-get"):
+        script(tools, name, 'echo "$0 $*" >> "$CALLS"')
+    code, out = await setup(home, capsys, "--yes")
+    assert code == 0, out
+    assert logged(calls) == []
+    assert "sudo apt install nodejs npm" in out.split("Left for you:")[1]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the stub check is macOS only")
+async def test_the_command_line_tools_are_asked_for_with_their_command(
+    tools,
+    home,
+    capsys,
+    calls,
+    terminal,
+    monkeypatch,  # noqa: F811
+):
+    script(tools, "claude")
+    script(tools, "claude-agent-acp")
+    (tools / "python3").unlink()
+    script(tools, "xcode-select", 'echo "xcode-select $*" >> "$CALLS"')
+    terminal.answers("y\nn\n", monkeypatch)
+    code, out = await setup(home, capsys)
+    assert code == 0, out
+    assert (
+        "Install the Xcode Command Line Tools (git, python3) now with: xcode-select --install? [Y/n]"
+        in (terminal.text)
+    )
+    assert logged(calls) == []
+    assert "xcode-select --install" in out.split("Left for you:")[1]
