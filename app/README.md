@@ -36,6 +36,10 @@ hage doctor                                        # what is missing, what you l
   `shasum`. It uses the uv on `PATH` when that is 0.9.13 or later. If uv is missing, it downloads
   the uv that the release pins, after it checks the installer's SHA-256. If uv is older, it stops
   and prints `brew upgrade uv` or `uv self update`.
+- **The installer first checks `git` and `python3`.** When one is missing (on macOS, also when
+  only the `/usr/bin` stub is there because the command-line tools are not installed), it warns
+  and prints `xcode-select --install` on macOS, or `sudo apt install <missing>` where `apt-get`
+  is, or names the tools. It then goes on, since hage installs and runs without them.
 - **Python 3.14** is not a step: uv downloads it for hage if the machine does not have it. The
   hook shims are separate, and run with any `python3` on `PATH` (3.9 or later).
 - **Another version**: `HAGE_VERSION=0.1.0 sh install.sh` (see "Configuration").
@@ -101,9 +105,9 @@ node`).
 | `search` extra (optional, meaning search) | `uv tool install 'hage[search]'`, or `uv tool install --editable 'hage/app[search]'` for a source install | sessions, tasks and artifacts are found by their words only (see "hage extensions", `search`) |
 | `ps` | on Linux: `sudo apt install procps` | no session shows as live |
 | `lsof` | on Linux: `sudo apt install lsof` | live agy, codex, omp, pi and opencode sessions are not matched; live cursor sessions on Linux are not matched, even with `lsof` |
-| `python3` (optional) | Python 3.9 or later on `PATH` (macOS: `xcode-select --install`; Linux: `sudo apt install python3`) | the claude, agy and codex hooks cannot run, so asks in sessions you start yourself stay in their own terminal |
+| `python3` (optional) | Python 3.9 or later on `PATH` (macOS: `xcode-select --install`, and the `/usr/bin` stub counts as missing; Linux with `apt-get`: `sudo apt install python3`) | the claude, agy and codex hooks cannot run, so asks in sessions you start yourself stay in their own terminal |
 | `uv` (optional) | uv 0.9.13 or later on `PATH` (`brew install uv`, or the install script at `https://astral.sh/uv/install.sh`) | `hage update` cannot install a new version, and says that uv is too old or missing |
-| `git` (optional, source install) | `xcode-select --install` on macOS; `sudo apt install git` on Linux | `hage update` cannot pull the checkout, so a source install stays at its commit |
+| `git` (optional, source install) | `xcode-select --install` on macOS, where the `/usr/bin` stub counts as missing; `sudo apt install git` on Linux with `apt-get` | `hage update` cannot pull the checkout, so a source install stays at its commit |
 | `npm` (optional, when npm installed pi-acp) | `brew install node` on macOS; `sudo apt install npm` on Linux | `hage update` leaves pi-acp at the version it has |
 | iTerm2 (optional, macOS) | `brew install --cask iterm2` | **Focus** and **Open** leave the terminal window behind the browser |
 

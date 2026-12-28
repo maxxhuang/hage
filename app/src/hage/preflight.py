@@ -37,6 +37,9 @@ from .upgrade import UV_MINIMUM
 PROBE_TIMEOUT = 5.0
 
 ANY_OS = ("darwin", "linux")
+_APT = shutil.which("apt-get") is not None
+# macOS ships `git` and `python3` here as stubs that open the command-line tools install dialog.
+_XCODE_STUBS = Path("/usr/bin") if sys.platform == "darwin" else None
 # Best first: a requirement that one of several checks meets takes the best of their states.
 CHECK_STATES = ("ok", "unknown", "not applicable", "too old", "broken", "missing")
 FAILED = ("missing", "too old", "broken")
@@ -139,14 +142,16 @@ def binary(
     args: tuple[str, ...] | None = ("--version",),
     systems: tuple[str, ...] = ANY_OS,
     version_of: Callable[[str], str | None] | None = None,
+    xcode_stub: bool = False,
 ) -> Check:
     """`args` proves it runs; None: on PATH is enough. `version_of` reads the version from the
-    install, for a binary whose `--version` prints none."""
+    install, for a binary whose `--version` prints none. `xcode_stub`: on macOS the `/usr/bin`
+    copy is a stub until the command-line tools are installed, and running it opens a dialog."""
     return Check(
         name,
         "binary",
         fix,
-        lambda paths: _binary(name, fix.override, args, version_of),
+        lambda paths: _binary(name, fix.override, args, version_of, xcode_stub=xcode_stub),
         systems,
     )
 
@@ -418,6 +423,8 @@ def _binary(
     override: str | None,
     args: tuple[str, ...] | None,
     version_of: Callable[[str], str | None] | None = None,
+    *,
+    xcode_stub: bool = False,
 ) -> Found:
     command = (os.environ.get(override) if override else None) or name
     looked_for = f"{command} on PATH" if os.path.sep not in command else command
@@ -426,6 +433,13 @@ def _binary(
     path = shutil.which(command)
     if path is None:
         return Found("missing", looked_for)
+    if xcode_stub and _is_xcode_stub(path, name):
+        return Found(
+            "missing",
+            looked_for,
+            path,
+            reason="a macOS stub: the command-line tools are not installed",
+        )
     if args is None:
         return Found("ok", looked_for, path, version_of(path) if version_of else None)
     state, _, said = _run([path, *args])
@@ -442,6 +456,21 @@ def _binary(
         f"{path} ({said})" if said else path,
         version.group(0) if version else None,
     )
+
+
+def _is_xcode_stub(path: str, name: str) -> bool:
+    if _XCODE_STUBS is None or Path(path).parent != _XCODE_STUBS:
+        return False
+    state, out, _ = _run(["xcode-select", "-p"])
+    return state != "ok" or not os.access(Path(out.strip()) / "usr" / "bin" / name, os.X_OK)
+
+
+def os_install(package: str, system: str = sys.platform, apt: bool = _APT) -> tuple[str, ...]:
+    if system == "darwin":
+        return ("xcode-select --install",)
+    if apt:
+        return (f"sudo apt install {package}",)
+    return ()
 
 
 def _run(argv: list[str]) -> tuple[str, str, str]:
@@ -696,7 +725,7 @@ def _runs_python_or_hage(program: str) -> bool:
 def _git(paths: Paths) -> Found:
     if install.install_channel().channel != "source":
         return Found("not applicable", "git on PATH", reason="only a source install pulls")
-    return _binary("git", None, ("--version",))
+    return _binary("git", None, ("--version",), xcode_stub=True)
 
 
 def _store(paths: Paths) -> Found:
@@ -889,7 +918,14 @@ CHECKS = (
         _watch_views,
     ),
     binary("lsof", Fix("install lsof", ("apt install lsof",)), ("-v",)),
-    binary("python3", Fix("install Python 3 so that `python3` is on PATH; hook shims run with it")),
+    binary(
+        "python3",
+        Fix(
+            "install Python 3 so that `python3` is on PATH; hook shims run with it",
+            os_install("python3"),
+        ),
+        xcode_stub=True,
+    ),
     binary(
         "uv",
         Fix(
@@ -900,7 +936,7 @@ CHECKS = (
     Check(
         "git",
         "binary",
-        Fix("install git so that `hage update` can pull a checkout", ("sudo apt install git",)),
+        Fix("install git so that `hage update` can pull a checkout", os_install("git")),
         _git,
     ),
     Check(
