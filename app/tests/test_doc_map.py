@@ -11,10 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 doc_map = load_script("doc_map")
 concern_diff = load_script("concern_diff")
 
-BIG = "# Big\n\n## One\n\n" + "line\n" * 300 + "## Two\n\n```\n## Not a heading\n```\n"
+SPLIT = "# Split\n\nIntro.\n\n## One\n\nText.\n\n## Two\n\n```\n## Not a heading\n```\n"
 DOCS = {
     "README.md": "# Small\n",
-    "app/README.md": BIG,
+    "app/README.md": SPLIT,
     "docs/research/a.md": "# A\n",
     "docs/research/b.html": "<p>B</p>\n",
 }
@@ -29,6 +29,12 @@ SAMPLE = """\
 
 - **Kind**: living
 - **Describes**: `app/src/hage/*.py`
+- **Checked by**: manual
+
+### app/README.md
+
+- **Kind**: living
+- **Sections**: yes
 - **Checked by**: manual
 
 ### app/README.md § One
@@ -70,18 +76,36 @@ def test_a_doc_in_two_entries_fails():
     assert any("docs/research/a.md" in p and "2 entries" in p for p in problems(text))
 
 
-def test_a_big_living_doc_without_section_entries_fails():
-    text = SAMPLE.replace(
-        SAMPLE[SAMPLE.index("### app/README.md § One") : SAMPLE.index("### docs")], ""
+def test_section_entries_without_sections_yes_fail():
+    text = SAMPLE.replace("- **Sections**: yes\n", "")
+
+    assert any("app/README.md" in p and "Sections: yes" in p for p in problems(text))
+
+
+def test_an_opted_in_doc_with_a_heading_that_has_no_entry_fails():
+    one = SAMPLE.index("### app/README.md § Two")
+    text = SAMPLE[:one] + SAMPLE[SAMPLE.index("### docs/research/**") :]
+
+    assert any("'## Two'" in p and "no entry" in p for p in problems(text))
+
+
+def test_an_opted_in_doc_needs_no_describes_on_its_whole_entry():
+    assert not any("### app/README.md:" in p for p in problems())
+
+
+def test_sections_on_a_section_entry_or_a_glob_entry_fails():
+    on_section = SAMPLE.replace(
+        "- **Describes**: `app/src/hage/**`\n",
+        "- **Describes**: `app/src/hage/**`\n- **Sections**: yes\n",
     )
-    text += "\n### app/README.md\n\n- **Kind**: living\n- **Describes**: `app/src/hage/cli.py`\n"
-    text += "- **Checked by**: manual\n"
+    on_glob = SAMPLE.replace("- **Kind**: record\n", "- **Kind**: record\n- **Sections**: yes\n")
 
-    assert any("app/README.md" in p and "over 300 lines" in p for p in problems(text))
+    assert any("§ Two" in p and "Sections" in p for p in problems(on_section))
+    assert any("docs/research/**" in p and "Sections" in p for p in problems(on_glob))
 
 
-def test_a_big_record_needs_no_section_entries():
-    docs = {**DOCS, "docs/research/a.md": BIG}
+def test_a_long_doc_without_sections_yes_needs_no_section_entries():
+    docs = {**DOCS, "README.md": "# Long\n\n## A\n\n" + "line\n" * 400}
 
     assert problems(docs=docs) == []
 
@@ -96,7 +120,7 @@ def test_a_section_entry_for_a_heading_the_doc_lacks_fails():
 
 
 def test_a_heading_inside_a_code_fence_needs_no_entry():
-    assert doc_map.headings(BIG) == ["One", "Two"]
+    assert doc_map.headings(SPLIT) == ["One", "Two"]
 
 
 def test_a_describes_glob_that_matches_no_tracked_path_fails():

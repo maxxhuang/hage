@@ -1,8 +1,8 @@
 """The doc map (docs/agents/doc-map.md): the code each tracked doc describes, and what checks it.
 
 An entry is a `###` heading with bold fields, as in the concern list. The heading is a doc path, a
-record glob, or `<path> § <## heading>` for one section of a big living doc. `Describes` holds code
-globs, matched as the concern `Paths` are.
+record glob, or `<path> § <## heading>` for one section of a doc whose entry has `Sections: yes`.
+`Describes` holds code globs, matched as the concern `Paths` are.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "docs" / "agents" / "doc-map.md"
 SECTION = " § "
 KINDS = ("living", "record")
-BIG = 300
 FENCE = re.compile(r"^(```|~~~)")
 
 
@@ -43,6 +42,10 @@ class Entry:
     def kind(self) -> str | None:
         kinds = self.fields.get("Kind", [])
         return kinds[0] if len(kinds) == 1 else None
+
+    @property
+    def split(self) -> bool:
+        return self.fields.get("Sections") == ["yes"]
 
     @property
     def describes(self) -> list[str]:
@@ -83,7 +86,9 @@ def _entry_problems(entry: Entry, tracked: Collection[str]) -> list[str]:
         found.append(f"{name}: want one Kind line, living or record")
     if entry.is_glob and (entry.section or entry.kind != "record"):
         found.append(f"{name}: a glob entry must be a whole-doc record")
-    if entry.kind == "living" and not entry.describes:
+    if "Sections" in entry.fields and (entry.is_glob or entry.section or not entry.split):
+        found.append(f"{name}: Sections is `yes`, and only on the entry of one doc")
+    if entry.kind == "living" and not entry.describes and not entry.split:
         found.append(f"{name}: a living entry needs a Describes line with globs")
     if entry.kind == "record" and "Describes" in entry.fields:
         found.append(f"{name}: a record has no Describes line")
@@ -115,13 +120,13 @@ def problems(text: str, docs: Mapping[str, str], tracked: Collection[str]) -> li
     for path, doc_text in sorted(docs.items()):
         whole = [e for e in entries if e.covers(path) and not e.section]
         sections = [e for e in entries if e.doc == path and e.section]
-        count = len(whole) + bool(sections)
+        count = len(whole)
         if count != 1:
             found.append(f"{path}: in {count} entries, want 1" if count else f"{path}: no entry")
-        if sections:
+        if any(e.split for e in whole):
             found += _section_problems(path, headings(doc_text), [e.section for e in sections])
-        elif whole and whole[0].kind == "living" and len(doc_text.splitlines()) > BIG:
-            found.append(f"{path}: a living doc over {BIG} lines needs one entry per ## section")
+        elif sections:
+            found.append(f"{path}: has section entries, but its entry has no Sections: yes")
     return found
 
 
