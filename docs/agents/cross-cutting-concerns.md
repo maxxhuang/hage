@@ -303,12 +303,11 @@ do). Some concerns have their own checklist or map; the action then points to it
 
 - **Trigger**: every change gets a docs check; update the docs when a documented contract changes.
 - **Action**: recheck each entry that `just concerns` lists under "Docs to recheck" (the
-  [doc map](doc-map.md)), and give a new doc its entry there. Update `app/README.md` for
-  user-facing changes (see `AGENTS.md`). When a headline
-  fact changes (the pitch, the supported agents table, install, quick start, the `just` recipes,
-  the license), also update the root `README.md`. A new or changed term goes in `GLOSSARY.md`;
-  a decision that is hard to reverse goes in `docs/adr/`. Follow the
-  [domain guide](domain.md) if the change conflicts with a decision already made.
+  [doc map](doc-map.md)); a new doc gets its entry there. Update `app/README.md` for user-facing
+  changes (see `AGENTS.md`). When a headline fact changes (the pitch, the supported agents table,
+  install, quick start, the `just` recipes, the license), also update the root `README.md`. A new
+  or changed term goes in `GLOSSARY.md`; a decision that is hard to reverse goes in `docs/adr/`.
+  Follow the [domain guide](domain.md) if the change conflicts with a decision already made.
 - **Enforced by**: manual
 
 ### 14. Session data that leaves the machine
