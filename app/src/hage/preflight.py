@@ -935,7 +935,6 @@ def _model_off(paths: Paths) -> str | None:
     return "off outside the default home; HAGE_INFERENCE=on turns it on"
 
 
-
 WEB_SERVICE_FIX = Fix(
     "run `hage web install` to write the web LaunchAgent and load it",
     ("hage web install",),

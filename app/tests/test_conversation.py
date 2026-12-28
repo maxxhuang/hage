@@ -406,7 +406,10 @@ async def test_without_toad_the_tab_says_how_to_install_it(paths):
             reply = await b.post("/api/conversation", headers=TOKEN, json={"sessionId": sid})
     assert reply.status_code == 409
     assert reply.json()["error"] == "no-toad"
-    assert f"uv tool install --python {hage_toad.PYTHON} batrachian-toad==0.6.20" in reply.json()["message"]
+    assert (
+        f"uv tool install --python {hage_toad.PYTHON} batrachian-toad==0.6.20"
+        in reply.json()["message"]
+    )
 
 
 async def test_the_page_points_the_browser_at_hage_never_at_toads_port(paths):
