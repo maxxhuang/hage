@@ -306,8 +306,16 @@ Preconditions: the baseline in `README.md`.
   `.xedge.ext-background-jobs[data-sid="<id>"]` `rect.jpill, rect.jn-hit`. With one job and with
   six (four pills and `+2 more`), no Tab box meets a pill box, and `document.elementFromPoint`
   inside the Tab gives the Tab. Save `rail`, then `beads`, and read again: the first Rail pill
-  starts below the last job pill, and the beads sit at the bottom-left corner of the face (`.xcorner[data-corner="bottom-left"]`), above the job rail.
+  starts below the last job pill, and the beads sit at the bottom-left corner of the face (`.xcorner[data-corner="bottom-left"]`), straddling the border: their lower edge reaches the top of the first job pill, not into its text.
   On the code before #916, the Tab box meets the first job pill.
+- **Subagent beads on the corner (#1220).** Two codex sessions, `big` and `small`, each prompted `echo:hi`, then
+  `python3 .agents/skills/verify/scripts/codex_subagents.py <rollout> <agentSessionId> running,done,...` (twenty states for `big`,
+  three for `small`; the states are `running`, `done`, `stopped`). Save `{"subagentNodes":"beads","subagentsTree":"all"}`. With `VH`
+  and `HV_ROOT` exported, `VIEW=constellation|lanes|ledger node .agents/skills/verify/scripts/subagent_beads_shots.mjs "$PORT"
+  "$HV_ROOT/chrome-<n>" "$EVIDENCE" <prefix>` reads the corner of each and shoots it with real mouse input: `small` has three seats and
+  no `+N`; `big` shows eight seats and `+12`, running ones first; the pointer on it opens all twenty and the pin seat; a bead's hover card;
+  a press on the last bead opens the panel at Activity with that row lit and the bead outlined. `STYLE=rail` or `tab` (saved first) reads
+  the edge's boxes instead, to compare with another build.
 - **Lanes card look (#629).** The sessions of the Lanes entry, plus eight codex sessions in task
   `billing` with prompt `slow`, so Running holds a long lane. From the skill folder `node
   scripts/lanes_card_look.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" look`: in Columns,
