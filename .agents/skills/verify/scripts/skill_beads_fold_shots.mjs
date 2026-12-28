@@ -53,7 +53,7 @@ const sid = (name) => js(`(async () => { const r = await fetch('/api/rpc', {meth
   body: JSON.stringify({method: 'session.list', params: {tempCwd: 'show'}})}); return (await r.json()).result.sessions.find((s) => s.name === ${JSON.stringify(name)})?.sessionId; })()`);
 const report = {};
 const corner = (s) => `.xcorner[data-sid="${s}"][data-corner="top-left"]`;
-const state = (s) => js(`(() => { const c = document.querySelector('${corner(s)}'); return c ? {cls: c.getAttribute('class'), shown: [...c.querySelectorAll('.xmark')].filter((m) => m.getBoundingClientRect().width).map((m) => m.dataset.mark || '+' + m.dataset.more)} : null; })()`);
+const state = (s) => js(`(() => { const c = document.querySelector('${corner(s)}'), o = document.querySelector('.xrows ${corner(s)}'); return c ? {cls: c.getAttribute('class'), shown: [...c.querySelectorAll('.xmark'), ...(o ? o.querySelectorAll('.xmark') : [])].filter((m) => m.getBoundingClientRect().width).map((m) => m.dataset.mark || '+' + m.dataset.more)} : null; })()`);
 const popover = () => js(`(() => { const q = document.querySelector('.xlayer-popover'); if (!q) return null; const r = q.getBoundingClientRect(); return {left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), text: q.textContent.slice(0, 60)}; })()`);
 const rectOf = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return {left: Math.round(r.left), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width)}; })()`);
 const prompt = (text) => execFileSync(process.env.VH, ["hage", "prompt", "many", text], {env: process.env, encoding: "utf8"});
@@ -70,7 +70,7 @@ try {
   await mouse("mouseMoved", first.x - 40, first.y - 40); await sleep(200);
   await mouse("mouseMoved", first.x, first.y); await sleep(600);
   report.open = await state(many);
-  const lastSel = `${corner(many)} .xexp .xmark[data-ext="skill-beads"][data-mark="rule-11"]`;
+  const lastSel = `.xrows ${corner(many)} .xexp .xmark[data-ext="skill-beads"][data-mark="rule-11"]`;
   const last = await centre(`${lastSel} circle`);
   report.lastBead = {at: last, inCollapsedRow: await js(`!!document.querySelector('${corner(many)} .xcol [data-mark="rule-11"]')`)};
   await mouse("mouseMoved", last.x, last.y); await sleep(300);

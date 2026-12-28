@@ -28,7 +28,7 @@
 .ext-subagents .sm-ended{fill:var(--card);stroke:var(--ink-faint);stroke-width:1.2}
 @media (prefers-contrast:more){.ext-subagents .sm-done,.ext-subagents .sm-stopped{fill:var(--ink-soft)}}
 
-/* ---- the marks on a session node's edge (#341). The host grows each part on hover. ---- */
+/* ---- the Rail and the Tab on a session node's edge (#341), the beads on its corner (#1220). The host grows each part on hover. ---- */
 .ext-subagents .subs .under{fill:var(--card);stroke:none}
 .ext-subagents .sub-hit{fill:transparent}
 .ext-subagents g.subn:hover .sm{stroke:var(--tint);stroke-width:1.4}
@@ -40,13 +40,10 @@
 .ext-subagents text.tab-n.ct-running{fill:var(--act-ink)}
 .ext-subagents g.subx:hover text{fill:var(--ink)}
 .ext-subagents g.subx:hover text.ct-running{fill:var(--act-ink)}
-/* Beads: set into the node's bottom border; a ring round one runs in the background */
-.ext-subagents .bead-seat{fill:var(--card);stroke:var(--rule);stroke-width:.75}
-.plate-obs .ext-subagents .bead-seat{stroke:var(--ink-faint)}
-.plate-picked .ext-subagents .bead-seat{fill:color-mix(in srgb,var(--pick) 100%,var(--card));stroke:var(--pick-edge)}
+/* Beads: the shape in a corner seat, which the host draws; a ring round one runs in the background, a stroke lights the open one */
+.ext-subagents .xmark-icon :is(.sm-running,.sm-done,.sm-stopped,.sm-failed){stroke:none}
+.ext-subagents .xmark-icon .sm-lit{stroke:var(--pick-edge);stroke-width:2}
 .ext-subagents .bead-bg{fill:none;stroke:var(--ink-soft);stroke-width:.9}
-.ext-subagents .bead-more{fill:var(--card);stroke:var(--ink-faint);stroke-width:1}
-.ext-subagents text.bead-more-n{fill:var(--ink-soft);font-weight:600}
 /* Rail: pills on a double hairline that ends in a bar, in the space under the face */
 .ext-subagents .rail{fill:none;stroke:var(--ink-faint);stroke-width:3.2}
 .ext-subagents .rail-in{fill:none;stroke:var(--card);stroke-width:1.4}

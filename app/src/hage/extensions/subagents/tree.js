@@ -1,6 +1,6 @@
 // Which subagents the node edge shows, and in what shape: a copy of core's subagent-tree.js
 // (#341). Core keeps its copy for the Tray marks and the legend until #343. Pure: rows in,
-// choices and sizes out. Beads and the Tab sit on the node's border and take no height.
+// choices and sizes out. Beads (a corner anchor) and the Tab sit on the node's border and take no height.
 
 export const STATES = ["running", "failed", "stopped", "done", "ended"];
 // Shape says how it ended; an outline says nothing recorded it. No mark is crimson: a subagent
@@ -29,6 +29,13 @@ export const chrono = (subs) => [...subs].sort((a, b) => (a.startedAt || 0) - (b
 export const byNow = (subs) => [...subs].sort((a, b) =>
   ((stateOf(b) === "running") - (stateOf(a) === "running")) || (endOf(b) - endOf(a)));
 
+// The seats of the corner beads: running ones in start order, then the ended ones, the latest end first.
+// A step does not move a running subagent; it keeps its place while it and the ones before it run.
+export const beadOrder = (subs) => {
+  const running = subs.filter((s) => stateOf(s) === "running");
+  return [...chrono(running), ...byNow(subs.filter((s) => stateOf(s) !== "running"))];
+};
+
 // #253: a subagent whose parent is not in the list stands at the top.
 export function top(subs) {
   const ids = new Set(subs.map((s) => s.id));
@@ -56,14 +63,6 @@ export function counts(subs) {
   return STATES.filter((k) => n[k]).map((k) => [k, n[k]]);
 }
 export const words = (subs) => counts(subs).map(([k, n]) => `${n} ${k}`).join(" · ");
-
-// Up to `cap` beads, the "+N" taking the last seat when they do not all fit.
-export function beads(all, cap) {
-  const subs = top(all);
-  if (subs.length <= cap) return {shown: chrono(subs), more: []};
-  const keep = new Set(byNow(subs).slice(0, Math.max(1, cap - 1)));
-  return {shown: chrono(subs).filter((s) => keep.has(s)), more: chrono(subs).filter((s) => !keep.has(s))};
-}
 
 // A fold that would hide only one pill shows it instead.
 export function rail(subs) {

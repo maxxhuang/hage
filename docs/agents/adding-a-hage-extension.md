@@ -442,17 +442,19 @@ records; `hage.call` inside it throws.
   key, an icon (a character, or a function drawing in a 12-unit box) and a title, with a corner
   and an `order`. Never place it yourself: the host lays the marks of every extension in one row
   along the top or bottom border, lowest `order` nearest the corner (the start mark is 0), folds
-  an overflowing row to "+N" and opens it on hover, with a pin seat at its end that keeps it
+  an overflowing row to "+N" and opens it on hover, wrapped at the node's width, with a pin seat at its end that keeps it
   open (a row that fits never opens). A mark with
   `signal: true` has the signal colour. Give `card(session, key, ctx)` and
   `press(session, key, e, ctx)` as for an edge part. To pin a popover under a mark, open the layer
   with `{anchor: () => ctx.mark(key)}`: the host gives the mark's element that the pointer can see on
   the page (the pressed one while it stays in the row that is shown, else the page's own, also when a
   redraw kept the previous node), and keeps the mark's row open until the popover closes (`skill-beads`
-  does). Marks that are not at a corner stay edges.
+  does). Marks that are not at a corner stay edges. `subagents` gives its beads as corner marks
+  (bottom-left, order 0) and keeps its Rail and Tab as edges.
 - **Marks on the node's border are `hage.session.edge`** (level 25), not a wrap: a wrap draws
   the face, and an edge is drawn outside every wrap. Draw from the face box `at`; return a
-  `measure` only for space under the face (the Rail), as beads and a Tab sit on the border.
+  `measure` only for space under the face (the Rail), as a Tab sits on the border and beads are
+  corner marks.
   Edges under the face stack in load order, and `ctx.room.t` is where yours starts. To hang
   under another extension's edge, put its id in `wants` (`subagents` wants `background-jobs`).
   For room on the node's right (`skills`' Rail) give `side: "right"` (level 31) and have `measure`
