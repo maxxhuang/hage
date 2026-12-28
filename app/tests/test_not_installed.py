@@ -1,7 +1,3 @@
-"""An agent hage finds no trace of is "not installed": `hage doctor` says so in one line, no
-FAIL row, and the exit code ignores it (#672). A fake binary on a temp PATH, or a data folder in
-a temp HOME, is what makes an agent present."""
-
 from __future__ import annotations
 
 import shutil

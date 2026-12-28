@@ -1,9 +1,6 @@
 """`hage setup` (#672): set hage up for the coding agents this machine has.
 
-It reads the diagnosis of `hage doctor`, runs the automatic fix (`Fix.auto`) of each unmet check
-once, and prints what is left for the person. A fix inside hage's own folders runs after one
-question at the start. A fix that changes the system outside them (npm, Homebrew, the macOS tools)
-asks first, on the terminal: stdin is not it, because the installer runs as `curl | sh`.
+An outside fix asks on the terminal, not on stdin: the installer runs as `curl | sh`.
 """
 
 from __future__ import annotations
@@ -24,15 +21,13 @@ from .paths import Paths
 
 TTY_ENV = "HAGE_TTY"
 TTY = "/dev/tty"
-# Left for the person even though no fix of it exists: hage cannot use the agent without it.
+# Failed checks that setup reports even when their feature is not required.
 REMINDERS = ("python3",)
 AGENT_REFUSAL = "setup is never allowed for agent sessions; only the human runs it"
 NO_DAEMON_REFUSAL = "start the daemon so that it can check who runs this (hage daemon start)"
 
 
 def open_tty() -> tuple[TextIO, TextIO]:
-    """The terminal (HAGE_TTY names another path), read and write; raises OSError when the
-    process has none."""
     path = os.environ.get(TTY_ENV) or TTY
     reader = open(path)
     try:
@@ -43,8 +38,6 @@ def open_tty() -> tuple[TextIO, TextIO]:
 
 
 class Asker:
-    """Yes or no on the terminal. An empty answer is yes."""
-
     def __init__(self, yes: bool) -> None:
         self.yes = yes
         self._tty: tuple[TextIO, TextIO] | None = None
@@ -67,7 +60,7 @@ class Asker:
             self._tty = None
 
     def confirm(self, question: str) -> bool | None:
-        """True or False, or None when there is no terminal to ask on."""
+        """True or False, or None when there is no terminal to ask on or its input has ended."""
         if self.yes:
             return True
         if self.tty is None:
@@ -226,7 +219,6 @@ async def _run(auto: AutoFix, paths: Paths, result: Result, say: Callable[[str],
 async def _run_outside(
     entry: Entry, paths: Paths, asker: Asker, result: Result, say: Callable[[str], None]
 ) -> None:
-    """The steps it needs, each asked for and run, then the fix itself."""
     for step in _steps(entry.auto, paths):
         result.entries.setdefault(step.key, Entry(step, None))
         known = result.outcomes.get(step.key)
@@ -243,7 +235,7 @@ async def _run_outside(
 
 
 def _steps(auto: AutoFix, paths: Paths) -> list[AutoFix]:
-    """What must be done before `auto`, deepest first, left out when it is done already."""
+    """What must be done before `auto`, deepest first."""
     steps: list[AutoFix] = []
     for step in auto.before(paths):
         steps += _steps(step, paths)
@@ -266,8 +258,6 @@ async def _ask_and_run(
 
 
 def _left(after: preflight.Diagnosis, paths: Paths, result: Result) -> list[str]:
-    """What only the person can do now: a fix that was blocked, declined, skipped or failed, then
-    each required feature of a present agent that is still not available, then reminders."""
     lines: list[str] = []
     for key, outcome in result.outcomes.items():
         if outcome.status == "done":
@@ -324,7 +314,6 @@ def _why(outcome: Outcome) -> str:
 
 
 async def _refused(paths: Paths, caller_facts: Callable[[Client], Any]) -> str | None:
-    """Why the caller may not run setup: an agent session never may."""
     if await ping(paths) is None:
         return _no_daemon()
     try:

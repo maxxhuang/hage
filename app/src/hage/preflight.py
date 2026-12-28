@@ -43,7 +43,7 @@ _APT = shutil.which("apt-get") is not None
 _XCODE_STUBS = Path("/usr/bin") if sys.platform == "darwin" else None
 # Best first: a requirement that one of several checks meets takes the best of their states.
 CHECK_STATES = ("ok", "unknown", "not applicable", "untested", "too old", "broken", "missing")
-# `untested`: a version above a range hage was tested on; the feature stays off until it is.
+# `untested`: a version above a range hage was tested on; the feature is unavailable until it is.
 FAILED = ("missing", "untested", "too old", "broken")
 
 
@@ -118,7 +118,6 @@ class Unmet:
     # Per requirement: one Herdr can be too old for one feature and new enough for another.
     state: str
     reason: str | None
-    # The fix for this state: the untested one, else the found state's, else the check's.
     fix: Fix
 
 
@@ -1430,7 +1429,6 @@ def diagnose(
 def _probe(
     wanted: Iterable[str], checks: dict[str, Check], paths: Paths, found: dict[str, Found]
 ) -> dict[str, Found]:
-    """`found` and the look at each check of `wanted` that it lacks."""
     new = [c for c in wanted if c not in found]
     with ThreadPoolExecutor(max_workers=max(1, len(new))) as pool:
         looks = pool.map(lambda c: _look(checks[c], paths), new)
@@ -1448,7 +1446,6 @@ def _presence_checks(adapters: dict[str, AgentAdapter], checks: dict[str, Check]
 
 
 def _absent(adapters: dict[str, AgentAdapter], found: dict[str, Found]) -> dict[str, str]:
-    """An agent is absent when each of its binary checks is missing and none of its data exists."""
     absent: dict[str, str] = {}
     for name, adapter in adapters.items():
         presence = adapter.presence
@@ -1530,7 +1527,6 @@ UNTESTED_FIX = Fix(
 
 
 def shown_fix(fix: Fix, paths: Paths) -> Fix:
-    """What a row prints: a fix with an automatic part is `hage setup`, or what blocks it."""
     auto = fix.auto
     if auto is None:
         return fix

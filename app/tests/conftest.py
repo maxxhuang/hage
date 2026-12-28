@@ -157,8 +157,8 @@ def builtin(id_: str) -> Any:
 
 
 def agents_present(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Every built-in agent has its data folder under `root`, with no binary on PATH: doctor
-    then reports each missing binary, not "not installed" (#672). Returns the user's HOME."""
+    """Give every built-in agent a data folder under `root`: doctor then reports each missing
+    binary, not "not installed" (#672). Returns the user's HOME."""
     user = root / "agents-home"
     for folder in (
         ".claude/projects",
@@ -1022,8 +1022,6 @@ def no_real_tty(monkeypatch):
     monkeypatch.setattr(setup, "open_tty", none)
 
 
-# `hage setup` and `hage update` run npm, brew, xcode-select and the Homebrew installer, and these
-# change the machine. A test once ran a real `npm install -g` through them (#672).
 INSTALLERS = frozenset({"npm", "brew", "xcode-select"})
 HOMEBREW_URL = "raw.githubusercontent.com/Homebrew/install"
 
@@ -1054,8 +1052,8 @@ def _real_installer(args: Any, kwargs: dict[str, Any], allowed: tuple[str, ...])
 def guard_installers(monkeypatch, *fakes: Path) -> list[str]:
     """Make `subprocess.Popen` fail the test before it runs a real npm, brew or xcode-select (one
     outside `fakes`) or the Homebrew installer; only `--version` and `xcode-select -p` run. The
-    failure is a BaseException, so hage's `except Exception` cannot take it for a failed fix.
-    Returns what it refused."""
+    failure is a BaseException, so `except Exception` cannot take it for a failed fix. Returns
+    what it refused."""
     allowed = tuple(os.path.realpath(p) + os.sep for p in fakes)
     refused: list[str] = []
 
@@ -1070,8 +1068,8 @@ def guard_installers(monkeypatch, *fakes: Path) -> list[str]:
     return refused
 
 
-# A test finds no real brew (`find_brew` puts its folder on PATH), runs no setup tool outside the
-# temp folders, and runs no real installer. A refusal that hage caught still fails the test here.
+# No real brew, setup tool or installer runs in a test. The teardown fails the test for a refusal
+# that did not end it.
 @pytest.fixture(autouse=True)
 def no_real_setup_tools(monkeypatch, tmp_path_factory):
     from hage import autofix

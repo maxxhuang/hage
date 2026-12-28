@@ -1,10 +1,8 @@
-"""The automatic fixes of `hage doctor` checks that `hage setup` runs (#672).
+"""The automatic fixes that `hage setup` runs for unmet `hage doctor` checks (#672).
 
-A check holds an `AutoFix`; this module holds the shared work: npm, Homebrew and Node.js, hage's
-hook and skill, Toad, the first update check, the LaunchAgents, the macOS command-line tools. A
-`run` returns the line that `hage setup` prints for it and raises `FixFailed` with the last line
-of the tool's error when it fails. A fix that changes the system outside hage's own folders is
-`outside`: `hage setup` asks before it runs one.
+A check holds an `AutoFix`. Its `run` returns the line that `hage setup` prints and raises
+`FixFailed` when it fails. An `outside` fix changes the system outside hage's own folders:
+`hage setup` asks before it runs one.
 """
 
 from __future__ import annotations
@@ -57,7 +55,7 @@ class AutoFix:
     """What `hage setup` does for an unmet check. One run per `key`: several checks share a fix."""
 
     key: str
-    # "install pi-acp 0.0.34 with npm": the fix text of the doctor row and of a failure line.
+    # "install pi-acp 0.0.34 with npm": what `hage setup` prints for the fix.
     words: str
     run: Callable[[Paths], str]
     # Why the fix cannot run here (no way to get npm), else None.
@@ -116,7 +114,6 @@ def last_line(text: str) -> str:
 
 
 def run_tool(argv: list[str], limit: float = TOOL_LIMIT, env: dict[str, str] | None = None) -> str:
-    """The tool's output; a failure raises `FixFailed` with its last error line."""
     name = os.path.basename(argv[0])
     try:
         done = subprocess.run(
@@ -136,9 +133,6 @@ def run_tool(argv: list[str], limit: float = TOOL_LIMIT, env: dict[str, str] | N
         said = last_line(done.stderr) or last_line(done.stdout) or f"exited {done.returncode}"
         raise FixFailed(said)
     return done.stdout
-
-
-# -- Node.js and npm ----------------------------------------------------------------------
 
 
 def _homebrew() -> AutoFix:
@@ -175,8 +169,8 @@ def _install_homebrew(paths: Paths) -> str:
 
 
 def find_brew() -> str | None:
-    """The `brew` on PATH, else the one in the folders where the Homebrew installer puts it
-    (HAGE_BREW_PATHS names others). It changes nothing: `hage doctor` calls it too."""
+    """The `brew` on PATH, else one in the folders where the Homebrew installer puts it
+    (HAGE_BREW_PATHS overrides them). `hage doctor` calls it too, so it changes nothing."""
     if found := shutil.which("brew"):
         return found
     for brew in os.environ.get("HAGE_BREW_PATHS", BREW_PATHS).split():
@@ -186,7 +180,6 @@ def find_brew() -> str | None:
 
 
 def _brew_on_path() -> None:
-    """Put brew's folder on this process's PATH, for the node and npm that brew installs."""
     if (brew := find_brew()) and not shutil.which("brew"):
         os.environ["PATH"] = os.path.dirname(brew) + os.pathsep + os.environ["PATH"]
 
@@ -221,7 +214,6 @@ def _install_node(paths: Paths) -> str:
 
 
 def npm_blocked(paths: Paths) -> str | None:
-    """Why npm cannot be had here: no npm, and no Homebrew to get Node.js with."""
     return None if shutil.which("npm") else _node_blocked(paths)
 
 
@@ -235,7 +227,6 @@ def _words(spec: str) -> str:
 
 
 def npm_global(spec: str) -> str:
-    """`npm install -g <spec>`."""
     run_tool(["npm", "install", "-g", spec])
     return f"installed {_words(spec)} with npm"
 
@@ -256,9 +247,6 @@ def npm_fix(key: str, spec: str, label: str | None = None) -> AutoFix:
     )
 
 
-# -- the macOS command-line tools ----------------------------------------------------------
-
-
 def xcode_fix() -> AutoFix:
     return AutoFix(
         "xcode-tools",
@@ -274,9 +262,6 @@ def _install_xcode(paths: Paths) -> str:
     """It opens a dialog and returns; the install runs on after this command ends."""
     run_tool(["xcode-select", "--install"])
     return "opened the macOS command-line tools installer; when it finishes, run hage setup again"
-
-
-# -- inside hage's own scope ---------------------------------------------------------------
 
 
 def hook_fix(agent: str) -> AutoFix:
@@ -335,7 +320,6 @@ def _first_update_check(paths: Paths) -> str:
 
 
 def service_fix(name: str) -> AutoFix:
-    """The LaunchAgent that keeps `hage daemon` or `hage web` up at login."""
     return AutoFix(
         f"service:{name}",
         f"keep hage {name} up at login with a LaunchAgent",

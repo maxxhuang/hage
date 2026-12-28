@@ -1,6 +1,6 @@
-"""The conftest guard `no_real_setup_tools` (#672): a test that would run a real npm, brew,
-xcode-select or the Homebrew installer fails. Here a "real" one is a fake outside the folder that
-the guard allows, and PATH holds no curl, so a broken guard runs no real installer."""
+"""The conftest guard `no_real_setup_tools` (#672) fails a test that would run a real npm, brew,
+xcode-select or the Homebrew installer. Here a "real" tool is a fake outside the allowed folder,
+and PATH holds no curl, so a broken guard runs no real installer."""
 
 from __future__ import annotations
 
@@ -95,7 +95,6 @@ async def test_a_brew_found_off_path_cannot_lead_hage_setup_to_its_npm(
     tmp_path,
     monkeypatch,  # noqa: F811
 ):
-    """The 2026-12-28 run: `find_brew` found the real Homebrew and put its folder on PATH."""
     guard_installers(monkeypatch, tools)
     monkeypatch.setenv("HAGE_BREW_PATHS", str(host / "brew"))
     script(tools, "claude")

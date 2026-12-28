@@ -1,6 +1,3 @@
-"""The fix a `hage doctor` row prints names the real remedy for its state (#672): a version above a
-tested range is `untested` and needs no install; Herdr that runs no server needs a start."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +12,6 @@ ISSUES = "https://github.com/maxxhuang/hage/issues"
 
 
 def row(out: str, check: str) -> list[str]:
-    """The lines of a feature row from its check line to the next row."""
     lines = out.splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip().startswith(f"{check}:"))
     end = next(

@@ -1,6 +1,5 @@
-"""`hage setup` (#672): it sets hage up for the coding agents the user has, with fake binaries on a
-temp PATH and a temp HOME. It never runs a real npm, brew, uv, launchctl or Homebrew installer, and
-never reads the real terminal: a test hands `setup.open_tty` its answers."""
+"""`hage setup` (#672) with fake binaries on a temp PATH and a temp HOME. A test hands
+`setup.open_tty` its answers."""
 
 from __future__ import annotations
 
@@ -54,7 +53,7 @@ def logged(calls: Path) -> list[str]:
 
 @pytest.fixture
 def tools(bin_dir, tmp_path, monkeypatch, calls):  # noqa: F811
-    """What a fake `npm` needs: a stand-in binary to copy, and where its packages go."""
+    """A temp PATH with fake python3, git, uv and toad, and the variables the fake `npm` reads."""
     script(bin_dir, "fake", 'echo "fake 1.2.3"')
     for name in ("cp", "mkdir", "ln", "chmod", "cat"):
         (bin_dir / name).symlink_to(shutil.which(name, path="/bin:/usr/bin"))
@@ -80,14 +79,12 @@ def fake_npm(folder: Path) -> Path:
 
 
 def fake_brew(folder: Path, stash: Path) -> Path:
-    """`brew install node` puts a fake npm on PATH."""
     stash.mkdir(exist_ok=True)
     npm = fake_npm(stash)
     return script(folder, "brew", f'echo "brew $*" >> "$CALLS"\ncp "{npm}" "$BIN/npm"')
 
 
 def homebrew_installer(tools: Path, tmp_path: Path) -> Path:
-    """A fake Homebrew installer: it writes a `brew` whose `install node` puts a fake npm on PATH."""
     stash = tmp_path / "stash"
     stash.mkdir()
     npm = fake_npm(stash)
@@ -108,8 +105,6 @@ class Kept(io.StringIO):
 
 
 class Terminal:
-    """The answers of a person at the terminal, and what hage asked."""
-
     def __init__(self) -> None:
         self.asked = Kept()
 
