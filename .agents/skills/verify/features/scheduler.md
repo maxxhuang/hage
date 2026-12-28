@@ -53,7 +53,7 @@ form checks with `preview` before it saves.
   is no longer `cancellable` (#873). A claude wakeup does the same, proven only by the real-agent test
   `test_a_claude_wakeup_shows_ended_after_its_session_is_stopped_and_resumed` (claude is not logged in under `vh`).
 - `sc-page-edit-session`: Edit on a prompt schedule enables the Session button, which opens the session picker (Table look); a new session saves and `show` names it.
-- `sc-page-clock`: a session that a schedule started has a clock mark (`.xmark[data-mark=clock]`, order 10) in its node's top-left corner; a session started by hand has none. Its card reads `started by schedule schedule <name>` (the word is doubled).
+- `sc-page-clock`: a session that a schedule started has a clock mark (`.xmark[data-mark=clock]`, order 10) in its node's top-left corner; a session started by hand has none. Its card reads `started by schedule <name>`.
 - `sc-page-tab-read`: a session's Schedules tab says `Reading schedules…` before its first read, then shows its rows and the summary `N owned · N target it · N agent`. A failed `overview` read shows `Could not read schedules: <reason>` above the rows that are still there, and no `No schedule owns or targets this session.` note; the next good read clears it. The Table, Agenda and Cards views show the same `Could not read schedules: <reason>` line, with no empty-state note (#1200).
 
 ## How to get to it (user POV)

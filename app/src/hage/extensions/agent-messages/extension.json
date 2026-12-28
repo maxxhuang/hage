@@ -2,7 +2,7 @@
   "id": "agent-messages",
   "name": "Agent messages",
   "description": "Sessions and the Assistant send each other messages through hage: hage message, delivery into an idle session as a new turn, and the messages in hage web (a Messages tab, wires on the Constellation and the Lanes, marks on Activity turns)",
-  "api": 113,
+  "api": 144,
   "wants": ["history"],
   "daemon": "daemon.py",
   "page": "page.js",
@@ -10,6 +10,7 @@
   "commands": {
     "message": "cli"
   },
+  "help": {"message": "help/message.txt"},
   "access": {
     "commands": {
       "message": {"help": "read", "send": "talk", "reply": "talk", "withdraw": "talk", "discard": "talk", "ls": "read", "show": "read"}

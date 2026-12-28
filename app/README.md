@@ -32,6 +32,19 @@ curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh
 hage doctor                                        # what is missing, what you lose, and the fix
 ```
 
+- **After the install, the installer sets hage up, and asks first.** Each question reads its
+  answer from the terminal (`[Y/n]`; Enter is yes). For each install outside hage it asks once:
+  the Xcode Command Line Tools (`xcode-select --install`) on macOS when `git` or `python3` is
+  missing; when `claude` is on `PATH` and `claude-agent-acp` is not, the adapter
+  (`npm install -g @agentclientprotocol/claude-agent-acp`), and before it, on macOS, Node.js
+  (`brew install node`) and Homebrew when they are missing. On Linux it prints
+  `sudo apt install nodejs npm` and never runs `sudo`. Then it asks once for hage's own setup:
+  `hage hook install` for `claude` and `codex` when they are on `PATH`, Toad (`uv tool install`,
+  skipped when `toad` is on `PATH`), and on macOS `hage daemon install` and `hage web install`.
+  It ends with what it set up and the steps left for you, each with its command. A no, a failed
+  step or no terminal (as in CI) installs nothing and puts the step on that list.
+  `HAGE_YES=1` answers yes to each question; `HAGE_NO_SETUP=1` skips the setup.
+
 - **The installer** needs `sh`, `curl`, `awk`, `sed`, `grep`, `mktemp`, and `sha256sum` or
   `shasum`. It uses the uv on `PATH` when that is 0.9.13 or later. If uv is missing, it downloads
   the uv that the release pins, after it checks the installer's SHA-256. If uv is older, it stops
@@ -1504,6 +1517,8 @@ one writer: two processes on it never see each other's turns and damage its reco
 |---|---|
 | `HAGE_HOME` | State directory (default `~/.hage`). Keep it short — a unix socket path is capped near 100 bytes. |
 | `HAGE_VERSION` | Read by `install.sh` only: the hage version to install (default: the version of the release that published the script). |
+| `HAGE_YES` | Read by `install.sh` only: `1` answers yes to each setup question (see "Install"). |
+| `HAGE_NO_SETUP` | Read by `install.sh` only: `1` skips the setup after the install. |
 | `HAGE_SESSION_ID` | Set by hage, not by you: the hage session id in the process of a session hage starts, with `HAGE_HOME` set to the home of the daemon that started it, so `hage describe` and `hage name` find their own session (see "Your own session"). |
 | `HAGE_INFERENCE` | `off` stops the model summaries (Subject, Activity, History text, artifact descriptions) and meaning search; `on` turns them on. Unset, they run only in the default `~/.hage`: a test home summarises nothing unless told. |
 | `HAGE_AUTOSTART` | `0` stops the lazy start: a command with no daemon running fails with "daemon is not running" instead of starting one. The tests set it. |
@@ -1956,6 +1971,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
   the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
   mark and the clear bead as corner marks, and `scheduler` its clock.
+  Level 144 adds the manifest field `help`: the help file of each command, which `hage` prints
+  with no daemon (see below).
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -1982,11 +1999,23 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   as `sessionData`. hage web caches which data the loaded extensions need. A change made in hage
   web applies at once. A change made outside it (`hage extension on`, `off` or `reload` from the
   CLI, or a daemon restart) can take up to 30 seconds to apply.
+- `help` (level 144) names a text file in the extension's folder for a command, and for a verb
+  with a help of its own: `{"assistant": "help/assistant.txt", "assistant rules":
+  "help/assistant-rules.txt"}`. `hage` prints the command's file for `help`, `-h` or `--help` as
+  the first word, `-h` or `--help` after other words (not after `--`), and no word; it prints the
+  verb's file for `help`, `-h` or `--help` after the verb (`hage assistant rules -h`). It starts
+  no daemon and checks no access level, and the method never gets these words. A command with no
+  file answers `help`, `-h` and `--help` with one line: its extension's name and description.
+  The CLI reads only the extension folders and `disabledExtensions`: an extension that is off,
+  shadowed, at another API level or without a `needs` has no help (the usual usage error). A key
+  that names no command, a file that is not there, or `api` below 144 fails the manifest. Each
+  built-in command has one.
 - `access` (level 58) declares the access level of each operation that an agent session can
   reach: `{"commands": {"<name>": "<level>" or {"<verb>": "<level>", …}}, "methods":
   {"<method>": "<level>", …}}`, a level one of `read`, `talk`, `organise`, `drive`, `never`. A
   command with verbs is checked by its first word; no word, `-h` and `--help` are the verb
-  `help`. A verb with no entry takes the level of the method of its name, with a space as a
+  `help`. A help call that `hage` answers itself (`-h`, `--help`, and no word when the command
+  has a `help` file) is not checked. A verb with no entry takes the level of the method of its name, with a space as a
   dash (`run now` is `run-now`); an entry for the verb wins. A word that is no verb takes the
   `*` level when the map has one, and a method does not decide it. A command or method with no
   level, and a verb with neither an entry nor a method, is refused for an agent caller (deny by
@@ -2032,7 +2061,8 @@ What `hage` gives:
   its stdin and calls the method again with the text in `CommandCall.stdin` (else `None`). A
   terminal gives `""`. An agent's shell can leave stdin open with nothing in it, so `hage`
   waits at most 2 s for the first byte or the end, and else gives `""`; after the first byte, a
-  pause of 10 s with no end is an error (exit 2), not a part of the text. A slow writer
+  pause of 10 s with no end is an error (exit 2), not a part of the text. A help call (`help`,
+  `-h`, `--help`, see `help` above) does not reach the method. A slow writer
   (`slow-command | hage …`) can be too late: write to a file first. At most 4 MiB. Core finds the caller, never the words: first the agent's own session variable
   (claude `CLAUDE_CODE_SESSION_ID`, pi `PI_SESSION_ID`, codex `CODEX_THREAD_ID`), else a walk up the parent processes
   of `hage` to an agent process hage knows (omp, agy, pane and foreign sessions; the daemon
@@ -2507,7 +2537,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.session.badge(key, fn, {press})`, `.line(key, fn)` | `fn(session) → {text, tone, icon?, title?}` or `text`, or `null`: on the session node, as flags where a view draws `ctx.badges` (the Ledger's state cell), and as the panel's `extensions` fact. With `press(session, el)` (level 6) the badge is a button at each of the three places: a press (or Enter or Space on the flag and the fact) runs `press` and does not drag the node or pick the row. A daemon half's badge is not pressable. |
 | `hage.session.wrap(prev => ({measure, draw}))` | Draws the session node; `prev` is the drawing it wraps. |
 | `hage.session.edge(key, {measure, draw, press, card})` | Marks on the session node's **edge** (level 25), outside its drawer, so a wrap does not lose them. `draw(session, at, ctx)` returns an SVG element or `null`; `at` is the face box `{l, t, r, b, w, rx, sc}`, and the extension chooses where on the border it draws. `measure(session, ctx)` (optional, default 0) is the height, in scaled pixels, that the host adds under the face for it; `ctx.room` is `{t, h}`, that space. More than one edge stack in registration order, above the badge strip. `hage.session.edge(key, {side: "right", measure, draw, ...})` (level 31) takes room on the node's right instead: `side` is `"under"` (the default) or `"right"`, any other value fails the registration. `measure` then returns the width in scaled pixels, or `{w, h}` where `h` is the height the edge needs when it is taller than the face (the host adds the difference under the node; a number is a width alone). The node's box grows by `w`; the face keeps its width, and `at` is still the face box. `ctx.room` is `{l, t, w, b}`: the room's left edge (the face's right), the box's top, its width, and the bottom of the box. Several right edges share the room, each drawing in it as it chooses. Lines to a node (the hub's tether, a Lineage line, an orbit line) and the lift of a node meet the face, not the wider box. `ctx.part(el)` makes an element a **part**: a pointer on it goes to the edge, not to a node drag. A press on a part runs `press(session, el, e, ctx)`, and pointing at it shows `card(session, el, ctx)` (elements, or `null`) in the core hover card (not when **Hover** is off). `ctx.focus` is the subagent focus of that session. Each part, and each pressable `hage.session.badge` pill, grows about 1.15× from its own centre on hover, with a spring; not with reduced motion. The built-in `subagents` draws its marks under the face, and `skills` draws its Rail or Tab on the right. |
-| `hage.session.corner(key, {corner, order, marks, card?, press?})` | Level 143: marks at a corner of the session node's border, given as data; the host places them. `corner` is `"top-left"`, `"top-right"`, `"bottom-left"` or `"bottom-right"`; `order` a number (lowest nearest the corner, equal orders in extension load order, across every registration at that corner). `marks(session, ctx)` returns `[{key, icon, title}]`: `icon` is one character (drawn as text in the theme colour) or a function `(svg) => element(s)` drawn in a 12-unit box (stroke style: the host sets it). Top corners run along the top border and bottom corners along the bottom border, inwards. A corner uses half of its border at most; when its marks do not fit, the last seat that fits shows "+N". A seat is a 13 px disc that straddles the border, about a third of it inside the card (top corners; mirrored under the bottom border), so it covers no text of the card. Hovering a corner that overflows opens the whole row over the border at once, on a backing pill, at the same spacing and size as the collapsed row, so the mark under the pointer does not change; the row stays open while the pointer is on it, and "+N" gives way to the marks. A corner that fits has one row and never opens. The open row ends with a pin seat, the same size as a mark and one pitch after the last: a press on it keeps the row open until a second press on it, Esc or a press outside the row (its hover card says "Keep the row open", and "Unpin the row" while it is pinned). A press on the pill, not on a mark, pins the row too, and so does a press on "+N" or on a mark of the row that has no `press` (a touch screen can reach those). A row held open by a pin or by the pointer is let go when its corner is not drawn or no longer overflows; a popover opened with `{anchor: () => ctx.mark(key)}` on a mark of the row holds the row open until the popover closes. A mark may carry `signal: true`: its seat takes the signal colour (the start mark does while its child waits on you). Every mark is a part: it grows on hover (as an edge part does) and shows `card(session, key, ctx)` (elements, or `null`; default: its `title`) in the core hover card; a press runs `press(session, key, e, ctx)` and starts no node drag. `ctx.mark(key)` in `card` and `press` is the element of that mark of the session that the pointer can see on the page: the pressed one while it stays in the row that is shown, else the page's own element for that mark (the expanded row's while the corner is open, the collapsed row's while it is closed; the page keeps the previous node of a session when a redraw changes nothing, and `ctx.mark` follows it), and `null` when the mark is not on the page. Give it to a layer as `{anchor: () => ctx.mark(key)}` to pin a popover under a mark that follows the node's redraws. Drawn wherever node edges are: the Constellation, and the Lanes and the Ledger at Card details Full; never on a plain node or a tray row. The built-in `session-node` gives the start mark (top-left, order 0) and the clear bead (top-right, order 0), `scheduler` the clock (top-left, order 10), and `skill-beads` the skill beads (top-left, order 20). |
+| `hage.session.corner(key, {corner, order, marks, card?, press?})` | Level 143: marks at a corner of the session node's border, given as data; the host places them. `corner` is `"top-left"`, `"top-right"`, `"bottom-left"` or `"bottom-right"`; `order` a number (lowest nearest the corner, equal orders in extension load order, across every registration at that corner). `marks(session, ctx)` returns `[{key, icon, title}]`: `icon` is one character (drawn as text in the theme colour) or a function `(svg) => element(s)` drawn in a 12-unit box (stroke style: the host sets it). Top corners run along the top border and bottom corners along the bottom border, inwards. A corner uses half of its border at most; when its marks do not fit, the last seat that fits shows "+N". A seat is a 13 px disc that straddles the border, about a third of it inside the card (top corners; mirrored under the bottom border), so it covers no text of the card. Hovering a corner that overflows opens the whole row over the border at once, on a backing pill, at the same spacing and size as the collapsed row, so the mark under the pointer does not change; the row stays open while the pointer is on it, and "+N" gives way to the marks. The open row wraps at the width of the node's face, never into fewer seats a line than the collapsed row has: the first line keeps the collapsed seats where they are, and the next lines go away from the card (up at a top corner, down at a bottom one) at the same pitch; the pill covers every line, stops at the seats' own edge on the card's side (it covers no text of the card), and the pin seat ends the last line. "+N" shows at most "+99"; its hover card has the real count. A row left open by a pointer that moved to the panel or the header closes when the pointer reaches it. The open row is not drawn in its node: the host draws it on one layer over the page (an SVG on `body`, above every view and under the hover card, the panel and the popovers), at its node's place, so no view clips it and no later node paints over it (the Constellation, the Lanes in each layout and the Ledger's last row show every line). The layer follows the node when the page scrolls, resizes or redraws, and the Constellation scales; a node that leaves the page takes its row. The collapsed row stays in the node and is hidden while the row is open; the pointer moving between the two stays on the same corner. The corners are drawn after a node's badge strip, and a bottom corner that has marks starts the strip below its seats, so no seat is under a badge. A corner that fits has one row and never opens. The open row ends with a pin seat, the same size as a mark and one pitch after the last: a press on it keeps the row open until a second press on it, Esc or a press outside the row (its hover card says "Keep the row open", and "Unpin the row" while it is pinned). A press on the pill, not on a mark, pins the row too, and so does a press on "+N" or on a mark of the row that has no `press` (a touch screen can reach those). A row held open by a pin or by the pointer is let go when its corner is not drawn or no longer overflows; a popover opened with `{anchor: () => ctx.mark(key)}` on a mark of the row holds the row open until the popover closes. A mark may carry `signal: true`: its seat takes the signal colour (the start mark does while its child waits on you). Every mark is a part: it grows on hover (as an edge part does) and shows `card(session, key, ctx)` (elements, or `null`; default: its `title`) in the core hover card; a press runs `press(session, key, e, ctx)` and starts no node drag. `ctx.mark(key)` in `card` and `press` is the element of that mark of the session that the pointer can see on the page: the pressed one while it stays in the row that is shown, else the page's own element for that mark (the open row's, in the layer, while the corner is open, the collapsed row's while it is closed; the page keeps the previous node of a session when a redraw changes nothing, and `ctx.mark` follows it), and `null` when the mark is not on the page. Give it to a layer as `{anchor: () => ctx.mark(key)}` to pin a popover under a mark that follows the node's redraws. Drawn wherever node edges are: the Constellation, and the Lanes and the Ledger at Card details Full; never on a plain node or a tray row. The built-in `session-node` gives the start mark (top-left, order 0) and the clear bead (top-right, order 0), `scheduler` the clock (top-left, order 10), and `skill-beads` the skill beads (top-left, order 20), and `subagents` its beads (bottom-left, order 0). |
 | `hage.session.rows(key, fn)` | Rows under a session in a list view (level 26). `fn(session, ctx)` returns a list of rows, each `{key, level, mark, kind, state, flags, age, title, line, lit, open, press}`: `key` is needed (a row without one is a fault and is dropped); `level` (default 0) indents it under the session; `mark`, `kind`, `state`, `age`, `title` and `line` are text, an element, or a list of them; `flags` is a list of texts; `lit` lights the row; `open` (`true` or `false`) makes it a fold toggle (`aria-expanded`); `press(e)` runs on a click. `ctx` also has `focus` (that session's subagent focus) and `redraw()`. A view draws them with `ctx.rows(sessionId)` (the Ledger does, in its own columns, with the extension's `ext-<id>` class on each row), registration order first. The built-in `subagents` fills them. |
 | `hage.ledger.column({key, title, cell})` | One more Ledger column; `cell(session)` gives text or an element. A view draws the columns with `ctx.columns` (the built-in `ledger` does), so a column does not need the `ledger` extension's id. |
 | `hage.core.call(name, params)`, `.follow(name, params, onLine)` | A core method from the short list below: `call` gives a promise of the result; `follow` sends each line of a stream to `onLine` and returns `stop()`. |
@@ -3101,17 +3131,20 @@ daemon halves changed, the page does not reload.
   Kept per browser (localStorage `hage.ledger.details`), not a Setting.
   `hage extensions off ledger` removes the view; a page on the Ledger then shows the
   Constellation, and goes back to the Ledger when it is on again.
-- **`subagents`** (page half only; wants `background-jobs`): a session's subagents. On the session
-  node's edge (`hage.session.edge`), after the job rail, it draws the Tab, the Beads or the Rail
-  (**Subagent nodes**), with their hover card, and the list that a Tab or a `+N` opens (a
-  `popover` layer that follows its Tab; the row of the subagent the panel is open at is lit).
+- **`subagents`** (page half only; wants `background-jobs`): a session's subagents. For **Subagent
+  nodes** Beads it gives one corner mark for each top subagent on the node's bottom-left corner
+  (`hage.session.corner`, order 0, running ones first), so hage lays them out, folds them into `+N`,
+  opens the row on hover and pins it. For Tab and Rail it draws on the session node's edge
+  (`hage.session.edge`), after the job rail. Each has its hover card. A Tab or the Rail's `+N more`
+  opens a list (a `popover` layer that follows its Tab; the row of the subagent the panel is open
+  at is lit).
   Under each session in the Ledger it puts the subagent rows (`hage.session.rows`): a count row
   for Tab, every row for Beads, four rows and `+N more` for Rail. In the panel it lists the picked
   session's subagents at the `activity` anchor (after **now**); it reads them with
   `hage.core.call("session.subagents")` every 5 s while the session is alive, one time else; the
   rows are in **Subagents** under [The browser view](#the-browser-view). A press on a subagent
-  mark opens the panel with that row lit. `hage extensions off subagents` removes the marks on the
-  node edge, the list, the Ledger's subagent rows and the section; `hage subagents`, the Tray
+  mark opens the panel with that row lit. `hage extensions off subagents` removes the beads, the
+  marks on the node edge, the list, the Ledger's subagent rows and the section; `hage subagents`, the Tray
   marks and the legend stay, as they are core.
 - **`skills`** (page half only): a session's skill uses (see **Skills on the node** under
   [The browser view](#the-browser-view)). On the session node's right edge
@@ -6001,16 +6034,20 @@ no end to it at a next turn. A subagent is part of its session, never a session 
 line. A subagent's own subagents are not marks of the session: the Tab, the Beads, the Rail and a
 Tray row count only the subagents the session started, a Rail pill says `+N` for the ones under
 it, and a bead's card says how many it started. The Ledger (in a Plain row), the session panel and
-the list that a Tab or `+N` opens show them under it, indented one step per level.
+the list that a Tab or the Rail's `+N more` opens show them under it, indented one step per level.
 **Subagent nodes** chooses the shape, in every Lineage style:
 
 - **Tab**: a tab with a mark and a count per state, and a violet bar while one runs. It hangs
   from the plate's bottom-right edge or, when the session runs background jobs, from the bottom
   of the job rail, so it covers no job pill. A click opens the list. It adds no height to the
   node: the tab hangs out below it, and a badge strip under the node draws over the tab.
-- **Beads**: one mark per subagent, set into the plate's bottom edge in start order; a ring round
-  a mark means background. When they do not fit, `+N` takes the last seat (running ones always
-  stay); a click on it lists the rest. They add no height to the node.
+- **Beads**: one mark per subagent in the node's bottom-left corner, running ones first and then
+  the latest ended; a ring round a mark means background, and a stroke lights the one the panel is
+  open at. The seats straddle the bottom border. They take at most half of it: the last seat that
+  fits shows `+N`, and pointing at the corner opens the whole row over the border, in lines of the
+  node's width when it is long (a pin seat or a press on the row keeps it open, Esc or a press
+  outside closes it), as for every corner mark. A step does not move a running subagent's bead: it keeps its place while it and the ones before it run (when an earlier one ends, the later ones move up). They
+  add no height to the node.
 - **Rail** (the default): small pills under the plate (name, last step, `bg`) on a double hairline that ends in
   a bar: running first, four of them, then `+N more`, which lists the rest. Only the Rail takes
   room under the node.
@@ -6018,7 +6055,7 @@ the list that a Tab or `+N` opens show them under it, indented one step per leve
 The marks are the same everywhere: running a violet dot, done a grey dot, stopped a grey square,
 failed an ink dot with ×, ended a hollow ring (nothing recorded how it went). None is crimson: a
 subagent never needs you; its session says so if it waits on you. A Tray row shows up to five
-marks before its state, then `+N`; they are not buttons. The list that a Tab or a `+N` opens is a
+marks before its state, then `+N`; they are not buttons. The list that a Tab or the Rail's `+N more` opens is a
 glass layer that grows out of its node, follows it, and goes back into it (Esc, a click outside, or
 a second click on the Tab closes it). A mark grows a little under the pointer. Pointing at a mark
 shows the hover card (name, state, age, type, last step), unless **Hover** is off. A click on a
@@ -6291,11 +6328,14 @@ after it finds the caller (below), and before the command runs. Each operation h
 
 | Level | Default | Operations |
 | --- | --- | --- |
-| Read | on | `ls`, `read`, `show`, `activity`, `subagents`, `artifacts`, `pending`, `jobs`, `skills`, `plan`, `forgotten`, `task ls`, `task show`, `watch`, `discover`, `inventory`, `message ls`, `message show`, `assistant queue`/`record`/`rules`/`acts`, `search <query>`, `search context`, `schedule ls`, `schedule show`, `schedule runs`, `schedule run <run-id>`, `schedule help` |
+| Read | on | `ls`, `read`, `show`, `activity`, `subagents`, `artifacts`, `pending`, `jobs`, `skills`, `plan`, `forgotten`, `task ls`, `task show`, `watch`, `discover`, `inventory`, `message ls`, `message show`, `assistant queue`/`record`/`rules`/`acts`, `search <query>`, `search context`, `schedule ls`, `schedule show`, `schedule runs`, `schedule run <run-id>` |
 | Talk | on | `message send`, `reply`, `withdraw`, `discard`; `assistant draft`; `schedule add` of a message schedule |
 | Organise | on | `name`, `describe` and `assign` on its own session, `name --advise`, `task new`, `task rename` and `task set` on the task of its own session, `artifacts keep`/`--look-back`, `search index` and `search unindex` (the index set of sessions on disk; no target rule), the On disk rescan (`ext.search.rescan`) |
 | Drive | off | `new`, `prompt`, `resume`, `stop`, `cancel`, never on its own session; `search resume`; `schedule add` of a prompt (never to its own session), `edit`, `rename`, `delete`, `pause`, `resume`, `run now`, `cancel`, `ask-cancel`, `new-kept` (for a command schedule: `pause` only) |
 | Never | no switch | `allow`, `deny`, `answer`, `handback`, `hints.report` and `hints.missed` (the fleet page and `hage doctor`), `forget`, `unforget`, `archive`, `unarchive`, `task rm`, `task archive`, `task unarchive`, `inventory adopt`, `artifacts delete`, `hook`, `uninstall`, `daemon install`, `daemon uninstall`, `daemon start`, `daemon stop`, `daemon restart`, `web install`, `web uninstall`, `web start`, `web stop`, `web restart`, `extensions`, `ext`, `settings.*`, `schedule on`, `schedule off`, and for a command schedule `schedule add`, `edit`, `rename`, `delete`, `resume`, `run now`, `cancel` |
+
+The help of an extension's command (`help`, `-h`, `--help`) has no level: `hage` prints it from
+the extension's folder, with no daemon (`help` in "hage extensions").
 
 Core keeps its table in `hage.grants.CORE` (socket method → level); an extension declares its
 own in `extension.json` (`access`, see "hage extensions"). An operation with no level is refused

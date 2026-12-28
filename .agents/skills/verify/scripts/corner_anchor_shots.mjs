@@ -32,8 +32,10 @@ const key = (k) => send("Input.dispatchKeyEvent", {type: "keyDown", key: k, code
 const centre = (sel, scroll = false) => js(`(() => { for (const el of document.querySelectorAll(${JSON.stringify(sel)})) {
   const r = el.getBoundingClientRect(); if (!r.width) continue;
   ${scroll ? "el.scrollIntoView({block: 'center', inline: 'center'}); const q = el.getBoundingClientRect(); return {x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width};" : "return {x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width};"} } return null; })()`);
+// The open row is drawn in the layer over the page (`.xrows`), the collapsed one in the node.
 const state = (sid, corner) => js(`(() => { const c = document.querySelector('.xcorner[data-sid="${sid}"][data-corner="${corner}"]'); if (!c) return null;
-  const vis = (g) => [...c.querySelectorAll(g + ' .xmark')].filter((m) => m.getBoundingClientRect().width).map((m) => m.dataset.mark || '+' + m.dataset.more);
+  const o = document.querySelector('.xrows .xcorner[data-sid="${sid}"][data-corner="${corner}"]');
+  const vis = (g) => [...(g === '.xexp' ? (o ? o.querySelectorAll('.xexp .xmark') : []) : c.querySelectorAll('.xcol .xmark'))].filter((m) => m.getBoundingClientRect().width).map((m) => m.dataset.mark || '+' + m.dataset.more);
   return {cls: c.getAttribute('class'), collapsed: vis('.xcol'), expanded: vis('.xexp')}; })()`);
 const card = () => js(`(() => { const c = document.getElementById('card'); return c && !c.hidden ? c.textContent : null; })()`);
 const report = {};
@@ -52,7 +54,7 @@ try {
     // unpins in place, so the same press still takes the node it landed on.
     const more3 = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmore circle`, true);
     await mouse("mouseMoved", more3.x, more3.y); await sleep(400);
-    const rim3 = await js(`(() => { const r = document.querySelector('.xcorner[data-sid="${review}"][data-corner="top-left"] .xpill').getBoundingClientRect();
+    const rim3 = await js(`(() => { const r = document.querySelector('.xrows .xcorner[data-sid="${review}"][data-corner="top-left"] .xpill').getBoundingClientRect();
       return {x: r.x + r.width / 2, y: r.bottom - 1.2}; })()`);
     await mouse("mouseMoved", rim3.x, rim3.y); await sleep(300);
     await mouse("mousePressed", rim3.x, rim3.y); await mouse("mouseReleased", rim3.x, rim3.y); await sleep(600);
@@ -85,11 +87,11 @@ try {
   // A pointer at rest on the row keeps it open across several polls (render every ~2 s).
   await sleep(5000);
   report.rest5s = await state(review, "top-left");
-  const open = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xexp .xmark[data-mark=gA] circle`);
+  const open = await centre(`.xrows .xcorner[data-sid="${review}"][data-corner="top-left"] .xexp .xmark[data-mark=gA] circle`);
   report.sameSpot = {closed, open};
   await shot("hover-a", {x: closed.x - 40, y: closed.y - 40, width: 420, height: 90});
   // A far mark of the expanded row, past the collapsed row's end: its own card.
-  const far = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xexp .xmark[data-mark=gL] circle`);
+  const far = await centre(`.xrows .xcorner[data-sid="${review}"][data-corner="top-left"] .xexp .xmark[data-mark=gL] circle`);
   await mouse("mouseMoved", open.x + 60, open.y); await mouse("mouseMoved", far.x, far.y); await sleep(500);
   report.hoverL = {state: await state(review, "top-left"), card: await card()};
   await shot("hover-far", {x: closed.x - 40, y: closed.y - 40, width: 420, height: 90});
@@ -101,22 +103,22 @@ try {
   const more = await centre(`.xcorner[data-sid="${review}"][data-corner="top-left"] .xcol .xmore circle`);
   const corner = `.xcorner[data-sid="${review}"][data-corner="top-left"]`;
   const rim = async () => {
-    const at = await js(`(() => { const r = document.querySelector('${corner} .xpill').getBoundingClientRect();
+    const at = await js(`(() => { const r = document.querySelector('.xrows ${corner} .xpill').getBoundingClientRect();
       return {x: r.x + r.width / 2, y: r.bottom - 1.2}; })()`);
     await mouse("mouseMoved", at.x, at.y); await sleep(300);
     return at;
   };
   const openRow = async () => { await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(300); await mouse("mouseMoved", more.x, more.y); await sleep(400); };
-  const pinSeat = () => centre(`${corner} .xexp .xpin circle`);
+  const pinSeat = () => centre(`.xrows ${corner} .xexp .xpin circle`);
   await openRow();
   const pin1 = await pinSeat();
-  const lastMark = await centre(`${corner} .xexp .xmark[data-mark=gL] circle`);
+  const lastMark = await centre(`.xrows ${corner} .xexp .xmark[data-mark=gL] circle`);
   report.pinSeat = {pin: pin1, lastMark, pitch: Math.round((pin1.x - lastMark.x) * 10) / 10};
   await mouse("mouseMoved", pin1.x, pin1.y); await sleep(500);
   report.pinCard = await card();
   await shot("pin-hover", {x: closed.x - 40, y: closed.y - 40, width: 480, height: 110});
   await mouse("mousePressed", pin1.x, pin1.y); await mouse("mouseReleased", pin1.x, pin1.y); await sleep(600);
-  report.pinPress = {state: (await state(review, "top-left")).cls, card: await card(), glyphFill: await js(`getComputedStyle(document.querySelector('${corner} .xexp .xpin .xmark-icon')).fill`)};
+  report.pinPress = {state: (await state(review, "top-left")).cls, card: await card(), glyphFill: await js(`getComputedStyle(document.querySelector('.xrows ${corner} .xexp .xpin .xmark-icon')).fill`)};
   await mouse("mouseMoved", more.x + 300, more.y + 200); await sleep(500);
   report.pinned = await state(review, "top-left");
   await shot("pinned", {x: closed.x - 40, y: closed.y - 40, width: 480, height: 110});

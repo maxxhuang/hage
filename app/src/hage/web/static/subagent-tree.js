@@ -8,8 +8,8 @@ const SubagentTree = (() => {
   // never needs a human, its session does, and says so itself.
   const MARKS = {running: "dot", done: "dot", stopped: "square", failed: "cut", ended: "ring"};
   const RAIL_FOLD = 4, TRAY_MARKS = 5;
-  // Unscaled heights: the tab, the beads' half below the rim, a rail pill and its gap, the "+N more" line.
-  const TAB_H = 20, BEAD_H = 7, RAIL_TOP = 6, PILL = 21, MORE_H = 16;
+  // Unscaled heights: the tab, a rail pill and its gap, the "+N more" line.
+  const TAB_H = 20, RAIL_TOP = 6, PILL = 21, MORE_H = 16;
 
   const stateOf = (s) => (STATES.includes(s.state) ? s.state : "running");
   const mark = (state) => MARKS[state] || "dot";
@@ -58,14 +58,6 @@ const SubagentTree = (() => {
   }
   const words = (subs) => counts(subs).map(([k, n]) => `${n} ${k}`).join(" · ");
 
-  // Up to `cap` beads, the "+N" taking the last seat when they do not all fit.
-  function beads(all, cap) {
-    const subs = top(all);
-    if (subs.length <= cap) return {shown: chrono(subs), more: []};
-    const keep = new Set(byNow(subs).slice(0, Math.max(1, cap - 1)));
-    return {shown: chrono(subs).filter((s) => keep.has(s)), more: chrono(subs).filter((s) => !keep.has(s))};
-  }
-
   // A fold that would hide only one pill shows it instead.
   function rail(subs) {
     const all = byNow(top(subs));
@@ -80,7 +72,6 @@ const SubagentTree = (() => {
 
   function room(style, subs) {
     if (!subs.length) return 0;
-    if (style === "beads") return BEAD_H;
     if (style === "rail") {
       const {rows, more} = rail(subs);
       return RAIL_TOP + rows.length * PILL + (more.length ? MORE_H : 0);
@@ -89,7 +80,7 @@ const SubagentTree = (() => {
   }
 
   return {STATES, RAIL_FOLD, TAB_H, PILL, RAIL_TOP, stateOf, mark, shown, chrono, byNow, counts, words,
-    top, nested, under, beads, rail, tray, room};
+    top, nested, under, rail, tray, room};
 })();
 
 if (typeof module !== "undefined") module.exports = SubagentTree;

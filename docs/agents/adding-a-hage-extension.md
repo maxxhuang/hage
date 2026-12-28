@@ -59,7 +59,8 @@ session that runs `hage` goes through the grant check in the daemon, and an oper
 level is refused for it (deny by default). Pick the level by what the operation does: `read`
 (looks only), `talk` (sends an agent message), `organise` (names or places the caller's own
 session or task), `drive` (starts, prompts or stops another session) or `never` (only the human
-runs it). A command with verbs takes a map, with `help` for no word, `-h` and `--help`:
+runs it). A command with verbs takes a map, with `help` for no word, `-h` and `--help`. A help
+call that `hage` answers from a `help` file (level 144, below) is not checked:
 
 ```json
 "access": {
@@ -179,7 +180,10 @@ numpy and model2vec, the `hage[search]` extra, only inside the functions that us
   `p.stdin` (`""` for a terminal, or an open stdin that gives nothing in 2 s). For a stream
   (level 107), return `CommandResult(text, cursor=c)` with `c` not None: `hage` writes `text` as it
   comes, waits half a second and calls again with `p.cursor` set to `c`; a result with
-  `cursor=None` ends it. Ask only when the words do not give the text. Choose a name that no core command has: a clash fails the load
+  `cursor=None` ends it. Ask only when the words do not give the text. Give the command a help
+  file (level 144): `"help": {"<name>": "help/<name>.txt", "<name> <verb>": "help/<name>-<verb>.txt"}`.
+  `hage` prints it for `help`, `-h` and `--help` from the folder, with no daemon, and the method
+  never gets these words; read the same file for any usage text the method returns. Choose a name that no core command has: a clash fails the load
   (`CORE_COMMANDS` comes from the CLI parser). `caller` is None for a human shell and also for
   a session hage has not found yet (foreign, not adopted): word a refusal for both ("hage
   cannot tell which session you are", `agent-messages`). When `ps` did not answer and no agent
@@ -442,17 +446,19 @@ records; `hage.call` inside it throws.
   key, an icon (a character, or a function drawing in a 12-unit box) and a title, with a corner
   and an `order`. Never place it yourself: the host lays the marks of every extension in one row
   along the top or bottom border, lowest `order` nearest the corner (the start mark is 0), folds
-  an overflowing row to "+N" and opens it on hover, with a pin seat at its end that keeps it
+  an overflowing row to "+N" and opens it on hover, wrapped at the node's width, with a pin seat at its end that keeps it
   open (a row that fits never opens). A mark with
   `signal: true` has the signal colour. Give `card(session, key, ctx)` and
   `press(session, key, e, ctx)` as for an edge part. To pin a popover under a mark, open the layer
   with `{anchor: () => ctx.mark(key)}`: the host gives the mark's element that the pointer can see on
   the page (the pressed one while it stays in the row that is shown, else the page's own, also when a
   redraw kept the previous node), and keeps the mark's row open until the popover closes (`skill-beads`
-  does). Marks that are not at a corner stay edges.
+  does). Marks that are not at a corner stay edges. `subagents` gives its beads as corner marks
+  (bottom-left, order 0) and keeps its Rail and Tab as edges.
 - **Marks on the node's border are `hage.session.edge`** (level 25), not a wrap: a wrap draws
   the face, and an edge is drawn outside every wrap. Draw from the face box `at`; return a
-  `measure` only for space under the face (the Rail), as beads and a Tab sit on the border.
+  `measure` only for space under the face (the Rail), as a Tab sits on the border and beads are
+  corner marks.
   Edges under the face stack in load order, and `ctx.room.t` is where yours starts. To hang
   under another extension's edge, put its id in `wants` (`subagents` wants `background-jobs`).
   For room on the node's right (`skills`' Rail) give `side: "right"` (level 31) and have `measure`
@@ -963,6 +969,8 @@ Add the point to the host first, in its own commit, then build the extension on 
   marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
   the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
   mark and the clear bead as corner marks, and `scheduler` its clock.
+  Level 144 adds the manifest field `help`: a help file for a command or a verb, which `hage`
+  prints with no daemon.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

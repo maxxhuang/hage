@@ -2,13 +2,14 @@
   "id": "scheduler",
   "name": "Scheduler",
   "description": "Schedules that fire once, at an interval or on a cron, each with one action (a prompt to a session, an agent message or a command), their runs, and the global Schedules switch, kept in hage's store",
-  "api": 143,
+  "api": 144,
   "daemon": "daemon.py",
   "page": "page.js",
   "style": "page.css",
   "commands": {
     "schedule": "cli"
   },
+  "help": {"schedule": "help/schedule.txt"},
   "access": {
     "commands": {
       "schedule": {

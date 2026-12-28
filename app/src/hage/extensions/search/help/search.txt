@@ -1,0 +1,10 @@
+usage: hage search <query> [--session S] [--kind K] [--task T] [--state S] [--since 7d]
+                [--sort best|recent] [--limit N] [--page N] [--json]
+       hage search context <key> [--around N] [--json]
+       hage search index <path|key|folder>...
+       hage search unindex <path|key>...
+       hage search resume <key> [--model M] [--effort E]
+  --sort best (default): the exact words first, then the closest topic. --sort recent: the latest
+  activity first. --page N shows the Nth --limit hits of each kind.
+  --kind and --state take a comma list or repeat. --task repeats: a hit in any of the tasks. --since takes a number and s, m, h, d or w.
+  After `--`, every word is part of the query: `hage search -- index`.

@@ -1,6 +1,6 @@
-// A session's subagents: the marks on its node's edge (beads, rail or tab), the list a Tab or a
-// "+N" opens, the rows under the session in a list view (the Ledger), and the picked session's
-// list in its panel, after the activity row and "now".
+// A session's subagents: the beads on its node's bottom-left corner, or the rail or tab on its edge,
+// the list a Tab or a Rail's "+N more" opens, the rows under the session in a list view (the
+// Ledger), and the picked session's list in its panel, after the activity row and "now".
 // The panel reads `session.subagents` every 5 s while the session is alive; one time else.
 
 import * as T from "./tree.js";
@@ -11,7 +11,6 @@ const PH_BASE = 58;
 
 const got = new Map();   // sessionId → {reply, at, loading, error, alive}
 const openers = new Map();   // "sid list" → the element of the last draw that opens that list
-const beadsOver = new Map();   // sessionId → the ids of the beads that did not fit at the last draw
 const rowsOpen = new Set();   // sessions whose count row or "+N more" row is open in a list view
 
 const stateOf = T.stateOf;
@@ -42,8 +41,8 @@ export function view(reply, now) {
 }
 
 // The mark of a state at (cx, cy): its shape says how it ended.
-function markShape(svg, st, cx, cy, r) {
-  const shape = T.mark(st), cls = `sm sm-${st}`;
+function markShape(svg, st, cx, cy, r, lit = false) {
+  const shape = T.mark(st), cls = `sm sm-${st}${lit ? " sm-lit" : ""}`;
   if (shape === "square") return [svg("rect", {class: cls, x: cx - r * 0.82, y: cy - r * 0.82, width: r * 1.64, height: r * 1.64, rx: r * 0.2})];
   if (shape === "cut") {
     const k = r * 0.48;
@@ -55,9 +54,11 @@ function markShape(svg, st, cx, cy, r) {
 const mark = (svg, state) => svg("svg", {class: "sm-icon", viewBox: "0 0 12 12", width: 11, height: 11, "aria-hidden": "true"},
   markShape(svg, state, 6, 6, 4.4));
 
-// ---------------------------------------------------------------- the node edge
+// ---------------------------------------------------------------- the beads and the node edge
 
-const lit = (ctx, sid, sub) => ctx.picked === sid && ctx.focus?.subagent === sub.id;
+// An id from a record may be a number, the one `open` carries a string.
+const focused = (focus, id) => focus?.subagent != null && String(focus.subagent) === String(id);
+const lit = (ctx, sid, sub) => ctx.picked === sid && focused(ctx.focus, sub.id);
 const subsOf = (x, ctx) => T.shown(x, ctx.settings("subagentsTree"));
 const styleOf = (ctx) => ctx.settings("subagentNodes");
 const font = (px, weight = 400) => `${weight} ${px}px`;
@@ -67,15 +68,21 @@ const font = (px, weight = 400) => `${weight} ${px}px`;
 // stops END_INSET from the end.
 const NAME_X = 16, NAME_SHARE = 0.58, STEP_GAP = 7, BG_GAP = 4, BG_INSET = 7, END_INSET = 5;
 
-// What a "+N" or a Tab lists: the beads that did not fit, the rail's fold, or all top ones.
-function listed(x, subs, list, style) {
-  if (list !== "more") return T.top(subs);
-  if (style === "rail") return T.rail(subs).more;
-  const over = beadsOver.get(x.id) || new Set();
-  return T.chrono(T.top(subs)).filter((s) => over.has(s.id));
-}
+// What a Tab lists (all top ones) or the Rail's "+N more" (its fold).
+const listed = (subs, list) => (list === "more" ? T.rail(subs).more : T.top(subs));
 
-function edge(hage) {
+const subCard = (x, key, ctx) => {
+  const h = ctx.html, sub = (x.subagents || []).find((v) => String(v.id) === key);
+  if (!sub) return null;
+  const st = stateOf(sub), own = T.nested(subsOf(x, ctx), T.chrono, [sub]).slice(1).map((r) => r.sub);
+  return [h("div", {class: "subcard-h"}, mark(ctx.svg, st), h("b", {text: nameOf(sub)})),
+    h("div", {class: "subcard-m", text: [st, ageNow(sub), sub.type, sub.background ? "background" : null].filter(Boolean).join(" · ")}),
+    h("div", {class: "subcard-s", text: stepOf(sub)}),
+    own.length ? h("div", {class: "subcard-m", text: `${own.length} subagent${own.length === 1 ? "" : "s"} of its own · ${T.words(own)}`}) : null,
+    h("div", {class: "nowords", text: "click: open its session at Subagents"})];
+};
+
+function marks(hage) {
   const open = {sid: null, list: null};
   const isOpen = (sid, list) => pop.isOpen() && open.sid === sid && open.list === list;
 
@@ -84,7 +91,7 @@ function edge(hage) {
     const fill = (c) => {
       const {sid, list} = c.args, x = c.session(sid);
       const subs = x ? subsOf(x, c) : [];
-      const rows = T.nested(subs, T.byNow, listed(x || {id: sid}, subs, list, styleOf(c)));
+      const rows = T.nested(subs, T.byNow, listed(subs, list));
       if (!rows.length) { c.close(); return; }
       const h = c.html;
       el.replaceChildren(h("div", {class: "subpop-h", text: `${list === "more" ? "more " : ""}subagents · ${T.words(rows.map((r) => r.sub))}`}),
@@ -108,37 +115,20 @@ function edge(hage) {
   function draw(x, at, ctx) {
     const subs = subsOf(x, ctx);
     if (!subs.length) return null;
-    const s = ctx.svg, {l, w, sc} = at, style = styleOf(ctx), g = s("g", {class: `subs subs-${style}`});
-    // Beads sit on the face's bottom border; the Rail and the Tab hang under the edges before
-    // them, such as the job rail, as the host stacks their rooms.
-    const b = style === "beads" ? at.b : ctx.room?.t ?? at.b;
+    const style = styleOf(ctx);
+    if (style === "beads") return null;
+    const s = ctx.svg, {l, w, sc} = at, g = s("g", {class: `subs subs-${style}`});
+    // The Rail and the Tab hang under the edges before them, such as the job rail, as the host
+    // stacks their rooms.
+    const b = ctx.room?.t ?? at.b;
     const x0 = l + 0.5 * PH_BASE * sc;
-    const node = (sub, ...kids) => ctx.part(s("g", {class: "subn" + (ctx.focus?.subagent === sub.id ? " subn-focus" : ""),
+    const node = (sub, ...kids) => ctx.part(s("g", {class: "subn" + (focused(ctx.focus, sub.id) ? " subn-focus" : ""),
       dataset: {sub: sub.id}}, kids));
     const opener = (list, ...kids) => {
       const el = ctx.part(s("g", {class: "subx" + (isOpen(x.id, list) ? " subx-open" : ""), dataset: {list}}, kids));
       openers.set(`${x.id} ${list}`, el);
       return el;
     };
-    if (style === "beads") {
-      const r = 4.6 * sc, pitch = 13 * sc, seat = r + 1.8 * sc;
-      const cap = Math.max(3, Math.floor((w - (x0 - l) - 34 * sc) / pitch));
-      const {shown, more} = T.beads(subs, cap);
-      beadsOver.set(x.id, new Set(more.map((m) => m.id)));
-      shown.forEach((sub, i) => {
-        const cx = x0 + i * pitch;
-        g.append(node(sub, s("circle", {class: "under", cx, cy: b, r: seat}), s("circle", {class: "bead-seat", cx, cy: b, r: seat}),
-          sub.background ? s("circle", {class: "bead-bg", cx, cy: b, r: seat}) : null, markShape(s, stateOf(sub), cx, b, r)));
-      });
-      if (more.length) {
-        const cx = x0 + shown.length * pitch + 4 * sc, text = `+${more.length}`;
-        const tw = ctx.text.width(text, font(9.5 * sc, 600)) + 9 * sc;
-        const box = {x: cx - 3 * sc, y: b - 6.5 * sc, width: tw, height: 13 * sc, rx: 6.5 * sc};
-        g.append(opener("more", s("rect", {class: "under", ...box}), s("rect", {class: "bead-more", ...box}),
-          s("text", {class: "bead-more-n", x: box.x + tw / 2, y: b + 3.3 * sc, "text-anchor": "middle", "font-size": 9.5 * sc, text})));
-      }
-      return g;
-    }
     if (style === "rail") {
       const ph = 17 * sc, gap = (T.PILL - 17) * sc, pl = x0 + 11 * sc, pw = l + w - pl;
       const {rows, more} = T.rail(subs);
@@ -194,12 +184,13 @@ function edge(hage) {
     return g;
   }
 
+  function openSub(x, key, e, ctx) {
+    pop.close();
+    ctx.open(x.id, e, {subagent: key});
+  }
+
   function press(x, el, e, ctx) {
-    if (el.dataset.sub) {
-      pop.close();
-      ctx.open(x.id, e, {subagent: el.dataset.sub});
-      return;
-    }
+    if (el.dataset.sub) { openSub(x, el.dataset.sub, e, ctx); return; }
     const list = el.dataset.list;
     if (isOpen(x.id, list)) { pop.close(); return; }
     Object.assign(open, {sid: x.id, list});
@@ -208,26 +199,30 @@ function edge(hage) {
   }
 
   function card(x, el, ctx) {
-    const h = ctx.html, subs = subsOf(x, ctx);
-    if (el.dataset.sub) {
-      const sub = (x.subagents || []).find((v) => v.id === el.dataset.sub);
-      if (!sub) return null;
-      const st = stateOf(sub), own = T.nested(subs, T.chrono, [sub]).slice(1).map((r) => r.sub);
-      return [h("div", {class: "subcard-h"}, mark(ctx.svg, st), h("b", {text: nameOf(sub)})),
-        h("div", {class: "subcard-m", text: [st, ageNow(sub), sub.type, sub.background ? "background" : null].filter(Boolean).join(" · ")}),
-        h("div", {class: "subcard-s", text: stepOf(sub)}),
-        own.length ? h("div", {class: "subcard-m", text: `${own.length} subagent${own.length === 1 ? "" : "s"} of its own · ${T.words(own)}`}) : null,
-        h("div", {class: "nowords", text: "click: open its session at Subagents"})];
-    }
-    const list = el.dataset.list, shown = listed(x, subs, list, styleOf(ctx));
-    return [h("div", {class: "subcard-h"}, h("b", {text: `${shown.length} subagent${shown.length === 1 ? "" : "s"}`})),
-      h("div", {class: "subcard-m", text: T.words(shown)}),
+    if (el.dataset.sub) return subCard(x, el.dataset.sub, ctx);
+    const h = ctx.html, list = el.dataset.list, some = listed(subsOf(x, ctx), list);
+    return [h("div", {class: "subcard-h"}, h("b", {text: `${some.length} subagent${some.length === 1 ? "" : "s"}`})),
+      h("div", {class: "subcard-m", text: T.words(some)}),
       h("div", {class: "nowords", text: isOpen(x.id, list) ? "click: close the list" : "click: list them"})];
   }
 
   hage.session.edge("marks", {
     measure: (x, ctx) => T.room(styleOf(ctx), subsOf(x, ctx)) * ctx.sc,
     draw, press, card,
+  });
+
+  // Beads: one corner mark per top subagent, the running ones first in start order so the seats that fit are
+  // the live ones. A step does not move a running one.
+  hage.session.corner("beads", {
+    corner: "bottom-left",
+    order: 0,
+    marks: (x, ctx) => (styleOf(ctx) !== "beads" ? [] : T.beadOrder(T.top(subsOf(x, ctx))).map((sub) => {
+      const st = stateOf(sub), on = focused(ctx.focus, sub.id);
+      return {key: String(sub.id), title: `${nameOf(sub)} · ${st}`, icon: (svg) => [
+        sub.background ? svg("circle", {class: "bead-bg", cx: 6, cy: 6, r: 6.2}) : null, ...markShape(svg, st, 6, 6, 4.6, on)]};
+    })),
+    card: subCard,
+    press: openSub,
   });
 }
 
@@ -258,7 +253,7 @@ function rows(x, ctx) {
       const sub = r.sub, st = stateOf(sub);
       return {key: sub.id, level: r.level, mark: mark(ctx.svg, st), kind: sub.type || null,
         state: h("span", {class: `sst sst-${st}`, text: st}), flags: ["subagent", sub.background ? "bg" : null].filter(Boolean),
-        age: ageNow(sub), title: nameOf(sub), line: stepOf(sub), lit: ctx.focus?.subagent === sub.id,
+        age: ageNow(sub), title: nameOf(sub), line: stepOf(sub), lit: focused(ctx.focus, sub.id),
         press: (e) => ctx.open(x.id, e, {subagent: sub.id})};
     }
     const some = r.more || T.top(subs);
@@ -285,7 +280,7 @@ function body(sid, focus, ctx) {
         h("span", {class: "sub-type mono", text: r.type}),
         h("span", {class: "sub-bg mono", text: r.bg ? "bg" : ""}),
         h("span", {class: "sub-step", title: r.step, text: r.step})));
-    if (focus?.subagent === r.id) {
+    if (focused(focus, r.id)) {
       li.classList.add("sub-focus");
       focus.reveal(li);
     }
@@ -296,7 +291,7 @@ function body(sid, focus, ctx) {
 }
 
 export default function register(hage) {
-  edge(hage);
+  marks(hage);
   hage.session.rows("list", rows);
 
   function read(session, done) {

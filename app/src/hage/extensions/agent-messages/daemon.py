@@ -21,6 +21,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, Field
@@ -75,17 +76,7 @@ NO_CALLER = (
     "hage cannot tell which session you are: send, reply, withdraw and discard work only from"
     " a coding-agent session that hage knows (from your own shell, only send to assistant)"
 )
-USAGE = """usage: hage message send <to> [text] [--reply-wanted] [--wake]
-       hage message reply <id> [text] [--reply-wanted]
-       hage message withdraw <id>
-       hage message discard <id>
-       hage message ls [--json]
-       hage message show <id> [--json]
-
-<to> is a session id, a session name (hage ls lists them), a unique id prefix, or assistant.
-The text is the words after <to> or <id>; put -- before text that starts with --.
-With no words, the text is read from stdin.
-Deliver now, the human's Discard and the per-session refuse are in hage web."""
+USAGE = (Path(__file__).parent / "help" / "message.txt").read_text().removesuffix("\n")
 # The flags of each verb. The access level of each verb is `access` in extension.json. Not
 # `deliver`, `refuse` or `accept`: core gives a human shell and a session hage has not adopted
 # the same caller None, so the human's actions stay in hage web. `discard` is the recipient's.

@@ -508,7 +508,7 @@ test("the setting folds the view: a card under its parent is drawn as such; a ch
   assert.deepEqual(laneEls(shut.draw()).map((l) => cardsOf(l).map(under)), [[["k", "no"]], [["p", "no"]]]);
 });
 
-test("a lane card does not wear core's .card (the fixed, z-index 80 hover card), and an extension view is its own stacking context", async () => {
+test("a lane card does not wear core's .card (the fixed hover card), and an extension view is its own stacking context", async () => {
   const {draw} = await lanes({sessions: [form("a", ended)]});
   const card = cardsOf(draw())[0];
   assert.ok(!cls("card")(card));

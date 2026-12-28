@@ -1,0 +1,11 @@
+usage: hage message send <to> [text] [--reply-wanted] [--wake]
+       hage message reply <id> [text] [--reply-wanted]
+       hage message withdraw <id>
+       hage message discard <id>
+       hage message ls [--json]
+       hage message show <id> [--json]
+
+<to> is a session id, a session name (hage ls lists them), a unique id prefix, or assistant.
+The text is the words after <to> or <id>; put -- before text that starts with --.
+With no words, the text is read from stdin.
+Deliver now, the human's Discard and the per-session refuse are in hage web.

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from hage.extension_api import CommandResult
@@ -26,16 +27,7 @@ SORTS = ("best", "recent")
 LEVEL_TITLE = {"exact": "Exact words", "related": "Related"}
 TAG = {"exact": "exact", "words": "all words", "meaning": "meaning"}
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
-USAGE = """usage: hage search <query> [--session S] [--kind K] [--task T] [--state S] [--since 7d]
-                [--sort best|recent] [--limit N] [--page N] [--json]
-       hage search context <key> [--around N] [--json]
-       hage search index <path|key|folder>...
-       hage search unindex <path|key>...
-       hage search resume <key> [--model M] [--effort E]
-  --sort best (default): the exact words first, then the closest topic. --sort recent: the latest
-  activity first. --page N shows the Nth --limit hits of each kind.
-  --kind and --state take a comma list or repeat. --task repeats: a hit in any of the tasks. --since takes a number and s, m, h, d or w.
-  After `--`, every word is part of the query: `hage search -- index`."""
+USAGE = (Path(__file__).parent / "help" / "search.txt").read_text().removesuffix("\n")
 
 
 class Usage(Exception):

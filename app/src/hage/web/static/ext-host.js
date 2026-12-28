@@ -11,7 +11,7 @@ const ExtHost = (() => {
   const Shown = typeof ShownModel === "undefined" ? require("./shown-model.js") : ShownModel;
   const KeepRule = typeof Keep === "undefined" ? require("./keep.js") : Keep;
   const PickRule = typeof SessionPick === "undefined" ? require("./session-pick.js") : SessionPick;
-  const API_LEVEL = 143;
+  const API_LEVEL = 144;
   const LINE_LEVEL = 20;
   // Where a panel section goes: after the operations, after the activity row, after the facts.
   const ANCHORS = ["actions", "activity", "end"];
@@ -42,24 +42,63 @@ const ExtHost = (() => {
   const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
   // A mark's seat radius, the pitch between seats and the first seat's distance from the corner, before scaling.
   // The seat straddles the border with its lower third inside the card (top corners; mirrored below the bottom
-  // border), so it covers none of the card's text. The pill behind an open row reaches MARK_PAD past a seat.
+  // border), so it covers none of the card's text. The pill behind an open row reaches MARK_PAD past a seat on
+  // every side but the card's: there it stops at the seats' own inner edge.
   const MARK_R = 6.5, MARK_PITCH = 16, MARK_FIRST = 12, MARK_PAD = 3;
+  // How far a bottom seat reaches below the face, and a pixel of air: the seat's centre is a third of its radius below the border.
+  const SEAT_OUT = MARK_R * 4 / 3 + 1;
+  // The seat's label stops at +99: a third digit would not fit the disc.
+  const MORE_CAP = 99;
 
   // Where the marks of one corner sit, from the face box `at` ({l, t, r, b, w}): along the top border for a
   // top corner and the bottom border for a bottom one, inwards from the corner, in the order given. A corner
   // collapsed (`expanded` false) takes half its border at most; when the marks do not fit, the last seat that
   // fits is `more` (the count it stands for) and the marks before it show. Expanded, every mark has a seat,
   // at the same pitch, so a seat shared with the collapsed row keeps its place and size, and the pin seat
-  // (`pin`, the seat after the last mark) keeps the row open.
+  // (`pin`, the seat after the last mark) keeps the row open. The expanded row wraps at the face width into
+  // lines of the same pitch, never fewer seats than the collapsed row has, away from the card (up at a top
+  // corner, down at a bottom one), so its first line keeps the collapsed seats where they are.
   function cornerLayout({at, sc = 1, corner, marks, expanded = false}) {
     const pitch = MARK_PITCH * sc, first = MARK_FIRST * sc, r = MARK_R * sc;
-    const left = corner.endsWith("left"), cy = corner.startsWith("top") ? at.t - r / 3 : at.b + r / 3;
+    const left = corner.endsWith("left"), top = corner.startsWith("top"), cy = top ? at.t - r / 3 : at.b + r / 3;
     const cx = (i) => (left ? at.l + first + i * pitch : at.r - first - i * pitch);
     const fit = Math.max(1, Math.floor((at.w / 2 - r - first) / pitch) + 1);
-    const seat = (mark, i) => ({mark, cx: cx(i), cy});
-    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null, pin: expanded ? {cx: cx(marks.length), cy} : null};
+    const per = Math.max(fit, Math.floor((at.w - 2 * first) / pitch) + 1);
+    const spot = (i) => ({cx: cx(i % per), cy: cy + (top ? -1 : 1) * Math.floor(i / per) * pitch});
+    const seat = (mark, i) => ({mark, ...spot(i)});
+    if (expanded || marks.length <= fit) return {seats: marks.map(seat), more: null, pin: expanded ? spot(marks.length) : null};
     const shown = fit - 1;
-    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, cx: cx(shown), cy}, pin: null};
+    return {seats: marks.slice(0, shown).map(seat), more: {n: marks.length - shown, ...spot(shown)}, pin: null};
+  }
+
+  // The backing of a row: from the seats' inner edge (the card's side) outwards, MARK_PAD past the seats
+  // sideways and outwards, one step where the last line is shorter. `pts` are its corners, `box` the bounds.
+  function cornerShape({layout, corner, sc = 1}) {
+    const r = MARK_R * sc, room = (MARK_R + MARK_PAD) * sc, sx = corner.endsWith("left") ? 1 : -1, dir = corner.startsWith("top") ? -1 : 1;
+    const items = [...layout.seats, layout.more, layout.pin].filter(Boolean), lines = [];
+    for (const p of items) {
+      const last = lines.at(-1);
+      if (last?.cy === p.cy) last.cx = p.cx; else lines.push({cy: p.cy, cx: p.cx});
+    }
+    const head = lines[0], tail = lines.at(-1), x0 = items[0].cx - sx * room, end = (l) => l.cx + sx * room;
+    const yIn = head.cy - dir * r, yOut = tail.cy + dir * room;
+    const pts = end(tail) === end(head)
+      ? [{x: x0, y: yIn}, {x: end(head), y: yIn}, {x: end(head), y: yOut}, {x: x0, y: yOut}]
+      : [{x: x0, y: yIn}, {x: end(head), y: yIn}, {x: end(head), y: lines.at(-2).cy + dir * MARK_PITCH * sc / 2},
+        {x: end(tail), y: lines.at(-2).cy + dir * MARK_PITCH * sc / 2}, {x: end(tail), y: yOut}, {x: x0, y: yOut}];
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), x = Math.min(...xs), y = Math.min(...ys);
+    return {pts, box: {x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y}};
+  }
+
+  // `pts` as a closed path with each corner rounded to `radius` (less on a short side).
+  function roundedPath(pts, radius) {
+    const n = pts.length, turn = (a, p, b) => (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x);
+    const winding = pts.reduce((sum, p, i) => sum + p.x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * p.y, 0);
+    return pts.map((p, i) => {
+      const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], la = Math.hypot(a.x - p.x, a.y - p.y), lb = Math.hypot(b.x - p.x, b.y - p.y);
+      const d = Math.min(radius, la / 2, lb / 2), to = (q, l) => `${r1(p.x + (q.x - p.x) / l * d)} ${r1(p.y + (q.y - p.y) / l * d)}`;
+      return `${i ? "L" : "M"}${to(a, la)}A${r1(d)} ${r1(d)} 0 0 ${turn(a, p, b) * winding > 0 ? 1 : 0} ${to(b, lb)}`;
+    }).join("") + "Z";
   }
 
   const tone = (t) => (TONES.includes(t) ? t : "quiet");
@@ -828,6 +867,9 @@ const ExtHost = (() => {
       while (edge && !hasClass(edge, "xedge") && !hasClass(edge, "xcorner")) edge = edge.parentNode;
       return edge ? JSON.stringify([{...edge.dataset}, {...el.dataset}]) : null;
     }
+    // The pointer reached `target`, a place outside the node views: a row opened by a pointer that went
+    // elsewhere without a pointerout (it was redrawn under the pointer) closes. No part grows.
+    const cornerPointer = (target) => cornerHover(target, true);
     function hover(target, on, related = null) {
       cornerHover(target, on, related);
       let el = null;
@@ -921,10 +963,10 @@ const ExtHost = (() => {
     }
 
     function moreNode(more, sc) {
-      const s = deps.svg, g = s("g", {class: "xpart xmark xmore", dataset: {more: String(more.n)}},
+      const s = deps.svg, label = `+${Math.min(more.n, MORE_CAP)}`, g = s("g", {class: "xpart xmark xmore", dataset: {more: String(more.n)}},
         s("circle", {class: "xmark-seat", cx: more.cx, cy: more.cy, r: MARK_R * sc}),
-        s("text", {class: "xmark-more", x: more.cx, y: more.cy, "font-size": 7 * sc, "text-anchor": "middle",
-          "dominant-baseline": "central", text: `+${more.n}`}));
+        s("text", {class: "xmark-more", x: more.cx, y: more.cy, "font-size": (label.length > 2 ? 6 : 7) * sc, "text-anchor": "middle",
+          "dominant-baseline": "central", text: label}));
       cornerParts.set(g, {more: more.n});
       return g;
     }
@@ -941,26 +983,32 @@ const ExtHost = (() => {
     }
 
     const cornerId = (sid, corner) => `${sid}|${corner}`;
-    // The mark elements of the last draw: id of a mark -> {col, exp, group}, for `ctx.mark(key)`.
-    const cornerEls = new Map();
     const markId = (sid, ext, reg, key) => JSON.stringify([sid, ext, reg, key]);
+    // The corners of the last draw, by id: `group` is the corner as drawn in its node, with its collapsed marks
+    // `col`. `row` is the whole row while the corner is open, in the layer over the page, with its marks `exp`;
+    // `src` is what it was drawn from.
+    const corners = new Map();
+    const markCorner = new Map();
+    // What a node's corner group draws its whole row from.
+    const cornerData = new WeakMap();
+    const live = (n) => Boolean(n?.isConnected);
     // The element of a mark of the last draw that the pointer can see: in the row that is shown now.
     function cornerMark(sid, reg, key) {
-      const e = cornerEls.get(markId(sid, reg.ext, reg.key, key));
-      if (!e) return null;
-      const el = e.exp && (!e.col || hasClass(e.group, "open")) ? e.exp : e.col;
+      const mid = markId(sid, reg.ext, reg.key, key), rec = corners.get(markCorner.get(mid));
+      if (!rec) return null;
+      const whole = rec.exp.get(mid), closed = rec.col.get(mid);
+      const el = whole && (!closed || rec.row) ? whole : closed;
       return el && el.isConnected !== false ? el : null;
     }
     const cornerOf = (n) => { while (n && !hasClass(n, "xcorner")) n = n.parentNode; return n || null; };
     const cornerKey = (c) => cornerId(c.dataset.sid, c.dataset.corner);
-    // A popover anchored on a mark of this corner holds its row open: the anchor may be the expanded copy,
-    // which hides with the row.
+    // A popover anchored on a mark of this corner holds its row open.
     const layerHeld = (id) => {
       const c = st.popover?.anchor && cornerOf(st.popover.anchor);
       return Boolean(c) && cornerKey(c) === id;
     };
-    // Whether a mark is in the row the corner shows now: the expanded one while it is open, else the collapsed one.
-    // The other row is `display: none`, where an element has no place on the screen.
+    // Whether a mark is in the row the corner shows now: the whole one while it is open, else the collapsed one.
+    // The collapsed row is `display: none` while the corner is open, where an element has no place on the screen.
     function inShownRow(part) {
       const g = cornerOf(part);
       if (!g?.dataset.over) return true;
@@ -969,74 +1017,115 @@ const ExtHost = (() => {
       return false;
     }
     const cornerOpen = (id) => st.corner.pinned === id || st.corner.hovered === id || layerHeld(id);
-    const groupsOf = (id) => [...cornerEls.values()].map((e) => e.group).filter((g) => cornerKey(g) === id);
-    function settleCorner(id, ...also) {
-      if (cornerOpen(id)) return;
-      for (const g of [...groupsOf(id), ...also]) g.classList.remove("open");
-    }
     // The page's own element for a query, or null: the page keeps the previous node of a session whose
     // node did not change and drops the one just drawn.
     const onPage = (root, sel) => (typeof root?.querySelector === "function" ? root.querySelector(sel) : null);
     const quoted = (v) => JSON.stringify(String(v));
-    // After a draw, each recorded mark is one that is on the page: one whose drawing was dropped takes the
-    // page's element of the same mark, and one with none is forgotten.
+    // After a draw, each recorded corner is one that is on the page: one whose drawing was dropped takes the
+    // page's node of the same corner, and one with none is forgotten.
     function adoptPage() {
-      for (const [k, e] of [...cornerEls]) {
-        if (e.group.isConnected) continue;
-        const {sid, corner} = e.group.dataset, {ext, reg, mark} = (e.col || e.exp).dataset;
-        const group = onPage(deps.body?.(), `.xcorner[data-sid=${quoted(sid)}][data-corner=${quoted(corner)}]`);
-        const at = (row) => onPage(group, `.${row} .xmark[data-ext=${quoted(ext)}][data-reg=${quoted(reg)}][data-mark=${quoted(mark)}]`);
-        const col = group && at("xcol"), exp = group && at("xexp");
-        if (col || exp) cornerEls.set(k, {group, col, exp}); else cornerEls.delete(k);
+      for (const [id, rec] of [...corners]) {
+        if (live(rec.group)) continue;
+        const {sid, corner} = rec.group.dataset;
+        const group = onPage(deps.body?.(), `.xcorner[data-sid=${quoted(sid)}][data-corner=${quoted(corner)}]:not(.xover)`);
+        if (!group || !cornerData.has(group)) { dropRow(rec); corners.delete(id); continue; }
+        if (cornerData.has(rec.group)) cornerData.set(group, cornerData.get(rec.group));
+        const col = new Map();
+        for (const [mid, old] of rec.col) {
+          const {ext, reg, mark} = old.dataset;
+          const el = onPage(group, `.xcol .xmark[data-ext=${quoted(ext)}][data-reg=${quoted(reg)}][data-mark=${quoted(mark)}]`);
+          if (el) col.set(mid, el);
+        }
+        Object.assign(rec, {group, col});
       }
     }
     // After a draw: a pin or a hover on a corner that is not on the page, or does not overflow, is let go.
-    // Its pointerout would never come.
+    // Its pointerout would never come. Every open row is then drawn again over its node.
     function settleCorners() {
       adoptPage();
-      const drawn = new Set([...cornerEls.values()].filter((e) => e.group.dataset.over).map((e) => cornerKey(e.group)));
-      const {hovered, pinned} = st.corner;
-      if (hovered && !drawn.has(hovered)) st.corner.hovered = null;
-      if (pinned && !drawn.has(pinned)) dropPin();
+      const {hovered, pinned} = st.corner, over = (id) => Boolean(corners.get(id)?.over);
+      if (hovered && !over(hovered)) st.corner.hovered = null;
+      if (pinned && !over(pinned)) dropPin();
+      for (const id of [...corners.keys()]) showCorner(id, {fresh: true});
     }
     const dropPin = () => { st.corner.pinned = null; };
 
-    // Each corner with marks is a group of two rows when they overflow: the collapsed one, and the whole one
-    // that CSS shows while the corner is `open` (hovered or pinned). The expanded row's backing covers the
-    // collapsed row's hit area, so the pointer stays on the corner while the rows swap. A corner that fits
-    // has one row and is never open.
+    // The layer an open row is drawn in: over the page, on body, with no view's clip or paint order around it.
+    // The node keeps the collapsed row; the layer's own handlers are core's, as for a node outside the field.
+    let rowLayer = null;
+    function rowsOn() {
+      if (!rowLayer) {
+        rowLayer = deps.svg("svg", {class: "xrows", "aria-hidden": "true"});
+        deps.body().append(rowLayer);
+        deps.wireRows?.(rowLayer);
+      }
+      return rowLayer;
+    }
+    function dropRow(rec) {
+      if (!rec.row) return;
+      rec.row.remove();
+      Object.assign(rec, {row: null, src: null, at: null, exp: new Map()});
+    }
+    // The whole row of a corner, in the coordinates of its node.
+    function buildRow(data) {
+      const s = deps.svg, {sid, corner, at, sc, marks} = data, exp = new Map();
+      const whole = cornerLayout({at, sc, corner, marks, expanded: true});
+      const pill = s("path", {class: "xpill", d: roundedPath(cornerShape({layout: whole, corner, sc}).pts, (MARK_R + MARK_PAD) * sc)});
+      return {exp, row: s("g", {class: "xcorner xover", dataset: {sid, corner, over: "1"}}, s("g", {class: "xexp"}, pill, ...seatNodes(whole, sid, exp, sc)))};
+    }
+    // While a corner is open (hovered, pinned or holding a card) its collapsed row is hidden and its whole row is
+    // drawn in the layer, where the node is on the screen now. `fresh` draws the row again when the node was
+    // drawn again. In place, so a press that unpins redraws nothing ahead of core's handler of the same press.
+    function showCorner(id, {fresh = false, also = []} = {}) {
+      const rec = corners.get(id), open = Boolean(rec?.over) && cornerOpen(id), pinned = open && st.corner.pinned === id;
+      const mark = (n) => { for (const [c, on] of [["open", open], ["pinned", pinned]]) { if (on) n.classList.add(c); else n.classList.remove(c); } };
+      for (const g of new Set([rec?.group, ...also])) if (g) mark(g);
+      if (!rec) return;
+      const node = open && live(rec.group) ? rec.group : null, ctm = node && node.getScreenCTM?.(), data = node && cornerData.get(node);
+      if (!ctm || !data) { dropRow(rec); return; }
+      if (!rec.row || (fresh && rec.src !== data)) {
+        dropRow(rec);
+        Object.assign(rec, buildRow(data), {src: data});
+      }
+      mark(rec.row);
+      const layer = rowsOn();
+      if (rec.row.parentNode !== layer) layer.append(rec.row);
+      const at = `matrix(${[ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f].map((v) => +v.toFixed(4)).join(" ")})`;
+      if (rec.at !== at) { rec.at = at; rec.row.setAttribute("transform", at); }
+    }
+    // After a draw, a scroll or a resize: each open row goes where its node is now.
+    function followRows() {
+      for (const [id, rec] of corners) if (rec.row || (rec.over && cornerOpen(id))) showCorner(id);
+    }
+
+    function seatNodes(layout, sid, into, sc) {
+      return [...layout.seats.map((p) => {
+        const m = markNode(p.mark, p.cx, p.cy, sc);
+        into.set(markId(sid, p.mark.reg.ext, p.mark.reg.key, p.mark.mark.key), m);
+        return m;
+      }), layout.more && moreNode(layout.more, sc), layout.pin && pinNode(layout.pin, sc)];
+    }
+
+    // The node holds each corner's collapsed row (`xcol`), with a hit area under it when the corner overflows. The
+    // whole row, drawn in the layer while the corner is open, covers the hit area, so the pointer stays on the
+    // corner while the rows swap. A corner that fits has one row and is never open.
     function drawCorners(g, item, face, sc) {
       const s = deps.svg, at = {l: face.x, t: face.y, r: face.x + face.w, b: face.y + face.h, w: face.w}, shown = new Set();
       for (const corner of CORNERS) {
         const marks = cornerMarks(item, corner, sc);
         if (!marks.length) continue;
-        const id = cornerId(item.id, corner), room = (MARK_R + MARK_PAD) * sc;
-        const drawn = {col: new Map(), exp: new Map()};
-        const row = (layout, into) => [...layout.seats.map((p) => {
-          const m = markNode(p.mark, p.cx, p.cy, sc);
-          into.set(markId(item.id, p.mark.reg.ext, p.mark.reg.key, p.mark.mark.key), m);
-          return m;
-        }), layout.more && moreNode(layout.more, sc), layout.pin && pinNode(layout.pin, sc)];
-        const band = (layout) => {
-          const cxs = [...layout.seats.map((p) => p.cx), ...(layout.more ? [layout.more.cx] : []), ...(layout.pin ? [layout.pin.cx] : [])];
-          const x = Math.min(...cxs) - room;
-          return {x, y: (layout.more ?? layout.seats[0]).cy - room, w: Math.max(...cxs) + room - x, h: 2 * room};
-        };
-        const closed = cornerLayout({at, sc, corner, marks, expanded: false});
-        const col = s("g", {class: "xcol"}), kids = [col];
-        if (closed.more) {
-          const hit = band(closed), back = band(cornerLayout({at, sc, corner, marks, expanded: true}));
-          col.append(s("rect", {class: "xhit", x: hit.x, y: hit.y, width: hit.w, height: hit.h}), ...row(closed, drawn.col));
-          kids.push(s("g", {class: "xexp"}, s("rect", {class: "xpill", x: back.x, y: back.y, width: back.w, height: back.h, rx: room}),
-            ...row(cornerLayout({at, sc, corner, marks, expanded: true}), drawn.exp)));
-        } else col.append(...row(closed, drawn.col));
-        const open = Boolean(closed.more) && cornerOpen(id), pinned = Boolean(closed.more) && st.corner.pinned === id;
+        const id = cornerId(item.id, corner), col = new Map(), closed = cornerLayout({at, sc, corner, marks, expanded: false}), over = Boolean(closed.more);
+        const hit = over && cornerShape({layout: closed, corner, sc}).box;
+        const open = over && cornerOpen(id), pinned = over && st.corner.pinned === id;
         const group = s("g", {class: "xcorner" + (open ? " open" : "") + (pinned ? " pinned" : ""),
-          dataset: {sid: item.id, corner, ...(closed.more ? {over: "1"} : {})}}, ...kids);
-        for (const k of new Set([...drawn.exp.keys(), ...drawn.col.keys()])) {
-          cornerEls.set(k, {col: drawn.col.get(k) ?? null, exp: drawn.exp.get(k) ?? null, group});
-        }
-        if (closed.more) shown.add(id);
+          dataset: {sid: item.id, corner, ...(over ? {over: "1"} : {})}},
+          s("g", {class: "xcol"}, hit && s("rect", {class: "xhit", x: r1(hit.x), y: r1(hit.y), width: r1(hit.w), height: r1(hit.h)}),
+            ...seatNodes(closed, item.id, col, sc)));
+        const prev = corners.get(id);
+        corners.set(id, {group, over, col, row: prev?.row ?? null, src: prev?.src ?? null, exp: prev?.exp ?? new Map()});
+        cornerData.set(group, {sid: item.id, corner, at, sc, marks});
+        for (const m of marks) markCorner.set(markId(item.id, m.reg.ext, m.reg.key, m.mark.key), id);
+        if (over) shown.add(id);
         g.append(group);
       }
       // A hovered or pinned corner that is no longer drawn, or no longer overflows, gets no pointerout, and
@@ -1088,7 +1177,11 @@ const ExtHost = (() => {
       });
     }
 
-    const pinner = (corner) => () => { st.corner.pinned = cornerKey(corner); return true; };
+    const pinner = (corner) => () => {
+      st.corner.pinned = cornerKey(corner);
+      showCorner(st.corner.pinned);
+      return true;
+    };
 
     // The backing of an overflowing corner's row, which holds no mark: a press on it keeps the row open.
     function cornerBack(corner, target) {
@@ -1106,25 +1199,27 @@ const ExtHost = (() => {
         const stale = st.corner.hovered;
         if (stale && stale !== id) {
           st.corner.hovered = null;
-          settleCorner(stale);
+          showCorner(stale);
         }
         if (!id) return;
         st.corner.hovered = id;
-        c.classList.add("open");
-      } else if (id && !(related && c.contains?.(related))) {
+        showCorner(id, {also: [c]});
+      } else if (id && !(related && sameCorner(related, id))) {
         if (st.corner.hovered === id) st.corner.hovered = null;
-        settleCorner(id, c);
+        showCorner(id, {also: [c]});
       }
     }
+    // The pointer moves between the collapsed row in the node and the whole row over it: one corner.
+    const sameCorner = (n, id) => {
+      const c = cornerOf(n);
+      return Boolean(c) && cornerKey(c) === id;
+    };
 
-    // In place: a press that unpins must not redraw before core's own handler takes its drag group.
     function unpinCorner() {
       const id = st.corner.pinned;
       if (!id) return false;
       dropPin();
-      const groups = groupsOf(id);
-      for (const c of groups) c.classList.remove("pinned");
-      settleCorner(id, ...groups);
+      showCorner(id);
       return true;
     }
 
@@ -1138,19 +1233,22 @@ const ExtHost = (() => {
       const m = measureLayer(slotId, slot.layers.length - 1, item, c);
       // What has no anchor goes in the strip, so no badge or line is lost.
       const under = {badges: m.anchors?.badges ? [] : d.badges, lines: m.anchors?.lines ? [] : d.lines};
-      const strip = !(under.badges.length || under.lines.length) ? 0
-        : (STRIP_PAD + (under.badges.length ? STRIP_BADGES : 0) + under.lines.length * STRIP_LINE) * sc;
       const rooms = ctx.plain ? [] : edgeRooms(slotId, item, sc), room = rooms.reduce((a, b) => a + b, 0);
+      // A seat of a bottom corner reaches SEAT_OUT below the face, over the strip's first badge or line: the strip starts below it.
+      const seated = slotId === SESSION_SLOT && !ctx.plain && CORNERS.slice(2).some((c) => cornerMarks(item, c, sc).length);
+      const lead = seated ? Math.max(STRIP_PAD, SEAT_OUT - room / sc) : STRIP_PAD;
+      const strip = !(under.badges.length || under.lines.length) ? 0
+        : (lead + (under.badges.length ? STRIP_BADGES : 0) + under.lines.length * STRIP_LINE) * sc;
       const side = ctx.plain ? {w: 0, h: 0} : sideRoom(slotId, item, sc), pad = Math.max(0, side.h - (m.h + room + strip));
       return {...m, w: m.w + side.w, h: m.h + room + strip + pad, side: side.w, room: (m.room || 0) + room + strip + pad,
-        host: {inner: m, d, under, strip, room, rooms, side: side.w, pad}};
+        host: {inner: m, d, under, strip, lead, room, rooms, side: side.w, pad}};
     }
 
     // `box` is the whole laid box: {x, y, w, h} with the room, then the strip, at its foot.
     function drawSlot(slotId, item, box, ctx = {}) {
       const slot = st.slots.get(slotId);
       const L = ctx.measured?.host ? ctx.measured : measureSlot(slotId, item, ctx);
-      const {inner, d, under, strip, room, rooms, side, pad} = L.host, sc = ctx.sc || 1;
+      const {inner, d, under, strip, lead, room, rooms, side, pad} = L.host, sc = ctx.sc || 1;
       const fh = box.h - room - strip - pad, fw = box.w - side;
       const face = {x: box.x, y: box.y, w: fw, h: fh, cx: box.x + fw / 2, cy: box.y + fh / 2};
       const c = ctxFor(slot.owner, {...ctx, measured: inner, decorations: {badges: d.badges.length, lines: d.lines.length}});
@@ -1165,12 +1263,13 @@ const ExtHost = (() => {
       }
       if (slotId === SESSION_SLOT && !ctx.plain) {
         drawEdges(g, item, face, rooms, inner, sc, {w: side, b: box.y + box.h});
-        drawCorners(g, item, face, sc);
       }
       if (slotId === SESSION_SLOT && ctx.glow) {
         g.prepend(Glow.bloom(deps.svg, ctx.glow, face, {pad: 5 * sc, blur: 8 * sc, rx: 10 * sc, held: Boolean(ctx.halo)}));
       }
-      if (strip) g.append(stripUnder(under, {x: box.x, y: face.y + fh + room, w: fw, h: strip}, sc));
+      if (strip) g.append(stripUnder(under, {x: box.x, y: face.y + fh + room, w: fw, h: strip}, sc, lead));
+      // After the strip, so the collapsed seats of a bottom corner are not under its badges.
+      if (slotId === SESSION_SLOT && !ctx.plain) drawCorners(g, item, face, sc);
       return g;
     }
 
@@ -1214,11 +1313,11 @@ const ExtHost = (() => {
           text: deps.text.fit(l.text, w, 10 * sc)}))));
       return g;
     }
-    function stripUnder(d, b, sc) {
+    function stripUnder(d, b, sc, lead) {
       const s = deps.svg;
       const g = s("g", {class: "xstrip"},
         s("rect", {class: "xstrip-bg", x: b.x + 6 * sc, y: b.y + sc, width: b.w - 12 * sc, height: b.h - 2 * sc, rx: 6 * sc}));
-      let y = b.y + STRIP_PAD * sc;
+      let y = b.y + lead * sc;
       if (d.badges.length) {
         g.append(pills(d.badges, b.x + 12 * sc, y + 7 * sc, sc, "left"));
         y += STRIP_BADGES * sc;
@@ -1808,7 +1907,7 @@ const ExtHost = (() => {
       }
       st.popover = {def, node, view, extra, anchor, anchorOf};
       const held = cornerOf(anchor);
-      if (held?.dataset.over) held.classList.add("open");
+      if (held?.dataset.over) showCorner(cornerKey(held), {also: [held]});
       deps.body().append(node);
       placeBy(node, anchor.getBoundingClientRect());
       if (deps.spring) {
@@ -1824,6 +1923,7 @@ const ExtHost = (() => {
 
     // After a draw, a scroll or a resize: the followed popover goes to its anchor, or closes.
     function follow() {
+      followRows();
       const m = st.popover;
       if (!m?.anchorOf) return;
       const a = guard(m.def.ext, `layer ${m.def.key} anchor`, m.anchorOf);
@@ -1862,7 +1962,7 @@ const ExtHost = (() => {
       if (!m) return;
       st.popover = null;
       const held = m.anchor && cornerOf(m.anchor);
-      if (held) settleCorner(cornerKey(held), held);
+      if (held) showCorner(cornerKey(held), {also: [held]});
       if (typeof m.view.dispose === "function") guard(m.def.ext, `layer ${m.def.key} dispose`, () => m.view.dispose());
       if (!m.spring || deps.reduced?.()) { m.node.remove(); return; }
       m.node.style.pointerEvents = "none";
@@ -2093,7 +2193,7 @@ const ExtHost = (() => {
       panelSections, panelToggles, panelTabHeads, panelTabBody, taskSections, hubBadges, wires, moveWires, views, view, settingsTabPages, sweep, polled,
       rows: () => st.rowsNow, loadedIds: () => (st.listed ? st.rowsNow.filter((r) => r.status === "loaded").map((r) => r.id) : null),
       settingsValues, setOn, saveSetting, settingTabs, setting: ownSetting,
-      dispatch, connect, escape, shortcut: shortcutKey, pressed, focus: focusOf, edgePart, hover, follow,
+      dispatch, connect, escape, shortcut: shortcutKey, pressed, focus: focusOf, edgePart, hover, cornerPointer, follow,
     };
   }
 
@@ -2178,7 +2278,7 @@ const ExtHost = (() => {
     return () => ctl.abort();
   }
 
-  return {create, sessionFacts, modelFacts, lines, followJournal, needsList, cornerLayout, CORNERS, NEEDS_KINDS, API_LEVEL, ANCHORS, TASK_ANCHORS, TONES, LAYER_KINDS, SESSION_SLOT, CORE_SETTINGS, PAGE_CORE_EVENTS};
+  return {create, sessionFacts, modelFacts, lines, followJournal, needsList, cornerLayout, cornerShape, CORNERS, NEEDS_KINDS, API_LEVEL, ANCHORS, TASK_ANCHORS, TONES, LAYER_KINDS, SESSION_SLOT, CORE_SETTINGS, PAGE_CORE_EVENTS};
 })();
 
 
@@ -2328,6 +2428,7 @@ const Ext = typeof document === "undefined" ? null : ExtHost.create({
   // The row of the subagent an `open` went to scrolls into view, after the panel is drawn.
   reveal: (el) => requestAnimationFrame(() => el.scrollIntoView({block: "center", behavior: Spring.reduced.matches ? "auto" : "smooth"})),
   body: () => document.body,
+  wireRows: (svg) => wireNodeParts(svg),
   viewport: () => ({w: innerWidth, h: innerHeight}),
   focused: () => document.activeElement,
   isElement: (v) => v instanceof Element,
