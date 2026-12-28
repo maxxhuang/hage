@@ -59,7 +59,8 @@ session that runs `hage` goes through the grant check in the daemon, and an oper
 level is refused for it (deny by default). Pick the level by what the operation does: `read`
 (looks only), `talk` (sends an agent message), `organise` (names or places the caller's own
 session or task), `drive` (starts, prompts or stops another session) or `never` (only the human
-runs it). A command with verbs takes a map, with `help` for no word, `-h` and `--help`:
+runs it). A command with verbs takes a map, with `help` for no word, `-h` and `--help`. A help
+call that `hage` answers from a `help` file (level 144, below) is not checked:
 
 ```json
 "access": {
@@ -179,7 +180,10 @@ numpy and model2vec, the `hage[search]` extra, only inside the functions that us
   `p.stdin` (`""` for a terminal, or an open stdin that gives nothing in 2 s). For a stream
   (level 107), return `CommandResult(text, cursor=c)` with `c` not None: `hage` writes `text` as it
   comes, waits half a second and calls again with `p.cursor` set to `c`; a result with
-  `cursor=None` ends it. Ask only when the words do not give the text. Choose a name that no core command has: a clash fails the load
+  `cursor=None` ends it. Ask only when the words do not give the text. Give the command a help
+  file (level 144): `"help": {"<name>": "help/<name>.txt", "<name> <verb>": "help/<name>-<verb>.txt"}`.
+  `hage` prints it for `help`, `-h` and `--help` from the folder, with no daemon, and the method
+  never gets these words; read the same file for any usage text the method returns. Choose a name that no core command has: a clash fails the load
   (`CORE_COMMANDS` comes from the CLI parser). `caller` is None for a human shell and also for
   a session hage has not found yet (foreign, not adopted): word a refusal for both ("hage
   cannot tell which session you are", `agent-messages`). When `ps` did not answer and no agent
@@ -963,6 +967,8 @@ Add the point to the host first, in its own commit, then build the extension on 
   marks, card?, press?})` (see its row below), the page API `hage.settings.set(key, value)`, and
   the manifest field `"sessionData": ["skills"]`. The built-in `session-node` now gives the start
   mark and the clear bead as corner marks, and `scheduler` its clock.
+  Level 144 adds the manifest field `help`: a help file for a command or a verb, which `hage`
+  prints with no daemon.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

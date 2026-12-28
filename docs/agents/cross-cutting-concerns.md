@@ -586,8 +586,9 @@ do). Some concerns have their own checklist or map; the action then points to it
   check in the command that raises `grants.NotGranted`. Update the level table in README
   "Agent access", the row text in Settings → Agent access (`ACCESS_ROWS` in `fleet.js`) and, for
   a main command, the standing text of its level (concern 28), and add a case to `app/tests/test_agent_access.py` (decided in
-  [#463](https://github.com/maxxhuang/hage/issues/463)).
-- **Enforced by**: `app/tests/test_agent_access.py`; partly manual
+  [#463](https://github.com/maxxhuang/hage/issues/463)). An extension command's help (`help`, `-h`,
+  `--help`) has no level and never reaches the daemon: give the command a `help` file (#1261).
+- **Enforced by**: `app/tests/test_agent_access.py`, `app/tests/test_extension_help.py`; partly manual
 - **Paths**: `app/src/hage/grants.py`, `app/src/hage/extensions/*/extension.json`
 
 ### 28. Standing text for agents

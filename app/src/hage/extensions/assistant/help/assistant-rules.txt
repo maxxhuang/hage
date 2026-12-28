@@ -1,0 +1,8 @@
+usage: hage assistant rules [list] [--json]
+       hage assistant rules add --kind approval|decision|offer --condition <words>
+                                --answer <text> [--scope all|task:<task>|session:<session>]
+                                [--never] [--off]
+       hage assistant rules on|off <rule id>
+
+Only the human adds an acting rule or turns one on or off: an agent session is refused.
+A rule acts only while acting for you (assistantActing) is on.

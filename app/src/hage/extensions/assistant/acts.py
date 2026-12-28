@@ -27,6 +27,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -51,11 +52,7 @@ DELAY = "assistantActingDelaySeconds"
 HUMAN_SOURCES = ("hage", "transcript")
 QUIET = ("waiting", "capped", "done")
 
-USAGE = """usage: hage assistant acts [--json]
-       hage assistant acts stop <item>
-
-acts lists what the Assistant did as you (the last record days). stop stops an act that waits
-its delay; only the human stops one."""
+USAGE = (Path(__file__).parent / "help" / "assistant-acts.txt").read_text().removesuffix("\n")
 
 
 class ItemId(BaseModel):
