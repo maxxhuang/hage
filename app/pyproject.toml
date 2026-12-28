@@ -1,6 +1,6 @@
 [project]
 name = "hage"
-version = "0.1.1"
+version = "0.1.2"
 description = "Create, prompt, monitor and manage coding-agent sessions."
 readme = "README.md"
 license = "MIT"

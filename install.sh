@@ -8,6 +8,9 @@ XCODE_STUBS="/usr/bin"
 UV_MINIMUM="0.9.13"
 UV_VERSION="0.13.9"
 UV_INSTALLER_SHA256="ccc888115ac831bd9c30855c1d4abeae32fce679701d2aac8e72eb0beffb41c2"
+TOAD_PIN="batrachian-toad==0.6.20"
+CLAUDE_ADAPTER="@agentclientprotocol/claude-agent-acp"
+HOMEBREW_INSTALLER="https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
 
 die() {
     printf 'install.sh: %s\n' "$*" >&2
@@ -53,6 +56,142 @@ warn_missing_prerequisites() {
     else
         printf 'install.sh: install them with the package manager of your system\n' >&2
     fi
+}
+
+TTY="${HAGE_TTY:-/dev/tty}"
+DONE=""
+LEFT=""
+
+done_step() { DONE="$DONE
+  - $1"; }
+left_step() { LEFT="$LEFT
+  - $1"; }
+
+# ask QUESTION: yes with HAGE_YES=1; else the answer read from the terminal; no terminal is a no.
+ask() {
+    [ "${HAGE_YES:-}" = 1 ] && return 0
+    { printf '%s [Y/n] ' "$1" >>"$TTY"; } 2>/dev/null || return 1
+    read -r _answer <"$TTY" 2>/dev/null || return 1
+    case "$_answer" in "" | [Yy]*) return 0 ;; *) return 1 ;; esac
+}
+
+# offer WHAT COMMAND...: asks, then runs the command; a no or a failure leaves it for the user.
+offer() {
+    _what="$1"
+    shift
+    if ask "Install $_what now with: $*?"; then
+        if "$@" </dev/null; then
+            done_step "$_what"
+            return 0
+        fi
+        left_step "$_what failed; run: $*"
+    else
+        left_step "install $_what: $*"
+    fi
+    return 1
+}
+
+find_brew() {
+    command -v brew >/dev/null 2>&1 && return 0
+    for _brew in ${HAGE_BREW_PATHS:-/opt/homebrew/bin/brew /usr/local/bin/brew}; do
+        if [ -x "$_brew" ]; then
+            eval "$("$_brew" shellenv)"
+            return 0
+        fi
+    done
+    return 1
+}
+
+install_homebrew() {
+    _script="$(curl -fsSL "$HOMEBREW_INSTALLER")" || return 1
+    /bin/bash -c "$_script" <"$TTY"
+}
+
+setup_command_line_tools() {
+    [ "$(uname -s)" = Darwin ] || return 0
+    has_tool git && has_tool python3 && return 0
+    if ask "Install the Xcode Command Line Tools (git, python3) now with: xcode-select --install?"; then
+        if xcode-select --install </dev/null; then
+            left_step "finish the Command Line Tools dialog that opened"
+        else
+            left_step "install git and python3: xcode-select --install"
+        fi
+    else
+        left_step "install git and python3: xcode-select --install"
+    fi
+}
+
+setup_node() {
+    command -v npm >/dev/null 2>&1 && return 0
+    if [ "$(uname -s)" != Darwin ]; then
+        left_step "install Node.js (npm), then rerun this installer: sudo apt install nodejs npm"
+        return 1
+    fi
+    if ! find_brew; then
+        if ask "The Claude adapter needs Node.js, and Node.js needs Homebrew. Install Homebrew now (it asks for your password)?"; then
+            if install_homebrew && find_brew; then
+                done_step "Homebrew"
+            else
+                left_step "install Homebrew (https://brew.sh), then rerun this installer"
+                return 1
+            fi
+        else
+            left_step "install Homebrew (https://brew.sh) and Node.js (brew install node), then rerun this installer"
+            return 1
+        fi
+    fi
+    offer "Node.js (for the Claude adapter)" brew install node
+}
+
+setup_claude_adapter() {
+    command -v claude >/dev/null 2>&1 || return 0
+    command -v claude-agent-acp >/dev/null 2>&1 && return 0
+    setup_node || return 0
+    offer "the Claude adapter (claude-agent-acp)" npm install -g "$CLAUDE_ADAPTER"
+}
+
+setup_hage() {
+    agents=""
+    for agent in claude codex; do
+        command -v "$agent" >/dev/null 2>&1 && agents="${agents:+$agents }$agent"
+    done
+    plan="${agents:+the hage hooks and skills for $agents, }Toad (the terminal chat)"
+    [ "$(uname -s)" = Darwin ] && plan="$plan, the hage daemon and web page at login"
+    if ! ask "Set up $plan?"; then
+        left_step "set up hage: run this installer again and answer yes, or see: hage doctor"
+        return 0
+    fi
+    for agent in $agents; do
+        if "$HAGE_BIN" hook install --agent "$agent" </dev/null; then
+            done_step "hage hooks and skills for $agent"
+        else
+            left_step "hage hooks for $agent failed; run: hage hook install --agent $agent"
+        fi
+    done
+    if command -v toad >/dev/null 2>&1 || "$UV" tool install "$TOAD_PIN" </dev/null; then
+        done_step "Toad"
+    else
+        left_step "Toad failed; run: uv tool install $TOAD_PIN"
+    fi
+    [ "$(uname -s)" = Darwin ] || return 0
+    for service in daemon web; do
+        if "$HAGE_BIN" "$service" install </dev/null; then
+            done_step "hage $service at login"
+        else
+            left_step "hage $service at login failed; run: hage $service install"
+        fi
+    done
+}
+
+run_setup() {
+    setup_command_line_tools || true
+    setup_claude_adapter || true
+    setup_hage || true
+    echo
+    echo "hage $version is installed."
+    [ -z "$DONE" ] || printf 'Set up:%s\n' "$DONE"
+    [ -z "$LEFT" ] || printf 'Left for you:%s\n' "$LEFT"
+    echo "To check everything, run: hage doctor"
 }
 
 sha256_of() {
@@ -112,9 +251,12 @@ fi
 
 "$UV" tool install ${reinstall:+--force} --python "$PYTHON_VERSION" "hage==$version"
 
-if command -v hage >/dev/null 2>&1; then
-    hage doctor --problems ||
-        echo "hage is installed; fix the problems above, then run: hage doctor"
-else
-    echo "hage is not on PATH. Run: uv tool update-shell, then open a new shell."
+HAGE_BIN="$(command -v hage)" || HAGE_BIN="$("$UV" tool dir --bin 2>/dev/null)/hage"
+[ -x "$HAGE_BIN" ] || HAGE_BIN=""
+if [ -z "$HAGE_BIN" ] || [ "${HAGE_NO_SETUP:-}" = 1 ]; then
+    [ -n "$HAGE_BIN" ] || echo "hage is not on PATH. Run: uv tool update-shell, then open a new shell."
+    exit 0
 fi
+command -v hage >/dev/null 2>&1 ||
+    echo "hage is not on PATH yet. Run: uv tool update-shell, then open a new shell."
+run_setup
