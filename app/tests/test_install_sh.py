@@ -275,7 +275,7 @@ def test_yes_to_all_on_macos_sets_up_claude_and_codex(sandbox, shell):
         "npm install -g @agentclientprotocol/claude-agent-acp",
         "hage hook install --agent claude",
         "hage hook install --agent codex",
-        "uv tool install batrachian-toad==0.6.20",
+        "uv tool install --python 3.14 batrachian-toad==0.6.20",
         "hage daemon install",
         "hage web install",
     ]

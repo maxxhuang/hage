@@ -168,10 +168,10 @@ setup_hage() {
             left_step "hage hooks for $agent failed; run: hage hook install --agent $agent"
         fi
     done
-    if command -v toad >/dev/null 2>&1 || "$UV" tool install "$TOAD_PIN" </dev/null; then
+    if command -v toad >/dev/null 2>&1 || "$UV" tool install --python "$PYTHON_VERSION" "$TOAD_PIN" </dev/null; then
         done_step "Toad"
     else
-        left_step "Toad failed; run: uv tool install $TOAD_PIN"
+        left_step "Toad failed; run: uv tool install --python $PYTHON_VERSION $TOAD_PIN"
     fi
     [ "$(uname -s)" = Darwin ] || return 0
     for service in daemon web; do
