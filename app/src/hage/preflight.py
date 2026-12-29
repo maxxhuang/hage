@@ -23,7 +23,7 @@ import sys
 import time
 from collections.abc import Callable, Collection, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -925,11 +925,24 @@ def _iterm(paths: Paths) -> Found:
     return Found("ok", looked_for, there) if there else Found("missing", looked_for)
 
 
+def _model_probe(paths: Paths) -> Found:
+    from .inference import inference_provider
+
+    if inference_provider() == "codex":
+        return replace(
+            _binary("codex", "HAGE_CODEX", ("--version",)),
+            fix=Fix("install Codex CLI and sign in for `codex exec`", override="HAGE_CODEX"),
+        )
+    return _binary("claude", None, ("--version",))
+
+
 def _model_off(paths: Paths) -> str | None:
-    from .inference import inference_from_env
+    from .inference import inference_from_env, inference_provider
 
     if inference_from_env(is_default_home(paths.home)) is not None:
         return None
+    if inference_provider() not in ("claude", "codex"):
+        return "invalid HAGE_INFERENCE_PROVIDER (choose claude or codex)"
     if os.environ.get("HAGE_INFERENCE"):
         return f"HAGE_INFERENCE={os.environ['HAGE_INFERENCE']}"
     return "off outside the default home; HAGE_INFERENCE=on turns it on"
@@ -1070,7 +1083,7 @@ CHECKS = (
             "install Claude Code; the model runs as `claude -p`",
             ("npm install -g @anthropic-ai/claude-code",),
         ),
-        lambda paths: _binary("claude", None, ("--version",)),
+        _model_probe,
         off=_model_off,
     ),
     Check("web-launch-agent", "file", WEB_SERVICE_FIX, _web_launch_agent, ("darwin",)),

@@ -55,7 +55,9 @@ AGENT_HOMES = (
 )
 # A launchd job does not inherit the shell's environment, so the install carries these. Test seams
 # that point writes elsewhere never persist.
-AGENT_ENVS = AGENT_BINARIES + AGENT_HOMES
+AGENT_ENVS = (
+    AGENT_BINARIES + AGENT_HOMES + ("HAGE_INFERENCE", "HAGE_INFERENCE_PROVIDER", "HAGE_MODEL")
+)
 
 
 def supported() -> bool:

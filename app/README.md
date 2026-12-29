@@ -157,7 +157,7 @@ after you say yes).
 | `codex` | `brew install --cask codex` or `npm install -g @openai/codex` (or set `HAGE_CODEX`) | no new, resumed, forked or reopened codex sessions; hage still finds and reads them |
 | `cursor-agent` (optional) | `curl https://cursor.com/install -fsS \| bash` (or set `HAGE_CURSOR`), signed in with `cursor-agent login` | no new, resumed or reopened cursor-agent sessions (creating and resuming need `cursor-agent acp`, and a sign-in); hage still finds and reads them. hage's own sessions keep their Cursor settings in `<hage home>/cursor/config`, not in `~/.cursor`. A plan that a session in plan mode makes is a Question ask (approve or reject). A model the list of `cursor-agent --list-models` does not name is refused before a new session starts, and leaves no session row; a resume sends its stored or typed model as typed, and cursor-agent refuses an unknown one when it loads the session. A session hage created is read from its own store (`acp-sessions/<id>/store.db`), so its turns, Activity, artifacts, branch and handoff work as for a foreign chat; a turn ends when its ACP prompt ends. A turn that Cursor answers only with its plan refusal (`Upgrade your plan to continue`) or its usage limit (`Your team has reached its usage limit …`) ends as an error, not as a reply: the row shows the error, and `hage watch` shows Cursor's text. Cursor writes no store for a refused turn, so `hage read`, `hage activity` and `hage watch` show it from hage's journal: its prompt and Cursor's text, in its place between the stored turns. A driven chat with no model starts on Cursor's default, which a plan can refuse; give it a model the plan can use. Reading needs no binary: the chats are in `$CURSOR_CONFIG_DIR` (else `$XDG_CONFIG_HOME/cursor`, else `~/.cursor`) and the transcripts in `$CURSOR_DATA_DIR` (else `~/.cursor`). Subagents, background jobs, the plan, the branch and skill uses are read from the chat's store; a store in a format hage does not read (`hage doctor`, `cursor-store`), or no store at all, shows none of them, and its chats show the transcript only, marked "reduced fidelity" in `hage ls`, `hage read` and the web session panel. On Linux (measured on cursor-agent 2026.12.02 in a container, no sign-in: [cursor-linux](../docs/research/cursor-linux.md)) the paths are the same; sign-in is the file `~/.config/cursor/auth.json` unless a desktop session has a keyring. A running Cursor chat is not matched to its process (`hage doctor`, `cursor-live`), so it shows as not live. |
 | `opencode` (optional) | `curl -fsSL https://opencode.ai/install \| bash` (or set `HAGE_OPENCODE`) | hage cannot say when the installed opencode is newer than the one it was tested with. It reads the sessions in opencode's store, `opencode.db`, with no binary (see "hage extensions", `opencode`). With no binary, hage creates, prompts, resumes and forks no opencode session: those need `opencode acp`, and a sign-in in hage's own OpenCode folders (`hage doctor`, `opencode-login`, prints the exact command). A session hage creates runs in `<hage home>/opencode/{data,config,state,cache}`, never in your OpenCode folders, and is read from hage's store there (see "hage extensions", `opencode`). `hage hook install --agent opencode` adds an optional plugin for sessions that hage did not start |
-| `claude` (optional) | `npm install -g @anthropic-ai/claude-code` | no Subject, Activity, History text or artifact descriptions, no reopening claude sessions (or set `HAGE_INFERENCE=off`) |
+| `claude` (optional) | `npm install -g @anthropic-ai/claude-code` | no reopening claude sessions. For summaries, use Codex or set `HAGE_INFERENCE=off` |
 | `herdr` (optional) | Herdr, on `PATH` (0.9.1 or later for **Focus in Herdr**) | `hage web` cannot focus or open a session's pane, start a session in one, **Watch in Herdr** or **Move to Herdr** |
 | `herdr integration install cursor` (optional, with `herdr`) | Herdr's cursor hook, in `~/.cursor/hooks.json` (`herdr integration status` lists cursor as `current`) | **Focus in Herdr** does not find a cursor-agent chat that starts in a pane; hage still starts and moves one there |
 | `herdr integration install opencode` (optional, with `herdr`) | Herdr's opencode plugin, in `~/.config/opencode` (`herdr integration status` lists opencode as `current`; OpenCode reads it only with `XDG_CONFIG_HOME` unset or `~/.config`) | **Focus in Herdr** finds an opencode pane hage opened by its pane id only until `hage web` restarts, and does not find a pane hage did not open; hage still starts one there |
@@ -617,14 +617,15 @@ It also holds the agent home folders that the shell sets: `CODEX_HOME`, `CLAUDE_
 folder inside `~/.hage` is left out: hage sets such folders for the agents it runs, so an install
 from one of those shells does not persist them. A launchd job does not inherit the shell's
 environment, so without them the daemon would read the agents' default folders, not the shell's,
-and its codex would use another login and config. No
+and its codex would use another login and config. The install also carries `HAGE_INFERENCE`,
+`HAGE_INFERENCE_PROVIDER` and `HAGE_MODEL` when set. No
 other variable is written (no other `HAGE_*` variable, no API key): set it in the plist yourself if
 you need it.
 
 If the plist file already exists with another body, the install writes nothing and names the keys
 that differ. `hage daemon install --force` replaces it and keeps the old file as
 `com.hage.daemon.plist.bak`. Or run `hage daemon uninstall` first, then the install. An install from
-a shell with the same `PATH`, agent paths and agent home folders writes the same plist again with
+a shell with the same `PATH`, agent paths, home folders and inference settings writes the same plist again with
 no change. A plist that an earlier hage wrote has no agent home folders. If the shell sets one, the
 install refuses and names it (for example `EnvironmentVariables.CODEX_HOME`): run
 `hage daemon install --force` to write the plist again.
@@ -1595,12 +1596,28 @@ one writer: two processes on it never see each other's turns and damage its reco
 | `HAGE_CONV_SPARE` | `0` turns off the Conversation tab's spare: the one Toad with no session that a cold open takes (see "The browser view"). Any other value, or none, keeps it on. Read when `hage web` starts. |
 | `HAGE_CONV_SWEEP` | `0` turns off the sweep that ends the Toad servers `hage web` no longer owns: at start, and at each probe tick (see "The browser view"). Any other value, or none, keeps it on. Read when `hage web` starts. |
 | `HAGE_TRACE_OPENS` | `1` for `hage web`: the open trace, a timing record for each Toad view open in `~/.hage/trace/` (see "The browser view", "The open trace"). Off by default. `hage web` sets `HAGE_TRACE_DIR`, `HAGE_TRACE_CLAIM` and `HAGE_TRACE_OPEN` for its Toads and proxies itself. |
-| `HAGE_MODEL` | The model for Subject, Activity and History text (default `claude-sonnet-5`). |
+| `HAGE_INFERENCE_PROVIDER` | `claude` (default) uses `claude -p`. Set `codex` to send summary inputs, including session text, to OpenAI through `codex exec` with your Codex login. Other values disable model calls. |
+| `HAGE_MODEL` | Model for the selected provider. Defaults to `claude-sonnet-5` for Claude and `gpt-6.1-terra` for Codex. |
 | `JEV_API_KEY` (or `TYPESAFE_API_KEY`) | A TypeSafe key: Jev judges which files and links the agent names are results for you (see "Artifacts"). Without it every file and link is kept and the page header says so. Jev also gates the Assistant's loose-end model (only while model summaries are on); without a key that model reads every turn end. |
 | `HAGE_CLAUDE_SESSIONS` | The folder of claude's registry files (`<pid>.json`) that the claude channel reads to find each session's socket, instead of `~/.claude/sessions`. In a home other than `~/.hage` the channel reaches no claude session unless this is set. For tests. |
 | `HAGE_CLAUDE_SETTINGS`, `HAGE_AGY_HOOKS`, `HAGE_CURSOR_HOOKS`, `HAGE_CODEX_CONFIG`, `HAGE_OMP_EXTENSIONS`, `HAGE_PI_EXTENSIONS`, `HAGE_OPENCODE_PLUGINS` | Where `hage hook install` writes (`HAGE_CODEX_CONFIG`: the `config.toml` hage also reads codex's reviewer from), instead of the agent's own file or folder. For tests. `HAGE_OPENCODE_PLUGINS` does not move the plugin that hage writes into its own OpenCode config home. |
 | `HAGE_CLAUDE_SKILLS`, `HAGE_OMP_SKILLS`, `HAGE_PI_SKILLS`, `HAGE_AGY_SKILLS`, `HAGE_CURSOR_SKILLS` | The skill root that `hage hook install` writes the hage skill into (`<root>/hage/SKILL.md`), instead of the agent's own. A home other than `~/.hage` writes the skill only when this is set. For tests. |
 | `HAGE_CLAUDE_MANAGED_SETTINGS`, `HAGE_CLAUDE_REMOTE_SETTINGS`, `HAGE_AGY_SETTINGS`, `HAGE_AGY_ADMIN` | Where hage reads claude's managed and remote settings and agy's policy files, instead of the system files (`HAGE_AGY_ADMIN` is a list, split like `PATH`). For tests. |
+
+To run summaries on Terra, sign in to Codex and set these variables in the environment
+that starts the daemon. Restart the daemon when your sessions can stop. For launchd,
+see "Run the daemon under launchd" above.
+
+```sh
+export HAGE_INFERENCE=on
+export HAGE_INFERENCE_PROVIDER=codex
+export HAGE_MODEL=gpt-6.1-terra
+```
+
+`hage doctor` checks the selected CLI's version. A successful check does not verify
+model access. Codex runs in a temporary directory with `--ephemeral`, a read-only sandbox
+and `--ignore-user-config`. It uses the existing login and ignores model settings in
+`config.toml`. Set `HAGE_CODEX` if the executable is outside the daemon's PATH.
 
 Which hage extensions are off is `disabledExtensions` in `$HAGE_HOME/daemon-settings.json`, and
 their settings are under `extensions.<id>` in the same file (see "hage extensions").
@@ -1622,7 +1639,7 @@ Under the other features an ok check shows only the feature's words. A check tha
 always shows what it found. A fact that needs action is an unmet state with a fix.
 It runs each **check** one time: the agent binaries (each one is run with a 5 s limit), `claude`,
 `python3`, `uv`, `git` (a source install only), `npm` (when npm installed pi-acp), the store
-(`hage.db` from a newer hage stops the daemon: install a newer hage, or restore a backup), the model (`claude -p`, not run when `HAGE_INFERENCE` switches it off), Toad (or
+(`hage.db` from a newer hage stops the daemon: install a newer hage, or restore a backup), the model CLI (`claude` or `codex`, not run when `HAGE_INFERENCE` switches it off), Toad (or
 `uvx`; "Toad is the pinned version" checks that Toad is the version hage pins), `ps`, `lsof`,
 the update check (its last result, read from `update-check.json`: "Newest version" is `warn` when
 a newer hage is out, and `off` with `HAGE_NO_UPDATE_CHECK=1`; it makes no network call), the Watch in Herdr views (`hage watch` and `hage acp-proxy` processes started before hage's code
@@ -1789,7 +1806,7 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   Level 44 added the core event `session.archived`, `hage.session.attention(sessionId,
   "unseen" | None)` (the extension sets the value `unseen-result`) and `hage.asks.pending()`.
   Level 45 added `model=` on `hage.model.complete(system, user, model="claude-haiku-5-5")`: one
-  call on a named model instead of the daemon's (`HAGE_MODEL`).
+  call on a named Claude model. Codex uses the daemon model (`HAGE_MODEL`) for all calls.
   Level 46 added `hage.tasks.get(handle)` and `hage.home`.
   Level 47 added the page half's `hage.side` (a column at the right edge of the page) and
   `hage.panel.go` (bring a session's node to the centre and open its panel).
@@ -2804,7 +2821,7 @@ daemon halves changed, the page does not reload.
   (`queueInTurn`). Its Settings tab holds the claude Tools and Deadline. Its `hage doctor` group
   is `claude` (`claude`, `claude-agent-acp`, `claude-hook`, `claude-sessions`,
   `claude-channel`, `claude-format`). `hage extensions off claude` switches claude off at the next daemon start.
-  The model summaries' `claude -p` and the `model` check are core's, not this extension's.
+  The model summaries and the `model` check are core's, not this extension's.
 
 - **`codex`** (daemon half only, an adapter extension): the codex (OpenAI Codex CLI) coding
   agent. hage drives codex over `codex app-server`, reads the sessions of a codex it did not
@@ -3331,7 +3348,7 @@ daemon halves changed, the page does not reload.
   sees either). A Subject saved before the task key existed (an upgrade) runs once more for each session
   in a task; a session without a task does not. When the session has a task with a description, the Subject's prompt starts
   with that description, cut to its first 400 characters (`Task: ...`), so the Subject names what the session does inside the task
-  and does not repeat the task's name; the description goes to `claude -p` with the transcript.
+  and does not repeat the task's name; the description goes to the selected provider with the transcript.
   The Subject's prompt carries at most 400 KB of rendered transcript (about 100k tokens). A longer
   one keeps its first and newest lines around one `[... N lines left out ...]` line, so the call
   sends the head and the tail and no more. A transcript under the limit is sent whole. It pushes
@@ -3344,7 +3361,7 @@ daemon halves changed, the page does not reload.
   nothing. `hage extensions off inferred` removes the lines and shows its `hage doctor` features
   as `off`; `hage ext inferred status` shows how many lines are queued and running. It also
   suggests a session name at a person's request (`suggestName`, see "Session names"): one model
-  call with the session's short sources, sent through `claude -p` as the lines are; doctor
+  call with the session's short sources, sent to the selected provider as the lines are; doctor
   feature `inferred.names`.
 - **`handoff`** (the text of a seeded child's handoff): reads the parent's transcript with
   `hage.transcripts.records` and builds the handoff text (claude, omp, pi, agy and codex; a
@@ -3811,7 +3828,7 @@ daemon halves changed, the page does not reload.
   it when a tool call came between them, so a report that a closing line follows still counts),
   a regex and Jev read it; if
   either says yes, or Jev has no key or fails, the **loose-end model** (setting
-  `looseEndModel`: Haiku 5.5 by default, Sonnet 5, or the daemon's model) reads it in one call:
+  `looseEndModel`: Haiku 5.5 by default, Sonnet 5, or the daemon's model, always the daemon's model with Codex) reads it in one call:
   it lists the typed items (decision, approval, action, offer) with the agent's words, applies
   the **promotion rules** that are on (a matching offer becomes an approval; the item records
   the rule), and writes a prepared reply for decision, approval and promoted-offer items only.
@@ -3837,7 +3854,7 @@ daemon halves changed, the page does not reload.
   `hage doctor` lists the feature `assistant.looseEndModel` (needs the model).
   What leaves the machine: the final text's last 8000 characters, and those of the message
   before it, go to the loose-end model
-  through `claude -p`, and, with a TypeSafe key in `JEV_API_KEY` (or `TYPESAFE_API_KEY`) and
+  through the selected provider, and, with a TypeSafe key in `JEV_API_KEY` (or `TYPESAFE_API_KEY`) and
   model summaries on, to Jev (without the quoted text). If Jev refuses the key, the page header says so and the model reads every turn end.
   `hage extensions off assistant` stops the queue and clears the unseen marks; the stored
   queue stays.
@@ -3905,7 +3922,7 @@ daemon halves changed, the page does not reload.
   decision, approval and promoted-offer item matched by the same rule), or none. An ask's
   match comes after it enters, with the change `matched` in `assistant.changed`. What leaves
   the machine: the ask's title, questions and options, with the rules, go to the model through
-  `claude -p`. The rules are in `hage.state` (`acting`) and survive a restart; a match that had
+  the selected provider. The rules are in `hage.state` (`acting`) and survive a restart; a match that had
   not run at a daemon stop is lost. Methods: `ext.assistant.actingRules` (`rules`, each `{id,
   kind, scope, condition, answer, act, on}`; `scope` is `all`, `task:<task id>` or
   `session:<session id>`), and from hage web only `ext.assistant.setActingRules {rules}` and
@@ -5842,7 +5859,7 @@ The page also acts:
   without text: `session.activity` returns its estimate first (model calls, API-equivalent $ and
   time on one worker, from the last 200 measured calls per kind, marked rough until there are
   any; the cost is "cost unknown" while the newest call of a kind has no list price, because
-  `claude -p` did not price its model at list, as for `claude-haiku-5-5` at CLI 2.1.285; else
+  Codex reports no price or `claude -p` did not price its model at list, as for `claude-haiku-5-5` at CLI 2.1.285; else
   it is the mean of the known costs), `session.activity.read` starts it (or joins the one
   running) and `session.activity.stop` drops what is still queued. It runs after page reads on at most one of the two History workers;
   a daemon restart ends it. In the panel, **Read whole session** sits next to **Show older** when

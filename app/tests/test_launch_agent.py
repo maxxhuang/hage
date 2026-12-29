@@ -422,3 +422,12 @@ def test_the_install_carries_the_opencode_binary_path():
     assert launch_agent.agent_env({"HAGE_OPENCODE": "/opt/opencode"}) == {
         "HAGE_OPENCODE": "/opt/opencode"
     }
+
+
+def test_the_install_carries_inference_settings_without_credentials():
+    settings = {
+        "HAGE_INFERENCE": "on",
+        "HAGE_INFERENCE_PROVIDER": "codex",
+        "HAGE_MODEL": "gpt-6.1-terra",
+    }
+    assert launch_agent.agent_env({**settings, "OPENAI_API_KEY": "private"}) == settings
