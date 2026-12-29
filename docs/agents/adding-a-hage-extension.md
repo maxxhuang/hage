@@ -378,7 +378,9 @@ records; `hage.call` inside it throws.
   shows what the press changed.
 - **Your own signal, not core's.** Core cannot reset your cache. Watch the session forms with
   `hage.on("sessions", fn)` (after each poll) and read again on the change you need: `history`
-  reads again when a session's `state` changes, which is how it sees a turn end.
+  reads again when a session's `state` changes, which is how it sees a turn end. In the
+  Constellation the next poll of every row can be 10 minutes away: when a read that a badge or a
+  node mark shows is done, call `hage.redraw()` (level 145, `artifacts`).
 - **A core event a page half may hear** is `hage.core.on` (level 87), only `session.forgotten` and
   `session.archived`. Everything else is the next poll.
 - **A failed read waits.** Your async read ends in a redraw of your mount; if that redraw starts
@@ -971,6 +973,8 @@ Add the point to the host first, in its own commit, then build the extension on 
   mark and the clear bead as corner marks, and `scheduler` its clock.
   Level 144 adds the manifest field `help`: a help file for a command or a verb, which `hage`
   prints with no daemon.
+  Level 145 adds the page API `hage.redraw()`, and `hage.on("sessions", fn)` also gives a page half
+  the poll that ended before the page halves loaded.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

@@ -221,6 +221,7 @@ export default function register(hage) {
           counts.get(a.sessionId)[a.status]++;
         }
         for (const t of taskLines) t.draw();
+        hage.redraw();
       })
       .catch(() => {})
       .finally(() => {
