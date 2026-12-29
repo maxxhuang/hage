@@ -66,9 +66,11 @@ const label = (more = {}) => ({name: null, agent: "claude", cwd: "/w", taskId: n
 // `answer(method, params)` gives the core reply; every call is kept in `calls`.
 // `notes`: the daemon half of `artifact-notes` is loaded, and answers its methods.
 // `marker`: a page half `marker` (wants artifacts) whose register gets its hage; its `list` method answers `marked()`.
+// `polledFirst`: the first poll ends before boot, on a fresh module, as at a page load.
 // `own(method, params)` answers the artifacts daemon half (`open`, `opener`); `values` are its settings.
 async function page({sessions = [], tasks = [], answer, notes = null, marker = null, marked = () => ({}),
-  own = (method) => (method === "opener" ? {reveal: "Show in Finder"} : {opened: "x", refused: null}), values = {}}) {
+  own = (method) => (method === "opener" ? {reveal: "Show in Finder"} : {opened: "x", refused: null}), values = {},
+  redraw = () => {}, polledFirst = false}) {
   const calls = [], notices = [];
   let forms = sessions, emit = null, tab = "activity";
   const body = h("body", {});
@@ -95,10 +97,10 @@ async function page({sessions = [], tasks = [], answer, notes = null, marker = n
       }
       throw new Error(`unknown ${method}`);
     },
-    importModule: (url) => (url === "/ext/artifacts/page.js" ? import(PAGE) : url === "/ext/marker/page.js" ? {default: marker} : null),
+    importModule: (url) => (url === "/ext/artifacts/page.js" ? import(polledFirst ? `${PAGE}?load=${Date.now()}` : PAGE) : url === "/ext/marker/page.js" ? {default: marker} : null),
     addStyle: () => {},
     stream: (onLine) => { emit = onLine; return new Promise(() => {}); },
-    redraw: () => {}, reload: () => {}, warn: (w) => notices.push(w),
+    redraw, reload: () => {}, warn: (w) => notices.push(w),
     later: (fn, ms) => setTimeout(fn, ms).unref(),
     core: {
       call: async (name, params) => {
@@ -111,6 +113,7 @@ async function page({sessions = [], tasks = [], answer, notes = null, marker = n
     html: h, svg: h, isElement: (v) => Boolean(v && v.tag), text: {width: (t) => t.length * 5},
     body: () => body, focused: () => null,
   });
+  if (polledFirst) host.polled();
   await host.boot();
   host.settingsValues({artifacts: values});
   const polled = async (next = forms) => { forms = next; host.polled(); await settle(); };
@@ -147,6 +150,25 @@ test("the badge counts each session's kept / new artifacts, from one list call p
   assert.equal(badge("b_2").text, "0/1");
   assert.deepEqual([badge("b_4").text, badge("b_4").tone], ["1/0", "quiet"]);
   assert.equal(badge("b_3"), undefined);
+});
+
+test("a page load whose first poll ends before the page halves load draws both badges, with no later poll", async () => {
+  const drawn = [];
+  let count, loaded = false;
+  const counted = new Promise((done) => { count = done; });
+  const {host} = await page({
+    sessions: [form("l_1", {taskId: "t_1"})], tasks: [{id: "t_1", name: "web"}], polledFirst: true,
+    answer: () => counted, redraw: () => { if (loaded) drawn.push(texts()); },
+  });
+  function texts() {
+    const hub = host.hubBadges({id: "t_1", name: "web"}, {x: 0, y: 0});
+    return {node: host.measureNode(form("l_1", {taskId: "t_1"}), {sc: 1, width: 270}).host.d.badges.map((b) => b.text),
+      hub: find(hub, (n) => n.tag === "text").map((n) => n.text)};
+  }
+  loaded = true;
+  count({artifacts: [art(80, "l_1"), art(81, "l_1", {status: "kept"})], sessions: {}, gaps: []});
+  await settle();
+  assert.deepEqual(drawn, [{node: ["1/1"], hub: ["1/1"]}]);
 });
 
 test("the artifacts.changed hint counts the badge again at once, and reads the open view and panel again", async () => {
