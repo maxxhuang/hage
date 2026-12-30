@@ -4,6 +4,7 @@ The built-in `assistant` extension keeps one ranked queue of what sessions wait 
 
 ## Sub-features
 
+- `assistant-help`: `hage assistant help` (and `-h`, `--help`) prints the usage from the extension's folder with no daemon: under a new `--home` it exits 0 and creates no home (#1261).
 - `assistant-loaded`: `hage extensions` lists `assistant` as loaded, with both halves.
 - `assistant-queue-ask`: an open ask is a tier-1 item `ask/<askId>`.
 - `assistant-ask-closes`: answering the ask takes it out of the queue; the record has `came` then `closed` (`answered`).
@@ -22,7 +23,7 @@ The built-in `assistant` extension keeps one ranked queue of what sessions wait 
 - `assistant-desk`: **Assistant · N** opens the Desk; it speaks first and shows the first card; `j`/`k` step and see; `d` dismisses and the next comes in; `o` closes it and opens the panel on Conversation with the "← Back to the Assistant" pill, the keyboard still on the page (`document.activeElement` is not the Toad iframe); `b` opens it again at the same card with no click; after a click into the Conversation, `b` types there; Esc closes it.
 - `assistant-send`: Send in an opened item prompts a driven session with the box's text (origin `prepared reply`, sender `human`); the item gets `sent` and leaves when the turn starts; with an open ask it gets `refused` (`ask`) and the note; an exited session shows Resume and send; a live one in no known terminal shows only Copy reply. `hage assistant draft <item> <text>` from an Assistant session writes the box.
 - `assistant-commands`: `hage assistant queue|record` exit 1 from a human shell and from a plain session; from an Assistant session they show its scope (the global one sees all).
-- `assistant-acting-rules`: `hage assistant rules add|on|off` work from a human shell and exit 1 from an agent session; `rules list` works from both; `ext.assistant.setActingRules` refuses the CLI and works through hage web (`/api/rpc`); Settings → Acting rules lists and saves rules; Settings → Assistant shows **Acting for you** (`assistantActing`).
+- `assistant-acting-rules`: `hage assistant rules add|on|off` work from a human shell and exit 1 from an agent session; `rules list` works from both; `ext.assistant.setActingRules` refuses the CLI and works through hage web (`/api/rpc`); Settings → Acting rules lists and saves rules; the **Acting for you** switch (`assistantActing`) is at the top of Settings → Acting rules.
 - `assistant-acting`: with `settings.acting {"on": true}`, an item fed with `acting: {"state": "act", "rule": …, "answer": …}` says "Acting as you in N s" with Stop; after the delay (5 s at least) the session's turn is from "the Assistant, for the human" (origin `acting rule`), the item has `act.state` `done`, and `ext.assistant.acts` lists it; Stop in the delay leaves `stopped` and sends nothing; with the switch off the item says "a rule would act"; the Rail header switch and **Done as you** (Rail fold, Desk tab) show it.
 
 ## How to get to it (user POV)

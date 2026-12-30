@@ -41,7 +41,7 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   `tools:wayfinder` line. This does not prove `skills-once`: the fake codex writes one skill record
   per turn, so only the unit tests (`app/tests/test_*_skill_uses.py`) prove it.
 - **JSON and the page method.** `"$VH" record skills-json "$VH" hage skills sk-one --json` and
-  `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{readable, skills}`; the page method also has `sessionId`.
+  `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{sessionId, readable, skills}`.
 
 - **The page.** Make three codex sessions; prompt `skill:human:grilling`, then several `skill:model:/x/.codex/plugins/cache/mk/tools/1.0/skills/<n>/SKILL.md` turns on one, and none on another.
   `"$VH" shot skills-rail-all /` shows the Rail. Set the style or scope by writing `{"tempDirs":"show","skillNodes":"tab"}` or `{"tempDirs":"show","skillsTree":"recent"}` into `$HV_ROOT/h/web-settings.json` (the bridge reads it at each request), then `shot` again.

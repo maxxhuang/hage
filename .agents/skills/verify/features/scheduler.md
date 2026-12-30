@@ -16,6 +16,7 @@ form checks with `preview` before it saves.
 
 ## Sub-features
 
+- `sc-help`: `hage schedule help` (and `-h`, `--help`) prints the usage from the extension's folder with no daemon: under a new `--home` it exits 0 and creates no home (#1261).
 - `sc-add`: `hage schedule add` prints the new schedule's card; a short interval and a duplicate name are refused.
 - `sc-ls`: `hage schedule ls` lists each schedule with its state, when, action and next fire.
 - `sc-run-now`: `hage schedule run now` starts a run at once; a prompt run ends at the turn's end, a command run at its exit.

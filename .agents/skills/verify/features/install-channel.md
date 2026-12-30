@@ -11,7 +11,7 @@ environment, and needs no daemon.
 - `install-channel-release`: a copy from a registry install (no `direct_url.json`) says `release`. Only an install by name from a registry or find-links is `release`; a uv tool install by path or git URL (a non-editable `direct_url.json`) is `unmanaged`.
 - `install-channel-source`: a `uv tool install --editable` of a checkout says `source`, its branch and commit, and `dirty` when tracked files changed. A HEAD with no branch shows `detached@<commit>`.
 - `install-channel-doctor`: `hage doctor` shows the same label on the ok line of its `Update this install with` row: `install: ok; looked for the install channel, found <version> (release)`. A copy that uv did not install is broken: "hage was not installed by uv, so `hage update` cannot update it".
-- `install-channel-doctor-pull`: a source install off `main`, or with tracked changes, is broken in the same row: `install: broken (hage update will not pull this checkout: the checkout is on <branch>, not main); looked for the install channel, found 0.1.0 (source, <branch>@<sha>)`. With tracked changes the reason is `the checkout has tracked changes`. Both broken cases print one combined fix line: `` fix: for a checkout: commit or stash the tracked changes, then `git switch main`; for another copy: install a release with `curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh` `` (see [Install script](./install-sh.md)).
+- `install-channel-doctor-pull`: a source install off `main`, or with tracked changes, is broken in the same row: `install: broken (hage update will not pull this checkout: the checkout is on <branch>, not main); looked for the install channel, found <version> (source, <branch>@<sha>)`. With tracked changes the reason is `the checkout has tracked changes`. Both broken cases print one combined fix line: `` fix: for a checkout: commit or stash the tracked changes, then `git switch main`; for another copy: install a release with `curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh` `` (see [Install script](./install-sh.md)).
 
 ## How to get to it (user POV)
 
@@ -26,7 +26,7 @@ no live tool is touched.
 - Build a wheel of the worktree's `app/` into `$HV_ROOT/dist`: run `uv build --wheel -o "$HV_ROOT/dist"` in `<worktree>/app`.
 - Install it as a release-style tool: `UV_TOOL_DIR=$HV_ROOT/tools UV_TOOL_BIN_DIR=$HV_ROOT/bin-rel
   UV_CACHE_DIR=$HV_ROOT/cache uv tool install --python 3.14 --find-links
-  $HV_ROOT/dist hage==0.1.0`. Record it with `"$VH" record install-channel-release "$HV_ROOT/bin-rel/hage" --version`.
+  $HV_ROOT/dist hage==<version>`, with `<version>` from `app/pyproject.toml` (the wheel's version). Record it with `"$VH" record install-channel-release "$HV_ROOT/bin-rel/hage" --version`.
 - Install the checkout into its own tool dirs: `UV_TOOL_DIR=$HV_ROOT/tools-src
   UV_TOOL_BIN_DIR=$HV_ROOT/bin-src UV_CACHE_DIR=$HV_ROOT/cache uv tool install --python 3.14
   --editable <worktree>/app`. Record it with `"$VH" record install-channel-source "$HV_ROOT/bin-src/hage" --version`.
@@ -34,7 +34,7 @@ no live tool is touched.
 
 ## Gotchas
 
-- The release-style proof is a local wheel, not PyPI: no release is published yet.
+- PyPI has releases of hage (0.1.0 to 0.1.3 on 2026-12-30). A pin to a version on PyPI can install PyPI's wheel and not the local one: `hage==0.1.0` with a 0.1.3 wheel in `--find-links` installs PyPI's 0.1.0. The label proof holds for either wheel. To prove the worktree's code, build the wheel at a version that PyPI does not have (see [Install script](./install-sh.md)).
 - Use separate `UV_TOOL_DIR` and `UV_TOOL_BIN_DIR` for the release and the source install. uv replaces a tool of the same name in the same tool dir, so a shared dir loses the release install.
 - Never use `$HV_ROOT/bin` as `UV_TOOL_BIN_DIR`. It is vh's own folder (the fake agents), first on the `PATH` of every instance process.
 - `dirty` counts tracked changes only; untracked files do not set it.

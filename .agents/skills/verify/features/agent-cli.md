@@ -37,6 +37,9 @@ Preconditions: the baseline in `README.md`.
 - Record `read watched-agy --rewind --budget 300` as the reader: the status line says `bytes` or
   `journal seq`, then `TRUNCATED at the read budget`, and the last line is `[more remains: …]`. Then
   record a read with the reader's line removed.
+- `--peek`: as the human, `"$VH" hage prompt watched-agy schedule --watch` once more; then as the
+  reader record `read watched-agy --peek` and a plain `read watched-agy`. Both show the new
+  `schedule` turn: a peek does not move the reader's cursor.
 
 ## Gotchas
 
