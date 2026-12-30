@@ -150,6 +150,16 @@ def test_doctor_has_a_skill_row_per_agent_fixed_by_hook_install(paths):
     assert found("pi") == "too old"
 
 
+@pytest.mark.usefixtures("present_agents")
+def test_doctor_asks_no_skill_of_a_home_that_owns_no_skill_root(paths, monkeypatch):
+    for skill in SKILLS.values():
+        monkeypatch.delenv(skill.root_env)
+    features = {d.feature.id: d.state for d in preflight.diagnose(paths).features}
+    assert {a: features[f"{a}-hage-skill"] for a in AGENTS} == dict.fromkeys(
+        AGENTS, "not applicable"
+    )
+
+
 # -- the text ------------------------------------------------------------------
 
 

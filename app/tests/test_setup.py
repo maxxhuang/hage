@@ -600,6 +600,24 @@ async def test_a_new_mac_with_claude_and_codex_is_set_up_and_a_rerun_has_nothing
     assert logged(calls) == [f"npm install -g {CLAUDE_ACP}"]
 
 
+async def test_a_home_that_owns_no_skill_root_has_nothing_to_do_on_a_rerun(
+    tools,
+    home,
+    capsys,
+    tmp_path,
+    monkeypatch,  # noqa: F811
+):
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    monkeypatch.delenv(claude_hook.SKILL.root_env)
+    script(tools, "claude")
+    fake_npm(tools)
+    code, out = await setup(home, capsys, "--yes")
+    assert code == 0, out
+    _, again = await setup(home, capsys, "--yes")
+    assert "nothing to set up" in again
+    assert not (tmp_path / "user" / ".claude" / "skills").exists()
+
+
 async def test_the_terminal_is_the_file_that_hage_tty_names(
     tools,
     home,

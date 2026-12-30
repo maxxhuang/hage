@@ -310,6 +310,12 @@ def agent_skill(skill: AgentSkill) -> tuple[Check, Feature]:
     def probe(paths: Paths) -> Found:
         state = skill.state(paths.home)
         looked_for = f"the hage skill at {state['path']}"
+        if not state["owned"]:
+            return Found(
+                "not applicable",
+                looked_for,
+                reason=f"only the default home writes it, or one that sets {skill.root_env}",
+            )
         if not state["present"]:
             return Found("missing", looked_for, reason="the hage skill is not installed")
         if not state["current"]:
