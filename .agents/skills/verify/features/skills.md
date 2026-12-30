@@ -66,7 +66,7 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   `[{"pattern":"^s01$","icon":"A"}, … {"pattern":"^s12$","icon":"L"}]` (one `settings.set` call with the list as a JSON string): the corner shows
   eight beads and `+4`. With `VH` and `HV_ROOT` exported, `node .agents/skills/verify/scripts/skill_beads_fold_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" fold`
   hovers the corner, presses the last bead (it sits only in the expanded row) and moves the pointer away: the card stays at its bead and the row
-  stays open across four polls, while a prompt every ~3 s (`LIVE=off` skips them) makes the session change under the card; Esc closes the card and the row.
+  stays open across four polls, while two prompts about 6 s apart (`LIVE=off` skips them) makes the session change under the card; Esc closes the card and the row.
 
 ## Gotchas
 
