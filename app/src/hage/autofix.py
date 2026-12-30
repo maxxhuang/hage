@@ -329,19 +329,6 @@ def service_fix(name: str) -> AutoFix:
     )
 
 
-def _job(paths: Paths, name: str) -> launch_agent.Job:
-    from .web_agent import DEFAULT_PORT
-
-    path, env = os.environ.get("PATH", ""), launch_agent.agent_env(os.environ)
-    if name == "daemon":
-        return launch_agent.daemon_job(
-            python=sys.executable, path_env=path, stderr=paths.daemon_stderr, env=env
-        )
-    return launch_agent.web_job(
-        python=sys.executable, path_env=path, port=DEFAULT_PORT, log=paths.web_stderr, env=env
-    )
-
-
 def _install_service(paths: Paths, name: str) -> str:
     """The code of `hage daemon install` and `hage web install`, unless the job already runs
     the plist that install would write: the install restarts it."""
@@ -351,7 +338,7 @@ def _install_service(paths: Paths, name: str) -> str:
 
     if not launch_agent.supported() or not launch_agent.serves(paths.home):
         raise FixFailed(f"a LaunchAgent serves the default home on macOS only ({name})")
-    job = _job(paths, name)
+    job = launch_agent.install_job(paths, None if name == "daemon" else DEFAULT_PORT)
     plist = launch_agent.plist_path(job.label)
     changed = launch_agent.differences(plist, job.body) if plist.exists() else None
     if plist.exists() and not changed and launch_agent.print_job(job.label)[0] == 0:

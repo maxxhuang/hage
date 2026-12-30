@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .paths import default_home, is_default_home
+from .paths import Paths, default_home, is_default_home
 
 LABEL = "com.hage.daemon"
 WEB_LABEL = "com.hage.web"
@@ -135,6 +135,29 @@ def web_job(
             "StandardErrorPath": str(log),
         },
     )
+
+
+def install_job(paths: Paths, web_port: int | None = None) -> Job:
+    """The job that `hage daemon install`, or `hage web install` on `web_port`, writes for this
+    process: the daemon builds the same one from the values the CLI sends."""
+    path_env, env = os.environ.get("PATH", ""), agent_env(os.environ)
+    if web_port is None:
+        return daemon_job(
+            python=sys.executable, path_env=path_env, stderr=paths.daemon_stderr, env=env
+        )
+    return web_job(
+        python=sys.executable, path_env=path_env, port=web_port, log=paths.web_stderr, env=env
+    )
+
+
+def install_refusal(paths: Paths, job: Job, *, force: bool) -> str | None:
+    """Why the daemon refuses to write `job`, found before the CLI clears the stop mark or starts
+    a daemon to ask it (#1271)."""
+    if not serves(paths.home):
+        return DEFAULT_HOME_ONLY
+    path = plist_path(job.label)
+    changed = [] if force or not path.exists() else differences(path, job.body)
+    return str(PlistConflict(path, changed, job.command)) if changed else None
 
 
 class PlistConflict(Exception):
