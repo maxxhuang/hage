@@ -216,6 +216,12 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 - **Describes**: `app/src/hage/launch_agent.py`, `app/src/hage/web_agent.py`
 - **Checked by**: manual
 
+### .agents/skills/verify/maintain-brief.md
+
+- **Kind**: living
+- **Describes**: `.agents/skills/verify/scripts/vh`
+- **Checked by**: manual
+
 ### .github/pull_request_template.md
 
 - **Kind**: living
