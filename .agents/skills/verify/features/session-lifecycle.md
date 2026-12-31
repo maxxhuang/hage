@@ -34,8 +34,8 @@ A user creates an agent session that hage drives. They prompt it and watch its t
   The page sends `session.new`, `session.prompt`, `session.stop` and `session.forget`.
 - Page, after a close: the ⌘K Palette (State Archived, Forgotten and On disk; see `search.md`),
   the panel's **Resume** and **Archive** / **Unarchive**, and **Closed «name» · Undo** for 10 s
-  after **Close session…**. They send `session.unforget`, `session.archive` (`undo`), `session.inventory`,
-  `session.inventoryAdopt` and `session.resume`.
+  after **Close session…**. They send `session.unforget`, `session.archive` (`undo`), `session.inventoryAdopt` and
+  `session.resume`. The page does not send `session.inventory`.
 
 ## Driving it with vh
 
@@ -78,7 +78,8 @@ Preconditions: the baseline in `README.md`.
   `scanning: false`. Save that id as `I`. Scan all dates; check `session.list` before and
   after to establish that enumeration adopted nothing. `hage inventory --inventory "$I"
   --offset 0 --limit 50 --json` reads the saved snapshot without rescanning; plain
-  `hage inventory` also never starts a scan. Errors are reported per agent.
+  `hage inventory` also never starts a scan: with no saved snapshot it exits 1 with
+  `no inventory: request an explicit scan first`. Errors are reported per agent.
   For synthetic old transcripts, stage each file outside the scanned root, set its old
   mtime, then move it into the root. Writing a fresh-mtime file into the root first can let
   the normal sweep adopt it before the inventory starts. Such stored bindings are excluded.
@@ -96,8 +97,8 @@ Preconditions: the baseline in `README.md`.
   forgotten` (the 8 characters after `s_`) and the status **Closed «name» · Undo**. A press
   within 10 s unforgets and does not open the panel; the fake codex log gets no new line. After
   10 s the status is gone, and the Palette's Forgotten hit **Restore** still works. A plain remove (a
-  merged duplicate, a failed spawn) sends `session.forgotten` with `restorable: false`, and no
-  Undo shows.
+  merged duplicate, a failed spawn) sends `session.forgotten` with no `restorable` key (`store.py`; the extension API reads it as
+  `false`), and no Undo shows.
 
 - **Daemon log.** `$HV_ROOT/h/daemon.log` has `INFO hage.daemon: listening on`, and
   `$HV_ROOT/daemon.out` is empty. `"$VH" hage doctor` has the line `daemon log: $HV_ROOT/h/daemon.log` (not with `--problems`;

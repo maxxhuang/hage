@@ -7,6 +7,9 @@ This folder is the maintained source for verifying hage's user-facing behavior. 
 
 - `eval "$("$VH" up)"` started this run's instance from this worktree, and `"$VH" doctor`
   prints only `ok` lines.
+- `source "$HV_ROOT/instance.env"` ran in the same shell. `up` exports only `HV_ROOT`; the
+  recipes read `$PORT`, `$TOKEN`, `$EVIDENCE`, `$PY`, `$REPO` and `$HAGE_HOME_DIR` from that file.
+  Without it they are empty: a script then gets no port, or writes its output into the worktree.
 - The work folder exists: `mkdir -p "$HV_ROOT/work"`.
 - The instance has no session that you created. A row with `origin: "foreign"` should not
   exist (#419); if one does, you never drive it.

@@ -60,11 +60,11 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
 - **Inherited variable.** `"$VH" record own-inherited "$VH" hage prompt "$A" "run:env HAGE_SESSION_ID=$B $HAGE describe inherited"`:
   only `$A` changes.
 - **Name.** `"$VH" record own-name "$VH" hage prompt "$B" "run:$HAGE name --self right-one"`;
-  `hage ls --temp` shows `right-one` on `$B` only.
+  `"$VH" hage ls --temp` shows `right-one` on `$B` only.
 - **Other session.** `"$VH" record other-read "$VH" hage describe --session "$A"` prints `$A`'s
   description; `"$VH" hage describe --clear "$A"` takes it away.
 - **Other session from an agent.** `"$VH" record own-deny "$VH" hage prompt "$B" "run:$HAGE describe $A hijack"`.
-  `hage watch "$B" --no-follow` shows `hage describe changes only your own session`, and the row of `$A`
+  `"$VH" hage watch "$B" --no-follow` shows `hage describe changes only your own session`, and the row of `$A`
   does not change.
 - **No session.** `"$VH" record own-none "$VH" hage describe "x"` exits 1 with
   `hage: no hage session runs this command (no agent process of a session above it): name the session`,

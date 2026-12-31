@@ -59,6 +59,9 @@ run its own home. A fake newer release needs no network: write the check file by
 - A source checkout's check runs `git fetch origin main` in the checkout. In a verify run, point
   nothing at the live checkout; keep the fake record approach.
 - `hage update --check` runs a check at once and writes `update-check.json`. It ignores both off
-  switches and prints `auto check: off (…); this check ran anyway`.
+  switches and prints `auto check: off (…); this check ran anyway`. In a vh instance (unmanaged)
+  it exits 2 with `hage update: could not check: this hage was not installed by uv …` and rewrites
+  the record as `"channel": "unmanaged"` with no `latest`, which drops a fake record: write the
+  fake record again after it (measured 2026-12-31).
 - A version mismatch replaces the notice: `hage ls` prints the mismatch line, not the notice,
   when the installed version differs from the running daemon.
