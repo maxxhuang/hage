@@ -76,9 +76,12 @@ the fake codex's child may have no `hage` on `PATH`. Do not pass `--home`: the a
 ## Gotchas
 
 - `$VH hage` runs with a clean environment: it is a shell of no session, so it cannot prove
-  the own-session path by itself. Drive that path through the agent (`run:`).
+  the process walk by itself. Drive that path through the agent (`run:`). An agent variable
+  can come only from `$HV_ROOT/extra.env` (see below).
 - A Herdr pane gets the variables too (claude, cursor, omp, pi, agy; not codex or opencode), but `vh` never uses
   Herdr: the pane path is proven only by the unit tests (`test_terminal.py`, `test_web.py`).
 - iTerm, Terminal.app and no terminal host get no variable: the parent walk finds the session.
-- `own-describe-agent-var` and `own-ps-failed` are proven only by unit tests
-  (`test_own_session.py`); vh cannot make `ps` fail or start an agent with no known process.
+- `own-describe-agent-var` is drivable: put `CODEX_THREAD_ID=<agentSessionId>` of a fake codex
+  session in `$HV_ROOT/extra.env`, then `"$VH" hage describe <text>` prints `s_… <text>` and exits 0
+  with no codex process above the command. Delete only that line after.
+- `own-ps-failed` is proven only by unit tests (`test_own_session.py`); vh cannot make `ps` fail.
