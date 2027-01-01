@@ -64,6 +64,12 @@ access. The points below say what hage protects, and what it stores, opens and r
   the same text, in 1,024-character chunks; it is derived too, and deleting it with `search.db`
   removes it. Meaning search downloads its model once from `huggingface.co`, pinned by revision
   and SHA-256; that request carries no session text.
+- **Summary provider.** The daemon sends summary inputs (including transcript excerpts and
+  task descriptions) to Claude by default. With `HAGE_INFERENCE_PROVIDER=codex` they go to
+  OpenAI through the local Codex CLI. It reads JSON on stdin in a fresh temporary directory,
+  runs ephemeral and read-only with user configuration, shell, hooks, apps, subagents and
+  web search disabled, and discards stderr because it can echo the input. Set
+  `HAGE_INFERENCE=off` to stop these calls.
 - **Update restart.** `hage update` writes one flag to `update.json` in the hage home, and holds
   each new prompt in `hage.db` (the session, the prompt text and its sender) until the restart.
   A driven session's update runs in its own process and logs to `update.log`. The restart sends

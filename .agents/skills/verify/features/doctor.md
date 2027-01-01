@@ -2,6 +2,10 @@
 
 `hage doctor --problems` prints only the failing and warning rows of the diagnosis, or `all checks pass`. The rows also say what an update leaves for a person: a PARTIAL claude hook, an omp or pi process with an older extension loaded (by pid), and a Watch in Herdr view that runs the code from before the change. The Toad and pi-acp rows check the versions that hage pins.
 
+## Codex summaries
+
+Run `vh up --agents real --env HAGE_INFERENCE=on --env HAGE_INFERENCE_PROVIDER=codex --env HAGE_CODEX="$(command -v codex)"` with the isolated harness. After `vh doctor`, record `vh hage doctor`. Subject and Activity should check Codex even without Claude. This probes the CLI version only. It does not confirm sign-in or model access.
+
 ## Sub-features
 
 - `doctor-problems`: `--problems` lists no `ok` row, and each row it lists is `warn` or `FAIL`. This includes the `models` group: `models known for <agent>: …` is `warn` after a failed refresh, with a `last refresh failed … ago:` line.

@@ -1273,3 +1273,14 @@ def test_first_json_record_is_the_first_non_empty_line_when_it_is_an_object(tmp_
     path.write_text("not json\n")
     assert first_json_record(str(path)) is None
     assert first_json_record(str(tmp_path / "missing.jsonl")) is None
+
+
+def test_model_check_uses_the_selected_provider(bin_dir, home, monkeypatch):
+    monkeypatch.setenv("HAGE_INFERENCE", "on")
+    monkeypatch.setenv("HAGE_INFERENCE_PROVIDER", "codex")
+    monkeypatch.setenv("HAGE_CODEX", "custom-codex")
+    script(bin_dir, "claude")
+    missing = preflight.diagnose(Paths(home)).found["model"]
+    assert missing.state == "missing" and "Codex" in missing.fix.text
+    script(bin_dir, "custom-codex")
+    assert preflight.diagnose(Paths(home)).found["model"].state == "ok"
