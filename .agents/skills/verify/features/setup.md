@@ -39,5 +39,5 @@ Preconditions: a vh instance (`"$VH" up`) and the baseline in `README.md`. Never
 - `HAGE_YES=1` in the environment answers every question, also from the installer.
 - A real macOS run (the Homebrew installer, `xcode-select --install`) is not driven here; `app/tests/test_setup.py` proves those paths with fake binaries.
 - A fake `launchctl` that exits 0 on `print` reads as a job that is still loaded: each service fix then fails with `launchctl did not unload the job (launchd still lists com.hage.web 25 s after bootout)` and nothing is bootstrapped.
-- `HAGE_CLAUDE_SKILLS` is needed for a rerun to print `nothing to set up`. In a home that is not the default and with no skill root set, hage does not own the claude skill: the doctor lists the skill `missing` with the fix `hage setup`, but setup writes no skill, so every rerun installs the claude hook again (a product gap, 2026-12-30).
+- The script sets `HAGE_CLAUDE_SKILLS` so that setup also writes the skill (`installed hage's claude hook and skill`). Without it, a home that is not the default gets only the hook, and the skill row is `n/a` (#1270).
 - The Linux systemd unit is not set up by `hage setup` (not measured).
