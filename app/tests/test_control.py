@@ -826,3 +826,8 @@ async def test_web_start_or_restart_refuses_a_port_out_of_range_and_starts_nothi
     assert code == 1
     assert spawned == []
     assert capsys.readouterr().err == "hage web " + action + ": port is a number from 1 to 65535\n"
+
+
+async def test_web_stop_does_not_read_its_port(paths, capsys):
+    assert await _main(["--home", str(paths.home), "web", "stop", "--port", "0"]) == 0
+    assert "hage web was not running" in capsys.readouterr().out
