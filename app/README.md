@@ -733,9 +733,10 @@ leaves the plist as it is.
   interrupted. It does not install the new code; `hage update` does.
 - `hage web start` runs `hage web` in a detached process on `--port` (8765 by default), or starts its
   LaunchAgent when one is installed. A LaunchAgent runs on the port that its plist names, so a
-  `--port` with another number is refused. `hage web stop` unloads and disables that LaunchAgent,
-  writes `web.stopped` in the home (`hage web start` removes it), and stops each `hage web` that a
-  pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
+  `--port` with another number is refused. A `--port` outside 1 to 65535 is refused by `hage web`,
+  `start`, `restart` and `install`, with exit 1 and nothing started. `hage web stop` unloads and
+  disables that LaunchAgent, writes `web.stopped` in the home (`hage web start` removes it), and
+  stops each `hage web` that a pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
   running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
   whether that is the installed hage at the installed version. `--json` gives the same facts.
   The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,

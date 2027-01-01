@@ -4,12 +4,14 @@ the `run_command` seam over the verbs."""
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from scheduler_fakes import THREAD_ERRORS_FAIL, build_world
+from tested_with import every_adapter
 
 from hage.extension_api import CommandResult
 from hage.extension_host import command_access, read_manifest
@@ -278,6 +280,29 @@ def test_on_and_off_are_the_humans(w):
 def test_help_and_no_word_print_the_usage(w):
     assert "schedule" in go(w).text
     assert "run now" in go(w, "help").text
+
+
+def _verb_entry(text: str, verb: str) -> str:
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith(f"  {verb} "))
+    entry = [lines[start]]
+    for line in lines[start + 1 :]:
+        if not line.startswith(" " * 39):
+            break
+        entry.append(line)
+    return " ".join(entry)
+
+
+def test_ask_cancel_help_names_every_agent_that_has_a_cancel_prompt():
+    entry = _verb_entry((BUILTIN / "help" / "schedule.txt").read_text(), "ask-cancel")
+    cancellers = [
+        key
+        for key, adapter in every_adapter().items()
+        if callable(getattr(adapter, "cancel_schedule_prompt", None))
+    ]
+    assert cancellers
+    missing = [key for key in cancellers if not re.search(rf"\b{key}\b", entry, re.IGNORECASE)]
+    assert missing == [], entry
 
 
 def test_an_unknown_verb_is_a_usage_error(w):

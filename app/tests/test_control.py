@@ -970,3 +970,22 @@ async def test_web_start_with_another_port_than_its_job_refuses_and_starts_nothi
     assert code == 1
     assert fake_launch_agent.calls() == []
     assert "runs on port 9001" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("action", ["start", "restart"])
+@pytest.mark.parametrize("port", ["0", "-1", "70000"])
+async def test_web_start_or_restart_refuses_a_port_out_of_range_and_starts_nothing(
+    paths, monkeypatch, capsys, action, port
+):
+    spawned: list[list[str]] = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: pytest.fail("checked a port"))
+    code = await _main(["--home", str(paths.home), "web", action, "--port", port])
+    assert code == 1
+    assert spawned == []
+    assert capsys.readouterr().err == "hage web " + action + ": port is a number from 1 to 65535\n"
+
+
+async def test_web_stop_does_not_read_its_port(paths, capsys):
+    assert await _main(["--home", str(paths.home), "web", "stop", "--port", "0"]) == 0
+    assert "hage web was not running" in capsys.readouterr().out
