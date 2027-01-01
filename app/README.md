@@ -699,12 +699,16 @@ leaves the plist as it is.
 
 - `hage daemon status` shows if the daemon runs, its PID, its version, when it loaded its code, the
   folder of that code, and its owner: a launchd job, a systemd unit, or none (a command started it).
-  It says when the code is not the installed hage, or runs another version than the installed one:
-  run `hage daemon restart` then. When the daemon takes the connection but does not answer within
-  about 1 s, it says so, names `lsof -t <home>/daemon.lock` for its pid, and exits 1. `--json`
-  gives the same facts, with `answers`: true when the daemon answers, false when it does not, and
-  null when no daemon runs. A fact that no answer gives is null, and the owner is null when only
-  the job check does not answer.
+  When the code is not the installed hage, it says why: it runs from another folder, it runs
+  another version than the installed one, or its code changed on disk after it started. Then run
+  `hage daemon restart`. When the daemon takes the connection but does not answer within about
+  1 s, it says so, names `lsof -t <home>/daemon.lock` for its pid, and exits 1. `--json` gives the
+  same facts, with `answers`: true when the daemon answers, false when it does not, and null when
+  no daemon runs. `notInstalledReason` is the reason that the text shows in its brackets (the
+  installed folder, `installed is <version>`, or `but its code changed on disk since it started`),
+  and null when the code matches or no daemon answers. A fact that no answer gives is null, and
+  the owner is null when the job check gets no usable answer: none within about 1 s, a closed
+  connection or an error reply.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
   again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
   daemon. It waits about 15 s for the daemon to end; if the daemon still answers, or takes
@@ -736,9 +740,12 @@ leaves the plist as it is.
   `--port` with another number is refused. A `--port` outside 1 to 65535 is refused by `hage web`,
   `start`, `restart` and `install`, with exit 1 and nothing started. `hage web stop` unloads and
   disables that LaunchAgent, writes `web.stopped` in the home (`hage web start` removes it), and
-  stops each `hage web` that a pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
-  running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
-  whether that is the installed hage at the installed version. `--json` gives the same facts.
+  stops each `hage web` that a pid file in the home names. `hage web restart` stops and starts it.
+  `hage web status` lists each running `hage web` with its port, PID, owner, start time, the folder
+  of the code it runs, and whether that is the installed hage at the installed version. When it is
+  not, the row says why: another folder, another version, or code changed on disk after it started.
+  `--json` gives the same facts, and `notInstalledReason` in each row is that reason (null when it
+  matches or is unknown).
   The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,
   `restart` and `status` do not touch the LaunchAgent: they act only on the `hage web` processes of
   that home.
