@@ -4,7 +4,8 @@
 
 ## Sub-features
 
-- `launchd-install-refused`: `hage daemon install` in a verify instance exits 1 with `hage: a LaunchAgent serves the default home (~/.hage) only` (no `hage daemon install:` prefix: the daemon RPC refuses); no plist is written and `launchctl` is not called.
+- `launchd-install-refused`: `hage daemon install` in a verify instance exits 1 with "hage daemon install: a LaunchAgent serves the default home (~/.hage) only" (the CLI refuses before it asks the daemon); no plist is written and `launchctl` is not called.
+- `launchd-install-refused-keeps-stop`: after `hage daemon stop`, a refused `hage daemon install` leaves `daemon.stopped` in place and starts no daemon: `hage daemon status` still says "not running; stopped on purpose" (#1271).
 - `launchd-uninstall-refused`: `hage daemon uninstall` in a verify instance exits 1 with "hage daemon uninstall: a LaunchAgent serves the default home (~/.hage) only"; `launchctl` is not called and the plist stays (#920).
 
 ## How to get to it (user POV)
@@ -31,6 +32,7 @@ Preconditions: the baseline in `README.md`. Start the instance with a scratch La
   ```
 
 - `launchd-install-refused`: `"$VH" record launchd-install-refused "$VH" hage daemon install`. The evidence ends with `[exit 1]` (`vh record` itself exits 0). Then `ls "$LA"` is empty and `$HV_ROOT/launchctl.calls` does not exist.
+- `launchd-install-refused-keeps-stop`: `"$VH" hage daemon stop`, then `"$VH" record launchd-install-refused-keeps-stop "$VH" hage daemon install` (exit 1, the message above). Then `ls "$HV_ROOT/h/daemon.stopped"` exists, `lsof -t "$HV_ROOT/h/daemon.lock"` prints nothing, and `"$VH" hage daemon status` says "daemon: not running; stopped on purpose". The doctor then fails on the daemon lines (see `SKILL.md`), so run this last or `down` and `up` after it.
 - `launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.daemon.plist`, then `"$VH" record launchd-uninstall-refused "$VH" hage daemon uninstall`. The evidence ends with `[exit 1]`, after "hage daemon uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/launchctl.calls` does not exist and the plist is still in `$LA`.
 
 ## Gotchas

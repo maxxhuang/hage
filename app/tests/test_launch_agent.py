@@ -132,13 +132,14 @@ async def test_install_refuses_a_plist_with_another_body_and_changes_nothing(
 
 
 async def test_install_over_a_hand_made_plist_names_the_fix_and_stops_no_daemon(
-    paths, adapter, fake_launch_agent, stops
+    paths, adapter, fake_launch_agent, stops, capsys
 ):
     hand_made(fake_launch_agent.folder)
     async with running(paths, adapter):
-        with pytest.raises(RemoteError, match="daemon install --force") as refused:
-            await _main(["--home", str(paths.home), "daemon", "install"])
-    assert "daemon uninstall" in str(refused.value)
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 1
+    err = capsys.readouterr().err
+    assert "daemon install --force" in err
+    assert "daemon uninstall" in err
     assert stops == []
     assert fake_launch_agent.calls() == []
 
@@ -214,9 +215,10 @@ async def test_a_plist_without_the_shell_home_folders_is_replaced_only_with_forc
     async with running(paths, adapter):
         assert await _main(["--home", str(paths.home), "daemon", "install"]) == 0
         monkeypatch.setenv("CODEX_HOME", "/opt/codex-home")
-        with pytest.raises(RemoteError, match="daemon install --force") as refused:
-            await _main(["--home", str(paths.home), "daemon", "install"])
-        assert "EnvironmentVariables.CODEX_HOME" in str(refused.value)
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 1
+        err = capsys.readouterr().err
+        assert "daemon install --force" in err
+        assert "EnvironmentVariables.CODEX_HOME" in err
         assert await _main(["--home", str(paths.home), "daemon", "install", "--force"]) == 0
     assert read_plist(fake_launch_agent.folder)["EnvironmentVariables"]["CODEX_HOME"] == (
         "/opt/codex-home"
@@ -277,13 +279,34 @@ async def test_install_refused_off_macos_writes_nothing(
 
 
 async def test_install_refused_for_a_home_that_is_not_the_default_writes_nothing(
-    paths, adapter, fake_launch_agent, monkeypatch
+    paths, adapter, fake_launch_agent, monkeypatch, capsys
 ):
     monkeypatch.setattr(launch_agent, "serves", lambda home: False)
     async with running(paths, adapter):
-        with pytest.raises(RemoteError, match="default home"):
-            await _main(["--home", str(paths.home), "daemon", "install"])
+        assert await _main(["--home", str(paths.home), "daemon", "install"]) == 1
+    assert capsys.readouterr().err.strip() == (
+        "hage daemon install: a LaunchAgent serves the default home (~/.hage) only"
+    )
     assert not (fake_launch_agent.folder / f"{LABEL}.plist").exists()
+
+
+@pytest.mark.parametrize("refusal", ["another home", "a hand-made plist"])
+async def test_a_refused_install_keeps_the_stop_mark_and_starts_no_daemon(
+    paths, fake_launch_agent, monkeypatch, capsys, refusal
+):
+    from hage import control
+
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    if refusal == "another home":
+        monkeypatch.setattr(launch_agent, "serves", lambda home: False)
+    else:
+        hand_made(fake_launch_agent.folder)
+    control.mark_stopped(paths, None)
+    assert await _main(["--home", str(paths.home), "daemon", "install"]) == 1
+    assert capsys.readouterr().err.startswith("hage daemon install: ")
+    assert paths.stopped_marker.exists()
+    assert await ping(paths) is None
+    assert fake_launch_agent.calls() == []
 
 
 async def test_a_failed_load_fails_the_install_and_names_the_plist(

@@ -632,7 +632,9 @@ install refuses and names it (for example `EnvironmentVariables.CODEX_HOME`): ru
 `hage daemon uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 
 The install serves the default home (`~/.hage`) only, and so does `hage daemon uninstall`: for
-another home it refuses and changes nothing. The install stops a daemon that you started by hand,
+another home it refuses and changes nothing. A refused install (another home, or a plist with
+another body and no `--force`) starts no daemon, and a `hage daemon stop` stays in force. The
+install stops a daemon that you started by hand,
 and the sessions that daemon drives end, as at any daemon stop: run it when no turn runs. An
 agent session cannot run it.
 
@@ -646,7 +648,8 @@ earlier hage again). Its stdout and stderr go to `$HAGE_HOME/web.stderr`. The jo
 
 `hage web install` follows the rules of `hage daemon install`: an existing plist with another body
 is not replaced without `--force` (the old file is kept as `com.hage.web.plist.bak`), the install
-serves the default home only, and an agent session cannot run it. It unloads the job, stops a
+serves the default home only, a refused install starts no daemon, and an agent session cannot run
+it. It unloads the job, stops a
 `hage web` that you started by hand on the same port, loads the job, and waits until the web
 answers. `hage web uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 For another home, `hage web uninstall` refuses and changes nothing, and the `hage doctor` check of

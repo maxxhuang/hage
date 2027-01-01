@@ -1155,6 +1155,10 @@ async def _launch_agent(paths: Paths, action: str, *, force: bool = False) -> in
         return 1
     if action == "uninstall":
         return await _uninstall_launch_agent(paths)
+    job = launch_agent.install_job(paths)
+    if refused := launch_agent.install_refusal(paths, job, force=force):
+        print(f"hage daemon install: {refused}", file=sys.stderr)
+        return 1
     control.clear_stopped(paths)
     client = await connect_or_start(paths)
     client.facts = await _caller_facts(client)

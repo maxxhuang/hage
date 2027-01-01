@@ -39,6 +39,14 @@ async def run(
         return 1
     if action == "uninstall":
         return await _uninstall(paths, caller_facts)
+    job = launch_agent.install_job(paths, port)
+    if refused := (
+        launch_agent.install_refusal(paths, job, force=force)
+        if 0 < port < 65536
+        else "port is a number from 1 to 65535"
+    ):
+        print(f"hage web install: {refused}", file=sys.stderr)
+        return 1
     client = await connect_or_start(paths)
     client.facts = await caller_facts(client)
     try:
