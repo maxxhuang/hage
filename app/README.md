@@ -699,8 +699,8 @@ leaves the plist as it is.
 
 - `hage daemon status` shows if the daemon runs, its PID, its version, when it loaded its code, the
   folder of that code, and its owner: a launchd job, a systemd unit, or none (a command started it).
-  It says when the code is not the installed hage: run `hage daemon restart` then. `--json` gives
-  the same facts.
+  It says when the code is not the installed hage, or runs another version than the installed one:
+  run `hage daemon restart` then. `--json` gives the same facts.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
   again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
   daemon. It waits about 15 s for the daemon to end; if the daemon still answers, or takes
@@ -733,7 +733,7 @@ leaves the plist as it is.
   writes `web.stopped` in the home (`hage web start` removes it), and stops each `hage web` that a
   pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
   running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
-  whether that is the installed hage. `--json` gives the same facts.
+  whether that is the installed hage at the installed version. `--json` gives the same facts.
   The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,
   `restart` and `status` do not touch the LaunchAgent: they act only on the `hage web` processes of
   that home.

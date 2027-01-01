@@ -118,6 +118,32 @@ async def test_daemon_status_json_gives_the_same_facts(paths, adapter, capsys):
     assert facts["stoppedOnPurpose"] is False
 
 
+async def test_daemon_status_says_not_installed_when_the_installed_version_differs(
+    paths, adapter, monkeypatch, capsys
+):
+    monkeypatch.setattr(version_check, "installed", lambda: "9.9.9")
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "status"])
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "matches the installed hage" not in out
+        assert "NOT the installed hage (installed is 9.9.9)" in out
+        assert "hage daemon restart" in out
+        assert await _main(["--home", str(paths.home), "daemon", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["matchesInstalled"] is False
+
+
+async def test_daemon_status_says_not_installed_when_the_code_changed_after_it_loaded(
+    paths, adapter, monkeypatch, capsys
+):
+    monkeypatch.setattr(version_check, "code_changed_at", lambda: version_check.LOADED_AT + 60)
+    async with running_daemon(paths, adapter):
+        code = await _main(["--home", str(paths.home), "daemon", "status"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "NOT the installed hage (but its code changed on disk since it started)" in out
+
+
 async def test_daemon_status_says_a_stopped_daemon_is_stopped_on_purpose(paths, capsys):
     control_module.mark_stopped(paths, None)
     code = await _main(["--home", str(paths.home), "daemon", "status"])
@@ -744,6 +770,43 @@ async def test_web_status_names_when_it_started_and_the_code_it_runs(paths, web_
     assert "/elsewhere/hage" in out
     assert "NOT the installed hage" in out
     assert "started" in out
+
+
+async def test_web_status_says_not_installed_when_its_version_differs(
+    paths, web_pids, monkeypatch, capsys
+):
+    monkeypatch.setattr(version_check, "installed", lambda: "9.9.9")
+    web_pid_file(paths)
+    (paths.home / "web-8765.json").write_text(
+        json.dumps(
+            {
+                "startedAt": 1_000_000.0,
+                "codePath": version_check.CODE_PATH,
+                "version": version_check.RUNNING,
+                "codeLoadedAt": version_check.LOADED_AT,
+            }
+        )
+    )
+    assert await _main(["--home", str(paths.home), "web", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "NOT the installed hage (installed is 9.9.9)" in out
+    assert "matches the installed hage" not in out
+
+
+async def test_web_status_says_installed_when_version_and_code_match(paths, web_pids, capsys):
+    web_pid_file(paths)
+    (paths.home / "web-8765.json").write_text(
+        json.dumps(
+            {
+                "startedAt": 1_000_000.0,
+                "codePath": version_check.CODE_PATH,
+                "version": version_check.RUNNING,
+                "codeLoadedAt": version_check.LOADED_AT,
+            }
+        )
+    )
+    assert await _main(["--home", str(paths.home), "web", "status"]) == 0
+    assert "matches the installed hage" in capsys.readouterr().out
 
 
 async def test_web_status_json_gives_the_start_and_the_code_path(paths, web_pids, capsys):
