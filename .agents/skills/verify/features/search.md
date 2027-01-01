@@ -59,7 +59,7 @@ place.
 - Page: hage web's **Search ⌘K** header button, or **⌘K** (Ctrl+K off a Mac), opens the Palette:
   one list of sessions, tasks, messages and artifacts, with filters, a preview (**▲ Earlier** /
   **▼ Later** for messages, **▲ N lines** / **▼ N lines** for a file), the actions of each
-  place, the On disk picker and the Resume sheet. The page drives it through the extension's web methods (`ext.search.*`) and `session.resume`/`session.unforget`.
+  place, the On disk picker and the Resume sheet. The page drives it through the extension's web methods (`ext.search.*`), `session.resume`/`session.unforget`, `session.inventoryAdopt` (**Adopt this one**) and `session.archive` with `undo: true` (**Unarchive**).
 
 ## Driving it with vh
 

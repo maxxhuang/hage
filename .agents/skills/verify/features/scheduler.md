@@ -98,7 +98,7 @@ Preconditions: the baseline in `README.md`.
   session's turn is in `hage watch sched-target --no-follow`.
 - `sc-ask-cancel`: `"$VH" record sc-ask-cancel-none "$VH" hage schedule ask-cancel <session> c1` on a live agy session with no
   agent schedule exits 1: "no open agent schedule c1 in session …; open: none". An unknown session is refused
-  the same way, and `"$VH" rpc ext.scheduler.ask-cancel '{...}'` gives the same refusal. The one case that sends
+  earlier, with "no session matches '<handle>'" (exit 1), and `"$VH" rpc ext.scheduler.ask-cancel '{...}'` gives the same refusal. The one case that sends
   a prompt is a claude session cron or an agy cron. A claude cron needs `--agents real` (#767). For agy (#768),
   start an agy session in a folder outside `/tmp` (the evidence folder will do) and prompt it `own-cron`;
   `session.list {"ids":["<s>"],"schedules":true}` shows the row `active` and `cancellable: true`. Then

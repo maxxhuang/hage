@@ -1,6 +1,6 @@
 # Daemon and web control
 
-`hage daemon start|stop|restart|status` and `hage web start|stop|restart|status` (#909). `stop` of the daemon writes `daemon.stopped` in the home: no command, and no hook, starts the daemon until `start` removes it. `status` names the code path that the daemon runs and whether it is the installed hage.
+`hage daemon start|stop|restart|status` and `hage web start|stop|restart|status` (#909). `stop` of the daemon writes `daemon.stopped` in the home: no command, and no hook, starts the daemon until `start` (or `restart`, which then starts it) removes it. `hage uninstall` is the exception: it starts the daemon through the mark. `status` names the code path that the daemon runs and whether it is the installed hage.
 
 ## Sub-features
 

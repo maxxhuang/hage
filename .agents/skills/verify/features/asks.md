@@ -24,7 +24,8 @@ When an agent in a gating mode wants to run a tool, it waits for the human. The 
   **Change** links, and **Send answers** only on Review once every question has an answer. A
   1-question Question keeps the plain form. To raise one, send `hook.permission` (`agent:
   "omp"`, `event: "question"`, the omp pid as `parentPid`, and a `payload` with `sessionId` = the
-  row's `agentSessionId` and `args.questions`; `omp/hook.py`) on a
+  row's `agentSessionId`, a `toolCallId` and `questions` at the top level, as `hage_extension.ts` sends
+  it; `omp/hook.py`) on a
   real omp session and keep the connection open; the reply carries the answers. Or prompt a fake
   codex session `questions:3`: it raises one Question ask with 3 questions. Drive the
   clicks in headless Chrome over CDP. The unit path is `just test-js ask-steps`.
