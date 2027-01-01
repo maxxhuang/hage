@@ -13,6 +13,9 @@ Run them from the repo root. `just --list` shows all recipes.
 - `just lint` and `just fmt`: ruff check and ruff format.
 - `just scan`: the private-data leak guard.
 - `just check`: lint, test, the JS suite and scan, as CI runs them. Run it before you commit.
+  It takes about 16 min: give it a timeout of at least 1800 s, or run it in parts.
+- `just check-docs`: lint, shellcheck, scan, concern-lint and the doc and skill tests. When a
+  change touches only `.agents/`, `docs/` or Markdown files, it is enough before a commit.
 - To prove CLI or `hage web` behaviour end to end, use the `verify` skill
   (`.agents/skills/verify/`). It starts an isolated hage from your worktree. Never touch the live
   `~/.hage` daemon or its sessions.
