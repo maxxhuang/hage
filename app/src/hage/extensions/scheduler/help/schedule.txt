@@ -23,8 +23,9 @@ usage: hage schedule <verb> [args] [--json]
   run <run-id> [--follow]              one run and its output; --follow waits for its end
   cancel <run-id>                      stop a run in progress; the text says what stays
   ask-cancel <session> <schedule>      ask the session's agent to cancel one of its own
-                                       schedules (a session cron of claude); the session
-                                       must be live and idle, and hage must drive it
+                                       schedules (a claude session cron, an agy cron or an
+                                       OpenCode automation); the session must be live and
+                                       idle, and hage must drive it
   on | off                             the Schedules switch (human only)
   help                                 this text
 
