@@ -192,8 +192,12 @@ async def _start(paths: Paths) -> int:
         return 1
     mark = stopped_mark(paths) or {}
     clear_stopped(paths)
-    if await ping(paths):
-        print(_daemon_text(await _daemon_facts(paths)))
+    facts, why = await _daemon_facts(paths)
+    if facts["answers"] is False:
+        print(_silent_text(paths), file=sys.stderr)
+        return 1
+    if facts["running"]:
+        print(_daemon_text(facts, why))
         return 0
     job = update.Supervisor.from_json(mark.get("supervisor"))
     if job is not None and job.kind == "systemd":
@@ -239,18 +243,28 @@ async def _wait_running(paths: Paths) -> dict[str, Any] | None:
 
 
 async def _status(paths: Paths, as_json: bool) -> int:
-    facts = await _daemon_facts(paths)
+    facts, why = await _daemon_facts(paths)
     if as_json:
         print(json.dumps(facts))
+    elif facts["answers"] is False:
+        print(_silent_text(paths), file=sys.stderr)
     else:
-        print(_daemon_text(facts))
-    return 0
+        print(_daemon_text(facts, why))
+    return 1 if facts["answers"] is False else 0
 
 
-async def _daemon_facts(paths: Paths) -> dict[str, Any]:
+def _silent_text(paths: Paths) -> str:
+    return (
+        "hage daemon status: the daemon takes connections but does not answer them within"
+        f" {CHECK_WAIT:g} s. {_recovery(paths)}"
+    )
+
+
+async def _daemon_facts(paths: Paths) -> tuple[dict[str, Any], str]:
     mark = stopped_mark(paths)
     facts: dict[str, Any] = {
         "running": False,
+        "answers": None,
         "stoppedOnPurpose": mark is not None,
         "pid": None,
         "version": None,
@@ -260,21 +274,31 @@ async def _daemon_facts(paths: Paths) -> dict[str, Any]:
         "matchesInstalled": None,
         "owner": None,
     }
-    answer = await ping(paths)
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            answer = await ping(paths)
+    except TimeoutError:
+        return {**facts, "running": True, "answers": False}, ""
     if answer is None:
-        return facts
-    supervisor = await _supervisor(paths)
-    code = answer.get("codePath")
+        return facts, ""
+    matches, why = _install_check(
+        answer.get("codePath"), answer.get("version"), answer.get("codeLoadedAt")
+    )
     facts.update(
         running=True,
+        answers=True,
         pid=answer.get("pid"),
         version=answer.get("version"),
         startedAt=answer.get("codeLoadedAt"),
-        codePath=code,
-        matchesInstalled=code == facts["installedCodePath"],
-        owner=_owner(supervisor),
+        codePath=answer.get("codePath"),
+        matchesInstalled=matches,
     )
-    return facts
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            facts["owner"] = _owner(await _supervisor(paths))
+    except TimeoutError:
+        facts["owner"] = None
+    return facts, why
 
 
 async def _supervisor(paths: Paths) -> update.Supervisor | None:
@@ -308,15 +332,30 @@ def _started_text(stamp: float | None) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(stamp))
 
 
-def _installed_text(matches: bool | None, restart: str) -> str:
+def _install_check(
+    code: str | None, running: str | None, loaded_at: float | None
+) -> tuple[bool, str]:
+    """Whether the code that runs is the installed hage, and why not: its folder, else the
+    version check's reason. Both `hage daemon status` and `hage web status` use it."""
+    if code != version_check.CODE_PATH:
+        return False, version_check.CODE_PATH
+    found = version_check.mismatch(running, loaded_at)
+    return found is None, (found["why"] if found else "")
+
+
+def _installed_text(matches: bool | None, why: str, restart: str) -> str:
     if matches is None:
         return "unknown: it does not say which code it runs"
     if matches:
         return "matches the installed hage"
-    return f"NOT the installed hage ({version_check.CODE_PATH}). Run `{restart}` to load it."
+    return f"NOT the installed hage ({why}). Run `{restart}` to load it."
 
 
-def _daemon_text(facts: dict[str, Any]) -> str:
+def _owner_unknown() -> str:
+    return f"unknown: the daemon does not answer the job check within {CHECK_WAIT:g} s"
+
+
+def _daemon_text(facts: dict[str, Any], why: str) -> str:
     if not facts["running"]:
         if facts["stoppedOnPurpose"]:
             return "daemon: not running; stopped on purpose (`hage daemon start` starts it)"
@@ -327,8 +366,9 @@ def _daemon_text(facts: dict[str, Any]) -> str:
         f"  {'version':<12}{facts['version']}",
         f"  {'started':<12}{_started_text(facts['startedAt'])}",
         f"  {'code':<12}{facts['codePath']}",
-        f"  {'installed':<12}{_installed_text(facts['matchesInstalled'], 'hage daemon restart')}",
-        f"  {'owner':<12}{facts['owner']}",
+        f"  {'installed':<12}"
+        + _installed_text(facts["matchesInstalled"], why, "hage daemon restart"),
+        f"  {'owner':<12}{facts['owner'] or _owner_unknown()}",
     ]
     return "\n".join(lines)
 
@@ -485,23 +525,28 @@ def _launchd_pid() -> int | None:
     return int(found.group(1)) if found else None
 
 
-def _web_running(paths: Paths) -> list[dict[str, Any]]:
+def _web_running(paths: Paths) -> list[tuple[dict[str, Any], str]]:
+    """Each running `hage web` with the reason it is not the installed hage, if it is not."""
     job_pid = _launchd_pid() if launch_agent.web_job_installed(paths.home) else None
     rows = []
     for file, pid in uninstall.web_processes(paths.home):
         port = uninstall.port_of(file)
         info = uninstall.web_info(paths.home, port) or {}
         code = info.get("codePath")
-        rows.append(
-            {
-                "port": port,
-                "pid": pid,
-                "owner": "launchd job " + WEB_LABEL if pid == job_pid else "a command started it",
-                "startedAt": info.get("startedAt"),
-                "codePath": code,
-                "matchesInstalled": None if code is None else code == version_check.CODE_PATH,
-            }
+        matches, why = (
+            (None, "")
+            if code is None
+            else _install_check(code, info.get("version"), info.get("codeLoadedAt"))
         )
+        row = {
+            "port": port,
+            "pid": pid,
+            "owner": "launchd job " + WEB_LABEL if pid == job_pid else "a command started it",
+            "startedAt": info.get("startedAt"),
+            "codePath": code,
+            "matchesInstalled": matches,
+        }
+        rows.append((row, why))
     return rows
 
 
@@ -511,7 +556,7 @@ def _web_status(paths: Paths, as_json: bool) -> int:
         print(
             json.dumps(
                 {
-                    "running": running,
+                    "running": [row for row, _ in running],
                     "launchdJob": launch_agent.web_job_installed(paths.home),
                     "installedCodePath": version_check.CODE_PATH,
                 }
@@ -520,11 +565,14 @@ def _web_status(paths: Paths, as_json: bool) -> int:
         return 0
     if not running:
         print("web: not running")
-    for row in running:
+    for row, why in running:
         print(f"web: running on port {row['port']} (pid {row['pid']}), owner: {row['owner']}")
         print(f"  {'started':<12}{_started_text(row['startedAt'])}")
         print(f"  {'code':<12}{row['codePath'] or 'unknown'}")
-        print(f"  {'installed':<12}{_installed_text(row['matchesInstalled'], 'hage web restart')}")
+        print(
+            f"  {'installed':<12}"
+            + _installed_text(row["matchesInstalled"], why, "hage web restart")
+        )
     return 0
 
 

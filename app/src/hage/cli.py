@@ -82,7 +82,12 @@ async def _web(paths: Paths, port: int, open_browser: bool) -> int:
     if not hage_update.supervised_by_web_job():
         follow = asyncio.ensure_future(_rerun_after_update(paths, port, first))
     pid_file = uninstall.web_pid_path(paths.home, port)
-    info = {"startedAt": time.time(), "codePath": version_check.CODE_PATH}
+    info = {
+        "startedAt": time.time(),
+        "codePath": version_check.CODE_PATH,
+        "version": version_check.RUNNING,
+        "codeLoadedAt": version_check.LOADED_AT,
+    }
     await asyncio.to_thread(pid_file.write_text, str(os.getpid()))
     await asyncio.to_thread(uninstall.web_info_path(paths.home, port).write_text, json.dumps(info))
     try:
