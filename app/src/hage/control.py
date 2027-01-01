@@ -452,6 +452,9 @@ async def web(
 ) -> int:
     if action == "status":
         return _web_status(paths, as_json)
+    if port is not None and (refused := web_agent.port_refusal(port)):
+        print(f"hage web {action}: {refused}", file=sys.stderr)
+        return 1
     if not detached and not await _granted(paths, caller_facts, "control.web"):
         return _unanswered(f"hage web {action}", paths)
     if action == "stop":
@@ -468,7 +471,8 @@ async def web(
             )
             return 1
         port = job_port
-    port = port or web_agent.DEFAULT_PORT
+    if port is None:
+        port = web_agent.DEFAULT_PORT
     if action == "start":
         return await _web_start(paths, port)
     return await _web_restart(paths, port, detached)
