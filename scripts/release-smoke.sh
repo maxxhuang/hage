@@ -43,7 +43,7 @@ rpc() { # METHOD -> the JSON answer of hage web
 has_pid() { local p; p="$(pid_of "$1")"; [ -n "$p" ] && [ "$p" != 0 ]; }
 has_web_notice() { [ -n "$(web_notice)" ]; }
 web_installed() { # every running hage web runs the installed code
-  hage web status --json 2>/dev/null | python3 -c 'import json,sys; r=json.load(sys.stdin)["running"]; sys.exit(0 if r and all(x["matchesInstalled"] for x in r) else 1)'
+  hage web status --json 2>&1 | tee -a "$LOG" | python3 -c 'import json,sys; r=json.load(sys.stdin)["running"]; sys.exit(0 if r and all(x["matchesInstalled"] for x in r) else 1)'
 }
 
 web_notice() {

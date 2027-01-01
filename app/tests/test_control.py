@@ -11,14 +11,16 @@ import os
 import plistlib
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import call, running_daemon
 
+from hage import cli, discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
 from hage import control as control_module
-from hage import discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
+from hage import web as web_module
 from hage.cli import _main
-from hage.client import ping
+from hage.client import DaemonUnreachable, ping
 from hage.paths import Paths, is_default_home
 
 REAL_SERVES = launch_agent.serves
@@ -302,6 +304,7 @@ async def test_daemon_start_names_itself_and_the_caller_limit_when_the_daemon_go
     """The caller check passes on the first ping; the daemon then stops answering the ping
     that `start` makes for its own facts."""
     monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    control_module.mark_stopped(paths, None)
     pings = []
 
     async def daemon(reader, writer):
@@ -326,6 +329,7 @@ async def test_daemon_start_names_itself_and_the_caller_limit_when_the_daemon_go
         "hage daemon start: the daemon takes connections but does not answer them within 0.5 s."
         in err
     )
+    assert control_module.stopped_mark(paths) is not None
 
 
 @pytest.mark.parametrize("reply", ["closes", "errors"])
@@ -1005,6 +1009,29 @@ async def test_web_status_says_not_installed_when_its_version_differs(
     out = capsys.readouterr().out
     assert "NOT the installed hage (installed is 9.9.9)" in out
     assert "matches the installed hage" not in out
+
+
+async def test_a_running_web_writes_what_web_status_needs_to_see_it_is_installed(
+    paths, monkeypatch, capsys
+):
+    async def no_daemon(paths):
+        raise DaemonUnreachable("no daemon")
+
+    async def serve():
+        capsys.readouterr()
+        assert await _main(["--home", str(paths.home), "web", "status", "--json"]) == 0
+
+    monkeypatch.setattr(cli, "connect_or_start", no_daemon)
+    monkeypatch.setattr(web_module, "setup_log", lambda: None)
+    monkeypatch.setattr(
+        web_module, "build_server", lambda paths, port: (SimpleNamespace(serve=serve), "url")
+    )
+    argv = ("/venv/bin/python", "-m", "hage", "web", "--port", "8765")
+    monkeypatch.setattr(uninstall, "argv_of", lambda pid: argv)
+    assert await cli._web(paths, 8765, open_browser=False) == 0
+    row = json.loads(capsys.readouterr().out)["running"][0]
+    assert row["matchesInstalled"] is True
+    assert row["notInstalledReason"] is None
 
 
 async def test_web_status_says_installed_when_version_and_code_match(paths, web_pids, capsys):

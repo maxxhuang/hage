@@ -193,11 +193,11 @@ async def _start(paths: Paths) -> int:
     if dependencies.start_refused("hage daemon"):
         return 1
     mark = stopped_mark(paths) or {}
-    clear_stopped(paths)
     facts = await _daemon_facts(paths, CALLER_WAIT)
     if facts["answers"] is False:
         print(_silent_text("hage daemon start", CALLER_WAIT, paths), file=sys.stderr)
         return 1
+    clear_stopped(paths)
     if facts["running"]:
         print(_daemon_text(facts))
         return 0
