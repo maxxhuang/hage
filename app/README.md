@@ -262,7 +262,8 @@ at its next start, while the agent's hook is installed. `hage hook status` shows
 `hage hook uninstall` removes it (other files in the `hage` folder stay). The skill root is one
 per user, so only the default home (`~/.hage`) writes it; another home writes only into a root
 that its `HAGE_<AGENT>_SKILLS` variable names. `hage doctor` shows the row `<agent>-hage-skill`;
-its fix is `hage hook install --agent <agent>`.
+its fix is `hage hook install --agent <agent>`. In another home with no such variable the row is
+`n/a`, and `hage setup` does not offer the fix.
 
 The omp and pi extension also gives the sessions hage drives the standing text of hage
 extensions (see "Standing text" under "hage extensions"), registers hage's question tool in
