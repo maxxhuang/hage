@@ -336,7 +336,7 @@ def _started_text(stamp: float | None) -> str:
 
 def _install_check(code: str | None, running: str | None, loaded_at: float | None) -> str | None:
     """Why the code that runs is not the installed hage, or None when it is: another folder, or
-    the version check's reason. Both `hage daemon status` and `hage web status` use it."""
+    the version check's reason."""
     if code != version_check.CODE_PATH:
         return version_check.CODE_PATH
     found = version_check.mismatch(running, loaded_at)
