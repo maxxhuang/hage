@@ -1302,7 +1302,7 @@ async def _main(argv: list[str]) -> int:
         return await web_agent.run(
             paths,
             args.action,
-            port=args.port or web_agent.DEFAULT_PORT,
+            port=web_agent.DEFAULT_PORT if args.port is None else args.port,
             force=args.force,
             caller_facts=_caller_facts,
         )
@@ -1320,7 +1320,11 @@ async def _main(argv: list[str]) -> int:
             return 1
         return 0
     if args.command == "web":
-        return await _web(paths, args.port or web_agent.DEFAULT_PORT, args.open)
+        port = web_agent.DEFAULT_PORT if args.port is None else args.port
+        if refused := web_agent.port_refusal(port):
+            print(f"hage web: {refused}", file=sys.stderr)
+            return 1
+        return await _web(paths, port, args.open)
     if args.command == "doctor":
         return await doctor(paths, problems=args.problems)
     if args.command == "setup":
