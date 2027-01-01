@@ -700,7 +700,11 @@ leaves the plist as it is.
 - `hage daemon status` shows if the daemon runs, its PID, its version, when it loaded its code, the
   folder of that code, and its owner: a launchd job, a systemd unit, or none (a command started it).
   It says when the code is not the installed hage, or runs another version than the installed one:
-  run `hage daemon restart` then. `--json` gives the same facts.
+  run `hage daemon restart` then. When the daemon takes the connection but does not answer within
+  about 1 s, it says so, names `lsof -t <home>/daemon.lock` for its pid, and exits 1. `--json`
+  gives the same facts, with `answers`: true when the daemon answers, false when it does not, and
+  null when no daemon runs. A fact that no answer gives is null, and the owner is null when only
+  the job check does not answer.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
   again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
   daemon. It waits about 15 s for the daemon to end; if the daemon still answers, or takes

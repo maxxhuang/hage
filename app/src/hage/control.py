@@ -192,8 +192,11 @@ async def _start(paths: Paths) -> int:
         return 1
     mark = stopped_mark(paths) or {}
     clear_stopped(paths)
-    if await ping(paths):
-        facts, why = await _daemon_facts(paths)
+    facts, why = await _daemon_facts(paths)
+    if facts["answers"] is False:
+        print(_silent_text(paths), file=sys.stderr)
+        return 1
+    if facts["running"]:
         print(_daemon_text(facts, why))
         return 0
     job = update.Supervisor.from_json(mark.get("supervisor"))
@@ -243,15 +246,25 @@ async def _status(paths: Paths, as_json: bool) -> int:
     facts, why = await _daemon_facts(paths)
     if as_json:
         print(json.dumps(facts))
+    elif facts["answers"] is False:
+        print(_silent_text(paths), file=sys.stderr)
     else:
         print(_daemon_text(facts, why))
-    return 0
+    return 1 if facts["answers"] is False else 0
+
+
+def _silent_text(paths: Paths) -> str:
+    return (
+        "hage daemon status: the daemon takes connections but does not answer them within"
+        f" {CHECK_WAIT:g} s. {_recovery(paths)}"
+    )
 
 
 async def _daemon_facts(paths: Paths) -> tuple[dict[str, Any], str]:
     mark = stopped_mark(paths)
     facts: dict[str, Any] = {
         "running": False,
+        "answers": None,
         "stoppedOnPurpose": mark is not None,
         "pid": None,
         "version": None,
@@ -261,22 +274,30 @@ async def _daemon_facts(paths: Paths) -> tuple[dict[str, Any], str]:
         "matchesInstalled": None,
         "owner": None,
     }
-    answer = await ping(paths)
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            answer = await ping(paths)
+    except TimeoutError:
+        return {**facts, "running": True, "answers": False}, ""
     if answer is None:
         return facts, ""
-    supervisor = await _supervisor(paths)
     matches, why = _install_check(
         answer.get("codePath"), answer.get("version"), answer.get("codeLoadedAt")
     )
     facts.update(
         running=True,
+        answers=True,
         pid=answer.get("pid"),
         version=answer.get("version"),
         startedAt=answer.get("codeLoadedAt"),
         codePath=answer.get("codePath"),
         matchesInstalled=matches,
-        owner=_owner(supervisor),
     )
+    try:
+        async with asyncio.timeout(CHECK_WAIT):
+            facts["owner"] = _owner(await _supervisor(paths))
+    except TimeoutError:
+        facts["owner"] = None
     return facts, why
 
 
@@ -330,6 +351,10 @@ def _installed_text(matches: bool | None, why: str, restart: str) -> str:
     return f"NOT the installed hage ({why}). Run `{restart}` to load it."
 
 
+def _owner_unknown() -> str:
+    return f"unknown: the daemon does not answer the job check within {CHECK_WAIT:g} s"
+
+
 def _daemon_text(facts: dict[str, Any], why: str) -> str:
     if not facts["running"]:
         if facts["stoppedOnPurpose"]:
@@ -343,7 +368,7 @@ def _daemon_text(facts: dict[str, Any], why: str) -> str:
         f"  {'code':<12}{facts['codePath']}",
         f"  {'installed':<12}"
         + _installed_text(facts["matchesInstalled"], why, "hage daemon restart"),
-        f"  {'owner':<12}{facts['owner']}",
+        f"  {'owner':<12}{facts['owner'] or _owner_unknown()}",
     ]
     return "\n".join(lines)
 
