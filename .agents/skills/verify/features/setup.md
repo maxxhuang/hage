@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `setup-hooks`: for each present agent, hage's hook and skill are installed as `hage hook install --agent <agent>` does; a rerun changes nothing.
+- `setup-hooks`: for each present agent, hage's hook and skill are installed as `hage hook install --agent <agent>` does; a rerun changes nothing. In a home that is not the default, with no `HAGE_<AGENT>_SKILLS`, setup installs only the hook (`installed hage's claude hook`), the doctor's `<agent>-hage-skill` row is `n/a`, and a rerun prints `nothing to set up` (#1270).
 - `setup-npm`: with claude present and no `claude-agent-acp`, setup asks `Install the Claude adapter (claude-agent-acp) now with: npm install -g @agentclientprotocol/claude-agent-acp? [Y/n]` and runs it; pi gets `pi-acp@0.0.34` the same way.
 - `setup-node`: with no npm and Homebrew there (`brew` on `PATH`, else `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`; `HAGE_BREW_PATHS` replaces the two), setup asks to run `brew install node` first, once for all adapters. With no Homebrew on macOS, it asks to install Homebrew first. On Linux it never runs `sudo`; the step is a `Left for you:` line.
 - `setup-xcode`: on macOS, a missing `git` or `python3`, or a `/usr/bin` stub, offers `xcode-select --install`, and says to run `hage setup` again.
@@ -39,5 +39,5 @@ Preconditions: a vh instance (`"$VH" up`) and the baseline in `README.md`. Never
 - `HAGE_YES=1` in the environment answers every question, also from the installer.
 - A real macOS run (the Homebrew installer, `xcode-select --install`) is not driven here; `app/tests/test_setup.py` proves those paths with fake binaries.
 - A fake `launchctl` that exits 0 on `print` reads as a job that is still loaded: each service fix then fails with `launchctl did not unload the job (launchd still lists com.hage.web 25 s after bootout)` and nothing is bootstrapped.
-- `HAGE_CLAUDE_SKILLS` is needed for a rerun to print `nothing to set up`. In a home that is not the default and with no skill root set, hage does not own the claude skill: the doctor lists the skill `missing` with the fix `hage setup`, but setup writes no skill, so every rerun installs the claude hook again (a product gap, 2026-12-30).
+- The script sets `HAGE_CLAUDE_SKILLS` so that setup also writes the skill (`installed hage's claude hook and skill`). Without it, a home that is not the default gets only the hook, and the skill row is `n/a` (#1270).
 - The Linux systemd unit is not set up by `hage setup` (not measured).
