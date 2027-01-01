@@ -37,6 +37,31 @@ async def never_answers_the_caller_check(paths, answers: dict) -> asyncio.Server
     return await asyncio.start_unix_server(daemon, path=str(paths.socket))
 
 
+async def silent_daemon(reader, writer) -> None:
+    """A daemon that takes every connection and never answers."""
+    while await jsonrpc.read_message(reader) is not None:
+        pass
+
+
+async def serve_silent_daemon(paths) -> asyncio.Server:
+    return await asyncio.start_unix_server(silent_daemon, path=str(paths.socket))
+
+
+async def serve_answers(paths, answers: dict) -> asyncio.Server:
+    """A daemon that answers each method from `answers`."""
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+            await writer.drain()
+
+    return await asyncio.start_unix_server(daemon, path=str(paths.socket))
+
+
+def write_web_info(paths, info: dict, port: int = 8765) -> None:
+    uninstall.web_info_path(paths.home, port).write_text(json.dumps(info))
+
+
 def sigterm_daemon(monkeypatch, d) -> list[tuple[int, str]]:
     """`stop_process` sends SIGTERM to the in-process daemon: its own handler ends `serve`."""
     loop = asyncio.get_running_loop()
@@ -101,11 +126,14 @@ async def test_daemon_status_flags_a_daemon_that_runs_other_code(
     monkeypatch.setattr(control_module, "ping", ping_from_elsewhere)
     async with running_daemon(paths, adapter):
         code = await _main(["--home", str(paths.home), "daemon", "status"])
-    out = capsys.readouterr().out
-    assert code == 0
-    assert "NOT the installed hage" in out
-    assert "/elsewhere/hage" in out
-    assert "hage daemon restart" in out
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "NOT the installed hage" in out
+        assert "/elsewhere/hage" in out
+        assert "hage daemon restart" in out
+        assert await _main(["--home", str(paths.home), "daemon", "status", "--json"]) == 0
+    facts = json.loads(capsys.readouterr().out)
+    assert facts["notInstalledReason"] == version_check.CODE_PATH
 
 
 async def test_daemon_status_json_gives_the_same_facts(paths, adapter, capsys):
@@ -115,6 +143,7 @@ async def test_daemon_status_json_gives_the_same_facts(paths, adapter, capsys):
     assert facts["running"] is True
     assert facts["pid"] == os.getpid()
     assert facts["matchesInstalled"] is True
+    assert facts["notInstalledReason"] is None
     assert facts["stoppedOnPurpose"] is False
 
 
@@ -130,7 +159,9 @@ async def test_daemon_status_says_not_installed_when_the_installed_version_diffe
         assert "NOT the installed hage (installed is 9.9.9)" in out
         assert "hage daemon restart" in out
         assert await _main(["--home", str(paths.home), "daemon", "status", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["matchesInstalled"] is False
+    facts = json.loads(capsys.readouterr().out)
+    assert facts["matchesInstalled"] is False
+    assert facts["notInstalledReason"] == "installed is 9.9.9"
 
 
 async def test_daemon_status_says_not_installed_when_the_code_changed_after_it_loaded(
@@ -139,9 +170,12 @@ async def test_daemon_status_says_not_installed_when_the_code_changed_after_it_l
     monkeypatch.setattr(version_check, "code_changed_at", lambda: version_check.LOADED_AT + 60)
     async with running_daemon(paths, adapter):
         code = await _main(["--home", str(paths.home), "daemon", "status"])
-    out = capsys.readouterr().out
-    assert code == 0
-    assert "NOT the installed hage (but its code changed on disk since it started)" in out
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "NOT the installed hage (but its code changed on disk since it started)" in out
+        assert await _main(["--home", str(paths.home), "daemon", "status", "--json"]) == 0
+    facts = json.loads(capsys.readouterr().out)
+    assert facts["notInstalledReason"] == "but its code changed on disk since it started"
 
 
 async def test_daemon_status_says_a_stopped_daemon_is_stopped_on_purpose(paths, capsys):
@@ -153,17 +187,11 @@ async def test_daemon_status_says_a_stopped_daemon_is_stopped_on_purpose(paths, 
     assert "stopped on purpose" in out
 
 
-async def silent_daemon(reader, writer) -> None:
-    """A daemon that takes every connection and never answers."""
-    while await jsonrpc.read_message(reader) is not None:
-        pass
-
-
 async def test_daemon_status_says_a_daemon_that_does_not_answer_and_exits_1(
     paths, monkeypatch, capsys
 ):
     monkeypatch.setattr(control_module, "CHECK_WAIT", 0.3)
-    server = await asyncio.start_unix_server(silent_daemon, path=str(paths.socket))
+    server = await serve_silent_daemon(paths)
     try:
         async with asyncio.timeout(10):
             code = await _main(["--home", str(paths.home), "daemon", "status"])
@@ -179,7 +207,7 @@ async def test_daemon_status_json_of_a_daemon_that_does_not_answer_has_null_fact
     paths, monkeypatch, capsys
 ):
     monkeypatch.setattr(control_module, "CHECK_WAIT", 0.3)
-    server = await asyncio.start_unix_server(silent_daemon, path=str(paths.socket))
+    server = await serve_silent_daemon(paths)
     try:
         async with asyncio.timeout(10):
             code = await _main(["--home", str(paths.home), "daemon", "status", "--json"])
@@ -197,11 +225,13 @@ async def test_daemon_status_json_of_a_daemon_that_does_not_answer_has_null_fact
         "codePath",
         "installedCodePath",
         "matchesInstalled",
+        "notInstalledReason",
         "owner",
     }
     assert facts["running"] is True
     assert facts["answers"] is False
     assert facts["matchesInstalled"] is None
+    assert facts["notInstalledReason"] is None
     assert facts["owner"] is None
     assert facts["pid"] is None
     assert facts["installedCodePath"] == version_check.CODE_PATH
@@ -236,8 +266,104 @@ async def test_daemon_status_says_the_owner_is_unknown_when_only_the_job_check_i
     out = capsys.readouterr().out
     assert code == 0
     assert "pid         4242" in out
-    assert "owner       unknown: the daemon does not answer the job check" in out
+    assert "owner       unknown: the job check got no answer" in out
     assert "none:" not in out
+
+
+async def test_daemon_start_waits_the_caller_limit_not_the_status_limit(paths, monkeypatch, capsys):
+    """No status limit lets a ping answer, so start must wait on its own limit."""
+    monkeypatch.setattr(control_module, "CHECK_WAIT", 0.0)
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 5.0)
+    server = await serve_answers(
+        paths,
+        {
+            "daemon.ping": {
+                "pid": 4242,
+                "version": version_check.RUNNING,
+                "codeLoadedAt": version_check.LOADED_AT,
+                "codePath": version_check.CODE_PATH,
+            },
+            "agent.sessionEnv": {"names": []},
+        },
+    )
+    try:
+        async with asyncio.timeout(10):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "daemon: running" in out
+
+
+async def test_daemon_start_names_itself_and_the_caller_limit_when_the_daemon_goes_silent(
+    paths, monkeypatch, capsys
+):
+    """The caller check passes on the first ping; the daemon then stops answering the ping
+    that `start` makes for its own facts."""
+    monkeypatch.setattr(control_module, "CALLER_WAIT", 0.5)
+    pings = []
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] == "daemon.ping":
+                pings.append(message)
+                if len(pings) > 1:
+                    continue
+            answer = CALLER_CHECK_ANSWERS.get(message["method"], {})
+            writer.write(jsonrpc.result(message["id"], answer))
+            await writer.drain()
+
+    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    try:
+        async with asyncio.timeout(10):
+            code = await _main(["--home", str(paths.home), "daemon", "start"])
+    finally:
+        server.close()
+    err = capsys.readouterr().err
+    assert code == 1
+    assert (
+        "hage daemon start: the daemon takes connections but does not answer them within 0.5 s."
+        in err
+    )
+
+
+@pytest.mark.parametrize("reply", ["closes", "errors"])
+async def test_daemon_status_keeps_its_facts_when_the_job_check_gets_no_answer(
+    paths, monkeypatch, capsys, reply
+):
+    answers = {
+        "daemon.ping": {
+            "pid": 4242,
+            "version": version_check.RUNNING,
+            "codeLoadedAt": version_check.LOADED_AT,
+            "codePath": version_check.CODE_PATH,
+        },
+        "agent.sessionEnv": {"names": []},
+    }
+
+    async def daemon(reader, writer):
+        while (message := await jsonrpc.read_message(reader)) is not None:
+            if message["method"] == "update.status" and reply == "closes":
+                writer.close()
+                return
+            if message["method"] == "update.status":
+                writer.write(jsonrpc.error(message["id"], -32000, "no job"))
+            else:
+                writer.write(jsonrpc.result(message["id"], answers.get(message["method"], {})))
+            await writer.drain()
+
+    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    try:
+        async with asyncio.timeout(10):
+            code = await _main(["--home", str(paths.home), "daemon", "status", "--json"])
+    finally:
+        server.close()
+    facts = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert facts["answers"] is True
+    assert facts["pid"] == 4242
+    assert facts["owner"] is None
 
 
 async def test_daemon_status_json_says_the_daemon_answers_or_runs_none(paths, adapter, capsys):
@@ -713,12 +839,8 @@ async def test_daemon_stop_ends_and_sends_no_signal_when_the_daemon_never_answer
 ):
     signalled = []
 
-    async def daemon(reader, writer):
-        while await jsonrpc.read_message(reader) is not None:
-            pass
-
     monkeypatch.setattr(discovery, "stop_process", lambda pid, kind: signalled.append(pid))
-    server = await asyncio.start_unix_server(daemon, path=str(paths.socket))
+    server = await serve_silent_daemon(paths)
     try:
         async with asyncio.timeout(10):
             code = await _main(["--home", str(paths.home), "daemon", "stop"])
@@ -855,9 +977,7 @@ async def test_daemon_status_json_names_the_start_and_the_code_path(paths, adapt
 
 async def test_web_status_names_when_it_started_and_the_code_it_runs(paths, web_pids, capsys):
     web_pid_file(paths)
-    (paths.home / "web-8765.json").write_text(
-        json.dumps({"startedAt": 1_000_000.0, "codePath": "/elsewhere/hage"})
-    )
+    write_web_info(paths, {"startedAt": 1_000_000.0, "codePath": "/elsewhere/hage"})
     code = await _main(["--home", str(paths.home), "web", "status"])
     out = capsys.readouterr().out
     assert code == 0
@@ -872,15 +992,14 @@ async def test_web_status_says_not_installed_when_its_version_differs(
 ):
     monkeypatch.setattr(version_check, "installed", lambda: "9.9.9")
     web_pid_file(paths)
-    (paths.home / "web-8765.json").write_text(
-        json.dumps(
-            {
-                "startedAt": 1_000_000.0,
-                "codePath": version_check.CODE_PATH,
-                "version": version_check.RUNNING,
-                "codeLoadedAt": version_check.LOADED_AT,
-            }
-        )
+    write_web_info(
+        paths,
+        {
+            "startedAt": 1_000_000.0,
+            "codePath": version_check.CODE_PATH,
+            "version": version_check.RUNNING,
+            "codeLoadedAt": version_check.LOADED_AT,
+        },
     )
     assert await _main(["--home", str(paths.home), "web", "status"]) == 0
     out = capsys.readouterr().out
@@ -890,15 +1009,14 @@ async def test_web_status_says_not_installed_when_its_version_differs(
 
 async def test_web_status_says_installed_when_version_and_code_match(paths, web_pids, capsys):
     web_pid_file(paths)
-    (paths.home / "web-8765.json").write_text(
-        json.dumps(
-            {
-                "startedAt": 1_000_000.0,
-                "codePath": version_check.CODE_PATH,
-                "version": version_check.RUNNING,
-                "codeLoadedAt": version_check.LOADED_AT,
-            }
-        )
+    write_web_info(
+        paths,
+        {
+            "startedAt": 1_000_000.0,
+            "codePath": version_check.CODE_PATH,
+            "version": version_check.RUNNING,
+            "codeLoadedAt": version_check.LOADED_AT,
+        },
     )
     assert await _main(["--home", str(paths.home), "web", "status"]) == 0
     assert "matches the installed hage" in capsys.readouterr().out
@@ -906,14 +1024,33 @@ async def test_web_status_says_installed_when_version_and_code_match(paths, web_
 
 async def test_web_status_json_gives_the_start_and_the_code_path(paths, web_pids, capsys):
     web_pid_file(paths)
-    (paths.home / "web-8765.json").write_text(
-        json.dumps({"startedAt": 1_000_000.0, "codePath": "/elsewhere/hage"})
-    )
+    write_web_info(paths, {"startedAt": 1_000_000.0, "codePath": "/elsewhere/hage"})
     assert await _main(["--home", str(paths.home), "web", "status", "--json"]) == 0
     row = json.loads(capsys.readouterr().out)["running"][0]
     assert row["startedAt"] == 1_000_000.0
     assert row["codePath"] == "/elsewhere/hage"
     assert row["matchesInstalled"] is False
+    assert row["notInstalledReason"] == version_check.CODE_PATH
+
+
+async def test_web_status_json_gives_the_reason_a_web_is_not_installed(
+    paths, web_pids, monkeypatch, capsys
+):
+    monkeypatch.setattr(version_check, "installed", lambda: "9.9.9")
+    web_pid_file(paths)
+    write_web_info(
+        paths,
+        {
+            "startedAt": 1_000_000.0,
+            "codePath": version_check.CODE_PATH,
+            "version": version_check.RUNNING,
+            "codeLoadedAt": version_check.LOADED_AT,
+        },
+    )
+    assert await _main(["--home", str(paths.home), "web", "status", "--json"]) == 0
+    row = json.loads(capsys.readouterr().out)["running"][0]
+    assert row["matchesInstalled"] is False
+    assert row["notInstalledReason"] == "installed is 9.9.9"
 
 
 async def test_web_stop_under_its_job_disables_the_job_and_keeps_it_stopped(
