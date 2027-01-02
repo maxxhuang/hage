@@ -3,6 +3,8 @@
 This folder is the maintained source for verifying hage's user-facing behavior. Read
 `../SKILL.md` first, then use the matching feature file as the recipe.
 
+A maintenance pass gives each source reader `../maintain-brief.md`.
+
 ## Baseline preconditions
 
 - `eval "$("$VH" up)"` started this run's instance from this worktree, and `"$VH" doctor`
