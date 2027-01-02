@@ -37,3 +37,7 @@ Preconditions: the baseline in `README.md`. Use the verify instance only. No rea
 - `stop` of the daemon ends every session the instance drives, as any stop does. The instance has only fake sessions.
 - A `hage web` started by `web start` keeps running after the run. Stop it with `hage web stop` before `"$VH" down`.
 - `hage web stop` stops every `hage web` of the home, also the one that `vh up` started. Until `"$VH" restart-web`, `"$VH" rpc`, `"$VH" shot` and the doctor's web lines fail, and a second `hage web stop` prints "hage web was not running."
+- A second `hage daemon stop` exits 0 with ``hage daemon stop: the daemon was not running. No command starts it until `hage daemon start`.``
+- `hage daemon status` on a daemon paused with SIGSTOP prints nothing and does not end (measured
+  2026-12-31: killed by `timeout 30`), while `hage daemon stop` answers in 1 s. Put `timeout`
+  before a status call that may meet a paused daemon.

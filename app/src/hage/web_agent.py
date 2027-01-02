@@ -17,6 +17,10 @@ START_WAIT = launch_agent.START_WAIT
 DEFAULT_PORT = 8765
 
 
+def port_refusal(port: int) -> str | None:
+    return None if 0 < port < 65536 else "port is a number from 1 to 65535"
+
+
 def serving(paths: Paths, port: int) -> bool:
     """A `hage web` answers on the port: its pid file names a running hage web."""
     try:
@@ -40,11 +44,7 @@ async def run(
     if action == "uninstall":
         return await _uninstall(paths, caller_facts)
     job = launch_agent.install_job(paths, port)
-    if refused := (
-        launch_agent.install_refusal(paths, job, force=force)
-        if 0 < port < 65536
-        else "port is a number from 1 to 65535"
-    ):
+    if refused := port_refusal(port) or launch_agent.install_refusal(paths, job, force=force):
         print(f"hage web install: {refused}", file=sys.stderr)
         return 1
     client = await connect_or_start(paths)

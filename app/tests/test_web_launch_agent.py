@@ -365,3 +365,34 @@ async def test_the_launchd_web_install_method_rejects_a_port_that_is_not_a_port(
                 "launchd.webInstall",
                 {"path": "/usr/bin", "python": "/venv/bin/python", "port": "8765"},
             )
+
+
+@pytest.mark.parametrize("port", ["0", "-1"])
+async def test_web_install_refuses_a_port_zero_or_below_and_starts_nothing(
+    paths, fake_launch_agent, monkeypatch, capsys, port
+):
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    monkeypatch.setattr(
+        web_agent, "connect_or_start", lambda paths: pytest.fail("started a daemon")
+    )
+    assert await _main(["--home", str(paths.home), "web", "install", "--port", port]) == 1
+    assert capsys.readouterr().err == "hage web install: port is a number from 1 to 65535\n"
+    assert await ping(paths) is None
+    assert fake_launch_agent.calls() == []
+    assert not (fake_launch_agent.folder / f"{WEB}.plist").exists()
+
+
+async def test_bare_hage_web_refuses_port_zero_before_it_serves(paths, monkeypatch, capsys):
+    from hage import cli
+
+    served: list[int] = []
+
+    async def web(paths, port, open_browser):
+        served.append(port)
+        return 0
+
+    monkeypatch.setattr(cli, "_web", web)
+    code = await _main(["--home", str(paths.home), "web", "--port", "0"])
+    assert code == 1
+    assert served == []
+    assert capsys.readouterr().err == "hage web: port is a number from 1 to 65535\n"

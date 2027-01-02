@@ -102,7 +102,7 @@ Start the instance with a model list for the fake agy (agy's `<id>\t<label>` lin
 
 ```sh
 L="$(mktemp -d)/agy-models.txt"; cp app/tests/fixtures/models/agy-models.txt "$L"
-eval "$("$VH" up --env FAKE_AGY_MODELS="$L")"
+eval "$("$VH" up --env FAKE_AGY_MODELS="$L")"; source "$HV_ROOT/instance.env"
 timeout 400 .agents/skills/verify/scripts/picker_states.sh "$EVIDENCE/ps"
 ```
 
