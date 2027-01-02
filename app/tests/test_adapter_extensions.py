@@ -719,7 +719,7 @@ def test_the_registered_claude_adapter_ends_no_prompted_run_at_a_failed_compacti
     failed = {
         "sessionUpdate": "tool_call_update",
         "status": "failed",
-        "rawOutput": {"error": "refused"},
+        "rawOutput": {"error": "Error during compaction: refused"},
         "_meta": {"claudeCode": {"toolName": "compact"}},
     }
     end = registry(paths)[0]["claude"].unprompted_turn_end

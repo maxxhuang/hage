@@ -1025,10 +1025,10 @@ no prompt. Before its first output hage looks in the transcript for a new **sche
 is a turn claude started by itself (such as after a background task, or claude-agent-acp's own
 `/compact` of an idle session) and has `from: "agent"` and no prompt. It ends at claude's result
 (the `usage_update` with a cost), at the end of an idle compaction (it has no cost update), at a
-failed compaction while no prompt of hage's runs, at an Interrupt (`stopReason: "cancelled"`), or
-with `outcome: "unknown"` when a new scheduled prompt comes first. A failed idle compaction and a
-failed automatic one look the same, so if claude goes on after a failed automatic compaction in
-a turn it started itself, that work gets a turn of its own.
+failed idle compaction while no prompt of hage's runs (its error starts `Error during
+compaction: `), at an Interrupt (`stopReason: "cancelled"`), or with `outcome: "unknown"` when a
+new scheduled prompt comes first. A failed automatic compaction ends no turn: claude goes on
+with the run after it.
 Thus each run's chunks are merged at its end, the journal limit drops old runs, the session shows
 as running, and a view shows **Turn running (from scheduled)** with the prompt as a note. A Send
 during it follows the rule for a Send during a turn: claude steers it in, or, with no steering,
