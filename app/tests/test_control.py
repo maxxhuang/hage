@@ -706,8 +706,7 @@ async def test_web_stop_under_a_job_that_launchd_no_longer_has_still_stops_hage_
 async def test_web_start_runs_a_detached_web_on_the_port(paths, monkeypatch, capsys):
     spawned: list[list[str]] = []
     monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
-    serving = iter([False, False, True])
-    monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: bool(spawned))
     code = await _main(["--home", str(paths.home), "web", "start", "--port", "9001"])
     assert code == 0
     assert spawned == [
@@ -729,8 +728,7 @@ async def test_web_start_under_its_job_bootstraps_the_job_and_starts_nothing_by_
     web_job(fake_launch_agent)
     spawned: list = []
     monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
-    serving = iter([False, False, True])
-    monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: bool(fake_launch_agent.calls()))
     code = await _main(["--home", str(paths.home), "web", "start"])
     assert code == 0
     assert spawned == []
@@ -1103,8 +1101,7 @@ async def test_web_start_under_its_job_enables_the_job_before_bootstrap(
     paths, fake_launch_agent, monkeypatch
 ):
     web_job(fake_launch_agent)
-    serving = iter([False, False, True])
-    monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: bool(fake_launch_agent.calls()))
     assert await _main(["--home", str(paths.home), "web", "start"]) == 0
     assert fake_launch_agent.calls()[0] == f"enable gui/{os.getuid()}/{WEB_LABEL}"
     assert not (paths.home / "web.stopped").exists()
@@ -1309,6 +1306,32 @@ async def test_hage_web_on_a_held_port_refuses_and_leaves_the_files_of_another_w
     )
     assert pid_file.read_text() == "4242"
     assert info_file.read_text() == '{"startedAt": 1.0}'
+
+
+async def test_hage_web_on_the_port_of_the_own_web_says_it_already_runs(
+    paths, taken_port, web_pids, capsys
+):
+    web_pid_file(paths, port=taken_port)
+    code = await _main(["--home", str(paths.home), "web", "--port", str(taken_port)])
+    assert code == 1
+    assert capsys.readouterr().err == f"hage web: already runs on port {taken_port}\n"
+    assert uninstall.web_pid_path(paths.home, taken_port).read_text() == "777"
+
+
+async def test_a_web_that_still_waits_for_the_daemon_already_holds_its_port(paths, monkeypatch):
+    port = free_port()
+    seen: list[str] = []
+
+    async def slow_daemon(paths):
+        seen.append(uninstall.web_pid_path(paths.home, port).read_text())
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(web_module, "setup_log", lambda: None)
+    monkeypatch.setattr(cli, "connect_or_start", slow_daemon)
+    with pytest.raises(RuntimeError, match="stop here"):
+        await cli._web(paths, port, open_browser=False)
+    assert seen == [str(os.getpid())]
+    assert not uninstall.web_pid_path(paths.home, port).exists()
 
 
 async def test_hage_web_on_a_held_port_removes_the_files_that_name_its_own_pid(

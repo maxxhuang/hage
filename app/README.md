@@ -751,10 +751,12 @@ leaves the plist as it is.
   that home.
 - A port that another process holds is refused by `hage web start`, `restart` and `install`, and by
   `hage web` itself: it prints `port N is in use by another process` (or `cannot listen on port N:
-  <reason>`) and exits 1. The start, restart and install refuse before they start the daemon, write
-  a plist, or stop anything. The foreground `hage web` leaves the pid and info files of the process
-  that holds the port as they are, and `hage web status` lists nothing for the refused port. When
-  this home's own `hage web` holds the port, `start` says that it already runs and exits 0, and
+  <reason>`) and exits 1. On macOS, a process that listens on all addresses (`*:N`) does not hold
+  `127.0.0.1:N`, so hage web starts there and answers on that address. The start, restart and
+  install refuse before they start the daemon, write a plist, or stop anything. The foreground
+  `hage web` leaves the pid and info files of the process that holds the port as they are, and
+  `hage web status` lists nothing for the refused port. When this home's own `hage web` holds the
+  port, `start` says that it already runs and exits 0, a second `hage web` says so and exits 1, and
   `restart` and `install` replace it.
 - An agent session cannot start, stop or restart the daemon or `hage web`. The command is refused.
 - On Linux, the daemon's systemd unit is stopped and started with `systemctl --user`. `hage web` has

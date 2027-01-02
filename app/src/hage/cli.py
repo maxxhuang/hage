@@ -11,6 +11,7 @@ import os
 import select
 import shutil
 import signal
+import socket
 import sys
 import time
 from collections.abc import Callable
@@ -60,16 +61,43 @@ def _leave_pane() -> None:
 async def _web(paths: Paths, port: int, open_browser: bool) -> int:
     if dependencies.start_refused("hage web"):
         return 1
-    try:
-        sock = web_agent.listen(port)
-    except OSError as exc:
-        print(f"hage web: {web_agent.refusal_text(port, exc)}", file=sys.stderr)
-        if uninstall.web_pid_names(paths.home, port, os.getpid()):
-            uninstall.remove_web_files(paths.home, port)
-        return 1
     from . import web
 
     web.setup_log()
+    try:
+        sock = web_agent.listen(port)
+    except OSError as exc:
+        if uninstall.web_pid_names(paths.home, port, os.getpid()):
+            uninstall.remove_web_files(paths.home, port)
+        own = web_agent.serving(paths, port)
+        reason = f"already runs on port {port}" if own else web_agent.refusal_text(port, exc)
+        print(f"hage web: {reason}", file=sys.stderr)
+        return 1
+    try:
+        await asyncio.to_thread(_write_web_files, paths.ensure(), port)
+        await _serve_web(paths, port, sock, open_browser)
+    finally:
+        if uninstall.web_pid_names(paths.home, port, os.getpid()):
+            uninstall.remove_web_files(paths.home, port)
+        sock.close()
+    return 0
+
+
+def _write_web_files(paths: Paths, port: int) -> None:
+    """The pid file goes last: it says that this process listens on the port."""
+    info = {
+        "startedAt": time.time(),
+        "codePath": version_check.CODE_PATH,
+        "version": version_check.RUNNING,
+        "codeLoadedAt": version_check.LOADED_AT,
+    }
+    uninstall.web_info_path(paths.home, port).write_text(json.dumps(info))
+    uninstall.web_pid_path(paths.home, port).write_text(str(os.getpid()))
+
+
+async def _serve_web(paths: Paths, port: int, sock: socket.socket, open_browser: bool) -> None:
+    from . import web
+
     # Start the daemon if it is absent, once. If it dies later the page says so.
     first: str | None = None
     try:
@@ -88,26 +116,11 @@ async def _web(paths: Paths, port: int, open_browser: bool) -> int:
     follow = None
     if not hage_update.supervised_by_web_job():
         follow = asyncio.ensure_future(_rerun_after_update(paths, port, first))
-    pid_file = uninstall.web_pid_path(paths.home, port)
-    info = {
-        "startedAt": time.time(),
-        "codePath": version_check.CODE_PATH,
-        "version": version_check.RUNNING,
-        "codeLoadedAt": version_check.LOADED_AT,
-    }
     try:
-        await asyncio.to_thread(
-            uninstall.web_info_path(paths.home, port).write_text, json.dumps(info)
-        )
-        await asyncio.to_thread(pid_file.write_text, str(os.getpid()))
         await server.serve(sockets=[sock])
     finally:
         if follow is not None:
             follow.cancel()
-        if uninstall.web_pid_names(paths.home, port, os.getpid()):
-            uninstall.remove_web_files(paths.home, port)
-        sock.close()
-    return 0
 
 
 async def _rerun_after_update(paths: Paths, port: int, first: str | None) -> None:
