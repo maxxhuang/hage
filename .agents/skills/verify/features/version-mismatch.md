@@ -1,11 +1,11 @@
 # Version mismatch
 
-When the installed hage differs from the running daemon (an update installed, the daemon not yet restarted), each CLI command that talks to the daemon prints one stderr line (`cli.py` `_cli_client`; `hage web` and `hage --version` print none), and hage web lists a problem in Needs you. Neither restarts anything. The daemon's `daemon.ping` reply carries its `version`, and `session.list` carries `versionMismatch`.
+When the installed hage differs from the running daemon (an update installed, the daemon not yet restarted), each CLI command that goes through `cli.py` `_cli_client` prints one stderr line (`hage ls` and `hage pending` do; `hage daemon …`, `hage web …`, `hage doctor`, `hage setup`, `hage update --check`, `hage acp-proxy` and `hage --version` print none, measured 2027-01-01 for `doctor`, `daemon status` and `web status`; the two status commands say it in their `installed` line instead, see `daemon-status-mismatch` in [Daemon and web control](./daemon-control.md)), and hage web lists a problem in Needs you. Neither restarts anything. The daemon's `daemon.ping` reply carries its `version`, and `session.list` carries `versionMismatch`.
 
 ## Sub-features
 
 - `mismatch-cli`: a CLI command prints `hage is running X, installed is Y. Run \`hage update\` to finish.` on stderr.
-- `mismatch-web`: `session.list` has `versionMismatch` with `running`, `installed`, `text` and `why` (`installed is Y`, or `but its code changed on disk since it started`); the page's Needs you lists it as one problem. The problem can be dismissed and has the action `hage update`; its dismissal key is `running|installed`.
+- `mismatch-web`: `session.list` has `versionMismatch` with `running`, `installed`, `text` and `why` (`installed is Y`, or `but its code changed on disk since it started`); the page's Needs you lists it as one problem. The problem can be dismissed and has the action `hage update`; its Needs you key is `version`, and a dismissal stores the fingerprint `running|installed`.
 - `mismatch-clear`: when the installed version matches the running one, both are gone.
 - `mismatch-code`: the same version, but hage's code on disk changed after the daemon loaded it (an edit in a checkout, or an update installed with `--no-restart`): the line says `but its code changed on disk since it started`, and `session.list` names it too.
 
@@ -30,4 +30,4 @@ Preconditions: the baseline in `README.md`. The running daemon keeps the version
 
 - The daemon reports the version it loaded. Changing the dist-info before `up` changes both sides, and no mismatch shows.
 - A daemon started by code older than this check reports no version: the line says `an older version`.
-- An editable checkout keeps the version string of `app/pyproject.toml` across code changes. The check reads the file times too, so a touched source file is a mismatch (`mismatch-code`); a restart clears it. Any `*.py` edit under `app/src/hage/` (the package folder; `version_check.py` reads only there) while the instance runs, also by another agent, makes `mismatch-none` and `mismatch-clear` fail.
+- An editable checkout keeps the version string of `app/pyproject.toml` across code changes. The check reads the file times too, so a touched source file is a mismatch (`mismatch-code`); a restart clears it. Any `*.py` edit under `app/src/hage/` (the package folder; `version_check.py` also reads the mtime of the dist-info `INSTALLER` file, so a second `vh up` whose `uv sync` reinstalls hage in the shared `app/.venv` is a mismatch too) while the instance runs, also by another agent, makes `mismatch-none` and `mismatch-clear` fail.

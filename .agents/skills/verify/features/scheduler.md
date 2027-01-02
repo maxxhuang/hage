@@ -41,7 +41,7 @@ form checks with `preview` before it saves.
 - `sc-kept-gone`: a kept session that is closed or forgotten fails the run with `kept-session-gone`; the schedule stays active and `show` names the problem. `schedule new-kept` makes the next run start a new kept session.
 - `sc-end-retire`: a kept schedule whose end date passes after its run retires its kept session (`--end forget`: stopped and forgotten) and reads done.
 - `sc-restart-settle`: a per-run session whose run ended is forgotten by the first tick after a daemon stop, even when the stop came before its settle (a SIGKILL of the daemon, then a start).
-- `sc-ask-cancel`: `hage schedule ask-cancel <session> <schedule id>` asks the agent to cancel its own cron (a claude session cron or an agy cron); a schedule that is not open, or that agy cannot cancel, is refused, exit 1. A session that is not live is refused with "session <id> is not live: resume it, then ask again".
+- `sc-ask-cancel`: `hage schedule ask-cancel <session> <schedule id>` asks the agent to cancel its own cron (a claude session cron, an agy cron or an OpenCode automation); a schedule that is not open, or that the agent cannot cancel, is refused, exit 1. A session that is not live is refused with "session <id> is not live: resume it, then ask again".
 - `sc-page-table`: the view lists the schedules in the Table look, sorted by next fire.
 - `sc-page-inspect`: a row opens the inspector with the facts, the run history and the verbs.
 - `sc-page-form`: New schedule shows the plain-words preview and the next fires; a bad interval is refused inline.
@@ -98,8 +98,8 @@ Preconditions: the baseline in `README.md`.
   session's turn is in `hage watch sched-target --no-follow`.
 - `sc-ask-cancel`: `"$VH" record sc-ask-cancel-none "$VH" hage schedule ask-cancel <session> c1` on a live agy session with no
   agent schedule exits 1: "no open agent schedule c1 in session …; open: none". An unknown session is refused
-  the same way, and `"$VH" rpc ext.scheduler.ask-cancel '{...}'` gives the same refusal. The one case that sends
-  a prompt is a claude session cron or an agy cron. A claude cron needs `--agents real` (#767). For agy (#768),
+  earlier, with "no session matches '<handle>'" (exit 1), and `"$VH" rpc ext.scheduler.ask-cancel '{...}'` gives the same refusal. The cases that send
+  a prompt are a claude session cron, an agy cron and an OpenCode automation (`opencode.md`). A claude cron needs `--agents real` (#767). For agy (#768),
   start an agy session in a folder outside `/tmp` (the evidence folder will do) and prompt it `own-cron`;
   `session.list {"ids":["<s>"],"schedules":true}` shows the row `active` and `cancellable: true`. Then
   `"$VH" record sc768-ask-cancel "$VH" hage schedule ask-cancel <s> <cid>/task-2` (or the inspector's

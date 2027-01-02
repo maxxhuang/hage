@@ -69,7 +69,7 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### .agents/skills/verify/features/daemon-control.md
 
 - **Kind**: living
-- **Describes**: `app/src/hage/control.py`, `app/src/hage/web_agent.py`, `app/src/hage/paths.py`, `app/src/hage/daemon.py`, `.agents/skills/verify/scripts/interrupted_continued_elsewhere.sh`, `.agents/skills/verify/scripts/silent_daemon_stop.sh`
+- **Describes**: `app/src/hage/control.py`, `app/src/hage/web_agent.py`, `app/src/hage/paths.py`, `app/src/hage/daemon.py`, `.agents/skills/verify/scripts/interrupted_continued_elsewhere.sh`, `.agents/skills/verify/scripts/silent_daemon_stop.sh`, `.agents/skills/verify/scripts/silent_daemon_status.sh`
 - **Checked by**: manual
 
 ### .agents/skills/verify/features/daemon-launchd.md

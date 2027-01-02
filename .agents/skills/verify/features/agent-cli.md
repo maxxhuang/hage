@@ -53,5 +53,5 @@ Preconditions: the baseline in `README.md`.
   `journal seq` and not `bytes`. hage looks for a missing transcript again at most every 5 s
   (`READ_PATH_MISS_SECONDS`), so reads after the first `schedule` turn can be journal reads. The
   budget applies to journal reads and to store reads.
-- When `ps` does not answer twice, `whoami`, `describe` and `name` fail with
+- When `ps` does not answer twice, a command that needs to know its caller fails with
   `ps did not answer, so hage cannot tell who is calling: try again`. Run the command again.

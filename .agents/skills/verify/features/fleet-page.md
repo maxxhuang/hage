@@ -25,7 +25,7 @@
   **Trail**, **Full ≈ text**, **+ Plan progress**, **+ Last time you wrote**, **Children**,
   **Lean**, **+ PR / CI** and **+ Files touched**.
   The title (#617) is the line: the Description, else the ≈ Subject, else the agent's
-  title, else the first message, else the folder. A different ≈ Session ask (`ask` with
+  title, else the first message, else the folder. A different ≈ Session ask (`sessionAsk` with
   `from: "sessionAsk"` on the `session.list` row) is the second line, at the title's size in the Request ink;
   **Title order** (Title first, the default, or ≈ Session ask first) sets the order.
   vh rows have no Session ask, so prove the two lines with a static harness of

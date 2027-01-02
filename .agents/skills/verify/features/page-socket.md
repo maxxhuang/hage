@@ -17,8 +17,9 @@ While no socket is open, the page uses the HTTP routes (`POST /api/rpc`, `GET /a
   message are refused (HTTP 403 at the handshake, or close 1008). A socket that sends no token
   within 10 s is also closed with 1008.
 - `page-socket-streams`: the extension events and a journal follow come on the socket;
-  `{"unfollow":<key>}` ends one follow. A follow of a session that is not live gets one line
-  `{"error":"daemon-error","code":-32003,"message":"session … is not live"}`. A closed
+  `{"unfollow":<key>}` ends one follow. A follow of a session that is not live and has no journal gets one line
+  `{"error":"daemon-error","code":-32003,"message":"session … is not live"}`; a stopped session
+  with a journal replays it and ends with `{"line":{"end":{…,"ended":true}}}` (measured 2027-01-01). A closed
   socket leaves no watch in the daemon; a `hage web` stop ends the socket at once.
 - `page-socket-drop`: a call in flight when the socket drops fails as "hage web is not answering"
   and is not sent again; the page opens a new socket with a backoff and uses HTTP meanwhile.
@@ -60,7 +61,8 @@ Preconditions: the baseline in `README.md`.
   background job, and keep their exact PIDs (`lsof -nP -iTCP:<port> -sTCP:LISTEN`):
   `uv run --no-project --with aiohttp python scripts/slow_polls_proxy.py <p0> "$PORT" 0` and
   `uv run --no-project --with aiohttp python scripts/slow_polls_proxy.py <p6> "$PORT" 6`. The
-  6 s proxy delays `^/api/(rpc|sessions/|events)` and each message the page sends on its socket.
+  6 s proxy delays `^/api/(rpc|sessions/|events)` and each message the page sends on its socket, except the
+  first `{"token":…}` message, which it passes at once.
   An optional 4th argument replaces that path pattern. `SLOW_MESSAGE` (a regex) slows only the
   socket messages that match it, and `SLOW_UNLESS` (a regex) lets a matching message pass.
   Then alternate, a fresh session each run:
