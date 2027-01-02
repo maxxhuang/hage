@@ -10,12 +10,16 @@ While no socket is open, the page uses the HTTP routes (`POST /api/rpc`, `GET /a
 
 - `page-socket-calls`: a call on the socket gets the status and body that `POST /api/rpc` gives,
   a refused method (403) and a daemon error (502) included; the page throws the same error.
-  A call with no `method` gets status 422, and the socket stays open. At most 6 calls of one
+  A call with no `method` gets status 422, and the socket stays open. A fault that `POST /api/rpc`
+  answers with a bare 500 comes as `{"id":…,"status":500,"body":{}}`. At most 6 calls of one
   socket run at once.
 - `page-socket-guard`: another Origin, a wrong Host, and a wrong or missing token in the first
   message are refused (HTTP 403 at the handshake, or close 1008). A socket that sends no token
   within 10 s is also closed with 1008.
-- `page-socket-streams`: the extension events and a journal follow come on the socket; a closed
+- `page-socket-streams`: the extension events and a journal follow come on the socket;
+  `{"unfollow":<key>}` ends one follow. A follow of a session that is not live and has no journal gets one line
+  `{"error":"daemon-error","code":-32003,"message":"session … is not live"}`; a stopped session
+  with a journal replays it and ends with `{"line":{"end":{…,"ended":true}}}` (measured 2027-01-01). A closed
   socket leaves no watch in the daemon; a `hage web` stop ends the socket at once.
 - `page-socket-drop`: a call in flight when the socket drops fails as "hage web is not answering"
   and is not sent again; the page opens a new socket with a backoff and uses HTTP meanwhile.
@@ -32,6 +36,8 @@ the page holds `/api/page/ws`, and its Messages show the calls. Open a session's
 tab on a busy machine: Toad shows without a wait for the polls.
 
 ## Driving it with vh
+
+Preconditions: the baseline in `README.md`.
 
 - `page-socket-calls`, `page-socket-guard`, `page-socket-streams`: the pytest file
   `app/tests/test_page_socket.py` drives a real `hage web` on a port with `websockets`. Its guard
@@ -55,7 +61,8 @@ tab on a busy machine: Toad shows without a wait for the polls.
   background job, and keep their exact PIDs (`lsof -nP -iTCP:<port> -sTCP:LISTEN`):
   `uv run --no-project --with aiohttp python scripts/slow_polls_proxy.py <p0> "$PORT" 0` and
   `uv run --no-project --with aiohttp python scripts/slow_polls_proxy.py <p6> "$PORT" 6`. The
-  6 s proxy delays `^/api/(rpc|sessions/|events)` and each message the page sends on its socket.
+  6 s proxy delays `^/api/(rpc|sessions/|events)` and each message the page sends on its socket, except the
+  first `{"token":…}` message, which it passes at once.
   An optional 4th argument replaces that path pattern. `SLOW_MESSAGE` (a regex) slows only the
   socket messages that match it, and `SLOW_UNLESS` (a regex) lets a matching message pass.
   Then alternate, a fresh session each run:
@@ -70,7 +77,8 @@ tab on a busy machine: Toad shows without a wait for the polls.
 
 - The proxy rewrites Origin and Host to hage web's port, so the socket's guard passes through it.
 - A first poll can go over HTTP: the page sends calls on the socket only after `{ready: true}`.
-- A `hage web` restart gives a new token: the old page's socket closes with 1008 and is not
-  opened again; its HTTP 403 reloads the page, as before.
+- A `hage web` restart gives a new token. The stopping web closes the old page's socket with
+  1001 (`page_socket.py:88`); the page's reconnect sends the old token and is closed with 1008,
+  and is not opened again. Its HTTP 403 reloads the page, as before.
 - Node's built-in `WebSocket` sends no Origin, so hage web refuses it. Use Python `websockets`
   with `origin=` to drive the socket by hand.

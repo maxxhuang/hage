@@ -11,7 +11,7 @@ hage reads the skills that a session loaded from the agent's own record: the per
 - `skills-json`: `--json` prints the `session.skills` reply.
 - `skills-none`: a session with no transcript yet prints `no transcript yet: skill uses not readable`.
 - `skills-rail`: with Skills on the node All and Skill nodes Rail, a node shows one name pill per skill (`×N`, origin marks) outside its right border.
-- `skills-tab`: with Skill nodes Tab, one `N skills` tab on the right edge and no extra room.
+- `skills-tab`: with Skill nodes Tab, one `N skills` tab (`1 skill` for one) on the right edge and no extra room.
 - `skills-card`: a press on a pill or the tab opens the timeline card; a row opens to each use.
 - `skills-setting`: Skills on the node Off shows no mark; `session.list` has no `skills` only when no loaded extension declares `sessionData: ["skills"]` (skill-beads does). Recent shows the newest turn's skills.
 - `skills-panel`: the panel's Activity tab has a **skills (N)** row only when the session has a use.
@@ -60,7 +60,7 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   `skill-beads.rules` text after each, then hovers a bead (card), presses it (pinned card, with polls and a pointer move), closes it with Esc
   and with a press outside, and reads the corner marks in the Lanes and the Ledger at Full. `STEP=off` skips the tab part and reuses the saved rules:
   write `{"tempDirs": "show", "skillsTree": "off"}` into `$HV_ROOT/h/web-settings.json` first and the report has `rail: 0` with the beads still drawn.
-  `EXT=skill-beads node .agents/skills/verify/scripts/corner_anchor_toggle.mjs ...` counts its marks after `hage extensions off skill-beads`, `on` and `reload`.
+  `EXT=skill-beads node .agents/skills/verify/scripts/corner_anchor_toggle.mjs ...` counts its marks after `"$VH" hage extensions off skill-beads`, `on` and `reload`.
   Reset the rules with `"$VH" rpc settings.set '{"extensions":{"skill-beads":{"rules":""}}}'`. Restart hage web after a change to the page scripts.
 - **Skill beads past the fold, and a live session.** A session `many` with twelve prompts `skill:human:s01` .. `s12` and the saved rules
   `[{"pattern":"^s01$","icon":"A"}, … {"pattern":"^s12$","icon":"L"}]` (one `settings.set` call with the list as a JSON string): the corner shows

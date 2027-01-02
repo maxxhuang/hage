@@ -102,14 +102,14 @@ history does not change.
   `RECENT_BYTES` (256 KB) and stops when the browser leaves the view first.
 - `toad-load-look`: the recent text looks as Toad will show it, so the hard cut to Toad does not
   show. It takes the colours of the Toad theme in use (`ui.theme` in `$HAGE_HOME/toad/config/toad/toad.json`;
-  default `dracula`; the table is `app/src/hage/toad_themes.json`, from `scripts/toad-themes.py`).
+  default `dracula`; the table is `app/src/hage/toad_themes.json`, from the repo root's `scripts/toad-themes.py`).
   For a reply taller than the panel, set `CONV_H` (px) for
   `toad_load_look.mjs`; its `rowsDump` gives each Toad row's style `spans`. To prove another theme, write `{"ui": {"theme": "nord"}}` there before the session's first view.
   Same background (`#282a36` in dracula, also at the iframe's edges, with no native scrollbar), text and
   prompt-block colours, font (Roboto Mono, textual-serve's face, served by hage from `static/fonts/`, so it shows
   before the frame URL exists), size and cell (xterm.js's, at DPR 1 and 2), the prompt block and the reply at
   the same x and row, the same wrap points, the reply's Markdown in Toad's colours and cells (headings, bold,
-  inline code, lists, quotes, fences, rules; colours from `scripts/toad-themes.py` (`just toad-themes`), which draws
+  inline code, lists, quotes, fences, rules; colours from the repo root's `scripts/toad-themes.py` (`just toad-themes`), which draws
   Toad's Markdown widget headless in each theme; the H1 on the same cells; a fence's syntax colours per token, a
   labelled and an unlabelled fence alike (hage web picks the lexer as Textual's `highlight()` does,
   `hage/web/fences.py`); a table no box), and the status line on one line so the slot does not
@@ -162,7 +162,9 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
   replay it through `"$VH" hage acp-proxy <child>`: an ACP client sends `initialize`, then
   `session/load`, and reads the `session/update` notifications until the reply. The update list
   is what Toad reads. The extension turn is a `completed` tool card whose text starts with the
-  handoff line, and the replay ends with `history above; live from here`. A second, typed turn
+  handoff line, and the replay ends with `history above; live from here` (a trimmed replay ends with
+  `the latest history above (hage acp-proxy --full-history shows all); live from here`, one from a
+  compaction with `history from the latest compaction above (…); live from here`). A second, typed turn
   shows its text with no card and no handoff line.
   The fake codex answers only a prompt that starts with `echo:` or `say:`, and an agent message's prompt starts
   with the hage wrapper, so that turn gets no reply: check the card's place before the next typed
@@ -215,9 +217,10 @@ Preconditions: the baseline in `README.md`, and `toad` on `PATH` (`vh` keeps you
 - **Reload reason (#796).** `"$VH" up --env HAGE_TRACE_OPENS=1`, two `echo:` sessions never opened
   since hage web started (`hage new`, then `hage prompt`), `"$VH" restart-web` if they were opened
   before, then `node .agents/skills/verify/scripts/conversation_reload.mjs "$PORT" <chrome dir> "$EVIDENCE/reload" "$HV_ROOT/h/trace/opens.jsonl" A B`.
-  Its `reload-check.json` says `ok: true`: the first open is `never-opened`, the reload with no
-  kept view is `never-opened` (not `reload`), and the reload with A's kept view is `reload` with
-  `view: reattached`, `server: reused`, and no replay marks missing.
+  Its `reload-check.json` says `ok: true`: the first open is `never-opened` with view `spare`, the
+  reload with no kept view is `never-opened` (not `reload`) with view `spare`, and the reload with
+  A's kept view is `reload` with `view: reattached`, and no replay marks missing. The lines also
+  log `server` (`reused` on the reattach), but `ok` does not check it.
 - **Load look.** One session with a multi-line `echo:` reply that ends in a token, then
   `node .agents/skills/verify/scripts/toad_load_look.mjs "$PORT" "$S" "$EVIDENCE/look" SWAPTOKEN-END 4000`,
   and again with `DPR=2` into another folder. It holds Toad's page (CDP stalls `textual.js`),

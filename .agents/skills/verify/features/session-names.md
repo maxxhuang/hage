@@ -48,7 +48,10 @@ Preconditions: the baseline in `README.md`.
   (`session.name` with `release`). It prints `<S> nm-two (nm-one released)`: the current name stays. Another session
   can now take `nm-one`; remaining reservations stay held. The daemon applies only the
   own-session rule: an agent can release a former name of its own live session, and is refused
-  for another session's names and for a forgotten session.
+  for another session's names and for a forgotten session. The human can also release the
+  current name of a forgotten session: `hage name "$S" --release nm-two` prints
+  `<S> (no name) (nm-two released)`, and Restore brings the session back with no name. A live
+  session refuses it: `'nm-two' is the current name of <S>: give it a new name or clear it first`.
 - **Original-id Restore.** `hage unforget "$S"` restores `$S` with `nm-two` and its
   unreleased former names, without starting a process. The released name remains with its
   new holder. Legacy collision coverage needs a legacy fixture: Restore leaves the existing
@@ -59,6 +62,16 @@ Preconditions: the baseline in `README.md`.
   no stderr warning. `hage ls --temp` shows `-` for `$S`. The old name still addresses it:
   `"$VH" hage name nm-two` prints `no name; advised: work (from directory)`.
 
+- **Fixed name.** Of the built-in extensions, only the Assistant fixes a session's name. Run
+  `"$VH" rpc settings.set '{"extensions":{"assistant":{"agent":"codex"}}}'`, then
+  `"$VH" rpc ext.assistant.chat '{"text":"echo:hi"}'`: `"$VH" hage ls --temp` shows
+  `hage-assistant` with `[fixed name]`. `"$VH" record nm-fixed "$VH" hage name <its id> other-name`
+  exits 1 with `the name 'hage-assistant' of session <id> is fixed: the extension that created it
+  keeps it`; `--clear` and `session.name` (also with `dryRun`) give the same refusal. On the page,
+  `node scripts/page_steps.mjs "$PORT" "$HV_ROOT/chrome-n" "$EVIDENCE" nm-fixed nav:/
+  'read:pick:(pick("<id>"), true)' wait:1500 'read:buttons:[...document.querySelectorAll(".ch button")].map(b => b.textContent)'`:
+  the list has neither a `name` nor a `rename` button; a plain session's panel has one (`rename` when it has a name).
+
 - **Advice.** `S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work" --description "Please fix the login bug in the API" | tail -1)`,
   then `"$VH" record na-advice "$VH" hage name "$S"` prints
   `no name; advised: fix-login-bug-api (from description)`. The page call
@@ -66,10 +79,10 @@ Preconditions: the baseline in `README.md`.
   `{sessionId, current, name, source, from}` and saves nothing. A session with no description in
   `"$HV_ROOT/work/Payments Service"` gets `payments-service (from directory)`. When another session
   holds the advised name, the advice ends in `-2`.
-- **Advice on the page.** `vh shot` cannot open a dialog: drive headless Chrome over the DevTools
-  protocol, as `scripts/artifacts_hidden_shots.mjs` does. Call `pick("<id>")`, click
+- **Advice on the page.** `vh shot` cannot open a dialog: drive headless Chrome with
+  `scripts/page_steps.mjs` (a `read:` step runs page code). Call `pick("<id>")`, click
   `.ch button.rename`, then read `#namer`: `.name-ghost b` holds the grey rest and `.name-why`
-  the source line. Send text with `Input.insertText` and keys with `Input.dispatchKeyEvent`. Tab
+  the source line. Send text with the `type:` step of `scripts/page_steps.mjs` (it sets the value and fires `input`) and keys with `key:`. Tab
   on an empty box takes the advice; Tab after other text moves the focus to **Save**. Esc saves
   nothing (`hage ls` shows `-`). A child named `<parent>-child-<n>` opens as **Rename**, with no
   ghost.

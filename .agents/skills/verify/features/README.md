@@ -9,6 +9,9 @@ A maintenance pass gives each source reader `../maintain-brief.md`.
 
 - `eval "$("$VH" up)"` started this run's instance from this worktree, and `"$VH" doctor`
   prints only `ok` lines.
+- `source "$HV_ROOT/instance.env"` ran in the same shell. `up` exports only `HV_ROOT`; the
+  recipes read `$PORT`, `$TOKEN`, `$EVIDENCE`, `$PY`, `$REPO` and `$HAGE_HOME_DIR` from that file.
+  Without it they are empty: a script then gets no port, or writes its output into the worktree.
 - The work folder exists: `mkdir -p "$HV_ROOT/work"`.
 - The instance has no session that you created. A row with `origin: "foreign"` should not
   exist (#419); if one does, you never drive it.
@@ -62,7 +65,7 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.
 - [Update notice](./update-notice.md): a newer hage is out: one CLI line, a closable Needs you notice, the doctor row, and the off switches.
 - [Daemon LaunchAgent](./daemon-launchd.md): `hage daemon install` is refused in a verify instance; so is `hage daemon uninstall`, which calls no `launchctl` and keeps the plist (a fake `launchctl`).
-- [Daemon and web control](./daemon-control.md): `hage daemon start|stop|restart|status` and `hage web start|stop|restart|status`; a stop leaves the mark that stops every command from starting the daemon.
+- [Daemon and web control](./daemon-control.md): `hage daemon start|stop|restart|status` and `hage web start|stop|restart|status`; a `--port` outside 1 to 65535 is refused; a stop leaves the mark that stops every command from starting the daemon.
 - [Web LaunchAgent](./web-launchd.md): `hage web install` is refused in a verify instance; so is `hage web uninstall`, which calls no `launchctl` and keeps the plist (a fake `launchctl`).
 - [Uninstall](./uninstall.md): `hage uninstall` stops hage, removes what it wrote into each agent, and removes the tool; a dry run lists it.
 - [Toad views](./toad-views.md): the Conversation tab and Watch in Herdr show a session in Toad; a closed tool card builds its content when it opens.

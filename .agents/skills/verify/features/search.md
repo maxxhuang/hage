@@ -9,6 +9,7 @@ place.
 ## Sub-features
 
 - `search-help-nodaemon`: `hage search help` (and `-h`, `--help`) prints the usage from the extension's folder with no daemon: under a new `--home` it exits 0 and creates no home (#1261).
+- `search-separator`: after `--`, `-h` and `--help` are query words: `hage search -- -h` searches for `-h` (exit 0, "no hits for '-h'" when nothing matches), and `hage search index -- -h` takes `-h` as a target (exit 1 before a scan: "no On disk scan yet") (#1284).
 - `search-sections`: a query prints the hits in sections (sessions, tasks, messages, artifacts), one line per hit with its key.
 - `search-json`: `--json` prints the method's answer; `--session` searches one session's messages only.
 - `search-usage`: a bad `--since` exits 2 with the usage; `--help` prints it and exits 0.
@@ -26,8 +27,8 @@ place.
   `state:archived ` (with its space, so it becomes a chip), searches at once. On open, the empty query
   searches at once. Enter with no new words and no running search runs the selected hit's first action.
 - `palette-running`: while a search runs, `.pal-glass` has `spin`, `.pal-track` has `on`, `.pal-list` has
-  `dim` (when hits show) and `.pal-run` says "Searching… N ms"; after it, `N hits for "q" · T ms` (no
-  `for` part with no words). The `.pal-footrow` `.pal-hint` says `↵ Search` (new words), `↵ Wait` (a search
+  `dim` (when hits show) and `.pal-run` says "Searching… N ms" (from 1 s on, "Searching… X.X s"); after it,
+  `N hits for "q" · T ms` (`1 hit` for one; no `for` part with no words; `X.X s` from 1 s on). The `.pal-footrow` `.pal-hint` says `↵ Search` (new words), `↵ Wait` (a search
   runs) or `↵ <first action>`. Esc during a running search stops it and keeps the Palette open with the old
   hits, the first one selected; a second Esc closes the Palette.
 - `palette-preview`: the inspector (#741). A live hit has **Go to node**; a session or message hit starts with
@@ -59,7 +60,7 @@ place.
 - Page: hage web's **Search ⌘K** header button, or **⌘K** (Ctrl+K off a Mac), opens the Palette:
   one list of sessions, tasks, messages and artifacts, with filters, a preview (**▲ Earlier** /
   **▼ Later** for messages, **▲ N lines** / **▼ N lines** for a file), the actions of each
-  place, the On disk picker and the Resume sheet. The page drives it through the extension's web methods (`ext.search.*`) and `session.resume`/`session.unforget`.
+  place, the On disk picker and the Resume sheet. The page drives it through the extension's web methods (`ext.search.*`), `session.resume`/`session.unforget`, `session.inventoryAdopt` (**Adopt this one**) and `session.archive` with `undo: true` (**Unarchive**).
 
 ## Driving it with vh
 
@@ -101,9 +102,9 @@ Preconditions: the baseline in `README.md`.
 - Palette (#905): the Sort control is the last child of `.ext-search .pal-bar`; the separators are
   `.pal-subsep`, the tags `.pal-mt`, the pager `.pal-pager` with `.pal-pg` buttons and `.of` (the
   range). A `click:.ext-search .pal-pg|2` step loads page 2.
-  A page request repeats its search's `filters.asOf`: wrap `window.fetch` in a `read:` step to
-  see it. Activity times need a turn and a read: `hage prompt <name> "echo:…"`, then
-  `hage read <name>` (a session with no read has no `lastActivityAt`).
+  A page request repeats its search's `filters.asOf` (set only with a Last activity filter, else `null`; `search/rows.js`): wrap `window.fetch` in a `read:` step to
+  see it. Activity times need a turn and a read: `"$VH" hage prompt <name> "echo:…"`, then
+  `"$VH" hage read <name>` (a session with no read has no `lastActivityAt`).
 
 Proof: `scripts/page_steps.mjs` has `chord:<mod+key>` (for ⌘K, `chord:meta+k`: a `Input.dispatchKeyEvent`
 with the modifier bit), so a run with the Palette opens it with a step and needs no header click. There

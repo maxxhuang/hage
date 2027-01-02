@@ -147,7 +147,7 @@ failed attempt too.
 - `scripts/vh`: run it with no arguments for usage. Its subcommands are `up`, `doctor`,
   `hage`, `rpc`, `shot`, `record`, `restart-web` and `down`.
 - `scripts/page_steps.mjs`: drives one page in headless Chrome through a list of steps (`nav:`,
-  `click:`, `type:`, `read:`, `shot:`, `wait:`, `key:`, `chord:`, `size:`) and writes the shots and a JSON of
+  `click:`, `press:`, `type:`, `read:`, `shot:`, `wait:`, `key:`, `chord:`, `size:`) and writes the shots and a JSON of
   each `read`. Use it for a click path that no feature script covers.
 - `scripts/settings_open.mjs`: presses Settings in each view of a scrolled page and checks that the
   panel opens inside the window. See "Settings in sight" in `features/fleet-page.md`.
@@ -171,6 +171,11 @@ failed attempt too.
   that its plist names, `bootout` unloads it, and `print` and `kickstart` exit 113 (launchd's "not
   loaded") for a job that is not loaded, else 0. A fake whose `print` exits 0 after `bootout` makes each service
   fix wait 25 s and fail; `app/tests/test_verify_fakes.py` drives it through `launch_agent`.
+- `scripts/upgrade_source_walk.sh <outdir> <step>...`: the source steps of `features/upgrade.md`
+  and the drain steps of `features/update.md` on a scratch source install, with its own `up` and
+  `down`. Run it from the worktree root. Its header lists the steps.
+- `scripts/fake_claude_session_ask.py` and `scripts/codex_user_turn.py`: the fake model and the
+  human turns of `features/session-ask.md`.
 - Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
   `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
 - `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call, in the doctor, and at

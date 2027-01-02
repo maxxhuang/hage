@@ -2,7 +2,7 @@
   "id": "artifacts",
   "name": "Artifacts",
   "description": "Each session's files and URLs in one place: the Artifacts view, a window from the badge, the panel, the task panel or the task hub, and badges with the counts of kept and new ones",
-  "api": 85,
+  "api": 145,
   "daemon": "daemon.py",
   "page": "page.js",
   "style": "page.css",

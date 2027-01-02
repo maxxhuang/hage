@@ -42,6 +42,9 @@ rpc() { # METHOD -> the JSON answer of hage web
 
 has_pid() { local p; p="$(pid_of "$1")"; [ -n "$p" ] && [ "$p" != 0 ]; }
 has_web_notice() { [ -n "$(web_notice)" ]; }
+web_installed() { # every running hage web runs the installed code
+  hage web status --json 2>&1 | tee -a "$LOG" | python3 -c 'import json,sys; r=json.load(sys.stdin)["running"]; sys.exit(0 if r and all(x["matchesInstalled"] for x in r) else 1)'
+}
 
 web_notice() {
   rpc session.list | python3 -c 'import json,sys; n=json.load(sys.stdin)["result"].get("updateNotice"); print(n["text"] if n else "")'
@@ -196,7 +199,7 @@ update() {
     [ "$(pid_of web)" != "$old_web" ] || fail "the web PID did not change ($old_web)"
   fi
   wait_for 60 "hage web answers" curl -sf "http://127.0.0.1:$PORT/"
-  hage web status --json 2>&1 | tee -a "$LOG" | python3 -c 'import json,sys; r=json.load(sys.stdin)["running"]; sys.exit(0 if r and all(x["matchesInstalled"] for x in r) else 1)' || fail "hage web does not run the installed code"
+  wait_for 30 "every hage web runs the installed code" web_installed
   hage ls 2>&1 | tee -a "$LOG" | grep -F "$SESSION" >/dev/null || fail "the session is gone after the update"
   local i
   for i in 1 2 3 4 5 6; do
