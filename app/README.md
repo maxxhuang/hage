@@ -1010,9 +1010,11 @@ request.
 no prompt. Before its first output hage looks in the transcript for a new **scheduled prompt** (a
 `/loop` or cron wakeup, `turnOrigin: "scheduled"`). If there is one, the turn has
 `from: "scheduled"` and that prompt, and starts where its record is in the transcript; if not, it
-is a turn claude started by itself (such as after a background task) and has `from: "agent"` and
-no prompt. It ends at claude's result (the `usage_update` with a cost), at an Interrupt
-(`stopReason: "cancelled"`), or with `outcome: "unknown"` when a new scheduled prompt comes first.
+is a turn claude started by itself (such as after a background task, or claude-agent-acp's own
+`/compact` of an idle session) and has `from: "agent"` and no prompt. It ends at claude's result
+(the `usage_update` with a cost), at the end of an idle compaction (it has no cost update), at an
+Interrupt (`stopReason: "cancelled"`), or with `outcome: "unknown"` when a new scheduled prompt
+comes first.
 Thus each run's chunks are merged at its end, the journal limit drops old runs, the session shows
 as running, and a view shows **Turn running (from scheduled)** with the prompt as a note. A Send
 during it follows the rule for a Send during a turn: claude steers it in, or, with no steering,

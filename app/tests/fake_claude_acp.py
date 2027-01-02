@@ -9,7 +9,9 @@ a `usage_update` with no cost, the text `PING`, and a `usage_update` with a cost
 measured with claude-agent-acp 0.89.1 and no held run). Prompts are queued and answered in order.
 The prompt `background subagent` is answered, and 0.3 s after its end a subagent's `tool_call`
 comes (`_meta.claudeCode.parentToolUseId`), as from a background subagent; `background tool`
-sends a main-stream one, as a hand-back. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
+sends a main-stream one, as a hand-back. The prompt `idle compaction` is answered, and 0.3 s
+after its end comes the adapter's own idle `/compact`, as claude-agent-acp 0.120.1 streams it
+(#1289): no `usage_update` with a cost. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
 after it writes a background `Agent` call and its subagent under `~/.claude/projects/-work/`,
 then sends one subagent step every 3 s until `~/helper-release` exists; then its task
 notification, and a 90 s hand-back turn, or none while `~/helper-quiet` exists.
@@ -108,6 +110,34 @@ def tool_call(session_id: str, parent: str | None) -> None:
         "_meta": {"claudeCode": claude},
     }
     update(session_id, body)
+
+
+def idle_compaction(session_id: str) -> None:
+    compact = {"toolCallId": "t-compact", "_meta": {"claudeCode": {"toolName": "compact"}}}
+    update(
+        session_id,
+        {
+            "sessionUpdate": "tool_call",
+            "title": "Compact conversation",
+            "kind": "think",
+            "status": "in_progress",
+            **compact,
+        },
+    )
+    usage(session_id, None)
+    update(session_id, {"sessionUpdate": "tool_call_update", "status": "completed", **compact})
+    update(
+        session_id,
+        {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "Conversation compacted."},
+            "_meta": {"claudeCode": {"kind": "informational", "level": "notice"}},
+        },
+    )
+    raw = {"trigger": "idle", "preTokens": 900, "postTokens": 100, "durationMs": 30}
+    update(session_id, {"sessionUpdate": "tool_call_update", "rawOutput": raw, **compact})
+    usage(session_id, None)
+    update(session_id, {"sessionUpdate": "available_commands_update", "availableCommands": []})
 
 
 def config_options() -> list[dict]:
@@ -369,6 +399,8 @@ async def handle(request: dict) -> dict | None:
         if words in ("background subagent", "background tool"):
             parent = "t-agent" if words == "background subagent" else None
             asyncio.get_running_loop().call_later(0.3, tool_call, session_id, parent)
+        if words == "idle compaction":
+            asyncio.get_running_loop().call_later(0.3, idle_compaction, session_id)
         if words == "helper":
             start_helper(session_id)
             text(session_id, "Started a background helper. My turn ends now.")
