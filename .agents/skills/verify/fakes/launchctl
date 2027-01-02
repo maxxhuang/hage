@@ -9,6 +9,7 @@ job=${job%.plist}
 case "$1" in
   bootstrap) mkdir -p "$dir/launchctl.jobs" && : > "$job" ;;
   bootout) rm -f "$job" ;;
-  print | kickstart) [ -f "$job" ] || exit 113 ;;
+  print) [ -f "$job" ] || exit 113 ;;
+  kickstart) [ -f "$job" ] || { [ "$2" = -k ] && exit 1; exit 113; } ;;
 esac
 exit 0

@@ -169,11 +169,13 @@ failed attempt too.
   Link it into a bin folder that goes first on `PATH`. It needs only `/bin` on `PATH`, so it
   works under `env -i`. It appends each call to `launchctl.calls` next to the link, and keeps the
   loaded jobs in `launchctl.jobs/` there. `bootstrap` loads the job that its plist names, `bootout`
-  unloads it, and `print` and `kickstart` exit 113 (launchd's "not loaded") for a job that is not
-  loaded, else 0. Each other call exits 0: a `bootstrap` of a loaded job and a `bootout` of an
-  unloaded job do not fail as on launchd, so the recipes do not drive those branches. A fake whose
-  `print` exits 0 after `bootout` makes each service fix wait 25 s and fail;
-  `app/tests/test_verify_fakes.py` drives it through `launch_agent`.
+  unloads it, and `print` exits 113 (launchd's "not loaded") for a job that is not loaded, else 0.
+  A `kickstart` of a job that is not loaded exits 1 with `-k` and 113 without it, else 0. Each of
+  those two codes comes from one run on one Mac, not from a test (#1296). Each other call exits
+  0: a `bootstrap` of a loaded job and a `bootout` of an unloaded job do not fail as on launchd,
+  so the recipes do not drive those branches. A fake whose `print` exits 0 after `bootout` makes
+  each service fix wait 25 s and fail; `app/tests/test_verify_fakes.py` drives it through
+  `launch_agent`.
 - `scripts/upgrade_source_walk.sh <outdir> <step>...`: the source steps of `features/upgrade.md`
   and the drain steps of `features/update.md` on a scratch source install, with its own `up` and
   `down`. Run it from the worktree root. Its header lists the steps.

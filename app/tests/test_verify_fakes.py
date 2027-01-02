@@ -12,8 +12,8 @@ from hage import client, launch_agent
 FAKE = Path(__file__).resolve().parents[2] / ".agents" / "skills" / "verify" / "fakes" / "launchctl"
 
 
-def _kickstart(label: str) -> int:
-    command = client.launchctl_kickstart(label, os.getuid(), replace=True)
+def _kickstart(label: str, *, replace: bool = True) -> int:
+    command = client.launchctl_kickstart(label, os.getuid(), replace=replace)
     return subprocess.run(command, check=False).returncode
 
 
@@ -34,7 +34,8 @@ def test_fake_launchctl_loads_and_unloads_a_job_for_launch_agent(tmp_path, monke
     assert launch_agent.print_job(launch_agent.LABEL)[0] == launch_agent.NOT_LOADED
     assert launch_agent.unload(label) == (True, "")
     assert launch_agent.print_job(label)[0] == launch_agent.NOT_LOADED
-    assert _kickstart(label) == launch_agent.NOT_LOADED
+    assert _kickstart(label) == 1
+    assert _kickstart(label, replace=False) == launch_agent.NOT_LOADED
 
     assert (bin_dir / "launchctl.calls").read_text().splitlines() == [
         f"print {gui}/{label}",
@@ -47,4 +48,5 @@ def test_fake_launchctl_loads_and_unloads_a_job_for_launch_agent(tmp_path, monke
         f"print {gui}/{label}",
         f"print {gui}/{label}",
         f"kickstart -k {gui}/{label}",
+        f"kickstart {gui}/{label}",
     ]
