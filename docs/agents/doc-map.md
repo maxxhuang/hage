@@ -21,7 +21,7 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### .agents/skills/verify/SKILL.md
 
 - **Kind**: living
-- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/scripts/chrome.mjs`, `.agents/skills/verify/scripts/page_steps.mjs`, `.agents/skills/verify/scripts/page_steady.mjs`, `.agents/skills/verify/scripts/settings_open.mjs`, `app/src/hage/web/__init__.py`, `app/tests/fake_codex.py`, `app/tests/fake_agy.py`
+- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/scripts/chrome.mjs`, `.agents/skills/verify/scripts/page_steps.mjs`, `.agents/skills/verify/scripts/page_steady.mjs`, `.agents/skills/verify/scripts/settings_open.mjs`, `.agents/skills/verify/fakes/launchctl`, `app/src/hage/web/__init__.py`, `app/tests/fake_codex.py`, `app/tests/fake_agy.py`
 - **Checked by**: manual
 
 ### .agents/skills/verify/features/README.md

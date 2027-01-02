@@ -165,6 +165,12 @@ failed attempt too.
   the region tickets (#827 to #831) remove. It finds its targets by text, so the instance needs a
   codex session (`"$VH" hage new --agent codex …`) and, for `schedules`, a schedule with the row
   name; it creates neither.
+- `fakes/launchctl`: the one fake `launchctl` for every recipe that runs hage's LaunchAgent code.
+  Link it into a bin folder that goes first on `PATH`; it needs no environment, so it works under
+  `env -i`. It appends each call to `launchctl.calls` next to the link. `bootstrap` loads the job
+  that its plist names, `bootout` unloads it, and `print` exits 113 (launchd's "not loaded") for a
+  job that is not loaded, else 0. A fake whose `print` exits 0 after `bootout` makes each service
+  fix wait 25 s and fail; `app/tests/test_verify_fakes.py` drives it through `launch_agent`.
 - Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
   `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
 - `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call, in the doctor, and at

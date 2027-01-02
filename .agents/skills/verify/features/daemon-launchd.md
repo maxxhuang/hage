@@ -18,22 +18,10 @@
 Preconditions: the baseline in `README.md`. Start the instance with a scratch LaunchAgent folder, then put the fake `launchctl` in its bin folder (the first entry of PATH):
 
 - `LA=$(mktemp -d /tmp/hv-la.XXXXXX)`, then `eval "$("$VH" up --env HAGE_LAUNCH_AGENTS_DIR=$LA)"`.
-- The fake logs its arguments and whether the plist exists when it is called. It exits 113 on `print` (launchd's code for a job that is not loaded), and with the code in `$HV_ROOT/launchctl.exit` for each other call (0 when the file is absent):
-
-  ```sh
-  cat > "$HV_ROOT/bin/launchctl" <<EOF
-  #!/bin/sh
-  if [ -f "$LA/com.hage.daemon.plist" ]; then state=present; else state=absent; fi
-  echo "\$* plist=\$state" >> "$HV_ROOT/launchctl.calls"
-  [ "\$1" = print ] && exit 113
-  exit "\$(cat "$HV_ROOT/launchctl.exit" 2>/dev/null || echo 0)"
-  EOF
-  chmod +x "$HV_ROOT/bin/launchctl"
-  ```
-
-- `launchd-install-refused`: `"$VH" record launchd-install-refused "$VH" hage daemon install`. The evidence ends with `[exit 1]` (`vh record` itself exits 0). Then `ls "$LA"` is empty and `$HV_ROOT/launchctl.calls` does not exist.
+- Link the shared fake (see `SKILL.md`): `. "$HV_ROOT/instance.env"; ln -s "$REPO/.agents/skills/verify/fakes/launchctl" "$HV_ROOT/bin/launchctl"`. It logs each call to `$HV_ROOT/bin/launchctl.calls`.
+- `launchd-install-refused`: `"$VH" record launchd-install-refused "$VH" hage daemon install`. The evidence ends with `[exit 1]` (`vh record` itself exits 0). Then `ls "$LA"` is empty and `$HV_ROOT/bin/launchctl.calls` does not exist.
 - `launchd-install-refused-keeps-stop`: `"$VH" hage daemon stop`, then `"$VH" record launchd-install-refused-keeps-stop "$VH" hage daemon install` (exit 1, the message above). Then `ls "$HV_ROOT/h/daemon.stopped"` exists, `lsof -t "$HV_ROOT/h/daemon.lock"` prints nothing, and `"$VH" hage daemon status` says "daemon: not running; stopped on purpose". The doctor then fails on the daemon lines (see `SKILL.md`), so run this last or `down` and `up` after it.
-- `launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.daemon.plist`, then `"$VH" record launchd-uninstall-refused "$VH" hage daemon uninstall`. The evidence ends with `[exit 1]`, after "hage daemon uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/launchctl.calls` does not exist and the plist is still in `$LA`.
+- `launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.daemon.plist`, then `"$VH" record launchd-uninstall-refused "$VH" hage daemon uninstall`. The evidence ends with `[exit 1]`, after "hage daemon uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/bin/launchctl.calls` does not exist and the plist is still in `$LA`.
 
 ## Gotchas
 

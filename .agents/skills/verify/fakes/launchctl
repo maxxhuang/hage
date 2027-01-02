@@ -1,0 +1,12 @@
+#!/bin/sh
+# Link this into a fake bin folder: the call log and the loaded jobs live next to the link.
+dir=$(dirname "$0")
+echo "$*" >> "$dir/launchctl.calls"
+for arg in "$@"; do last=$arg; done
+job="$dir/launchctl.jobs/$(basename "${last:-none}" .plist)"
+case "$1" in
+  bootstrap) mkdir -p "$dir/launchctl.jobs" && touch "$job" ;;
+  bootout) rm -f "$job" ;;
+  print) [ -f "$job" ] || exit 113 ;;
+esac
+exit 0

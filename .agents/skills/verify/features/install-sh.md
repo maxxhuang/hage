@@ -25,7 +25,7 @@ Preconditions: a vh instance (`"$VH" up`) for `"$VH" record`; the baseline in `R
 
 - Build a wheel at a version that PyPI does not have, so that uv takes the local wheel: `rsync -aL --exclude .venv <worktree>/app/ "$HV_ROOT/src9/"`, set `version = "9.0.0"` in `$HV_ROOT/src9/pyproject.toml`, then `uv build --wheel -o "$HV_ROOT/dist"` in `$HV_ROOT/src9`. With a version that PyPI has, `hage==<version>` can install PyPI's wheel.
 - Stamp a copy of the worktree's script in its own new folder: `mkdir -p "$HV_ROOT/install-copy" && sed 's/^STAMPED_VERSION=""/STAMPED_VERSION="9.0.0"/' install.sh > "$HV_ROOT/install-copy/install.sh"`.
-- Make `$HV_ROOT/fake` with the stateful fake `launchctl` of [Setup](./setup.md) (a fake that exits 0 on every call makes each service fix wait 25 s and fail), `npm` and `brew`: `install.sh` runs `hage setup`, and under a scratch `HOME` a real `/bin/launchctl` would boot out the live `com.hage.daemon` and `com.hage.web` jobs, and a real `npm` would install globally. `HAGE_TTY` names a file that does not exist, so setup asks nothing and leaves each outside install as a `Left for you:` line.
+- Make `$HV_ROOT/fake` with the shared fake `launchctl` (linked as in [Setup](./setup.md)), `npm` and `brew`: `install.sh` runs `hage setup`, and under a scratch `HOME` a real `/bin/launchctl` would boot out the live `com.hage.daemon` and `com.hage.web` jobs, and a real `npm` would install globally. `HAGE_TTY` names a file that does not exist, so setup asks nothing and leaves each outside install as a `Left for you:` line.
 - Put the `env -i` call in a small script file, because `"$VH" record` cannot run a shell function. Its first argument goes first on `PATH`; its second names the scratch tool dir:
 
   ```sh
