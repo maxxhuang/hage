@@ -46,7 +46,7 @@ check: lint shellcheck test test-js-all scan
 
 # For a change that touches only `.agents/`, `docs/` or Markdown: the checks that read those files.
 check-docs: lint shellcheck scan
-    just test tests/test_agent_docs.py tests/test_doc_map.py tests/test_concern_paths.py tests/test_concern_diff.py tests/test_verify_guard.py tests/test_agent_guards.py
+    just test tests/test_agent_docs.py tests/test_doc_map.py tests/test_concern_paths.py tests/test_concern_diff.py tests/test_verify_guard.py tests/test_verify_map.py tests/test_agent_guards.py
     just concern-lint
 
 # Pin the newest uv (or --version X) in install.sh, with the SHA-256 of its installer.
