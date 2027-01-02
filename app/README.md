@@ -2045,6 +2045,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   mark and the clear bead as corner marks, and `scheduler` its clock.
   Level 144 adds the manifest field `help`: the help file of each command, which `hage` prints
   with no daemon (see below).
+  Level 145 adds the page API `hage.redraw()`, and `hage.on("sessions", fn)` also gives a page half
+  the poll that ended before the page halves loaded.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2599,7 +2601,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | Call | What it does |
 |---|---|
 | `hage.call(method, params)` | Its own daemon half's `ext.<id>.<method>` (`web=True`). A promise. |
-| `hage.on(event, fn)` | Its own event `<id>.<event>`; `"sessions"` runs after each poll with the session forms. |
+| `hage.on(event, fn)` | Its own event `<id>.<event>`; `"sessions"` runs after each poll with the session forms, and once after the page halves load if a poll ended before that. |
 | `hage.watch(method, params, onChange, {on: [events]})` | Fetches a snapshot when the event stream connects (and after each reconnect) and after each named event; hage draws again after it. |
 | `hage.ext(id).call / on / watch` | Another extension's public methods and events only. |
 | `hage.ext(id).slot(name).badge / line / wrap` | Adds to another extension's public slot; `id` must be in `needs`. |
@@ -2631,6 +2633,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.toast({text, kind, undo})` | Level 108: a status line at the bottom centre of the page, on `body`, outside `#root`. `kind` is `status` (the default), `done` or `error` (`role="alert"`); `text` is text, not HTML. At most three show, the oldest goes first. Each goes after 6 s, or 9 s with `undo` or `error`. `undo: {label, run}` shows a button that runs `run()` and removes the toast. A toast is not a Needs you item and is not kept. |
 | `hage.pickSession({title})` | Level 118: a promise of the session the person picks, or `null` (Esc, a backdrop press, ⌘K, or a modal that replaces it). It opens over the modal that is open and leaves it as it was. The pick is drawn by the first `hage.sessionPicker` registered (the built-in `search` Palette in its pick state), or by core's list. A session that cannot take a prompt is shown only under Show all, and a pick of one is refused with its reason. |
 | `hage.sessionPicker({key, mount})` | Level 118: draws the pick of `hage.pickSession`. `mount(el, ctx)` gets `ctx.args` = `{title, promptable(form), done(form)}`: `promptable` gives `{state, can, now, label, reason}` for a session form, and `done(form)` gives the pick back (the mount then closes with `ctx.close()`). |
+| `hage.redraw()` | Level 145: draws the page once, for a badge, a line or a node mark whose data came from an async read. Not from `register`, and not from a function that a draw calls. |
 | `hage.keep(parent, kids, keyOf?)` | Level 116: places a redraw's kids in `parent` by the keep rule (`keep.js`, shared with hage web). A new kid equal to the child at its place (same tag, attributes and text; an input that is focused, or whose value differs, is never equal) is dropped, and the old child stays. A child already in the page is kept as it is, and a kept child is never moved or removed, so a hover and a press on it survive. The children that are gone leave. A kept child keeps its old listeners, so a handler reads its data at the event, not from a closure. Level 117: with `keyOf(node)`, a new kid is matched to the old child with the same key (`keyOf` gives `undefined` or `null` for no key), not to the child at its place, so a row that moves is kept; a kid with no key is placed. Rows of a table pass `keyOf` (the Ledger, the Schedules table). |
 | `hage.constellation.wires(key, fn)` | Wires between session nodes in the Constellation (level 16). `fn(ctx) → [{from, to, tone, line, count, title, press}]` runs at each draw; `from` and `to` are session ids. hage draws each wire as a curve from the edge of one node to the edge of the other, with an arrowhead at `to` and a bead in the middle that shows `count` (a dot with no `count`). `line` is `solid` (the default), `dashed` or `dotted`; `tone` is one of the tones (default `quiet`); `title` is the tooltip. With `press(el)` the wire is a button (a press on the line or the bead, or Enter or Space on it): `el` is the wire's element, a good anchor for a popover, and the press does not drag a node or close the panel. A wire is drawn in each layout (Stack, Branch, Orbit, Tray) and follows a drag. When one end is not drawn (outside the Show window, folded in a tray, archived), the wire is not drawn; it does not move to an ancestor. A wire from a session to itself is not drawn. Make `fn` return `[]` to hide the wires (for a setting of your own); when the extension goes off, its wires go at once. The Constellation draws them; a view draws them on its own node boxes with `ctx.wires` (level 86; the Lanes do, the Ledger does not). |
 | `hage.settings.tab({key, title, mount})` | A tab in Settings. |
@@ -3129,7 +3132,7 @@ daemon halves changed, the page does not reload.
   info colour then. It is the same count as the artifacts pill on the task's hub, and its tooltip
   is the pill's. A press opens the task's Artifacts window on **kept** and starts no drag. By loose end, each
   task group header with artifacts has the same chip at its right end, before the count. The chip
-  changes with the count (a Keep, a Dismiss, a new artifact) at the next draw.
+  changes with the count (a Keep, a Dismiss, a new artifact) as soon as the count is read.
 
   Drag a **session card** (with its spawned sessions) by the whole card. A press on a part of the
   node (a bead, a rail, the eraser) is that part's own action, not a drag.

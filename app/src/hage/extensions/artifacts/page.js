@@ -24,7 +24,7 @@ const views = new Set();   // the mounted views: {load(), draw()}
 const taskLines = new Set(); // the mounted task sections: {draw()}
 const looking = new Map(); // sessionId → {name, waiting: Set | null, arrived: Map, timer}
 const looked = new Map();  // sessionId → {text, tone, timer}: what the last look-back did
-let badgeAt = 0, badgeLoading = false, badgeAgain = false;
+let badgeAt = 0, badgeLoading = false, badgeAgain = false, badgeTimer = null;
 
 // A timer that does not hold a test run open (a browser timer has no `unref`).
 function later(fn, ms) {
@@ -206,12 +206,23 @@ function itemsOf(sid, arts) {
 }
 
 export default function register(hage) {
+  // The next poll of a quiet Constellation can be 10 minutes away, so a read that failed or came too soon gets its own timer.
+  function countIn(ms) {
+    clearTimeout(badgeTimer);
+    badgeTimer = later(() => countAll(true), ms);
+  }
+
   function countAll(now = false) {
     if (badgeLoading) {
       badgeAgain = badgeAgain || now;
       return;
     }
-    if (!now && Date.now() - badgeAt < BADGE_MS) return;
+    const wait = badgeAt + BADGE_MS - Date.now();
+    if (!now && wait > 0) {
+      countIn(wait);
+      return;
+    }
+    clearTimeout(badgeTimer);
     badgeLoading = true;
     hage.core.call("artifacts.list", {status: ["found", "kept"], forgotten: true})
       .then((reply) => {
@@ -221,8 +232,9 @@ export default function register(hage) {
           counts.get(a.sessionId)[a.status]++;
         }
         for (const t of taskLines) t.draw();
+        hage.redraw();
       })
-      .catch(() => {})
+      .catch(() => countIn(BADGE_MS))
       .finally(() => {
         badgeAt = Date.now();
         badgeLoading = false;
