@@ -16,7 +16,7 @@
 ## How to get to it (user POV)
 
 - The release one-liner: `curl -LsSf https://github.com/maxxhuang/hage/releases/latest/download/install.sh | sh`.
-- A fixed version: `HAGE_VERSION=0.1.0 sh install.sh`, or the `releases/download/vX.Y.Z/install.sh` copy.
+- A fixed version: `HAGE_VERSION=<version> sh install.sh`, or the `releases/download/vX.Y.Z/install.sh` copy.
 - Verify first: download `install.sh` and `SHA256SUMS`, run `shasum -a 256 --check --ignore-missing SHA256SUMS`, then `sh install.sh`.
 
 ## Driving it with vh

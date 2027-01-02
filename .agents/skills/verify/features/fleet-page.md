@@ -228,7 +228,7 @@ Preconditions: the baseline in `README.md`.
   `"$VH" rpc settings.set '{"extensions":{"session-node":{"lean":true}}}'` and `shot` again: no
   **Now** label, no `running` state, no codex icon only when codex is the default agent.
 - **Branch and last time you wrote (#575).** Before `hage new`, make the folder look like a
-  repository on a branch: `mkdir -p "$W/.git"; printf 'ref: refs/heads/feat/retry\n' >
+  repository on a branch: `W="$HV_ROOT/work/billing-api"; mkdir -p "$W/.git"; printf 'ref: refs/heads/feat/retry\n' >
   "$W/.git/HEAD"` (the fake codex then writes `session_meta.git.branch`). Prompt
   `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (up to about 60 s;
   the rollout binds then), `session.list` gives `branch: "feat/retry"` and `youWroteAt` the
