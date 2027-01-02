@@ -34,8 +34,8 @@ text `plan:<step>=<status>,...`.
 - `"$VH" record plan-web-row "$VH" rpc session.list '{"tempCwd":"show"}'`: the row has `"plan":{"done":1,"total":3,...}`.
 - `"$VH" shot plan-card / 6000`, then open the PNG. Look for `1/3 · Write` in the Plan row of the
   `pl-one` card, dimmed because the plan is stale. The shot can cut the card: a `page_steps.mjs`
-  `read:` of the leaf element whose text matches `1/3` finds `1/3 · Write` (an SVG text). **Next** shows the plan item only when no ask or ended
-  turn comes first.
+  `read:` of the leaf element whose text matches `1/3` finds `1/3 · Write` (an SVG text). **Next** shows the plan item only when no ask, no Assistant top item (an offer or a result to
+  review) and no ended turn comes first (`cardNext` in `needs-you.js`).
 - `"$VH" hage prompt pl-one "plan:Read=completed,Write=completed,Test=abandoned"`, then
   `"$VH" record plan-fresh "$VH" hage plan pl-one` prints `2/2` with no stale note.
 

@@ -30,7 +30,8 @@ def web_pid_path(home: Path, port: int) -> Path:
 
 
 def web_info_path(home: Path, port: int) -> Path:
-    """What the `hage web` on `port` says of itself: its start and its code folder (JSON)."""
+    """What the `hage web` on `port` says of itself: its start, its version, its code
+    folder and when it loaded that code (JSON)."""
     return home / f"web-{port}.json"
 
 

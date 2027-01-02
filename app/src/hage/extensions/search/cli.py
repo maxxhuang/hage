@@ -50,7 +50,8 @@ def command(argv: list[str], calls: dict[str, Callable[[dict[str, Any]], Any]]) 
 
 def parse(argv: list[str]) -> tuple[str, dict[str, Any], bool]:
     """The verb, its method's params, and whether `--json` was given."""
-    if not argv or any(word in HELP for word in argv):
+    before = argv[: argv.index("--")] if "--" in argv else argv
+    if not argv or any(word in HELP for word in before):
         return "help", {}, False
     if argv[0] in VERBS:
         verb, body = argv[0], argv[1:]

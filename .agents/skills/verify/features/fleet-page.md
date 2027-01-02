@@ -103,7 +103,8 @@
   stacks under the job rail, and Beads are bottom-left corner marks on the face's bottom border ("Subagent Tab under the
   job rail" below).
 - `fleet-missed-hints` (#733): every row change reaches the page by a hint. After any fleet-page
-  check, run `"$VH" hage doctor`: a `missed-hints` row that is not `ok` (a field came only by the
+  check, run `"$VH" hage doctor`: a `missed-hints` row (titled `Row changes reach the fleet page at
+  once`) that is not `ok` (a field came only by the
   page's full read, or a hint read failed) fails the check, whatever the screenshots show.
 
 ## How to get to it (user POV)
@@ -139,7 +140,7 @@ Preconditions: the baseline in `README.md`.
 - **Missed hints (#733).** A world change (remove a session's work folder: `resumable` goes false)
   reaches the page at the next sweep by a hint, with no full read. `"$VH" hage doctor` must show
   `missed-hints` ok; a `broken` row is a failure. After the page's 10-minute full read, a
-  `broken` row names each field that came only by that read, and `logs/daemon.log` has a `missed hint: <id> <field>` line for each.
+  `broken` row names each field that came only by that read, and `$HV_ROOT/h/daemon.log` (`$EVIDENCE/logs/daemon.log` after `down`) has a `missed hint: <id> <field>` line for each.
   To run the page's full read sooner, a `page_steps.mjs` step `read:full:poll().then(() => 1)` calls
   it; only a read after an earlier full read on the same stream checks.
 - **Steady seed.** Make two codex sessions and a schedule for the steady checks below:
@@ -228,7 +229,7 @@ Preconditions: the baseline in `README.md`.
   `"$VH" rpc settings.set '{"extensions":{"session-node":{"lean":true}}}'` and `shot` again: no
   **Now** label, no `running` state, no codex icon only when codex is the default agent.
 - **Branch and last time you wrote (#575).** Before `hage new`, make the folder look like a
-  repository on a branch: `mkdir -p "$W/.git"; printf 'ref: refs/heads/feat/retry\n' >
+  repository on a branch: `W="$HV_ROOT/work/billing-api"; mkdir -p "$W/.git"; printf 'ref: refs/heads/feat/retry\n' >
   "$W/.git/HEAD"` (the fake codex then writes `session_meta.git.branch`). Prompt
   `skill:human:tdd` (a human `$tdd` record in the rollout). After the next sweep (up to about 60 s;
   the rollout binds then), `session.list` gives `branch: "feat/retry"` and `youWroteAt` the
@@ -318,7 +319,7 @@ Preconditions: the baseline in `README.md`.
   the edge's boxes instead, to compare with another build.
 - **An open corner row over the page (#1220).** The row of a corner that overflows is drawn in one SVG on `body` (`svg.xrows`), not in its
   node, so no view clips it or paints a later node over it. Start the instance with the fixture extension, `eval "$("$VH" up --ext
-  "$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/corner_wrap_ext")"`, then `bash .agents/skills/verify/scripts/corner_wrap_setup.sh`:
+  "$(git rev-parse --show-toplevel)/.agents/skills/verify/scripts/corner_wrap_ext")"`, then `export VH HV_ROOT; source "$HV_ROOT/instance.env"` and `bash .agents/skills/verify/scripts/corner_wrap_setup.sh`:
   codex sessions `a20`, `a65`, `a110`, `asmall` (subagent beads at the bottom left), `w65` (65 marks at the top left and a loose end, so the
   clear bead sits at the top right) and `b45` (45 bottom marks and a badge strip). `bash .agents/skills/verify/scripts/corner_wrap_all.sh "$PORT"
   "$EVIDENCE/corner"` runs `corner_wrap_shots.mjs` in a fresh Chrome profile for the Constellation, the Ledger and the Lanes (Columns,
@@ -386,7 +387,8 @@ Preconditions: the baseline in `README.md`.
   its first (`hage.lanes.cards.kind`), drops the unassigned card in the task's group (the ask,
   **Assign**, then **Undo**; `move.json` `taskAfterAssign` is the task id and `taskAfterUndo`
   null, read from `session.list`), drops a running card in Done (refused: "Its loose end decides
-  this lane"), presses Running's **⊟** twice, and reloads (the lane and card orders stay).
+  this lane"; a spawned card dropped in another task is refused with "A spawned session follows
+  its root's task", `lanes/page.js:170`, not driven), presses Running's **⊟** twice, and reloads (the lane and card orders stay).
 - **Lanes layouts.** As for Lanes groups, plus an ended session in each task (codex, `echo:ok`,
   then `hage stop`), so Running and Done both show. From the skill folder `node
   scripts/lanes_layout_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" layout run unassigned
@@ -487,15 +489,15 @@ Preconditions: the baseline in `README.md`.
 - The Conversation switch script reads Toad's screen buffer: a panel too short to show the token
   line never counts as visible. A focus sent while a cold view's socket connects is now
   held until it opens (#560), so the run logs no `InvalidStateError`.
-- The ≈ Session ask needs a model and a transcript: with `vh`'s fake agents (no transcript) and
-  `HAGE_INFERENCE=off`, `sessionAsk` is null and the card title is the folder. Its logic is
+- The ≈ Session ask needs a model and a human turn: the fake codex writes a rollout but no user
+  message, and `vh` sets `HAGE_INFERENCE=off`, so `sessionAsk` is null and the card title is the folder. Its logic is
   proven by `tests/test_session_ask.py` and `tests/js/session-node.test.js`.
-- A Session ask in vh: put the fake model `claude` (a script that prints
-  `{"result": "{\"request\": …, \"session_ask\": …}"}` when the system prompt names `session_ask`)
-  in `$HV_ROOT/bin`, start with `"$VH" up --env HAGE_INFERENCE=on`, give the session a folder with
-  `.git/HEAD` (the fake codex then writes `session_meta`), prompt it once, append a user and an
-  assistant `response_item` and a `task_complete` to its rollout as codex would, run
-  `hage discover`, then `hage activity <name>` twice. `session.list` then has its `sessionAsk`.
+- A Session ask in vh: start with `"$VH" up --env HAGE_INFERENCE=on`, then copy
+  `scripts/fake_claude_session_ask.py` to `$HV_ROOT/bin/claude` (after `up`: each `up` makes a new
+  `$HV_ROOT`), give the session a folder with
+  `.git/HEAD` (the fake codex then writes `session_meta`), prompt it once, append the human turn
+  with `scripts/codex_user_turn.py` (as in `session-ask.md`), run `"$VH" hage discover`, then
+  `"$VH" hage activity <name>` until the turn shows its ask. `session.list` then has its `sessionAsk`.
 - `vh` refuses an adopted session (`origin: "foreign"`) in `hage` and `rpc`: drive it only in the
   page, and do not run `hage activity` on it.
 - The subagent Tab adds no height to its node, so it hangs out below the node's box, with or
