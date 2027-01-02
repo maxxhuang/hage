@@ -519,6 +519,11 @@ class ClaudeSession(SpawnedProcess):
         await self._stack.aclose()
 
 
+# How Claude Code 2.1.355 words a failed `/compact` command; an automatic compaction's failure is
+# the bare error (measured, #1301).
+COMPACT_COMMAND_ERROR = "Error during compaction: "
+
+
 class ClaudeAdapter(AgentAdapter):
     agent_type = "claude"
     # Without `_session/steering`, a Send during a turn: a plain prompt could fold into it.
@@ -580,18 +585,24 @@ class ClaudeAdapter(AgentAdapter):
         `usage_update` of the SDK `result` has a cost (claude-agent-acp 0.89.1, #300). The
         adapter's own idle `/compact` is a whole turn with no cost: it ends at the compaction's
         report with `trigger: "idle"` (0.120.1, #1289), or at its failure, which has no
-        trigger (#1295). A run that fails before any model reply may have no cost either: it
-        ends at `RUN_ENDED`. A failed automatic compaction looks the same, so a failure ends
-        nothing while a hage prompt is in flight: that prompt's run goes on after it."""
+        trigger (#1295). Only a failure of the `/compact` command has the error prefix
+        `Error during compaction: `; an automatic compaction's run goes on after its failure
+        (#1301). A failure ends nothing while a hage prompt is in flight. A run that
+        fails before any model reply may have no cost either: it ends at `RUN_ENDED`."""
         kind = update.get("sessionUpdate")
-        raw = update.get("rawOutput")
+        raw = update.get("rawOutput") if isinstance(update.get("rawOutput"), dict) else {}
         tool = ((update.get("_meta") or {}).get("claudeCode") or {}).get("toolName")
         compaction = kind in ("tool_call", "tool_call_update") and tool == "compact"
         ended = (
             (kind == "usage_update" and "cost" in update)
             or update == RUN_ENDED
-            or (compaction and isinstance(raw, dict) and raw.get("trigger") == "idle")
-            or (compaction and update.get("status") == "failed" and not prompted)
+            or (compaction and raw.get("trigger") == "idle")
+            or (
+                compaction
+                and update.get("status") == "failed"
+                and str(raw.get("error") or "").startswith(COMPACT_COMMAND_ERROR)
+                and not prompted
+            )
         )
         return "end_turn" if ended else None
 

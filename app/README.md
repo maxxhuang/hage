@@ -1024,12 +1024,12 @@ no prompt. Before its first output hage looks in the transcript for a new **sche
 `from: "scheduled"` and that prompt, and starts where its record is in the transcript; if not, it
 is a turn claude started by itself (such as after a background task, or claude-agent-acp's own
 `/compact` of an idle session) and has `from: "agent"` and no prompt. It ends at claude's result
-(the `usage_update` with a cost), at the SDK `result` of a run that got no model reply (such as a
-session limit; it may have no cost update), at the end of an idle compaction (no cost update), at a
-failed compaction while no prompt of hage's runs, at an Interrupt (`stopReason: "cancelled"`), or
-with `outcome: "unknown"` when a new scheduled prompt comes first. A failed idle compaction and a
-failed automatic one look the same, so if claude goes on after a failed automatic compaction in
-a turn it started itself, that work gets a turn of its own.
+(the `usage_update` with a cost), at the SDK `result` of a run that got no model reply (such as an
+API error; it may have no cost update), at the end of an idle compaction (no cost update), at a
+failed idle compaction while no prompt of hage's runs (its error starts `Error during
+compaction: `), at an Interrupt (`stopReason: "cancelled"`), or with `outcome: "unknown"` when a
+new scheduled prompt comes first. A failed automatic compaction ends no turn: claude goes on
+with the run after it. Whether an idle compaction can fail without that prefix is not measured.
 Thus each run's chunks are merged at its end, the journal limit drops old runs, the session shows
 as running, and a view shows **Turn running (from scheduled)** with the prompt as a note. A Send
 during it follows the rule for a Send during a turn: claude steers it in, or, with no steering,
@@ -2062,6 +2062,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   with no daemon (see below).
   Level 145 adds the page API `hage.redraw()`, and `hage.on("sessions", fn)` also gives a page half
   the poll that ended before the page halves loaded.
+  Level 146 gives `AgentAdapter.unprompted_turn_end` the keyword `prompted` (true while a hage
+  prompt is in flight). The host calls the hook of an adapter extension below level 146 with the
+  update only.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
