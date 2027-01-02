@@ -548,19 +548,21 @@ class ClaudeAdapter(AgentAdapter):
         )
 
     @staticmethod
-    def unprompted_turn_end(update: dict[str, Any]) -> str | None:
+    def unprompted_turn_end(update: dict[str, Any], *, prompted: bool = False) -> str | None:
         """A turn hage did not prompt sends no user message and no prompt reply; only the
         `usage_update` of the SDK `result` has a cost (claude-agent-acp 0.89.1, #300). The
         adapter's own idle `/compact` is a whole turn with no cost: it ends at the compaction's
-        report with `trigger: "idle"` (0.120.1, #1289)."""
+        report with `trigger: "idle"` (0.120.1, #1289), or at its failure, which has no
+        trigger (#1295). A failed automatic compaction looks the same, so a failure ends
+        nothing while a hage prompt is in flight: that prompt's run goes on after it."""
         kind = update.get("sessionUpdate")
         raw = update.get("rawOutput")
         tool = ((update.get("_meta") or {}).get("claudeCode") or {}).get("toolName")
-        ended = (kind == "usage_update" and "cost" in update) or (
-            kind in ("tool_call", "tool_call_update")
-            and tool == "compact"
-            and isinstance(raw, dict)
-            and raw.get("trigger") == "idle"
+        compaction = kind in ("tool_call", "tool_call_update") and tool == "compact"
+        ended = (
+            (kind == "usage_update" and "cost" in update)
+            or (compaction and isinstance(raw, dict) and raw.get("trigger") == "idle")
+            or (compaction and update.get("status") == "failed" and not prompted)
         )
         return "end_turn" if ended else None
 

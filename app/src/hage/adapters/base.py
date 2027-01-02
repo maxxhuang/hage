@@ -737,8 +737,9 @@ class AgentAdapter:
     records_reader: (
         Callable[[list[tuple[dict[str, Any], str | None]]], Iterable[tuple[str, str]]] | None
     ) = None
-    # `unprompted_turn_end(update)`: the stop reason of a turn the agent started itself.
-    unprompted_turn_end: Callable[[dict[str, Any]], str | None] | None = None
+    # `unprompted_turn_end(update, prompted=...)`: the stop reason of a turn the agent started
+    # itself; `prompted` says a hage prompt is in flight.
+    unprompted_turn_end: Callable[..., str | None] | None = None
     # `scheduled_prompt(record)`: the text of a prompt the agent's scheduler sent.
     scheduled_prompt: Callable[[dict[str, Any]], str | None] | None = None
     # `channel_record(record)`: is this record a message this daemon sent through a channel?
