@@ -1028,7 +1028,7 @@ is a turn claude started by itself (such as after a background task, or claude-a
 failed idle compaction while no prompt of hage's runs (its error starts `Error during
 compaction: `), at an Interrupt (`stopReason: "cancelled"`), or with `outcome: "unknown"` when a
 new scheduled prompt comes first. A failed automatic compaction ends no turn: claude goes on
-with the run after it.
+with the run after it. Whether an idle compaction can fail without that prefix is not measured.
 Thus each run's chunks are merged at its end, the journal limit drops old runs, the session shows
 as running, and a view shows **Turn running (from scheduled)** with the prompt as a note. A Send
 during it follows the rule for a Send during a turn: claude steers it in, or, with no steering,
