@@ -1,13 +1,13 @@
 # Upgrade install
 
-`hage update` installs the new code for the install channel, upgrades the Toad and pi-acp pins that are installed, restarts hage, and rolls back when the new hage does not answer with its version within 30 s (#688). `--no-restart` only installs. A run that restarts hage ends with `hage doctor --problems`; a failed run and a `--no-restart` run with no daemon do not.
+`hage update` installs the new code for the install channel, upgrades the Toad and pi-acp pins that are installed, restarts hage, and rolls back when the new hage does not answer with its version within 30 s (#688). `--no-restart` only installs. A run that installs new code ends with `hage doctor --problems`, a `--no-restart` run too. A failed run, a run with nothing to install, and a `--no-restart` run with no daemon and its dependencies out of date (`no-daemon` below) do not.
 
 ## Sub-features
 
 - `release`: `uv tool upgrade hage`. After a rollback, the receipt pins the old version, so the update installs `hage@latest` instead.
 - `source`: `git pull --ff-only` on a clean `main`; a reinstall when `app/pyproject.toml` changed; a skipped pull prints its reason.
 - `source-dependencies`: a reinstall when the checkout declares a dependency that the tool venv lacks, with nothing to pull. The reinstall keeps the install's extras (`hage/app[search]`).
-- `no-daemon`: when no daemon runs and a declared dependency is missing, the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910). With `--no-restart` it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
+- `no-daemon`: when no daemon runs and its dependencies are out of date (a declared one missing or outside its range, or a `pyproject.toml` that cannot be read), the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910). With `--no-restart` it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
 - `unmanaged`: a copy that uv did not install is refused before the drain, and nothing changes.
 - `uv-gate`: a uv older than 0.9.13 stops the update with exit 1 and nothing changes: `` hage update: hage update needs uv 0.9.13 or later (found X); run `uv self update`. `` No uv on `PATH` stops it too. Not driven here; `app/tests/test_upgrade.py` and `test_update.py` cover it.
 - `rollback-release`: a new hage that does not start is replaced by the old version; the store backup is restored when that start migrated the store.

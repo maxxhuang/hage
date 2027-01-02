@@ -17,8 +17,8 @@
 
 Preconditions: the baseline in `README.md`, and the instance with a scratch `$LA` folder, as in `daemon-launchd.md`. Use the same fake `launchctl`: a refused uninstall calls it not at all, so its `calls` file must not exist afterwards.
 
-- `web-launchd-install-refused`: `"$VH" record web-launchd-install-refused "$VH" hage web install`. The evidence ends with `[exit 1]` (`vh record` itself exits 0). Then `ls "$LA"` is empty and `$HV_ROOT/launchctl.calls` does not exist.
-- `web-launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.web.plist`, then `"$VH" record web-launchd-uninstall-refused "$VH" hage web uninstall`. The evidence ends with `[exit 1]`, after "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/launchctl.calls` does not exist and the plist is still in `$LA`.
+- `web-launchd-install-refused`: `"$VH" record web-launchd-install-refused "$VH" hage web install`. The evidence ends with `[exit 1]` (`vh record` itself exits 0). Then `ls "$LA"` is empty and `$HV_ROOT/bin/launchctl.calls` does not exist.
+- `web-launchd-uninstall-refused`: write a placeholder plist to `$LA/com.hage.web.plist`, then `"$VH" record web-launchd-uninstall-refused "$VH" hage web uninstall`. The evidence ends with `[exit 1]`, after "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only". `$HV_ROOT/bin/launchctl.calls` does not exist and the plist is still in `$LA`.
 
 ## Gotchas
 

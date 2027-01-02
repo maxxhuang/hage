@@ -50,7 +50,8 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
   environment (`inst_env` in `scripts/vh`), not a `HAGE_*` name in hage's code, and not set
   (`NAME=`, `for NAME in`, `read NAME`, "as `NAME`", "take `NAME`", "`NAME` is") in the same
   file, in `../SKILL.md`, in this README, or in a feature file that the file names.
-- A path under `scripts/`, `app/`, `docs/` or `tests/` (in `app/`) does not exist.
+- A path under `scripts/`, `fakes/`, `app/`, `docs/` or `tests/` (in `app/`), also after `$REPO/`,
+  does not exist.
 - A feature file does not have exactly one H1 and the four H2s of the contract, in that order.
 - A version in hage's release range (from the first on PyPI to `version` in
   `app/pyproject.toml`) is on a line with no date. This holds for any tool's version in that
@@ -80,7 +81,7 @@ Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub
 - [Version mismatch](./version-mismatch.md): the installed hage differs from the running daemon; one CLI line and a Needs you problem, until a restart.
 - [Update notice](./update-notice.md): a newer hage is out: one CLI line, a closable Needs you notice, the doctor row, and the off switches.
 - [Daemon LaunchAgent](./daemon-launchd.md): `hage daemon install` is refused in a verify instance; so is `hage daemon uninstall`, which calls no `launchctl` and keeps the plist (a fake `launchctl`).
-- [Daemon and web control](./daemon-control.md): `hage daemon start|stop|restart|status` and `hage web start|stop|restart|status`; a stop leaves the mark that stops every command from starting the daemon.
+- [Daemon and web control](./daemon-control.md): `hage daemon start|stop|restart|status` and `hage web start|stop|restart|status`; a `--port` outside 1 to 65535 is refused; a stop leaves the mark that stops every command from starting the daemon.
 - [Web LaunchAgent](./web-launchd.md): `hage web install` is refused in a verify instance; so is `hage web uninstall`, which calls no `launchctl` and keeps the plist (a fake `launchctl`).
 - [Uninstall](./uninstall.md): `hage uninstall` stops hage, removes what it wrote into each agent, and removes the tool; a dry run lists it.
 - [Toad views](./toad-views.md): the Conversation tab and Watch in Herdr show a session in Toad; a closed tool card builds its content when it opens.

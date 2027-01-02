@@ -20,7 +20,8 @@ DEFINITION = re.compile(
 )
 NAMED_DOC = re.compile(r"\b([\w-]+\.md)\b")
 REPO_PATH = re.compile(
-    r"(?<![\w./$-])((?:\.agents/skills/verify/)?scripts/[\w./*-]+|app/[\w./*-]+|docs/[\w./*-]+|tests/[\w./*-]+)"
+    r"(?<![\w./$-])(?:\$REPO/)?((?:\.agents/skills/verify/)?(?:scripts|fakes)/[\w./*-]+"
+    r"|app/[\w./*-]+|docs/[\w./*-]+|tests/[\w./*-]+)"
 )
 VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?!\.?\d)")
 DATE = re.compile(r"\b20\d\d-\d\d\b")
@@ -83,7 +84,7 @@ def _path_exists(token: str) -> bool:
         return True
     bases = (
         [SKILL, ROOT]
-        if path.startswith("scripts/")
+        if path.startswith(("scripts/", "fakes/"))
         else [ROOT / "app"]
         if path.startswith("tests/")
         else [ROOT]
