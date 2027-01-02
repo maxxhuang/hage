@@ -131,7 +131,9 @@ Preconditions: the baseline in `README.md`.
   `turn_ended` comes, and the message stays `held (in a turn)` (2027-01-02, #1289). The verb
   `failed idle compaction` sends the failed report instead (`status: "failed"`,
   `rawOutput.error`, no trigger): the same results, with `turn_ended` right after that report
-  (#1295).
+  (#1295). The verb `failed own run` sends a run of claude's own that fails with no model reply:
+  the same results, with `turn_ended` after its error text. On 7058d8a (before the fix) no
+  `turn_ended` comes (2027-01-02).
 - `am-clear-held`: `am-to` needs one turn first (`"$VH" hage prompt am-to "echo:first turn"`), else
   its resume fails with `codex saved no conversation`. `"$VH" hage stop am-to`, then send three
   messages as `am-from`. As `am-from`, `withdraw` the first (`<id> withdrawn`; `discard` is refused:

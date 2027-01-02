@@ -15,6 +15,8 @@ from hage.adapters.base import ForkSource
 from hage.extensions.claude.adapter import ClaudeAdapter
 
 FAKE = Path(__file__).with_name("fake_claude_acp.py")
+# Every start asks for the SDK `result`: the end of a run that sends no cost update.
+RESULTS = {"emitRawSDKMessages": [{"type": "result"}]}
 STARTS = ("session/new", "session/resume", "session/load")
 
 
@@ -60,7 +62,7 @@ async def test_a_claude_without_user_settings_says_so_at_every_session_start(tmp
         setting_sources=("project", "local"),
     )
     await _every_start(adapter)
-    sources = {"options": {"settingSources": ["project", "local"]}}
+    sources = {**RESULTS, "options": {"settingSources": ["project", "local"]}}
     assert _options(log) == [
         ("session/new", sources),
         ("session/resume", sources),
@@ -74,8 +76,8 @@ async def test_a_claude_adapter_leaves_the_setting_sources_to_claude_by_default(
     adapter = ClaudeAdapter(command=sys.executable, args=(str(FAKE), f"--log={log}"))
     await _every_start(adapter)
     assert _options(log) == [
-        ("session/new", None),
-        ("session/resume", None),
-        ("session/load", None),
-        ("session/resume", None),
+        ("session/new", RESULTS),
+        ("session/resume", RESULTS),
+        ("session/load", RESULTS),
+        ("session/resume", RESULTS),
     ]
