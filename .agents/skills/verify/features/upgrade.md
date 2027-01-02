@@ -1,6 +1,6 @@
 # Upgrade install
 
-`hage update` installs the new code for the install channel, upgrades the Toad and pi-acp pins that are installed, restarts hage, and rolls back when the new hage does not answer with its version within 30 s (#688). `--no-restart` only installs. The run ends with `hage doctor --problems`.
+`hage update` installs the new code for the install channel, upgrades the Toad and pi-acp pins that are installed, restarts hage, and rolls back when the new hage does not answer with its version within 30 s (#688). `--no-restart` only installs. A run that restarts hage ends with `hage doctor --problems`; a failed run and a `--no-restart` run with no daemon do not.
 
 ## Sub-features
 
@@ -22,7 +22,8 @@
 ## Driving it with vh
 
 `scripts/upgrade_source_walk.sh <outdir> <step>...`, from the worktree root, runs the Source,
-Source dependencies, No daemon, Source failure and Unmanaged steps below with checks, the
+Source dependencies, No daemon, Source failure and Unmanaged steps below with checks (as
+steps, pass the function names `Source`, `SourceDependencies`, `NoDaemon`, `SourceFailure`, `Unmanaged`), the
 `hage daemon stop` case of the Gotchas (`NoDaemonViaStop`: exit 1, `the new code is installed, but
 the daemon did not start`, the stop mark stays), and the drain steps of [Update](./update.md)
 (`UpdateDrain`). It starts its own `vh up` and ends with `vh down`. Measured 2026-12-31: every
