@@ -1621,3 +1621,41 @@ async def test_after_the_turn_only_a_main_stream_update_opens_a_turn_not_a_backg
         (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
     starts = [u.get("from") for u in updates if u["sessionUpdate"] == "turn_started"]
     assert ("agent" in starts, row["turn"], m["delivery"], m["why"]) == seen
+
+
+async def test_an_idle_compaction_ends_its_turn_and_the_message_is_delivered(
+    paths, adapter, capsys, monkeypatch, tmp_path
+):
+    """claude-agent-acp's own idle `/compact` sends no `usage_update` with a cost (#1289)."""
+    claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP),))
+    async with running_daemon(
+        paths, adapter, adapters={"fake": adapter, "claude": claude}
+    ) as daemon:
+        a = await new(paths, "build-api")
+        b = await call(
+            paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"}
+        )
+        await call(
+            paths,
+            "session.prompt",
+            {"sessionId": b["sessionId"], "text": "idle compaction", "wait": True},
+        )
+        await journal_until(
+            daemon,
+            b["sessionId"],
+            lambda us: any((u.get("rawOutput") or {}).get("trigger") == "idle" for u in us),
+        )
+        await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
+        (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
+        updates = [e["update"] for e in daemon.journal.read(b["sessionId"]).entries]
+    marks = [
+        (u["sessionUpdate"], u.get("from") or u.get("stopReason") or u.get("outcome"))
+        for u in updates
+        if u["sessionUpdate"] in ("turn_started", "turn_ended")
+    ]
+    assert marks[1:4] == [
+        ("turn_ended", "end_turn"),
+        ("turn_started", "agent"),
+        ("turn_ended", "end_turn"),
+    ]
+    assert (m["delivery"], m["why"]) == ("delivered", None)
