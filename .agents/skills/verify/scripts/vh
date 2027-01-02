@@ -236,7 +236,7 @@ guard() {
       { echo '{}' > "$sessions"; [[ -e "$HAGE_HOME_DIR/daemon.stopped" ]] || status=1; }
     HV_EXEC= inst_env env HAGE_AUTOSTART=0 "$PY" -m hage pending --json > "$asks" 2>/dev/null || echo '{}' > "$asks"
     if [[ "$status" != 0 ]]; then
-      echo "vh: no instance daemon answers and no daemon.stopped mark is set, so this call would start a daemon the guard did not read; run \"$0\" down, then up" >&2
+      echo "vh: the guard could not read the instance daemon (hage ls failed) and no daemon.stopped mark is set, so this call could start a daemon the guard did not read; if the daemon is down, run \"$0\" down, then up" >&2
     fi
   else
     { raw_rpc session.list '{"tempCwd":"show"}' > "$sessions" &&

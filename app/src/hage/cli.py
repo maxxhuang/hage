@@ -1277,20 +1277,29 @@ async def _uninstall_launch_agent(paths: Paths) -> int:
 
 
 async def _uninstall(paths: Paths, args: Any) -> int:
+    """A daemon that is up first checks the caller (an agent may not uninstall). None is started
+    for a refusal that needs no daemon (#1281)."""
     ask = (lambda q: input(q).strip().lower() in ("y", "yes")) if sys.stdin.isatty() else None
-    if not uninstall.confirmed(
-        paths, dry_run=args.dry_run, purge=args.purge, yes=args.yes, ask=ask
-    ):
-        return 1
-    client = await connect_or_start(paths, ignore_stop=True)
-    client.facts = await _caller_facts(client)
+    client: Client | None = None
     try:
+        if await ping(paths) is not None:
+            client = await connect_or_start(paths, ignore_stop=True)
+            client.facts = await _caller_facts(client)
+            await client.call("uninstall.agents", {"dryRun": True})
+        if not uninstall.confirmed(
+            paths, dry_run=args.dry_run, purge=args.purge, yes=args.yes, ask=ask
+        ):
+            return 1
+        if client is None:
+            client = await connect_or_start(paths, ignore_stop=True)
+            client.facts = await _caller_facts(client)
         return await uninstall.run(paths, client.call, dry_run=args.dry_run, purge=args.purge)
     except RemoteError as exc:
         print(f"hage: {exc}", file=sys.stderr)
         return 1
     finally:
-        await client.close()
+        if client is not None:
+            await client.close()
 
 
 async def _main(argv: list[str]) -> int:

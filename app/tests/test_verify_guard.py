@@ -1523,7 +1523,7 @@ def test_a_cli_call_with_no_daemon_and_no_stop_mark_is_refused_and_starts_none(t
     env, hv_root = _cli_instance(tmp_path)
     result = _vh_hage(env, "ls")
     assert result.returncode != 0
-    assert "no daemon.stopped mark is set" in result.stderr
+    assert "no daemon.stopped mark is set" in result.stderr, result.stderr
     assert not (hv_root / "h" / "daemon.lock").exists()
 
 

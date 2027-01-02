@@ -564,9 +564,9 @@ prints the daemon's reply as JSON, for an agent or a script. `ls --json` prints
 
 The daemon starts lazily, at the first command that asks it something. A usage error that hage
 finds without the daemon, or a command word that no extension gives, starts none; `hage ext`
-asks the daemon's grant check first. It does **not** auto-restart: a crash should be visible. Run it in the foreground with `uv run hage daemon`.
-Once its socket file
-is gone (its home was deleted, or the file was removed by hand), the daemon logs one line and
+asks the daemon's grant check first. It does **not** auto-restart: a crash should be visible.
+Run it in the foreground with `uv run hage daemon`. Once its socket file is gone (its home was
+deleted, or the file was removed by hand), the daemon logs one line and
 stops within a minute, since no client can reach it. Like any daemon stop, that ends the agents
 of the sessions it drives.
 
