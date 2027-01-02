@@ -412,9 +412,10 @@ def restart_web(home: Path) -> bool:
         timeout=RESTART_LIMIT,
         check=False,
     )
-    if done.returncode == launch_agent.NOT_LOADED:
-        return False
     if done.returncode != 0:
+        # launchctl documents no exit code for a kickstart of a job that is not loaded.
+        if launch_agent.print_job(launch_agent.WEB_LABEL)[0] == launch_agent.NOT_LOADED:
+            return False
         detail = (done.stderr or done.stdout).strip()
         raise RuntimeError(f"launchctl kickstart exited {done.returncode}: {detail}")
     return True

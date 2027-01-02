@@ -114,8 +114,6 @@ async def ping(paths: Paths) -> dict[str, Any] | None:
 
 LAUNCHD_DAEMON_LABEL = launch_agent.LABEL
 LAUNCHCTL_LIMIT = 10.0
-# `launchctl` exits with this when no job of that label is loaded.
-LAUNCHCTL_NOT_LOADED = 113
 
 
 def launchctl_kickstart(label: str, uid: int, *, replace: bool = False) -> list[str]:
@@ -168,9 +166,11 @@ async def _kickstart_launchd_daemon(paths: Paths) -> bool:
         process.kill()
         await process.wait()
         raise DaemonUnreachable(f"launchctl kickstart did not return; see {paths.log}") from None
-    if code == LAUNCHCTL_NOT_LOADED:
-        return False
     if code != 0:
+        # launchctl documents no exit code for a kickstart of a job that is not loaded.
+        printed, _ = await asyncio.to_thread(launch_agent.print_job, LAUNCHD_DAEMON_LABEL)
+        if printed == launch_agent.NOT_LOADED:
+            return False
         raise DaemonUnreachable(f"launchctl kickstart exited {code}; see {paths.log}")
     return True
 

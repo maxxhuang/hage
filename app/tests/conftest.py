@@ -911,6 +911,7 @@ def fake_launch_agent(tmp_path_factory, monkeypatch):
         f'  print) if [ -f "{gone}" ]; then exit 113; fi; if [ -f "{left}" ]; then n=$(cat "{left}");'
         f' if [ "$n" -gt 0 ]; then echo $((n - 1)) > "{left}"; exit 0; fi; exit 113; fi ;;\n'
         "esac\n"
+        f'[ -f "{root}/launchctl.$1.exit" ] && exit "$(cat "{root}/launchctl.$1.exit")"\n'
         f'exit "$(cat "{exit_code}")"\n'
     )
     script.chmod(0o755)
@@ -921,6 +922,7 @@ def fake_launch_agent(tmp_path_factory, monkeypatch):
     return SimpleNamespace(
         calls=lambda: calls.read_text().splitlines() if calls.exists() else [],
         exit=lambda code: exit_code.write_text(str(code)),
+        exit_for=lambda verb, code: (root / f"launchctl.{verb}.exit").write_text(str(code)),
         linger=lambda polls: linger.write_text(str(polls)),
         gone=lambda code=3: gone.write_text(str(code)),
         reset=lambda: calls.unlink(missing_ok=True),

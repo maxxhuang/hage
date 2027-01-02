@@ -872,14 +872,29 @@ def test_restart_web_does_nothing_without_a_web_plist(fake_launch_agent):
     assert fake_launch_agent.calls() == []
 
 
-def test_restart_web_does_nothing_when_launchd_has_no_web_job_loaded(fake_launch_agent, tmp_path):
+@pytest.mark.parametrize("kick", [1, launch_agent.NOT_LOADED])
+def test_restart_web_does_nothing_when_launchd_has_no_web_job_loaded(
+    fake_launch_agent, tmp_path, kick
+):
     launch_agent.write(
         launch_agent.web_job(
             python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
         )
     )
-    fake_launch_agent.exit(launch_agent.NOT_LOADED)
+    fake_launch_agent.exit_for("kickstart", kick)
+    fake_launch_agent.exit_for("print", launch_agent.NOT_LOADED)
     assert update.restart_web(default_home()) is False
+
+
+def test_restart_web_raises_when_the_kick_of_a_loaded_web_job_fails(fake_launch_agent, tmp_path):
+    launch_agent.write(
+        launch_agent.web_job(
+            python="/venv/bin/python", path_env="/usr/bin", port=8765, log=tmp_path / "web.stderr"
+        )
+    )
+    fake_launch_agent.exit_for("kickstart", 1)
+    with pytest.raises(RuntimeError, match="launchctl kickstart exited 1"):
+        update.restart_web(default_home())
 
 
 async def test_the_update_restarts_hage_web_once_after_the_daemon(
