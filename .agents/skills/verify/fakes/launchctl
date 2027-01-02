@@ -1,6 +1,6 @@
 #!/bin/sh
 # Link this into a fake bin folder: the call log and the loaded jobs live next to the link.
-dir=${0%/*}
+case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
 echo "$*" >> "$dir/launchctl.calls"
 for arg in "$@"; do last=$arg; done
 last=${last:-none}
