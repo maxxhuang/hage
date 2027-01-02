@@ -208,6 +208,35 @@ def test_sort_and_page_are_the_params_of_the_search():
         parse(["bill", "--page", "0"])
 
 
+@pytest.mark.parametrize("flag", ["-h", "--help"])
+def test_a_help_word_after_the_separator_is_query_text(flag):
+    from hage.extensions.search.cli import parse
+
+    assert parse(["--", flag])[1]["query"] == flag
+    assert parse(["bill", "--", flag])[1]["query"] == f"bill {flag}"
+    assert parse(["index", "--", flag])[1]["targets"] == [flag]
+    assert parse(["unindex", "--", flag])[1]["targets"] == [flag]
+    assert parse(["context", "--", flag])[1]["hit"] == {"key": flag}
+    assert parse(["resume", "--", flag])[1]["key"] == flag
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["-h"], ["--help"], ["bill", "-h"], ["index", "--help"], ["context", "-h"], ["resume", "-h"]],
+)
+def test_a_help_word_before_the_separator_asks_for_help(argv):
+    from hage.extensions.search.cli import parse
+
+    assert parse(argv)[0] == "help"
+
+
+async def test_a_help_word_after_the_separator_is_searched_for(paths, adapter, capsys):
+    async with running_daemon(paths, adapter):
+        assert await hage(paths, "search", "--", "-h") == 0
+    out = capsys.readouterr().out
+    assert "hage search <query>" not in out and "no hits for '-h'" in out
+
+
 async def test_hits_are_grouped_by_section_with_the_key_of_each(paths, adapter, capsys):
     async with running_daemon(paths, adapter) as daemon:
         sid = await made(paths, name="billing-api")
