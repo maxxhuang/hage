@@ -188,6 +188,24 @@ test("a count read that fails is read again with no later poll, and the badge co
   assert.deepEqual([calls.length, texts()], [2, ["0/1"]]);
 });
 
+test("a poll inside the 30 s limit is counted when the limit ends, so a lost hint does not hide the badge", async (t) => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const flush = () => new Promise((r) => setImmediate(r));
+  let found = [];
+  const {host, calls} = await page({sessions: [form("g_1")], polledFirst: true,
+    answer: () => ({artifacts: found, sessions: {}, gaps: []})});
+  const texts = () => host.measureNode(form("g_1"), {sc: 1, width: 270}).host.d.badges.map((b) => b.text);
+  await flush();
+  found = [art(91, "g_1")];
+  host.polled();
+  host.polled();
+  await flush();
+  assert.deepEqual([calls.length, texts()], [1, []]);
+  t.mock.timers.tick(30000);
+  await flush();
+  assert.deepEqual([calls.length, texts()], [2, ["0/1"]]);
+});
+
 test("the artifacts.changed hint counts the badge again at once, and reads the open view and panel again", async () => {
   let found = [art(70, "h_1")];
   const {host, calls, polled, changed} = await page({
