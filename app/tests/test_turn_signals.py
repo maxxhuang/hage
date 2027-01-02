@@ -430,9 +430,7 @@ def test_a_claude_turn_hage_did_not_prompt_ends_at_the_usage_update_of_its_resul
         ("tool_call_update", "idle", False),
     ],
 )
-def test_a_claude_idle_compaction_ends_at_its_report_and_no_other_compaction_does(
-    kind, raw, ends
-):
+def test_a_claude_idle_compaction_ends_at_its_report_and_no_other_compaction_does(kind, raw, ends):
     """claude-agent-acp 0.120.1 runs its idle `/compact` as a turn of its own with no cost
     (#1289); an automatic one runs inside a turn that goes on."""
     update = {"sessionUpdate": kind, "toolCallId": "c", "rawOutput": raw}
