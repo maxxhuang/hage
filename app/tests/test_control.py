@@ -9,12 +9,14 @@ import asyncio
 import json
 import os
 import plistlib
+import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from conftest import call, running_daemon
+from waits import until
 
 from hage import cli, discovery, jsonrpc, launch_agent, uninstall, update, version_check, web_agent
 from hage import control as control_module
@@ -621,7 +623,10 @@ WEB_LABEL = "com.hage.web"
 @pytest.fixture
 def web_pids(monkeypatch):
     """The process table for `hage web`: pid 777 runs `hage web` on the port in its pid file."""
-    running = {777: ("/venv/bin/python", "-m", "hage", "web", "--port", "8765")}
+    running = {
+        777: ("/venv/bin/python", "-m", "hage", "web", "--port", "8765"),
+        888: ("/venv/bin/python", "-m", "hage", "web", "--port", "9002"),
+    }
     monkeypatch.setattr(discovery, "argv_of", lambda pid: running.get(pid))
     monkeypatch.setattr(uninstall, "argv_of", lambda pid: running.get(pid))
     stopped: list[tuple[int, str]] = []
@@ -701,7 +706,7 @@ async def test_web_stop_under_a_job_that_launchd_no_longer_has_still_stops_hage_
 async def test_web_start_runs_a_detached_web_on_the_port(paths, monkeypatch, capsys):
     spawned: list[list[str]] = []
     monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
-    serving = iter([False, True])
+    serving = iter([False, False, True])
     monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
     code = await _main(["--home", str(paths.home), "web", "start", "--port", "9001"])
     assert code == 0
@@ -724,7 +729,7 @@ async def test_web_start_under_its_job_bootstraps_the_job_and_starts_nothing_by_
     web_job(fake_launch_agent)
     spawned: list = []
     monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
-    serving = iter([False, True])
+    serving = iter([False, False, True])
     monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
     code = await _main(["--home", str(paths.home), "web", "start"])
     assert code == 0
@@ -1017,7 +1022,7 @@ async def test_a_running_web_writes_what_web_status_needs_to_see_it_is_installed
     async def no_daemon(paths):
         raise DaemonUnreachable("no daemon")
 
-    async def serve():
+    async def serve(sockets=None):
         capsys.readouterr()
         assert await _main(["--home", str(paths.home), "web", "status", "--json"]) == 0
 
@@ -1098,7 +1103,7 @@ async def test_web_start_under_its_job_enables_the_job_before_bootstrap(
     paths, fake_launch_agent, monkeypatch
 ):
     web_job(fake_launch_agent)
-    serving = iter([False, True])
+    serving = iter([False, False, True])
     monkeypatch.setattr(web_agent, "serving", lambda paths, port: next(serving))
     assert await _main(["--home", str(paths.home), "web", "start"]) == 0
     assert fake_launch_agent.calls()[0] == f"enable gui/{os.getuid()}/{WEB_LABEL}"
@@ -1153,3 +1158,166 @@ async def test_web_start_or_restart_refuses_a_port_out_of_range_and_starts_nothi
 async def test_web_stop_does_not_read_its_port(paths, capsys):
     assert await _main(["--home", str(paths.home), "web", "stop", "--port", "0"]) == 0
     assert "hage web was not running" in capsys.readouterr().out
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+async def fail_if_a_daemon_starts(paths):
+    pytest.fail("a daemon was started")
+
+
+async def test_web_start_refuses_a_port_another_process_holds_and_starts_nothing(
+    paths, taken_port, fake_launch_agent, monkeypatch, capsys
+):
+    spawned: list = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    monkeypatch.setattr(control_module, "connect_or_start", fail_if_a_daemon_starts)
+    paths.web_stopped_marker.write_text("{}")
+    code = await _main(["--home", str(paths.home), "web", "start", "--port", str(taken_port)])
+    assert code == 1
+    assert capsys.readouterr().err == (
+        f"hage web start: port {taken_port} is in use by another process\n"
+    )
+    assert spawned == []
+    assert fake_launch_agent.calls() == []
+    assert paths.web_stopped_marker.exists()
+
+
+async def test_web_restart_refuses_a_port_another_process_holds_before_it_stops_anything(
+    paths, taken_port, web_pids, monkeypatch, capsys
+):
+    web_pid_file(paths)
+    spawned: list = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    code = await _main(["--home", str(paths.home), "web", "restart", "--port", str(taken_port)])
+    assert code == 1
+    assert "is in use by another process" in capsys.readouterr().err
+    assert web_pids == []
+    assert spawned == []
+    assert (paths.home / "web-8765.pid").exists()
+
+
+async def test_web_restart_on_another_port_moves_the_own_web(paths, web_pids, monkeypatch):
+    web_pid_file(paths, port=9002, pid=888)
+    up: set[int] = set()
+    monkeypatch.setattr(web_agent, "serving", lambda paths, port: port in up)
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: up.add(9001))
+    code = await _main(["--home", str(paths.home), "web", "restart", "--port", "9001"])
+    assert code == 0
+    assert web_pids == [(888, "web")]
+    assert up == {9001}
+
+
+async def test_web_restart_returns_the_failure_when_its_stop_fails(
+    paths, web_pids, monkeypatch, capsys
+):
+    web_pid_file(paths)
+    spawned: list = []
+    monkeypatch.setattr(control_module, "spawn_detached", lambda cmd, log: spawned.append(cmd))
+    monkeypatch.setattr(uninstall, "stop_process", lambda pid, kind: False)
+    code = await _main(["--home", str(paths.home), "web", "restart"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "did not stop" in captured.err
+    assert "already runs" not in captured.out
+    assert spawned == []
+
+
+def test_the_web_socket_is_not_inherited_by_a_child_process():
+    sock = web_agent.listen(free_port())
+    try:
+        assert sock.get_inheritable() is False
+    finally:
+        sock.close()
+
+
+def test_the_web_socket_names_a_port_another_process_holds(taken_port):
+    assert web_agent.listen_refusal(taken_port) == (
+        f"port {taken_port} is in use by another process"
+    )
+
+
+def test_the_web_socket_is_free_on_a_port_nobody_holds():
+    assert web_agent.listen_refusal(free_port()) is None
+
+
+async def start_web_in_process(paths, port, monkeypatch):
+    """`hage web` on `port`, run in this process; returns its task and its uvicorn server."""
+    servers: list = []
+    build = web_module.build_server
+
+    def keep(paths, *, port):
+        server, url = build(paths, port=port)
+        servers.append(server)
+        return server, url
+
+    async def no_daemon(paths):
+        raise DaemonUnreachable("no daemon")
+
+    monkeypatch.setattr(web_module, "build_server", keep)
+    monkeypatch.setattr(web_module, "setup_log", lambda: None)
+    monkeypatch.setattr(cli, "connect_or_start", no_daemon)
+    run = asyncio.ensure_future(cli._web(paths, port, open_browser=False))
+    pid_file = uninstall.web_pid_path(paths.home, port)
+
+    def names_this_process() -> bool:
+        return pid_file.exists() and pid_file.read_text() == str(os.getpid())
+
+    await until(names_this_process, what="the pid file")
+    return run, servers[0]
+
+
+async def test_hage_web_accepts_connections_once_its_pid_file_names_it(paths, monkeypatch):
+    port = free_port()
+    run, server = await start_web_in_process(paths, port, monkeypatch)
+    try:
+        _, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.close()
+    finally:
+        server.should_exit = True
+        assert await run == 0
+    assert not uninstall.web_pid_path(paths.home, port).exists()
+
+
+async def test_a_web_that_ends_leaves_the_pid_file_of_the_web_that_took_its_port(
+    paths, monkeypatch
+):
+    port = free_port()
+    run, server = await start_web_in_process(paths, port, monkeypatch)
+    uninstall.web_pid_path(paths.home, port).write_text("4242")
+    server.should_exit = True
+    assert await run == 0
+    assert uninstall.web_pid_path(paths.home, port).read_text() == "4242"
+
+
+async def test_hage_web_on_a_held_port_refuses_and_leaves_the_files_of_another_web(
+    paths, taken_port, monkeypatch, capsys
+):
+    monkeypatch.setattr(cli, "connect_or_start", fail_if_a_daemon_starts)
+    pid_file = uninstall.web_pid_path(paths.home, taken_port)
+    info_file = uninstall.web_info_path(paths.home, taken_port)
+    pid_file.write_text("4242")
+    info_file.write_text('{"startedAt": 1.0}')
+    code = await _main(["--home", str(paths.home), "web", "--port", str(taken_port)])
+    assert code == 1
+    assert capsys.readouterr().err == (
+        f"hage web: port {taken_port} is in use by another process\n"
+    )
+    assert pid_file.read_text() == "4242"
+    assert info_file.read_text() == '{"startedAt": 1.0}'
+
+
+async def test_hage_web_on_a_held_port_removes_the_files_that_name_its_own_pid(
+    paths, taken_port, monkeypatch, capsys
+):
+    monkeypatch.setattr(cli, "connect_or_start", fail_if_a_daemon_starts)
+    uninstall.web_pid_path(paths.home, taken_port).write_text(str(os.getpid()))
+    uninstall.web_info_path(paths.home, taken_port).write_text("{}")
+    code = await _main(["--home", str(paths.home), "web", "--port", str(taken_port)])
+    assert code == 1
+    assert not uninstall.web_pid_path(paths.home, taken_port).exists()
+    assert not uninstall.web_info_path(paths.home, taken_port).exists()

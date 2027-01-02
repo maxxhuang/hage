@@ -1233,6 +1233,34 @@ def no_autostart(monkeypatch) -> None:
     monkeypatch.setenv(AUTOSTART_ENV, "0")
 
 
+# A process of this machine may hold a port number that a test writes down (the live `hage web`
+# holds 8765), so those numbers listen on a free port. A port the OS gave a test stays real.
+@pytest.fixture(autouse=True)
+def fixed_web_ports_free(monkeypatch) -> None:
+    from hage import web_agent
+
+    listen = web_agent.listen
+
+    def listen_elsewhere(port: int):
+        return listen(0 if port < 10000 else port)
+
+    monkeypatch.setattr(web_agent, "listen", listen_elsewhere)
+
+
+@pytest.fixture
+def taken_port():
+    """A port another process holds: a listening socket of this test, closed after it."""
+    import socket
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen()
+    try:
+        yield sock.getsockname()[1]
+    finally:
+        sock.close()
+
+
 class LeakedDaemon(RuntimeError):
     pass
 

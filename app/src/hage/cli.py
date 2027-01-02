@@ -60,6 +60,13 @@ def _leave_pane() -> None:
 async def _web(paths: Paths, port: int, open_browser: bool) -> int:
     if dependencies.start_refused("hage web"):
         return 1
+    try:
+        sock = web_agent.listen(port)
+    except OSError as exc:
+        print(f"hage web: {web_agent.refusal_text(port, exc)}", file=sys.stderr)
+        if uninstall.web_pid_names(paths.home, port, os.getpid()):
+            uninstall.remove_web_files(paths.home, port)
+        return 1
     from . import web
 
     web.setup_log()
@@ -88,14 +95,18 @@ async def _web(paths: Paths, port: int, open_browser: bool) -> int:
         "version": version_check.RUNNING,
         "codeLoadedAt": version_check.LOADED_AT,
     }
-    await asyncio.to_thread(pid_file.write_text, str(os.getpid()))
-    await asyncio.to_thread(uninstall.web_info_path(paths.home, port).write_text, json.dumps(info))
     try:
-        await server.serve()
+        await asyncio.to_thread(
+            uninstall.web_info_path(paths.home, port).write_text, json.dumps(info)
+        )
+        await asyncio.to_thread(pid_file.write_text, str(os.getpid()))
+        await server.serve(sockets=[sock])
     finally:
         if follow is not None:
             follow.cancel()
-        uninstall.remove_web_files(paths.home, port)
+        if uninstall.web_pid_names(paths.home, port, os.getpid()):
+            uninstall.remove_web_files(paths.home, port)
+        sock.close()
     return 0
 
 

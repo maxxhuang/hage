@@ -749,6 +749,13 @@ leaves the plist as it is.
   The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,
   `restart` and `status` do not touch the LaunchAgent: they act only on the `hage web` processes of
   that home.
+- A port that another process holds is refused by `hage web start`, `restart` and `install`, and by
+  `hage web` itself: it prints `port N is in use by another process` (or `cannot listen on port N:
+  <reason>`) and exits 1. The start, restart and install refuse before they start the daemon, write
+  a plist, or stop anything. The foreground `hage web` leaves the pid and info files of the process
+  that holds the port as they are, and `hage web status` lists nothing for the refused port. When
+  this home's own `hage web` holds the port, `start` says that it already runs and exits 0, and
+  `restart` and `install` replace it.
 - An agent session cannot start, stop or restart the daemon or `hage web`. The command is refused.
 - On Linux, the daemon's systemd unit is stopped and started with `systemctl --user`. `hage web` has
   no LaunchAgent there; its `start` runs it in a detached process.
