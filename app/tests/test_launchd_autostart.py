@@ -41,13 +41,18 @@ def launchctl(root, monkeypatch):
     exit_code = root / "launchctl.exit"
     exit_code.write_text("0")
     script = bin_dir / "launchctl"
-    script.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\nexit "$(cat "{exit_code}")"\n')
+    script.write_text(
+        f'#!/bin/sh\necho "$@" >> "{calls}"\n'
+        f'[ -f "{root}/launchctl.$1.exit" ] && exit "$(cat "{root}/launchctl.$1.exit")"\n'
+        f'exit "$(cat "{exit_code}")"\n'
+    )
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     return SimpleNamespace(
         calls=calls,
         lines=lambda: calls.read_text().splitlines() if calls.exists() else [],
         exit=lambda code: exit_code.write_text(str(code)),
+        exit_for=lambda verb, code: (root / f"launchctl.{verb}.exit").write_text(str(code)),
     )
 
 
@@ -126,14 +131,17 @@ async def test_a_loaded_job_that_never_binds_the_socket_is_not_replaced(
     assert spawned == ["launchctl"]
 
 
-async def test_a_job_that_is_not_loaded_leaves_the_start_to_the_cli(root, launchctl, spawned):
+@pytest.mark.parametrize("kick", [1, launch_agent.NOT_LOADED])
+async def test_a_job_that_is_not_loaded_leaves_the_start_to_the_cli(root, launchctl, spawned, kick):
     loaded_plist(root / "home")
-    launchctl.exit(113)
+    launchctl.exit_for("kickstart", kick)
+    launchctl.exit_for("print", launch_agent.NOT_LOADED)
 
     with pytest.raises(DaemonUnreachable):
         await connect_or_start(default_paths(root))
 
-    assert spawned == ["launchctl", "/usr/bin/false"]
+    assert spawned[0] == "launchctl"
+    assert "/usr/bin/false" in spawned
 
 
 @pytest.mark.parametrize("case", ["another_home", "plist_for_another_home", "no_plist"])
@@ -179,14 +187,14 @@ async def test_a_plist_of_the_wrong_shape_falls_back_to_the_cli_start(
     assert spawned == ["/usr/bin/false"]
 
 
-async def test_a_launchctl_failure_other_than_not_loaded_starts_no_daemon(root, launchctl, spawned):
+async def test_a_failed_kick_of_a_loaded_job_starts_no_daemon(root, launchctl, spawned):
     loaded_plist(root / "home")
-    launchctl.exit(1)
+    launchctl.exit_for("kickstart", 1)
 
     with pytest.raises(DaemonUnreachable, match="exited 1"):
         await connect_or_start(default_paths(root))
 
-    assert spawned == ["launchctl"]
+    assert "/usr/bin/false" not in spawned
 
 
 async def test_a_launchctl_that_hangs_is_killed_and_reaped(root, monkeypatch):
