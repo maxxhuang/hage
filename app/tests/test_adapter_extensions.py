@@ -12,6 +12,7 @@ from conftest import FakeAdapter, call, running_daemon
 from test_extension_load import host_for, statuses, write_ext
 from test_journal_watch import chunk, kinds, usage, watched
 from test_web import browser
+from waits import until
 
 from hage import preflight
 from hage.cli import RemoteError
@@ -845,7 +846,11 @@ async def test_a_one_argument_turn_end_hook_below_its_level_still_ends_the_turn(
             {**usage(9), "cost": {"amount": 0.01, "currency": "USD"}},
         ):
             session.emit(update)
-        await asyncio.sleep(0.05)
+        await until(
+            lambda: any(
+                e["update"]["sessionUpdate"] == "turn_ended" for e in d.journal.read(sid).entries
+            )
+        )
         replay = await watched(paths, sid)
     assert kinds(replay) == ["turn_started", "agent_message_chunk", "usage_update", "turn_ended"]
     assert replay[-1]["update"]["stopReason"] == "end_turn"
