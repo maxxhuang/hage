@@ -15,8 +15,10 @@ FIRST_RELEASE = (0, 1, 0)
 
 VARIABLE = re.compile(r"\$\{?([A-Z_][A-Z0-9_]*)\b")
 DEFINITION = re.compile(
-    r"(?:^|[^\w$])([A-Za-z_]\w*)=|\bfor ([A-Za-z_]\w*) in\b|\bread (?:-r )?([A-Za-z_]\w*)|\bas `([A-Za-z_]\w*)`"
+    r"(?:^|[^\w$])([A-Za-z_]\w*)=|\bfor ([A-Za-z_]\w*) in\b|\bread (?:-r )?([A-Za-z_]\w*)|\b(?:as|[Tt]ake) `([A-Za-z_]\w*)`|`([A-Za-z_]\w*)` is\b",
+    re.M,
 )
+NAMED_DOC = re.compile(r"\b([\w-]+\.md)\b")
 REPO_PATH = re.compile(
     r"(?<![\w./$-])((?:\.agents/skills/verify/)?scripts/[\w./*-]+|app/[\w./*-]+|docs/[\w./*-]+|tests/[\w./*-]+)"
 )
@@ -54,24 +56,25 @@ def _known_variables() -> frozenset[str]:
     )
 
 
-def _doc_definitions() -> set[str]:
-    return {
-        name
-        for _, line in _lines()
-        for groups in DEFINITION.findall(line)
-        for name in groups
-        if name
-    }
+def _definitions(doc: Path) -> set[str]:
+    return {name for groups in DEFINITION.findall(doc.read_text()) for name in groups if name}
 
 
 def _unknown_variables() -> list[str]:
-    known = _known_variables() | _doc_definitions()
-    return [
-        f"{where}: ${name}"
-        for where, line in _lines()
-        for name in VARIABLE.findall(line)
-        if name not in known
-    ]
+    """A doc may use what it sets, what SKILL.md and the README set, and what a feature file it names sets."""
+    problems = []
+    for doc in _docs():
+        text = doc.read_text()
+        named = {FEATURES / name for name in NAMED_DOC.findall(text) if (FEATURES / name).exists()}
+        scope = {doc, SKILL / "SKILL.md", FEATURES / "README.md", *named}
+        known = _known_variables() | {name for source in scope for name in _definitions(source)}
+        for number, line in enumerate(text.splitlines(), 1):
+            problems += [
+                f"{doc.relative_to(SKILL)}:{number}: ${name}"
+                for name in VARIABLE.findall(line)
+                if name not in known
+            ]
+    return problems
 
 
 def _path_exists(token: str) -> bool:
