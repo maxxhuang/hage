@@ -11,7 +11,7 @@ const ExtHost = (() => {
   const Shown = typeof ShownModel === "undefined" ? require("./shown-model.js") : ShownModel;
   const KeepRule = typeof Keep === "undefined" ? require("./keep.js") : Keep;
   const PickRule = typeof SessionPick === "undefined" ? require("./session-pick.js") : SessionPick;
-  const API_LEVEL = 144;
+  const API_LEVEL = 145;
   const LINE_LEVEL = 20;
   // Where a panel section goes: after the operations, after the activity row, after the facts.
   const ANCHORS = ["actions", "activity", "end"];
@@ -504,6 +504,8 @@ const ExtHost = (() => {
         }),
         extensions: extensionsApi,
         notice: (text, opts = {}) => { serving(); extNotice(id, text, opts); },
+        // Level 145: one draw of the page, for what an async read of its own brought.
+        redraw: () => { serving(); deps.redraw(); },
         // Level 116; level 117 adds keyOf (keep.js).
         keep: (parent, kids, keyOf) => KeepRule.place(parent, kids, keyOf),
         // Level 108: the motion of a page half's own values, the reduced-motion flag, and a toast.
@@ -669,6 +671,7 @@ const ExtHost = (() => {
       mountSide();
       st.ready = true;
       connect();
+      if (st.polledEarly) polled();
     }
 
     function failPage(id, error) {
@@ -2148,9 +2151,11 @@ const ExtHost = (() => {
       st.streaming = false;
     }
 
-    // After each poll: `hage.on("sessions", fn)` sees the new forms.
+    // After each poll: `hage.on("sessions", fn)` sees the new forms. The page's first poll can end
+    // before boot, and a windowed board's next one is 10 minutes later, so boot gives that one again.
     function polled() {
-      if (st.ready && !st.streaming) connect();
+      if (!st.ready) { st.polledEarly = true; return; }
+      if (!st.streaming) connect();
       if (!st.reg.sessionsHandlers.length) return;
       const forms = deps.core.sessions();
       for (const hd of st.reg.sessionsHandlers) guard(hd.ext, "on sessions", () => hd.fn(seenBy(hd.ext, forms)));
