@@ -98,7 +98,7 @@ model runs `gpt-fake/medium`.
 ### Picker states (#928)
 
 Start the instance with a model list for the fake agy (agy's `<id>\t<label>` lines; without it
-`agy models` prints nothing and the agy catalog is empty), then run the script:
+`agy models` prints nothing, the agy catalog is empty, and `"$VH" hage models agy` prints `agy: no models known yet`), then run the script:
 
 ```sh
 L="$(mktemp -d)/agy-models.txt"; cp app/tests/fixtures/models/agy-models.txt "$L"
@@ -140,8 +140,9 @@ prints that title as `selectTitle` in the fork facts, and fails when the form do
 
 - A daemon start refreshes each installed agent's catalog. `vh up` points codex and agy at their
   fakes; a real agent there would make a model call.
-- A session in a Herdr pane refuses `hage config` ("Runs in a pane: change it there with
-  /model") and shows only its reported model, with no mark.
+- A session in a Herdr pane refuses a change through `hage config` ("Runs in a pane: change it
+  there with /model"). A plain `hage config <session>` read prints only the `reported:` line, then
+  that note; the page shows only its reported model, with no mark.
 - The shown-value rule has two copies (`hage/shown_model.py`, `web/static/shown-model.js`) and one
   case table (`app/tests/fixtures/shown_model.json`). Prove a rule change on both the CLI and the
   page.

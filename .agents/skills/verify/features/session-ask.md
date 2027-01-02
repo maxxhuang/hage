@@ -62,6 +62,9 @@ this recipe proves hage's plumbing and the row, not the model's wording.
   the second turn shows `session ask (inferred): fix the flaky DB test (from billing-fix's handoff)`.
 - **Row.** `"$VH" rpc session.list '{"tempCwd":"show"}'` gives the row's `sessionAsk`:
   `{"text": "fix the flaky DB test (from billing-fix's handoff)", "from": "sessionAsk"}`.
+- **Restored.** `"$VH" hage stop "$S"`, `"$VH" hage forget "$S"`, then `"$VH" hage unforget "$S"`.
+  The restored row (`session.list '{"tempCwd":"show"}'`) has the same `sessionAsk`
+  (measured 2027-01-02).
 - **Fallback.** A second session with `read handoff.md and continue` then `yes` (a control
   message): its row shows `{"text": "read handoff.md and continue", "from": "request"}`.
 - **Model off.** `"$VH" down`, then `"$VH" up` again without `--env HAGE_INFERENCE=on`, and make

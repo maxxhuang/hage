@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `doctor-problems`: `--problems` lists no `ok` row, and each row it lists is `warn` or `FAIL`. This includes the `models` group: `models known for <agent>: …` is `warn` after a failed refresh, with a `last refresh failed … ago:` line.
+- `doctor-problems`: `--problems` lists no `ok` row, and each row it lists is `warn` or `FAIL`. This includes the `models` group: `models known for <agent>: …` is `warn` after a failed refresh, with a `last refresh failed … ago:` line. When a required row fails, the output ends with `<N> required feature(s) unavailable; run the fixes above, then run hage doctor again.` and the exit code is 1.
 - `doctor-partial`: a claude hook without one observed event is PARTIAL: the rows say `PARTIAL:` and give the fix `install hage's claude hook again` (claude-dialog) or `install hage's claude hook` (claude-hook), each with `hage setup`. claude counts as present when `claude` or `claude-agent-acp` is on `PATH`, or `$HV_ROOT/home/.claude/projects` exists (`presence()` in the claude adapter).
 - `doctor-watch`: a `hage watch` process that started before hage's code last changed is named by pid, with the fix to open Watch in Herdr again.
 - `doctor-pins`: `Toad is the pinned version 0.6.20` and `pi-acp is the pinned version 0.0.34` are `ok` when the installed versions match the pins.

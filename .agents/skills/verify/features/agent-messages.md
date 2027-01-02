@@ -40,6 +40,9 @@ count bead. A press on the bead opens a card with the pair's messages.
   `sent N: …` (the messages the turn sent). Not driven by a script.
 - `am-deliver`: hage web has **Deliver now** (**Try again** on a failed one) and **Discard** on a
   message that is not delivered. Not driven by a script.
+- `am-idle-compaction` (#1289, #1295): a claude turn that the adapter starts for its own idle
+  `/compact` ends when the compaction reports, so a message to the session is `delivered`, not
+  `held (in a turn)`.
 - `am-reply`: `hage message reply <id>` answers a message; `--reply-wanted` (on `send` and `reply`)
   asks for an answer; `send` also takes `--wake`. Not driven by a script.
 
@@ -125,8 +128,8 @@ Preconditions: the baseline in `README.md`.
   verb: 0.3 s after the turn's end, the adapter's own idle `/compact`, with no `usage_update` that
   has a cost). After 3 s the journal has `turn_started from=agent`, the `Compact conversation`
   calls, and `turn_ended stopReason=end_turn` right after the `tool_call_update` with
-  `rawOutput.trigger: "idle"`; the row reads `turn: idle`. As `sender`, `hage message send lead
-  "status?"`, then `hage message show <id> --json`: `delivered`, `why` null, `deliveredAt` 5 ms
+  `rawOutput.trigger: "idle"`; the row reads `turn: idle`. As `sender`, `"$VH" hage message send lead
+  "status?"`, then `"$VH" hage message show <id> --json`: `delivered`, `why` null, `deliveredAt` 5 ms
   after `sentAt`. On 02bf4c0 (before the fix, same fake) the row reads `turn: running`, no
   `turn_ended` comes, and the message stays `held (in a turn)` (2027-01-02, #1289). The verb
   `failed idle compaction` sends the failed report instead (`status: "failed"`,

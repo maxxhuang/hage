@@ -41,25 +41,27 @@ Preconditions: the baseline in `README.md`.
   `the name 'nm-two' is taken by session $S`.
 - **Page.** `"$VH" rpc session.name "{\"sessionId\":\"$S\",\"name\":\"nm-three\",\"dryRun\":true}"`
   returns the warning and saves nothing. `"$VH" shot nm-fleet / 6000` shows the name on the node.
-- **Forgotten reservations.** Stop `$S`, then `hage forget "$S"`. `hage forgotten` still
+- **Forgotten reservations.** Stop `$S`, then `"$VH" hage forget "$S"`. `"$VH" hage forgotten` still
   shows its name and folder. Creating a different session with `nm-two` or its unreleased
   former names must fail; none may silently move to another session.
-- **Release while forgotten.** As the human, use `hage name "$S" --release nm-one`
+- **Release while forgotten.** As the human, use `"$VH" hage name "$S" --release nm-one`
   (`session.name` with `release`). It prints `<S> nm-two (nm-one released)`: the current name stays. Another session
   can now take `nm-one`; remaining reservations stay held. The daemon applies only the
   own-session rule: an agent can release a former name of its own live session, and is refused
   for another session's names and for a forgotten session. The human can also release the
-  current name of a forgotten session: `hage name "$S" --release nm-two` prints
-  `<S> (no name) (nm-two released)`, and Restore brings the session back with no name. A live
+  current name of a forgotten session. Prove it on a second session, because the steps below
+  need `$S` to keep `nm-two`: start `nm-side`, stop it, `"$VH" hage forget` it, then
+  `"$VH" hage name <side> --release nm-side` prints `<side> (no name) (nm-side released)`, and
+  `"$VH" hage unforget <side>` brings the session back with no name. A live
   session refuses it: `'nm-two' is the current name of <S>: give it a new name or clear it first`.
-- **Original-id Restore.** `hage unforget "$S"` restores `$S` with `nm-two` and its
+- **Original-id Restore.** `"$VH" hage unforget "$S"` restores `$S` with `nm-two` and its
   unreleased former names, without starting a process. The released name remains with its
   new holder. Legacy collision coverage needs a legacy fixture: Restore leaves the existing
   holder unchanged, retains the old spelling as display information and warns.
   The ⌘K Palette's **Restore** on a forgotten hit sends the same `session.unforget`; its recipe
   is in `search.md` (`palette-restore`).
 - **Clear.** `"$VH" record nm-clear "$VH" hage name "$S" --clear` prints `$S has no name`, with
-  no stderr warning. `hage ls --temp` shows `-` for `$S`. The old name still addresses it:
+  no stderr warning. `"$VH" hage ls --temp` shows `-` for `$S`. The old name still addresses it:
   `"$VH" hage name nm-two` prints `no name; advised: work (from directory)`.
 
 - **Fixed name.** Of the built-in extensions, only the Assistant fixes a session's name. Run
@@ -87,7 +89,8 @@ Preconditions: the baseline in `README.md`.
   nothing (`hage ls` shows `-`). A child named `<parent>-child-<n>` opens as **Rename**, with no
   ghost.
   The input's `placeholder` is `""` while a ghost shows.
-- **Model suggestion.** `vh` keeps the model off. Start with
+- **Model suggestion.** `vh` keeps the model off: there `"$VH" hage name <session> --suggest` exits 1 with
+  `hage name: no model: model summaries are off`. Start with
   `eval "$("$VH" up --env HAGE_INFERENCE=on)"`, then put a fake `claude` in `$HV_ROOT/bin` (it
   reads stdin and prints `{"result": "{\"name\": \"Login Bug Fix\"}", "is_error": false}`;
   sleep a few seconds so `Suggesting…` can be seen), as `search.md` does. A fake dir first in
@@ -95,7 +98,7 @@ Preconditions: the baseline in `README.md`.
   absolute path.
   `"$VH" rpc ext.inferred.canSuggest '{}'` returns `{"ok": true}`;
   `"$VH" hage name "$S" --suggest` prints `login-bug-fix (suggested by a model)`, and bare
-  `hage name "$S"` still prints `no name; …`. In the dialog, click **Suggest with a model**: it
+  `"$VH" hage name "$S"` still prints `no name; …`. In the dialog, click **Suggest with a model**: it
   says `Suggesting…` and is disabled, then the ghost is the model's name and `.name-why` says
   `Suggested by a model. Tab to take it.` Typed text that is not a prefix stays as it is. A named
   session shows no button. The fake's log shows only `Description:` … `Directory:` lines: no
