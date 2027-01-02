@@ -30,10 +30,11 @@ this recipe proves hage's plumbing and the row, not the model's wording.
 
 ## Driving it with vh
 
-- **Fake model.** Start with `"$VH" up --env HAGE_INFERENCE=on`. Then write the fake as
-  `$HV_ROOT/bin/claude` (python3, `chmod +x`); `vh` puts `$HV_ROOT/bin` first in `PATH`, so do
-  not override `PATH`. The fake takes the text after `--system-prompt` from its arguments, reads
-  stdin, and prints `{"result": "<json>", "is_error": false}` with exit 0 for every call.
+- **Fake model.** Start with `"$VH" up --env HAGE_INFERENCE=on`. Then
+  `cp scripts/fake_claude_session_ask.py "$HV_ROOT/bin/claude"`; `vh` puts `$HV_ROOT/bin` first
+  in `PATH`, so do not override `PATH`. The fake takes the text after `--system-prompt` from its
+  arguments, reads stdin, prints `{"result": "<json>", "is_error": false}` with exit 0 for every
+  call, and logs each call to `$HV_ROOT/bin/claude.log`. Its rules:
   - For the Request call (the system prompt names `"session_ask"`), the turn text `t` is the
     last non-empty stdin line, without its `<who>: ` prefix. The first stdin line can be
     `Handed-off work: …` or `Session ask so far: A`.
@@ -48,10 +49,9 @@ this recipe proves hage's plumbing and the row, not the model's wording.
   `.git/HEAD`, then `S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work/billing-fix" --name billing-fix | tail -1)`.
 - **Turns.** The fake codex writes no user message, so after each prompt append the human turn
   to the rollout (`~/.codex/sessions/…/rollout-*.jsonl` under `$HV_ROOT/home`).
-  A short Python script does it: find the `turn_id` of the last `turn_context` line, then append
-  an `event_msg` `task_started`, a `response_item`
-  `{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<text>"}]}`
-  and an `event_msg` `task_complete`, each with that turn id and a UTC `timestamp`.
+  `scripts/codex_user_turn.py "$HV_ROOT" <agentSessionId> "<text>"` does it: it appends an
+  `event_msg` `task_started`, a user `response_item` with the text and an `event_msg`
+  `task_complete`, with the turn id of the last `turn_context` line.
   First `"$VH" hage prompt "$S" "read handoff.md from session billing-fix and continue"`, append
   it, `"$VH" hage discover`, and run `"$VH" hage activity billing-fix` until turn 1 shows
   `asked (inferred): read handoff.md from session billing-fix and continue`. Only then
@@ -74,3 +74,8 @@ this recipe proves hage's plumbing and the row, not the model's wording.
 - The asks stay in the store. A restart of the same instance with the model off still shows the
   old ask, so prove the model-off row in a fresh instance.
 - Run `"$VH" down` after each instance. Its evidence folder keeps the proof.
+- hage keeps a `(from X's handoff)` suffix only when X names a session that the model was given
+  (`handoff_text.py`, `drop_unnamed_source`). A fake that cuts the name short (`billing` for
+  `billing-fix`) gets the bare ask `fix the flaky DB test`, with no suffix.
+- The fake codex writes its rollouts below `$HV_ROOT/home/.codex/sessions`. Python's `glob` does
+  not enter the hidden `.codex` folder from `$HV_ROOT`, so search from that folder.

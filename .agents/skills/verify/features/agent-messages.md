@@ -107,9 +107,9 @@ Preconditions: the baseline in `README.md`.
   `subagents` has `Survey the repo`, `state: running`, `background: true`. Read the glow from the
   DOM, not the pixels: `[data-glow]` on the bloom, with the session id from the nearest
   `[data-key]` (Constellation) or `[data-session]` (Lanes card). It reads `result`. Open the panel
-  from the Lanes card (`press:.lcard|helper`; the footer reads `idle · waits for a prompt`); then
+  from the Lanes card (a `scripts/page_steps.mjs` step `press:.lcard|helper`; the footer reads `idle · waits for a prompt`); then
   both views read `job` and the card's `.fam` has `data-lane="idle"`. As `sender` (append
-  `CODEX_THREAD_ID`, see Gotchas), `hage message send helper …`, then `hage message show <id>
+  `CODEX_THREAD_ID`, see Gotchas), `"$VH" hage message send helper …`, then `"$VH" hage message show <id>
   --json`: `delivered`, `why` null, `deliveredAt` 7 ms after `sentAt` (2026-12-20). The message's
   short turn makes a new Result, so both views read `result` again until it is seen. `touch
   "$HV_ROOT/home/helper-release"`: the journal has `turn_started from=agent` at the
