@@ -562,9 +562,9 @@ directory.
 prints the daemon's reply as JSON, for an agent or a script. `ls --json` prints
 `{"sessions": [...]}` after the same filters as the table (`--all`, `--task`, and the others).
 
-The daemon starts lazily, at the first command that asks it something. A command that refuses
-its arguments, or a command word that no extension gives, starts none. It does **not**
-auto-restart: a crash should be visible. Run it in the foreground with `uv run hage daemon`.
+The daemon starts lazily, at the first command that asks it something. A usage error that hage
+finds without the daemon, or a command word that no extension gives, starts none; `hage ext`
+asks the daemon's grant check first. It does **not** auto-restart: a crash should be visible. Run it in the foreground with `uv run hage daemon`.
 Once its socket file
 is gone (its home was deleted, or the file was removed by hand), the daemon logs one line and
 stops within a minute, since no client can reach it. Like any daemon stop, that ends the agents

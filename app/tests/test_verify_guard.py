@@ -1497,3 +1497,40 @@ def test_hage_does_not_read_a_folder_named_opencode_as_the_program(tmp_path) -> 
     folder = tmp_path / "My Tools" / "opencode"
     folder.mkdir(parents=True)
     assert _program([*str(folder).split(" "), "-s", "ses_1"]) is None
+
+
+def _cli_instance(tmp_path: Path) -> tuple[dict, Path]:
+    hv_root = tmp_path / "hv"
+    _write_instance(hv_root, 1)
+    with (hv_root / "instance.env").open("a") as env_file:
+        env_file.write(f"PY={quote(str(REPO / 'app' / '.venv' / 'bin' / 'python'))}\nAGENTS=fake\n")
+    (hv_root / "tmp").mkdir()
+    # The call under the guard must not start a daemon here either, if the guard lets it through.
+    (hv_root / "extra.env").write_text("HAGE_AUTOSTART=0\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "HV_ROOT": str(hv_root), "USER": "u"}
+    return env, hv_root
+
+
+def _vh_hage(env: dict, *argv: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(VH), "hage", *argv], cwd=REPO, env=env, capture_output=True, text=True, timeout=60
+    )
+
+
+def test_a_cli_call_with_no_daemon_and_no_stop_mark_is_refused_and_starts_none(tmp_path) -> None:
+    env, hv_root = _cli_instance(tmp_path)
+    result = _vh_hage(env, "ls")
+    assert result.returncode != 0
+    assert "no daemon.stopped mark is set" in result.stderr
+    assert not (hv_root / "h" / "daemon.lock").exists()
+
+
+def test_a_cli_call_after_a_daemon_stop_passes_the_guard_and_starts_none(tmp_path) -> None:
+    env, hv_root = _cli_instance(tmp_path)
+    (hv_root / "h" / "daemon.stopped").write_text("{}")
+    result = _vh_hage(env, "ls")
+    assert "no daemon.stopped mark" not in result.stderr
+    assert result.stderr.startswith("hage: "), result.stderr
+    assert not (hv_root / "h" / "daemon.lock").exists()
