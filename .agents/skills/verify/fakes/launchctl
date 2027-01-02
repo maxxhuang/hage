@@ -7,6 +7,6 @@ job="$dir/launchctl.jobs/$(basename "${last:-none}" .plist)"
 case "$1" in
   bootstrap) mkdir -p "$dir/launchctl.jobs" && touch "$job" ;;
   bootout) rm -f "$job" ;;
-  print) [ -f "$job" ] || exit 113 ;;
+  print | kickstart) [ -f "$job" ] || exit 113 ;;
 esac
 exit 0

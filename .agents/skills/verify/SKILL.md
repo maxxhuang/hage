@@ -168,8 +168,8 @@ failed attempt too.
 - `fakes/launchctl`: the one fake `launchctl` for every recipe that runs hage's LaunchAgent code.
   Link it into a bin folder that goes first on `PATH`; it needs no environment, so it works under
   `env -i`. It appends each call to `launchctl.calls` next to the link. `bootstrap` loads the job
-  that its plist names, `bootout` unloads it, and `print` exits 113 (launchd's "not loaded") for a
-  job that is not loaded, else 0. A fake whose `print` exits 0 after `bootout` makes each service
+  that its plist names, `bootout` unloads it, and `print` and `kickstart` exit 113 (launchd's "not
+  loaded") for a job that is not loaded, else 0. A fake whose `print` exits 0 after `bootout` makes each service
   fix wait 25 s and fail; `app/tests/test_verify_fakes.py` drives it through `launch_agent`.
 - Headless Chrome: the drivers (`scripts/*.mjs`, through `scripts/chrome.mjs`) and `vh shot` pass
   `--use-mock-keychain`, and they stop their Chrome on exit, uncaught error, SIGINT or SIGTERM.
