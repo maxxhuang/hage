@@ -301,6 +301,40 @@ test("hage.on('sessions') runs after each poll with the fixed session form", asy
   assert.deepEqual(seen, [["s_1", "s_2"]]);
 });
 
+test("a poll that ends before boot does is not lost: each sessions handler hears it once when boot is done", async () => {
+  const seen = [];
+  const late = {};
+  const hears = (hage) => hage.on("sessions", (xs) => { hage.call("read"); seen.push([hage.id, xs.map((x) => x.id)]); });
+  const {host} = page({rows: [row("a"), row("b")], daemon: {"ext.a.read": () => 1, "ext.b.read": () => 1},
+    modules: {"/ext/a/page.js": mod(hears), "/ext/b/page.js": new Promise((done) => { late.load = () => done(mod(hears)); })}});
+  const booted = host.boot();
+  await new Promise((r) => setTimeout(r));
+  host.polled();
+  assert.deepEqual(seen, []);
+  late.load();
+  await booted;
+  assert.deepEqual(seen, [["a", ["s_1", "s_2"]], ["b", ["s_1", "s_2"]]]);
+  assert.deepEqual(host.status().flatMap((e) => e.faults), []);
+});
+
+test("boot with no poll before it calls no sessions handler", async () => {
+  const seen = [];
+  const {host} = page({rows: [row("a")], modules: {"/ext/a/page.js": mod((hage) => hage.on("sessions", () => seen.push(1)))}});
+  await host.boot();
+  assert.deepEqual(seen, []);
+});
+
+test("hage.redraw draws the page again, and register cannot call it (level 145)", async () => {
+  let api;
+  const {host, did} = page({rows: [row("a"), row("b")], modules: {"/ext/a/page.js": mod((hage) => { api = hage; }),
+    "/ext/b/page.js": mod((hage) => hage.redraw())}});
+  await host.boot();
+  assert.equal(host.status().find((e) => e.id === "b").page, "failed");
+  const before = did.redraws;
+  api.redraw();
+  assert.equal(did.redraws, before + 1);
+});
+
 test("the stream connects again after it ends, and stops when the daemon is gone", async () => {
   const {host, did} = page({rows: []});
   let streams = 0;
@@ -3372,7 +3406,7 @@ test("a side column's ctx gives reserved(): the room core keeps beside it, read 
   room = 524;
   host.sweep();
   assert.deepEqual(seen, [916, 524]);
-  assert.equal(ExtHost.API_LEVEL, 144);
+  assert.equal(ExtHost.API_LEVEL, 145);
 });
 
 test("only one side column: a second extension's is a fault, and a mount that throws gives no room", async () => {
