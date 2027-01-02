@@ -100,6 +100,7 @@ hage is a [uv](https://docs.astral.sh/uv/) project in `app/`. The root
 
 ```sh
 just check        # lint, test, JS tests, private-data scan, advisory concern lint; run before you commit
+just check-docs   # lint, shellcheck, scan, concern lint and the doc and skill tests; for a docs-only change
 just test         # the default pytest suite, on 4 workers; arguments go to pytest
 just test-fast    # the same without the slow Toad subprocess tests
 just test-js NAME # one JS test file, app/tests/js/NAME.test.js

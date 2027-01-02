@@ -224,9 +224,9 @@ guard() {
   asks=$(mktemp "$HV_ROOT/guard-asks.XXXXXX")
   # A hage call reads the daemon through the CLI, so `hage web stop` does not break it. A list
   # that cannot be read is empty, as a web error reply was: a stopped daemon drives nothing.
-  # The reads never exec. `hage daemon …` names no session, so it gets no reads: they would start
-  # a daemon, or wait with no end on one that takes connections but does not answer.
-  if [[ "$1" == cli && "${2:-}" == daemon ]]; then
+  # The reads never exec. `hage daemon …` and `hage web …` name no session, so they get no reads:
+  # they would start a daemon, or wait with no end on one that takes connections but does not answer.
+  if [[ "$1" == cli && ( "${2:-}" == daemon || "${2:-}" == web ) ]]; then
     echo '{}' > "$sessions"
     echo '{}' > "$asks"
   elif [[ "$1" == cli ]]; then

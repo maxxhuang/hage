@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `web-launchd-install-refused`: `hage web install` in a verify instance exits 1 with `hage: a LaunchAgent serves the default home (~/.hage) only` (the daemon RPC refuses); no plist is written and `launchctl` is not called.
+- `web-launchd-install-refused`: `hage web install` in a verify instance exits 1 with "hage web install: a LaunchAgent serves the default home (~/.hage) only" (the CLI refuses before it asks or starts the daemon, #1271); no plist is written and `launchctl` is not called.
 - `web-launchd-uninstall-refused`: `hage web uninstall` in a verify instance exits 1 with "hage web uninstall: a LaunchAgent serves the default home (~/.hage) only"; `launchctl` is not called and the plist stays (#920).
 
 ## How to get to it (user POV)

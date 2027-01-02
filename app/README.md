@@ -632,7 +632,9 @@ install refuses and names it (for example `EnvironmentVariables.CODEX_HOME`): ru
 `hage daemon uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 
 The install serves the default home (`~/.hage`) only, and so does `hage daemon uninstall`: for
-another home it refuses and changes nothing. The install stops a daemon that you started by hand,
+another home it refuses and changes nothing. A refused install (another home, or a plist with
+another body and no `--force`) starts no daemon, and a `hage daemon stop` stays in force. The
+install stops a daemon that you started by hand,
 and the sessions that daemon drives end, as at any daemon stop: run it when no turn runs. An
 agent session cannot run it.
 
@@ -646,7 +648,8 @@ earlier hage again). Its stdout and stderr go to `$HAGE_HOME/web.stderr`. The jo
 
 `hage web install` follows the rules of `hage daemon install`: an existing plist with another body
 is not replaced without `--force` (the old file is kept as `com.hage.web.plist.bak`), the install
-serves the default home only, and an agent session cannot run it. It unloads the job, stops a
+serves the default home only, a refused install starts no daemon, and an agent session cannot run
+it. It unloads the job, stops a
 `hage web` that you started by hand on the same port, loads the job, and waits until the web
 answers. `hage web uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 For another home, `hage web uninstall` refuses and changes nothing, and the `hage doctor` check of
@@ -696,8 +699,16 @@ leaves the plist as it is.
 
 - `hage daemon status` shows if the daemon runs, its PID, its version, when it loaded its code, the
   folder of that code, and its owner: a launchd job, a systemd unit, or none (a command started it).
-  It says when the code is not the installed hage: run `hage daemon restart` then. `--json` gives
-  the same facts.
+  When the code is not the installed hage, it says why: it runs from another folder, it runs
+  another version than the installed one, or its code changed on disk after it started. Then run
+  `hage daemon restart`. When the daemon takes the connection but does not answer within about
+  1 s, it says so, names `lsof -t <home>/daemon.lock` for its pid, and exits 1. `--json` gives the
+  same facts, with `answers`: true when the daemon answers, false when it does not, and null when
+  no daemon runs. `notInstalledReason` is the reason that the text shows in its brackets (the
+  installed folder, `installed is <version>`, or `but its code changed on disk since it started`),
+  and null when the code matches or no daemon answers. A fact that no answer gives is null, and
+  the owner is null when the job check gets no usable answer: none within about 1 s, a closed
+  connection or an error reply.
 - `hage daemon stop` stops the job that runs the daemon, if one does, so the job does not start it
   again, and disables the job, so a login does not load it. Otherwise it sends SIGTERM to the
   daemon. It waits about 15 s for the daemon to end; if the daemon still answers, or takes
@@ -726,11 +737,15 @@ leaves the plist as it is.
   interrupted. It does not install the new code; `hage update` does.
 - `hage web start` runs `hage web` in a detached process on `--port` (8765 by default), or starts its
   LaunchAgent when one is installed. A LaunchAgent runs on the port that its plist names, so a
-  `--port` with another number is refused. `hage web stop` unloads and disables that LaunchAgent,
-  writes `web.stopped` in the home (`hage web start` removes it), and stops each `hage web` that a
-  pid file in the home names. `hage web restart` stops and starts it. `hage web status` lists each
-  running `hage web` with its port, PID, owner, start time, the folder of the code it runs, and
-  whether that is the installed hage. `--json` gives the same facts.
+  `--port` with another number is refused. A `--port` outside 1 to 65535 is refused by `hage web`,
+  `start`, `restart` and `install`, with exit 1 and nothing started. `hage web stop` unloads and
+  disables that LaunchAgent, writes `web.stopped` in the home (`hage web start` removes it), and
+  stops each `hage web` that a pid file in the home names. `hage web restart` stops and starts it.
+  `hage web status` lists each running `hage web` with its port, PID, owner, start time, the folder
+  of the code it runs, and whether that is the installed hage at the installed version. When it is
+  not, the row says why: another folder, another version, or code changed on disk after it started.
+  `--json` gives the same facts, and `notInstalledReason` in each row is that reason (null when it
+  matches or is unknown).
   The LaunchAgent serves the default home only. For another home, `hage web start`, `stop`,
   `restart` and `status` do not touch the LaunchAgent: they act only on the `hage web` processes of
   that home.
@@ -6746,6 +6761,7 @@ Python recipe runs `uv run --directory app`.
 | `just concerns [base]` | The cross-cutting concerns that the diff against `base` (default `main`, plus uncommitted changes and untracked files) touches, with their trigger and action, the concerns to check by hand, and the doc-map entries whose code the diff touches, under "Docs to recheck" (`scripts/concerns.py`, `scripts/doc_map.py`; `docs/agents/cross-cutting-concerns.md`, `docs/agents/doc-map.md`). |
 | `just concern-lint [base]` | The advisory hazard lint on the lines the diff against `base` (default `main`, plus uncommitted changes and new files) adds: sync file or process calls in async daemon code (concern 30), a literal `~/.hage` or `Path.home()` in a test (concern 6), a Herdr call in a core file that does not use Herdr today (concern 3). It prints `path:line: concern N: message` and always exits 0 (`scripts/concern_lint.py`). |
 | `just check` | `lint`, then `shellcheck`, then `test`, then `test-js-all`, then `scan`, then `concern-lint` (advisory: its hits print, they do not fail the run). |
+| `just check-docs` | For a change that touches only `.agents/`, `docs/` or Markdown files: `lint`, `shellcheck`, `scan`, the tests that read the docs and skills (`test_agent_docs.py`, `test_doc_map.py`, `test_concern_paths.py`, `test_concern_diff.py`, `test_verify_guard.py`, `test_agent_guards.py`), then `concern-lint`. CI still runs everything. |
 | `just release X.Y.Z` | Cuts a release on a clean, current `main`: the first run sets the version and drafts the `CHANGELOG.md` section; after you edit it, the second run commits "Release vX.Y.Z" and makes an annotated tag. Nothing is pushed. See `docs/agents/releasing.md`. |
 | `just toad-themes` | Rewrites `app/src/hage/toad_themes.json`, the colours of each Toad theme for the Conversation tab's recent text, with `scripts/toad-themes.py` in the Toad that `hage.toad.PACKAGE` pins. Run it, and commit the JSON, when that Toad version changes. |
 

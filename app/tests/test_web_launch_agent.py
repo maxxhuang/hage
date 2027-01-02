@@ -145,13 +145,14 @@ async def test_install_stops_a_foreground_web_on_its_port_after_the_job_is_unloa
 
 
 async def test_install_refuses_a_plist_with_another_body_and_changes_nothing(
-    paths, adapter, fake_launch_agent, stops, served
+    paths, adapter, fake_launch_agent, stops, served, capsys
 ):
     before = hand_made(fake_launch_agent.folder)
     async with running(paths, adapter):
-        with pytest.raises(RemoteError, match="web install --force") as refused:
-            await _main(["--home", str(paths.home), "web", "install"])
-    assert "web uninstall" in str(refused.value)
+        assert await _main(["--home", str(paths.home), "web", "install"]) == 1
+    err = capsys.readouterr().err
+    assert "web install --force" in err
+    assert "web uninstall" in err
     assert (fake_launch_agent.folder / f"{WEB}.plist").read_bytes() == before
     assert not (fake_launch_agent.folder / f"{WEB}.plist.bak").exists()
     assert fake_launch_agent.calls() == []
@@ -193,13 +194,33 @@ async def test_install_refused_off_macos_writes_nothing(
 
 
 async def test_install_refused_for_a_home_that_is_not_the_default_writes_nothing(
-    paths, adapter, fake_launch_agent, monkeypatch
+    paths, adapter, fake_launch_agent, monkeypatch, capsys
 ):
     monkeypatch.setattr(launch_agent, "serves", lambda home: False)
     async with running(paths, adapter):
-        with pytest.raises(RemoteError, match="default home"):
-            await _main(["--home", str(paths.home), "web", "install"])
+        assert await _main(["--home", str(paths.home), "web", "install"]) == 1
+    assert capsys.readouterr().err.strip() == (
+        "hage web install: a LaunchAgent serves the default home (~/.hage) only"
+    )
     assert not (fake_launch_agent.folder / f"{WEB}.plist").exists()
+
+
+@pytest.mark.parametrize("refusal", ["another home", "a hand-made plist", "a port out of range"])
+async def test_a_refused_web_install_starts_no_daemon(
+    paths, fake_launch_agent, monkeypatch, capsys, refusal
+):
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    port = "8765"
+    if refusal == "another home":
+        monkeypatch.setattr(launch_agent, "serves", lambda home: False)
+    elif refusal == "a hand-made plist":
+        hand_made(fake_launch_agent.folder)
+    else:
+        port = "70000"
+    assert await _main(["--home", str(paths.home), "web", "install", "--port", port]) == 1
+    assert capsys.readouterr().err.startswith("hage web install: ")
+    assert await ping(paths) is None
+    assert fake_launch_agent.calls() == []
 
 
 async def test_a_failed_unload_fails_the_install_and_keeps_the_plist(
@@ -344,3 +365,34 @@ async def test_the_launchd_web_install_method_rejects_a_port_that_is_not_a_port(
                 "launchd.webInstall",
                 {"path": "/usr/bin", "python": "/venv/bin/python", "port": "8765"},
             )
+
+
+@pytest.mark.parametrize("port", ["0", "-1"])
+async def test_web_install_refuses_a_port_zero_or_below_and_starts_nothing(
+    paths, fake_launch_agent, monkeypatch, capsys, port
+):
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    monkeypatch.setattr(
+        web_agent, "connect_or_start", lambda paths: pytest.fail("started a daemon")
+    )
+    assert await _main(["--home", str(paths.home), "web", "install", "--port", port]) == 1
+    assert capsys.readouterr().err == "hage web install: port is a number from 1 to 65535\n"
+    assert await ping(paths) is None
+    assert fake_launch_agent.calls() == []
+    assert not (fake_launch_agent.folder / f"{WEB}.plist").exists()
+
+
+async def test_bare_hage_web_refuses_port_zero_before_it_serves(paths, monkeypatch, capsys):
+    from hage import cli
+
+    served: list[int] = []
+
+    async def web(paths, port, open_browser):
+        served.append(port)
+        return 0
+
+    monkeypatch.setattr(cli, "_web", web)
+    code = await _main(["--home", str(paths.home), "web", "--port", "0"])
+    assert code == 1
+    assert served == []
+    assert capsys.readouterr().err == "hage web: port is a number from 1 to 65535\n"
