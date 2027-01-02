@@ -24,7 +24,7 @@ const views = new Set();   // the mounted views: {load(), draw()}
 const taskLines = new Set(); // the mounted task sections: {draw()}
 const looking = new Map(); // sessionId → {name, waiting: Set | null, arrived: Map, timer}
 const looked = new Map();  // sessionId → {text, tone, timer}: what the last look-back did
-let badgeAt = 0, badgeLoading = false, badgeAgain = false;
+let badgeAt = 0, badgeLoading = false, badgeAgain = false, badgeRetry = null;
 
 // A timer that does not hold a test run open (a browser timer has no `unref`).
 function later(fn, ms) {
@@ -223,7 +223,11 @@ export default function register(hage) {
         for (const t of taskLines) t.draw();
         hage.redraw();
       })
-      .catch(() => {})
+      .catch(() => {
+        // The next poll of a quiet Constellation can be 10 minutes away.
+        clearTimeout(badgeRetry);
+        badgeRetry = later(() => countAll(true), BADGE_MS);
+      })
       .finally(() => {
         badgeAt = Date.now();
         badgeLoading = false;
