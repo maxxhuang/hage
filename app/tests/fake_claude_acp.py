@@ -11,7 +11,9 @@ The prompt `background subagent` is answered, and 0.3 s after its end a subagent
 comes (`_meta.claudeCode.parentToolUseId`), as from a background subagent; `background tool`
 sends a main-stream one, as a hand-back. The prompt `idle compaction` is answered, and 0.3 s
 after its end comes the adapter's own idle `/compact`, as claude-agent-acp 0.120.1 streams it
-(#1289): no `usage_update` with a cost. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
+(#1289): no `usage_update` with a cost. `failed idle compaction` sends that `/compact` with the
+failed report the real one sends when the API refuses the summary (#1295): no trigger, nothing
+after it. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
 after it writes a background `Agent` call and its subagent under `~/.claude/projects/-work/`,
 then sends one subagent step every 3 s until `~/helper-release` exists; then its task
 notification, and a 90 s hand-back turn, or none while `~/helper-quiet` exists.
@@ -38,7 +40,8 @@ Options:
                   steered cycle: `steered <text>`, then a `usage_update` with a cost.
                   `hold quiet` sends no steered cycle, `hold subagent` sends a subagent's
                   `tool_call` after the run's end (`_meta.claudeCode.parentToolUseId`),
-                  `hold tool` a main-stream one
+                  `hold tool` a main-stream one. `hold compaction` sends a failed compaction
+                  and no run end, as a run that goes on after its automatic compaction failed
 """
 
 from __future__ import annotations
@@ -112,8 +115,11 @@ def tool_call(session_id: str, parent: str | None) -> None:
     update(session_id, body)
 
 
-def idle_compaction(session_id: str) -> None:
-    compact = {"toolCallId": "t-compact", "_meta": {"claudeCode": {"toolName": "compact"}}}
+COMPACT = {"toolCallId": "t-compact", "_meta": {"claudeCode": {"toolName": "compact"}}}
+COMPACT_ERROR = "Error during compaction: API Error: 400 fake compaction failure"
+
+
+def compaction_start(session_id: str) -> None:
     update(
         session_id,
         {
@@ -121,11 +127,34 @@ def idle_compaction(session_id: str) -> None:
             "title": "Compact conversation",
             "kind": "think",
             "status": "in_progress",
-            **compact,
+            **COMPACT,
         },
     )
+
+
+def compaction_failed(session_id: str) -> None:
+    compaction_start(session_id)
+    update(
+        session_id,
+        {
+            "sessionUpdate": "tool_call_update",
+            "status": "failed",
+            "content": [
+                {
+                    "type": "content",
+                    "content": {"type": "text", "text": f"Compaction failed: {COMPACT_ERROR}"},
+                }
+            ],
+            "rawOutput": {"error": COMPACT_ERROR},
+            **COMPACT,
+        },
+    )
+
+
+def idle_compaction(session_id: str) -> None:
+    compaction_start(session_id)
     usage(session_id, None)
-    update(session_id, {"sessionUpdate": "tool_call_update", "status": "completed", **compact})
+    update(session_id, {"sessionUpdate": "tool_call_update", "status": "completed", **COMPACT})
     update(
         session_id,
         {
@@ -135,7 +164,7 @@ def idle_compaction(session_id: str) -> None:
         },
     )
     raw = {"trigger": "idle", "preTokens": 900, "postTokens": 100, "durationMs": 30}
-    update(session_id, {"sessionUpdate": "tool_call_update", "rawOutput": raw, **compact})
+    update(session_id, {"sessionUpdate": "tool_call_update", "rawOutput": raw, **COMPACT})
     usage(session_id, None)
     update(session_id, {"sessionUpdate": "available_commands_update", "availableCommands": []})
 
@@ -399,8 +428,15 @@ async def handle(request: dict) -> dict | None:
         if words in ("background subagent", "background tool"):
             parent = "t-agent" if words == "background subagent" else None
             asyncio.get_running_loop().call_later(0.3, tool_call, session_id, parent)
+        if words == "hold compaction":
+            text(session_id, "working")
+            compaction_failed(session_id)
+            holding[session_id] = words
+            await asyncio.get_running_loop().create_future()
         if words == "idle compaction":
             asyncio.get_running_loop().call_later(0.3, idle_compaction, session_id)
+        if words == "failed idle compaction":
+            asyncio.get_running_loop().call_later(0.3, compaction_failed, session_id)
         if words == "helper":
             start_helper(session_id)
             text(session_id, "Started a background helper. My turn ends now.")
