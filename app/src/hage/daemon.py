@@ -2619,9 +2619,10 @@ class Daemon:
         body = update.get("update") or {}
         kind = body.get("sessionUpdate")
         main_stream = kind in _STARTS_AN_UNPROMPTED_TURN and not _is_subagent_update(body)
+        ends = adapter.unprompted_turn_end(body, prompted=bool(live.turns))
         if live.turns and main_stream:
             live.cycle = "running"
-        elif live.turns and live.cycle == "running" and adapter.unprompted_turn_end(body):
+        elif live.turns and live.cycle == "running" and ends:
             live.cycle, live.steered_by = "held", None
         if not live.in_turn and main_stream:
             self._open_unprompted_turn(live, self._new_scheduled_prompt(live, adapter))
@@ -2631,8 +2632,8 @@ class Daemon:
                 self._end_unprompted_turn(live, outcome="unknown")
                 self._open_unprompted_turn(live, found)
         live.publish(update)
-        if live.unprompted_turn is not None and (stop := adapter.unprompted_turn_end(body)):
-            self._end_unprompted_turn(live, stopReason=stop)
+        if live.unprompted_turn is not None and ends:
+            self._end_unprompted_turn(live, stopReason=ends)
 
     def _new_scheduled_prompt(self, live: LiveSession, adapter: Any) -> tuple[int, str] | None:
         """The latest scheduled prompt the transcript got since the last look, and where its

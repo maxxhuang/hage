@@ -420,29 +420,37 @@ def test_a_claude_turn_hage_did_not_prompt_ends_at_the_usage_update_of_its_resul
 
 
 @pytest.mark.parametrize(
-    ("kind", "tool", "raw", "ends"),
+    ("kind", "tool", "status", "raw", "ends"),
     [
-        ("tool_call_update", "compact", {"trigger": "idle", "preTokens": 9, "postTokens": 1}, True),
-        ("tool_call", "compact", {"trigger": "idle", "preTokens": 9}, True),
-        ("tool_call_update", "compact", {"trigger": "automatic", "preTokens": 9}, False),
-        ("tool_call_update", "compact", {"trigger": "manual", "preTokens": 9}, False),
-        ("tool_call_update", "compact", {"error": "aborted"}, False),
-        ("tool_call_update", "compact", "idle", False),
-        ("tool_call_update", "mcp__probe__status", {"trigger": "idle"}, False),
+        ("tool_call_update", "compact", None, {"trigger": "idle", "preTokens": 9}, True),
+        ("tool_call", "compact", "completed", {"trigger": "idle", "preTokens": 9}, True),
+        ("tool_call_update", "compact", None, {"trigger": "automatic", "preTokens": 9}, False),
+        ("tool_call_update", "compact", None, {"trigger": "manual", "preTokens": 9}, False),
+        ("tool_call_update", "compact", "completed", None, False),
+        ("tool_call_update", "compact", "failed", {"error": "aborted"}, True),
+        ("tool_call", "compact", "failed", {"error": "aborted"}, True),
+        ("tool_call_update", "compact", None, "idle", False),
+        ("tool_call_update", "mcp__probe__status", None, {"trigger": "idle"}, False),
+        ("tool_call_update", "mcp__probe__status", "failed", {"error": "aborted"}, False),
     ],
 )
 def test_a_claude_idle_compaction_ends_at_its_report_and_no_other_compaction_does(
-    kind, tool, raw, ends
+    kind, tool, status, raw, ends
 ):
     """claude-agent-acp 0.120.1 runs its idle `/compact` as a turn of its own with no cost
-    (#1289); an automatic one runs inside a turn that goes on."""
+    (#1289). Its failure has no trigger, as an automatic one's, so a failure ends only a turn
+    with no prompt in flight: a prompt's run goes on after its automatic compaction (#1295)."""
     update = {
         "sessionUpdate": kind,
         "toolCallId": "c",
+        **({"status": status} if status else {}),
         "rawOutput": raw,
         "_meta": {"claudeCode": {"toolName": tool}},
     }
-    assert ClaudeAdapter.unprompted_turn_end(update) == ("end_turn" if ends else None)
+    end = ClaudeAdapter.unprompted_turn_end
+    assert end(update, prompted=False) == ("end_turn" if ends else None)
+    failed = status == "failed"
+    assert end(update, prompted=True) == ("end_turn" if ends and not failed else None)
 
 
 def test_a_claude_scheduled_prompt_is_read_from_its_transcript_record():

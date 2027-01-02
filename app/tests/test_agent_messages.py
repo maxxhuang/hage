@@ -1589,6 +1589,32 @@ async def test_after_a_held_prompts_run_only_a_main_stream_call_starts_a_new_run
     assert (m["delivery"], m["why"]) == (delivery, why)
 
 
+async def test_a_failed_compaction_in_a_prompts_run_does_not_make_the_session_idle(
+    paths, adapter, capsys, monkeypatch, tmp_path
+):
+    """An automatic compaction that fails inside a prompt's run looks like a failed idle one
+    (#1295), but the run goes on: an `ifIdle` message must not steer into it."""
+    claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP), "--steering"))
+    async with running_daemon(
+        paths, adapter, adapters={"fake": adapter, "claude": claude}
+    ) as daemon:
+        a = await new(paths, "build-api")
+        b = await call(
+            paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"}
+        )
+        await call(
+            paths,
+            "session.prompt",
+            {"sessionId": b["sessionId"], "text": "hold compaction", "wait": False},
+        )
+        await journal_until(
+            daemon, b["sessionId"], lambda us: any(u.get("status") == "failed" for u in us)
+        )
+        await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
+        (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
+    assert (m["delivery"], m["why"]) == ("held", "in a turn")
+
+
 @pytest.mark.parametrize(
     ("after_turn", "seen"),
     [
@@ -1623,10 +1649,18 @@ async def test_after_the_turn_only_a_main_stream_update_opens_a_turn_not_a_backg
     assert ("agent" in starts, row["turn"], m["delivery"], m["why"]) == seen
 
 
+@pytest.mark.parametrize(
+    ("verb", "report"),
+    [
+        ("idle compaction", lambda u: (u.get("rawOutput") or {}).get("trigger") == "idle"),
+        ("failed idle compaction", lambda u: u.get("status") == "failed"),
+    ],
+)
 async def test_an_idle_compaction_ends_its_turn_and_the_message_is_delivered(
-    paths, adapter, capsys, monkeypatch, tmp_path
+    paths, adapter, capsys, monkeypatch, tmp_path, verb, report
 ):
-    """claude-agent-acp's own idle `/compact` sends no `usage_update` with a cost (#1289)."""
+    """claude-agent-acp's own idle `/compact` sends no `usage_update` with a cost, and its
+    failure no trigger (#1289, #1295)."""
     claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP),))
     async with running_daemon(
         paths, adapter, adapters={"fake": adapter, "claude": claude}
@@ -1638,13 +1672,9 @@ async def test_an_idle_compaction_ends_its_turn_and_the_message_is_delivered(
         await call(
             paths,
             "session.prompt",
-            {"sessionId": b["sessionId"], "text": "idle compaction", "wait": True},
+            {"sessionId": b["sessionId"], "text": verb, "wait": True},
         )
-        await journal_until(
-            daemon,
-            b["sessionId"],
-            lambda us: any((u.get("rawOutput") or {}).get("trigger") == "idle" for u in us),
-        )
+        await journal_until(daemon, b["sessionId"], lambda us: any(map(report, us)))
         await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
         (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
         updates = [e["update"] for e in daemon.journal.read(b["sessionId"]).entries]

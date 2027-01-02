@@ -1851,7 +1851,7 @@ async def test_a_store_turn_is_not_opened_from_the_unprompted_sink(
     and the sink cannot wait for it (#869)."""
     chats, _ = roots
     build_store(chats, CHAT, [[user_message("first")]])
-    monkeypatch.setattr(adapter, "unprompted_turn_end", lambda body: "end_turn")
+    monkeypatch.setattr(adapter, "unprompted_turn_end", lambda body, prompted: "end_turn")
     async with running_daemon(paths, None, adapters={"cursor": adapter}) as d:
         _create_cursor_session(d)
         d.journal.begin("s_c", transcript_size=None)
