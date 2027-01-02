@@ -14,7 +14,7 @@ from conftest import builtin
 from hage.adapters.pi_family import omp_updates
 from hage.adapters.transcripts import read_delta, read_tail
 from hage.extensions.agy.transcripts import agy_updates
-from hage.extensions.claude.adapter import ClaudeAdapter
+from hage.extensions.claude.adapter import ClaudeAdapter, ClaudeClient
 from hage.extensions.claude.transcripts import claude_updates
 from hage.inference import render
 
@@ -457,6 +457,43 @@ def test_a_claude_idle_compaction_ends_at_its_report_and_no_other_compaction_doe
     assert end(update, prompted=False) == ("end_turn" if ends else None)
     failed = status == "failed"
     assert end(update, prompted=True) == ("end_turn" if ends and not failed else None)
+
+
+NO_TOKENS = {"input_tokens": 0, "output_tokens": 0, "output_tokens_details": {"thinking_tokens": 0}}
+
+
+@pytest.mark.parametrize(
+    ("method", "message", "ends"),
+    [
+        ("claude/sdkMessage", {"type": "result", "num_turns": 1, "usage": NO_TOKENS}, True),
+        (
+            "claude/sdkMessage",
+            {"type": "result", "num_turns": 1, "usage": {**NO_TOKENS, "output_tokens": 4}},
+            False,
+        ),
+        ("claude/sdkMessage", {"type": "result", "num_turns": 0, "usage": NO_TOKENS}, False),
+        (
+            "claude/sdkMessage",
+            {"type": "result", "num_turns": 0, "is_error": True, "usage": NO_TOKENS},
+            True,
+        ),
+        ("claude/sdkMessage", {"type": "system", "num_turns": 1}, False),
+        ("claude/other", {"type": "result", "num_turns": 1, "usage": NO_TOKENS}, False),
+    ],
+)
+async def test_a_claude_run_with_no_model_reply_ends_at_its_sdk_result(method, message, ends):
+    """claude-agent-acp 0.120.1 sends no cost update for a run that failed before any model
+    reply, if no model reply came since the last prompt began. A result with tokens has its cost update."""
+    updates: list[dict] = []
+    client = ClaudeClient(updates.append)
+    await client.ext_notification(method, {"sessionId": "s", "message": message})
+    end = ClaudeAdapter.unprompted_turn_end
+    assert [end(u["update"]) for u in updates] == (["end_turn"] if ends else [])
+
+
+def test_a_claude_title_update_ends_no_turn():
+    end = ClaudeAdapter.unprompted_turn_end
+    assert end({"sessionUpdate": "session_info_update", "title": "Fix the login"}) is None
 
 
 def test_a_claude_scheduled_prompt_is_read_from_its_transcript_record():

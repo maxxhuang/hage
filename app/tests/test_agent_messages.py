@@ -1681,13 +1681,14 @@ async def test_after_the_turn_only_a_main_stream_update_opens_a_turn_not_a_backg
     [
         ("idle compaction", lambda u: (u.get("rawOutput") or {}).get("trigger") == "idle"),
         ("failed idle compaction", lambda u: u.get("status") == "failed"),
+        ("failed own run", lambda u: "fake run failure" in str(u.get("content"))),
     ],
 )
-async def test_an_idle_compaction_ends_its_turn_and_the_message_is_delivered(
+async def test_a_run_with_no_cost_update_ends_its_turn_and_the_message_is_delivered(
     paths, adapter, capsys, monkeypatch, tmp_path, verb, report
 ):
     """claude-agent-acp's own idle `/compact` sends no `usage_update` with a cost, and its
-    failure no trigger (#1289, #1295)."""
+    failure no trigger (#1289, #1295). Nor does a run that fails before any model reply."""
     claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP),))
     async with running_daemon(
         paths, adapter, adapters={"fake": adapter, "claude": claude}

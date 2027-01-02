@@ -1024,7 +1024,8 @@ no prompt. Before its first output hage looks in the transcript for a new **sche
 `from: "scheduled"` and that prompt, and starts where its record is in the transcript; if not, it
 is a turn claude started by itself (such as after a background task, or claude-agent-acp's own
 `/compact` of an idle session) and has `from: "agent"` and no prompt. It ends at claude's result
-(the `usage_update` with a cost), at the end of an idle compaction (it has no cost update), at a
+(the `usage_update` with a cost), at the SDK `result` of a run that got no model reply (such as an
+API error; it may have no cost update), at the end of an idle compaction (no cost update), at a
 failed idle compaction while no prompt of hage's runs (its error starts `Error during
 compaction: `), at an Interrupt (`stopReason: "cancelled"`), or with `outcome: "unknown"` when a
 new scheduled prompt comes first. A failed automatic compaction ends no turn: claude goes on

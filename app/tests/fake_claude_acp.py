@@ -15,7 +15,8 @@ after its end comes the adapter's own idle `/compact`, as claude-agent-acp 0.120
 failed report the real one sends when the API refuses the summary (#1295): no trigger, nothing
 after it. `background compaction` is answered, and 0.3 s after its end claude's own run
 starts: its automatic compaction fails (the bare error, no `/compact` prefix) and a tool call
-follows, with no run end. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
+follows, with no run end. `failed own run` sends 0.3 s after its end a run of claude's own that
+fails with no model reply. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
 after it writes a background `Agent` call and its subagent under `~/.claude/projects/-work/`,
 then sends one subagent step every 3 s until `~/helper-release` exists; then its task
 notification, and a 90 s hand-back turn, or none while `~/helper-quiet` exists.
@@ -117,6 +118,15 @@ def tool_call(session_id: str, parent: str | None) -> None:
     update(session_id, body)
 
 
+TOKEN_COUNTS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
+# The `emitRawSDKMessages` filters of the last session start.
+raw_messages: list[dict] = []
+
 COMPACT = {"toolCallId": "t-compact", "_meta": {"claudeCode": {"toolName": "compact"}}}
 # The idle `/compact` reports its failure through the command; an automatic compaction does not.
 AUTOMATIC_ERROR = "API Error: 400 fake compaction failure"
@@ -159,6 +169,23 @@ def failed_own_run(session_id: str) -> None:
     """A run claude starts itself, whose automatic compaction fails: the run goes on (#1301)."""
     compaction_failed(session_id, AUTOMATIC_ERROR)
     tool_call(session_id, None)
+
+
+def no_reply_run(session_id: str) -> None:
+    """A run claude starts itself that fails before any model reply, after a prompt that failed
+    the same way: no `usage_update`, only the SDK `result`, to a client that asked for it."""
+    error = "API Error: 400 fake run failure"
+    text(session_id, error)
+    if {"type": "result"} not in raw_messages:
+        return
+    result = {
+        "type": "result",
+        "is_error": True,
+        "num_turns": 1,
+        "result": error,
+        "usage": dict.fromkeys(TOKEN_COUNTS, 0),
+    }
+    send({"method": "_claude/sdkMessage", "params": {"sessionId": session_id, "message": result}})
 
 
 def idle_compaction(session_id: str) -> None:
@@ -403,6 +430,9 @@ async def handle(request: dict) -> dict | None:
         said = "".join(b.get("text", "") for b in params["prompt"])
         asyncio.get_running_loop().call_soon(steered_cycle, session_id, said)
         return {"outcome": "injected"}
+    if method in ("session/new", "session/load", "session/resume", "session/fork"):
+        claude = (params.get("_meta") or {}).get("claudeCode") or {}
+        raw_messages[:] = claude.get("emitRawSDKMessages") or []
     if method == "session/new":
         return with_options({"sessionId": f"fake-{os.getpid()}"})
     if method == "session/fork":
@@ -447,6 +477,8 @@ async def handle(request: dict) -> dict | None:
             asyncio.get_running_loop().call_later(0.3, idle_compaction, session_id)
         if words == "failed idle compaction":
             asyncio.get_running_loop().call_later(0.3, compaction_failed, session_id)
+        if words == "failed own run":
+            asyncio.get_running_loop().call_later(0.3, no_reply_run, session_id)
         if words == "background compaction":
             asyncio.get_running_loop().call_later(0.3, failed_own_run, session_id)
         if words == "helper":

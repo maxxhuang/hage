@@ -326,6 +326,33 @@ def offers_steering(initialized: Any) -> bool:
     return isinstance(steering, dict) and steering.get("supported") is True
 
 
+# claude-agent-acp passes on the SDK messages a session start asks for (0.120.1).
+SDK_MESSAGE = "claude/sdkMessage"
+RUN_ENDED = {
+    "sessionUpdate": "session_info_update",
+    "_meta": {"claudeCode": {"runEnded": True}},
+}
+
+
+def ended_with_no_reply(message: dict[str, Any]) -> bool:
+    """An SDK `result` of a run that got no model reply: claude-agent-acp may send no cost
+    update for it. `num_turns: 0` with no error is a placeholder that comes before the run."""
+    usage = message.get("usage") or {}
+    return (
+        message.get("type") == "result"
+        and (message.get("num_turns") != 0 or message.get("is_error") is True)
+        and not any(v for k, v in usage.items() if k.endswith("_tokens"))
+    )
+
+
+class ClaudeClient(AcpClient):
+    async def ext_notification(self, method: str, params: dict[str, Any]) -> None:
+        if method == SDK_MESSAGE and ended_with_no_reply(params.get("message") or {}):
+            self._on_update(
+                {"sessionId": params.get("sessionId"), "replay": False, "update": {**RUN_ENDED}}
+            )
+
+
 class StreamStartAnswer:
     """Hides the answer to `STREAM_START`: its text, and the human usage update that ends it
     when a held run settled the request first."""
@@ -560,13 +587,15 @@ class ClaudeAdapter(AgentAdapter):
         report with `trigger: "idle"` (0.120.1, #1289), or at its failure, which has no
         trigger (#1295). Only a failure of the `/compact` command has the error prefix
         `Error during compaction: `; an automatic compaction's run goes on after its failure
-        (#1301). A failure ends nothing while a hage prompt is in flight."""
+        (#1301). A failure ends nothing while a hage prompt is in flight. A run that
+        fails before any model reply may have no cost either: it ends at `RUN_ENDED`."""
         kind = update.get("sessionUpdate")
         raw = update.get("rawOutput") if isinstance(update.get("rawOutput"), dict) else {}
         tool = ((update.get("_meta") or {}).get("claudeCode") or {}).get("toolName")
         compaction = kind in ("tool_call", "tool_call_update") and tool == "compact"
         ended = (
             (kind == "usage_update" and "cost" in update)
+            or update == RUN_ENDED
             or (compaction and raw.get("trigger") == "idle")
             or (
                 compaction
@@ -1133,9 +1162,10 @@ class ClaudeAdapter(AgentAdapter):
         """The `_meta` of a session start. claude-agent-acp merges `claudeCode.options` over its
         own options, whose `settingSources` default is `user`, `project`, `local` (0.89.1)."""
         meta = _system_prompt(standing)
+        claude: dict[str, Any] = {"emitRawSDKMessages": [{"type": "result"}]}
         if self._setting_sources is not None:
-            meta["claudeCode"] = {"options": {"settingSources": list(self._setting_sources)}}
-        return meta
+            claude["options"] = {"settingSources": list(self._setting_sources)}
+        return {**meta, "claudeCode": claude}
 
     async def _connect(
         self,
@@ -1152,7 +1182,7 @@ class ClaudeAdapter(AgentAdapter):
             if hidden is None or not hidden.hides(e["update"]):
                 on_update({**e, "update": view_facts(e["update"])})
 
-        client = AcpClient(
+        client = ClaudeClient(
             sink,
             on_permission,
             annotate=self._name_subagent,
