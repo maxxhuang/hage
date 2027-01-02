@@ -1062,6 +1062,29 @@ UPDATING_LINE = "hage is updating. New prompts are held and sent after the updat
 _UPDATE_NOTICE: list[tuple[Paths, dict[str, str]]] = []
 
 
+class _CommandClient:
+    """The client of one command. It reaches the daemon, and starts it when none runs, at the
+    first call: a command that refuses its arguments before it asks anything starts none."""
+
+    def __init__(self, paths: Paths) -> None:
+        self._paths = paths
+        self._client: Client | None = None
+
+    async def connect(self) -> Client:
+        if self._client is None:
+            self._client = await _cli_client(self._paths)
+        return self._client
+
+    async def call(
+        self, method: str, params: dict[str, Any] | None = None, on_notification: Any = None
+    ) -> Any:
+        return await (await self.connect()).call(method, params, on_notification)
+
+    async def close(self) -> None:
+        if self._client is not None:
+            await self._client.close()
+
+
 async def _cli_client(paths: Paths) -> Client:
     """A connected client for one command, with the caller's facts. One stderr line when the
     running daemon is not the installed hage."""
@@ -1096,12 +1119,14 @@ async def _session_or_own(client: Client, session: str | None) -> str:
 async def _extension_command(paths: Paths, name: str, argv: list[str]) -> int | None:
     """Run it; `None` when no loaded extension has it, so argparse says the usual error.
     A help call is answered from the extension folders, with or without a daemon, and starts
-    none. stdin is read only when the command asks for it, and then it runs again. A command
-    that streams (its result has a `cursor`) is called again with it until a result has none."""
-    if not argv or asks_help(argv) or asks_help(argv[1:]):
-        # Not imported at the top: it imports this module.
-        from . import extension_host
+    none; so is a name that no folder gives, when no daemon runs (#1274). stdin is read only
+    when the command asks for it, and then it runs again. A command that streams (its result has
+    a `cursor`) is called again with it until a result has none."""
+    # Not imported at the top: it imports this module.
+    from . import extension_host
 
+    commands: dict[str, Any] | None = None
+    if not argv or asks_help(argv) or asks_help(argv[1:]):
         commands = await asyncio.to_thread(extension_host.offline_commands, paths)
         manifest = commands.get(name)
         if manifest is None and asks_help(argv):
@@ -1114,6 +1139,11 @@ async def _extension_command(paths: Paths, name: str, argv: list[str]) -> int | 
         if help_text is not None:
             _command_text(help_text, 0, newline=True)
             return 0
+    if await ping(paths) is None:
+        if commands is None:
+            commands = await asyncio.to_thread(extension_host.offline_commands, paths)
+        if name not in commands:
+            return None
     client = await _cli_client(paths)
     params: dict[str, Any] = {"name": name, "argv": argv}
     try:
@@ -1247,18 +1277,15 @@ async def _uninstall_launch_agent(paths: Paths) -> int:
 
 
 async def _uninstall(paths: Paths, args: Any) -> int:
+    ask = (lambda q: input(q).strip().lower() in ("y", "yes")) if sys.stdin.isatty() else None
+    if not uninstall.confirmed(
+        paths, dry_run=args.dry_run, purge=args.purge, yes=args.yes, ask=ask
+    ):
+        return 1
     client = await connect_or_start(paths, ignore_stop=True)
     client.facts = await _caller_facts(client)
-    ask = (lambda q: input(q).strip().lower() in ("y", "yes")) if sys.stdin.isatty() else None
     try:
-        return await uninstall.run(
-            paths,
-            client.call,
-            dry_run=args.dry_run,
-            purge=args.purge,
-            yes=args.yes,
-            ask=ask,
-        )
+        return await uninstall.run(paths, client.call, dry_run=args.dry_run, purge=args.purge)
     except RemoteError as exc:
         print(f"hage: {exc}", file=sys.stderr)
         return 1
@@ -1363,7 +1390,7 @@ async def _main(argv: list[str]) -> int:
 
     if args.command == "update" and await hage_update.stranded(paths):
         return await hage_update.run_without_daemon(paths, args)
-    client = await _cli_client(paths)
+    client = _CommandClient(paths)
     try:
         if args.command == "new":
             # Precedence the CLI can settle: an explicit --cwd, else the shell's
@@ -1408,6 +1435,7 @@ async def _main(argv: list[str]) -> int:
         elif args.command == "prompt":
             handler = (lambda m, p: _render_update(p)) if args.watch else None
             if args.watch:
+                await client.connect()
                 asyncio.ensure_future(_background_watch(paths, args.session))
             result = await client.call(
                 "session.prompt",
@@ -2645,8 +2673,10 @@ async def _name_session(client: Any, args: argparse.Namespace) -> None:
         if args.session is not None:
             raise SystemExit("hage name: --self names your own session; give no SESSION")
         name = args.self_name
-    session = await _session_or_own(client, args.session)
     asked = sum((name is not None, args.clear, args.release is not None, args.suggest))
+    if asked > 1:
+        raise SystemExit("hage name: give a name, --clear, --release OLD or --suggest")
+    session = await _session_or_own(client, args.session)
     if args.suggest and asked == 1:
         await _suggest_name(client, session)
         return
@@ -2659,8 +2689,6 @@ async def _name_session(client: Any, args: argparse.Namespace) -> None:
         else:
             print("no name; no advice")
         return
-    if asked != 1:
-        raise SystemExit("hage name: give a name, --clear, --release OLD or --suggest")
     result = await client.call(
         "session.name",
         {

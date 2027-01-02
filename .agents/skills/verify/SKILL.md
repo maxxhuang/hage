@@ -175,8 +175,8 @@ failed attempt too.
 - `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call, in the doctor, and at
   `down`. You do not call it yourself. A `hage` call reads the sessions and asks from the daemon
   through the CLI (`hage ls --json`, `hage pending --json`), so it works with hage web stopped.
-  `hage daemon …` and `hage web …` name no session and get no reads, because a read starts a
-  daemon that is not running. An
+  The reads run with `HAGE_AUTOSTART=0`: they never start a daemon, so a walk can prove that a
+  command starts none. `hage daemon …` and `hage web …` name no session and get no reads. An
   `rpc` call reads them through hage web, as it must. It also refuses every call, and fails the
   doctor, when a process of the instance has an OpenCode folder (`XDG_CONFIG_HOME`,
   `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, or its default under `HOME`) outside the
