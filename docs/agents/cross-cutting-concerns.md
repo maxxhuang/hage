@@ -422,7 +422,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   as needed and run `up`, `doctor` and `down`. Use synthetic inputs and fake agents by default;
   for agent-specific runtime claims use the opt-in suite or a real-agent walk in isolation.
   Report what the harness could not drive; an RPC reply alone is not proof of a page interaction.
-- **Enforced by**: `test_verify_map.py` (the recipes' variables, paths, headings, versions); the rest manual
+- **Enforced by**: `app/tests/test_verify_map.py`; partly manual
 
 ### 20. Agents' question tools
 
