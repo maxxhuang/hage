@@ -27,7 +27,7 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### .agents/skills/verify/features/README.md
 
 - **Kind**: living
-- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/features/*.md`
+- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/features/*.md`, `app/tests/test_verify_map.py`
 - **Checked by**: manual
 
 ### .agents/skills/verify/features/agent-cli.md
