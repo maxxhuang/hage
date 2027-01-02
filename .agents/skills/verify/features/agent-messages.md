@@ -119,6 +119,16 @@ Preconditions: the baseline in `README.md`.
   With `$HV_ROOT/home/helper-quiet` also there at the release, the subagent ends with no
   hand-back: Lanes drops the mint at its next 2 s poll, and an open Constellation at the daemon's
   next sweep (60 s at most), whose hint names the row.
+- `am-idle-compaction` (fake claude, fake codex sender; about 1 min, no model calls): the
+  `claude-agent-acp` wrapper as in `am-background-subagent`, without `--steering`; `sender` on
+  codex and `lead` on claude. `timeout 25 "$VH" hage prompt lead "idle compaction"` (the fake's
+  verb: 0.3 s after the turn's end, the adapter's own idle `/compact`, with no `usage_update` that
+  has a cost). After 3 s the journal has `turn_started from=agent`, the `Compact conversation`
+  calls, and `turn_ended stopReason=end_turn` right after the `tool_call_update` with
+  `rawOutput.trigger: "idle"`; the row reads `turn: idle`. As `sender`, `hage message send lead
+  "status?"`, then `hage message show <id> --json`: `delivered`, `why` null, `deliveredAt` 5 ms
+  after `sentAt`. On 02bf4c0 (before the fix, same fake) the row reads `turn: running`, no
+  `turn_ended` comes, and the message stays `held (in a turn)` (2027-01-02, #1289).
 - `am-clear-held`: `am-to` needs one turn first (`"$VH" hage prompt am-to "echo:first turn"`), else
   its resume fails with `codex saved no conversation`. `"$VH" hage stop am-to`, then send three
   messages as `am-from`. As `am-from`, `withdraw` the first (`<id> withdrawn`; `discard` is refused:

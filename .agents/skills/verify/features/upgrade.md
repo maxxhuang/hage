@@ -1,13 +1,13 @@
 # Upgrade install
 
-`hage update` installs the new code for the install channel, upgrades the Toad and pi-acp pins that are installed, restarts hage, and rolls back when the new hage does not answer with its version within 30 s (#688). `--no-restart` only installs. The run ends with `hage doctor --problems`.
+`hage update` installs the new code for the install channel, upgrades the Toad and pi-acp pins that are installed, restarts hage, and rolls back when the new hage does not answer with its version within 30 s (#688). `--no-restart` only installs. A run that installs new code ends with `hage doctor --problems`, a `--no-restart` run too. A failed run, a run with nothing to install, and a `--no-restart` run with no daemon and its dependencies out of date (`no-daemon` below) do not.
 
 ## Sub-features
 
 - `release`: `uv tool upgrade hage`. After a rollback, the receipt pins the old version, so the update installs `hage@latest` instead.
 - `source`: `git pull --ff-only` on a clean `main`; a reinstall when `app/pyproject.toml` changed; a skipped pull prints its reason.
 - `source-dependencies`: a reinstall when the checkout declares a dependency that the tool venv lacks, with nothing to pull. The reinstall keeps the install's extras (`hage/app[search]`).
-- `no-daemon`: when no daemon runs and a declared dependency is missing, the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910). With `--no-restart` it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
+- `no-daemon`: when no daemon runs and its dependencies are out of date (a declared one missing or outside its range, or a `pyproject.toml` that cannot be read), the update installs first, then starts the daemon and prints `hage started the daemon with the new code.` (#910). With `--no-restart` it prints `Not restarted (--no-restart). No daemon runs; the next command starts it.`
 - `unmanaged`: a copy that uv did not install is refused before the drain, and nothing changes.
 - `uv-gate`: a uv older than 0.9.13 stops the update with exit 1 and nothing changes: `` hage update: hage update needs uv 0.9.13 or later (found X); run `uv self update`. `` No uv on `PATH` stops it too. Not driven here; `app/tests/test_upgrade.py` and `test_update.py` cover it.
 - `rollback-release`: a new hage that does not start is replaced by the old version; the store backup is restored when that start migrated the store.
@@ -22,7 +22,8 @@
 ## Driving it with vh
 
 `scripts/upgrade_source_walk.sh <outdir> <step>...`, from the worktree root, runs the Source,
-Source dependencies, No daemon, Source failure and Unmanaged steps below with checks, the
+Source dependencies, No daemon, Source failure and Unmanaged steps below with checks (as
+steps, pass the function names `Source`, `SourceDependencies`, `NoDaemon`, `SourceFailure`, `Unmanaged`), the
 `hage daemon stop` case of the Gotchas (`NoDaemonViaStop`: exit 1, `the new code is installed, but
 the daemon did not start`, the stop mark stays), and the drain steps of [Update](./update.md)
 (`UpdateDrain`). It starts its own `vh up` and ends with `vh down`. Measured 2026-12-31: every
@@ -39,7 +40,7 @@ Preconditions: a vh instance (`"$VH" up`) for its fake agents and the unmanaged 
 The scratch `HOME` is required: it prevents a kickstart of the live `hage web` LaunchAgent job when the update restarts hage. No live `~/.hage`, uv tool, web job or npm prefix is touched.
 
 - Release: copy the worktree's `app/` to a scratch folder with `rsync -aL --exclude .venv` (`-L`, because `app/LICENSE` is a symlink). A release update always targets PyPI's latest version (`curl -s https://pypi.org/pypi/hage/json`; 0.1.3 on 2026-12-30), never the newest wheel in `UV_FIND_LINKS`. So build the old wheel at a version below it that PyPI does not have (0.0.9), and the new one at PyPI's latest, with `uv build --wheel -o <folder>`; change `version` in the copy's `pyproject.toml` between the builds. Put the wheels in separate folders.
-- Install 0.0.9 with `UV_FIND_LINKS=<folder of 0.0.9>`, start the daemon with `hage ls`, then run `hage update` with `UV_FIND_LINKS=<folder of the new wheel>` and `UV_NO_INDEX=1`. Expect `hage 0.0.9 -> 0.1.3 (release): installed the latest hage without the pin of the rollback` (the `hage==0.0.9` install pinned the receipt), then `hage restarted with the new code. The held prompts are sent after the resume.`, the `hage doctor --problems` output, exit 0, and `hage --version` = 0.1.3. A receipt with no pin gives `upgraded hage`. An install above PyPI's latest (9.0.0) prints `hage is up to date: 9.0.0 (release).`
+- Install 0.0.9 with `UV_FIND_LINKS=<folder of 0.0.9>`, start the daemon with `hage ls`, then run `hage update` with `UV_FIND_LINKS=<folder of the new wheel>` and `UV_NO_INDEX=1`. Expect `hage 0.0.9 -> <PyPI's latest> (release): installed the latest hage without the pin of the rollback` (the `hage==0.0.9` install pinned the receipt), then `hage restarted with the new code. The held prompts are sent after the resume.`, the `hage doctor --problems` output, exit 0, and `hage --version` = <PyPI's latest>. A receipt with no pin gives `upgraded hage`. An install above PyPI's latest (9.0.0) prints `hage is up to date: 9.0.0 (release).`
 - Rollback (not driven: it needs a scratch build that adds a store migration and fails after it; `UV_NO_INDEX=1` keeps the update on the local wheels): the build that adds a store migration and stops after it must carry PyPI's latest version, and its folder must also hold the installed 0.0.9 wheel: the rollback reinstalls `hage==0.0.9`, or it prints `The rollback to 0.0.9 failed too`. Expect exit 1, `hage is back on 0.0.9`, the store `PRAGMA user_version` as before (`sqlite3 <HAGE_HOME>/hage.db`), and a file in `<HAGE_HOME>/backups/`.
 - Source: a scratch repo with a copy of the worktree on `main`, a bare origin, and a clone as the checkout. Install with `uv tool install --editable <checkout>/app` into the scratch tool dir. Push a version bump from a peer clone, then `hage update`: expect `pulled main`, the reinstall, and `hage --version` = `source, main@<sha>`.
 - Unmanaged: the vh instance runs the worktree's `app/.venv`, which uv did not install. `"$VH" record upgrade-unmanaged "$VH" hage update`: expect exit 1 and the `not installed by uv` message.

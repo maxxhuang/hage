@@ -224,14 +224,20 @@ guard() {
   asks=$(mktemp "$HV_ROOT/guard-asks.XXXXXX")
   # A hage call reads the daemon through the CLI, so `hage web stop` does not break it. A list
   # that cannot be read is empty, as a web error reply was: a stopped daemon drives nothing.
-  # The reads never exec. `hage daemon …` and `hage web …` name no session, so they get no reads:
-  # they would start a daemon, or wait with no end on one that takes connections but does not answer.
+  # The reads never exec, and never start a daemon (HAGE_AUTOSTART=0). With no daemon and no
+  # stop mark, the call itself would start one that the guard did not read, so it is refused.
+  # `hage daemon …` and `hage web …` name no session, so they get no reads: they would wait with
+  # no end on a daemon that takes connections but does not answer.
   if [[ "$1" == cli && ( "${2:-}" == daemon || "${2:-}" == web ) ]]; then
     echo '{}' > "$sessions"
     echo '{}' > "$asks"
   elif [[ "$1" == cli ]]; then
-    HV_EXEC= inst_env "$PY" -m hage ls --all --archived --temp --json > "$sessions" 2>/dev/null || echo '{}' > "$sessions"
-    HV_EXEC= inst_env "$PY" -m hage pending --json > "$asks" 2>/dev/null || echo '{}' > "$asks"
+    HV_EXEC= inst_env env HAGE_AUTOSTART=0 "$PY" -m hage ls --all --archived --temp --json > "$sessions" 2>/dev/null ||
+      { echo '{}' > "$sessions"; [[ -e "$HAGE_HOME_DIR/daemon.stopped" ]] || status=1; }
+    HV_EXEC= inst_env env HAGE_AUTOSTART=0 "$PY" -m hage pending --json > "$asks" 2>/dev/null || echo '{}' > "$asks"
+    if [[ "$status" != 0 ]]; then
+      echo "vh: the guard could not read the instance daemon (hage ls failed) and no daemon.stopped mark is set, so this call could start a daemon the guard did not read; if the daemon is down, run \"$0\" down, then up" >&2
+    fi
   else
     { raw_rpc session.list '{"tempCwd":"show"}' > "$sessions" &&
       raw_rpc ask.pending '{}' > "$asks"; } || status=$?

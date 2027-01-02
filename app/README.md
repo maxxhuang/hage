@@ -462,7 +462,8 @@ It does these steps, in this order:
 It keeps `~/.hage`: the store, the logs and the settings. `--purge` removes that folder too. It
 keeps the cost ledger in `~/.local/state/hage`, which every home shares. A dry run starts the
 daemon when none runs, as any hage command does, because only the daemon knows the agents'
-files.
+files. A refused run (no `--yes` and no terminal, a hage that uv did not install, or no `uv` on
+`PATH`) starts no daemon and keeps the `daemon.stopped` mark.
 
 - An agent session cannot run `hage uninstall`; it is Never for agent sessions.
 - The LaunchAgent of the daemon (`hage daemon install`, see "Run the daemon under launchd") is
@@ -561,9 +562,11 @@ directory.
 prints the daemon's reply as JSON, for an agent or a script. `ls --json` prints
 `{"sessions": [...]}` after the same filters as the table (`--all`, `--task`, and the others).
 
-The daemon starts lazily on the first command. It does **not** auto-restart: a crash
-should be visible. Run it in the foreground with `uv run hage daemon`. Once its socket file
-is gone (its home was deleted, or the file was removed by hand), the daemon logs one line and
+The daemon starts lazily, at the first command that asks it something. A usage error that hage
+finds without the daemon, or a command word that no extension gives, starts none; `hage ext`
+asks the daemon's grant check first. It does **not** auto-restart: a crash should be visible.
+Run it in the foreground with `uv run hage daemon`. Once its socket file is gone (its home was
+deleted, or the file was removed by hand), the daemon logs one line and
 stops within a minute, since no client can reach it. Like any daemon stop, that ends the agents
 of the sessions it drives.
 
@@ -1019,9 +1022,11 @@ request.
 no prompt. Before its first output hage looks in the transcript for a new **scheduled prompt** (a
 `/loop` or cron wakeup, `turnOrigin: "scheduled"`). If there is one, the turn has
 `from: "scheduled"` and that prompt, and starts where its record is in the transcript; if not, it
-is a turn claude started by itself (such as after a background task) and has `from: "agent"` and
-no prompt. It ends at claude's result (the `usage_update` with a cost), at an Interrupt
-(`stopReason: "cancelled"`), or with `outcome: "unknown"` when a new scheduled prompt comes first.
+is a turn claude started by itself (such as after a background task, or claude-agent-acp's own
+`/compact` of an idle session) and has `from: "agent"` and no prompt. It ends at claude's result
+(the `usage_update` with a cost), at the end of an idle compaction (it has no cost update), at an
+Interrupt (`stopReason: "cancelled"`), or with `outcome: "unknown"` when a new scheduled prompt
+comes first.
 Thus each run's chunks are merged at its end, the journal limit drops old runs, the session shows
 as running, and a view shows **Turn running (from scheduled)** with the prompt as a note. A Send
 during it follows the rule for a Send during a turn: claude steers it in, or, with no steering,
@@ -2052,6 +2057,8 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   mark and the clear bead as corner marks, and `scheduler` its clock.
   Level 144 adds the manifest field `help`: the help file of each command, which `hage` prints
   with no daemon (see below).
+  Level 145 adds the page API `hage.redraw()`, and `hage.on("sessions", fn)` also gives a page half
+  the poll that ended before the page halves loaded.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.
@@ -2606,7 +2613,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | Call | What it does |
 |---|---|
 | `hage.call(method, params)` | Its own daemon half's `ext.<id>.<method>` (`web=True`). A promise. |
-| `hage.on(event, fn)` | Its own event `<id>.<event>`; `"sessions"` runs after each poll with the session forms. |
+| `hage.on(event, fn)` | Its own event `<id>.<event>`; `"sessions"` runs after each poll with the session forms, and once after the page halves load if a poll ended before that. |
 | `hage.watch(method, params, onChange, {on: [events]})` | Fetches a snapshot when the event stream connects (and after each reconnect) and after each named event; hage draws again after it. |
 | `hage.ext(id).call / on / watch` | Another extension's public methods and events only. |
 | `hage.ext(id).slot(name).badge / line / wrap` | Adds to another extension's public slot; `id` must be in `needs`. |
@@ -2638,6 +2645,7 @@ no `window.` (a test checks the built-ins). An edited page half shows after a pa
 | `hage.toast({text, kind, undo})` | Level 108: a status line at the bottom centre of the page, on `body`, outside `#root`. `kind` is `status` (the default), `done` or `error` (`role="alert"`); `text` is text, not HTML. At most three show, the oldest goes first. Each goes after 6 s, or 9 s with `undo` or `error`. `undo: {label, run}` shows a button that runs `run()` and removes the toast. A toast is not a Needs you item and is not kept. |
 | `hage.pickSession({title})` | Level 118: a promise of the session the person picks, or `null` (Esc, a backdrop press, ⌘K, or a modal that replaces it). It opens over the modal that is open and leaves it as it was. The pick is drawn by the first `hage.sessionPicker` registered (the built-in `search` Palette in its pick state), or by core's list. A session that cannot take a prompt is shown only under Show all, and a pick of one is refused with its reason. |
 | `hage.sessionPicker({key, mount})` | Level 118: draws the pick of `hage.pickSession`. `mount(el, ctx)` gets `ctx.args` = `{title, promptable(form), done(form)}`: `promptable` gives `{state, can, now, label, reason}` for a session form, and `done(form)` gives the pick back (the mount then closes with `ctx.close()`). |
+| `hage.redraw()` | Level 145: draws the page once, for a badge, a line or a node mark whose data came from an async read. Not from `register`, and not from a function that a draw calls. |
 | `hage.keep(parent, kids, keyOf?)` | Level 116: places a redraw's kids in `parent` by the keep rule (`keep.js`, shared with hage web). A new kid equal to the child at its place (same tag, attributes and text; an input that is focused, or whose value differs, is never equal) is dropped, and the old child stays. A child already in the page is kept as it is, and a kept child is never moved or removed, so a hover and a press on it survive. The children that are gone leave. A kept child keeps its old listeners, so a handler reads its data at the event, not from a closure. Level 117: with `keyOf(node)`, a new kid is matched to the old child with the same key (`keyOf` gives `undefined` or `null` for no key), not to the child at its place, so a row that moves is kept; a kid with no key is placed. Rows of a table pass `keyOf` (the Ledger, the Schedules table). |
 | `hage.constellation.wires(key, fn)` | Wires between session nodes in the Constellation (level 16). `fn(ctx) → [{from, to, tone, line, count, title, press}]` runs at each draw; `from` and `to` are session ids. hage draws each wire as a curve from the edge of one node to the edge of the other, with an arrowhead at `to` and a bead in the middle that shows `count` (a dot with no `count`). `line` is `solid` (the default), `dashed` or `dotted`; `tone` is one of the tones (default `quiet`); `title` is the tooltip. With `press(el)` the wire is a button (a press on the line or the bead, or Enter or Space on it): `el` is the wire's element, a good anchor for a popover, and the press does not drag a node or close the panel. A wire is drawn in each layout (Stack, Branch, Orbit, Tray) and follows a drag. When one end is not drawn (outside the Show window, folded in a tray, archived), the wire is not drawn; it does not move to an ancestor. A wire from a session to itself is not drawn. Make `fn` return `[]` to hide the wires (for a setting of your own); when the extension goes off, its wires go at once. The Constellation draws them; a view draws them on its own node boxes with `ctx.wires` (level 86; the Lanes do, the Ledger does not). |
 | `hage.settings.tab({key, title, mount})` | A tab in Settings. |
@@ -3136,7 +3144,7 @@ daemon halves changed, the page does not reload.
   info colour then. It is the same count as the artifacts pill on the task's hub, and its tooltip
   is the pill's. A press opens the task's Artifacts window on **kept** and starts no drag. By loose end, each
   task group header with artifacts has the same chip at its right end, before the count. The chip
-  changes with the count (a Keep, a Dismiss, a new artifact) at the next draw.
+  changes with the count (a Keep, a Dismiss, a new artifact) as soon as the count is read.
 
   Drag a **session card** (with its spawned sessions) by the whole card. A press on a part of the
   node (a bead, a rail, the eraser) is that part's own action, not a drag.
@@ -6770,7 +6778,7 @@ Python recipe runs `uv run --directory app`.
 | `just concerns [base]` | The cross-cutting concerns that the diff against `base` (default `main`, plus uncommitted changes and untracked files) touches, with their trigger and action, the concerns to check by hand, and the doc-map entries whose code the diff touches, under "Docs to recheck" (`scripts/concerns.py`, `scripts/doc_map.py`; `docs/agents/cross-cutting-concerns.md`, `docs/agents/doc-map.md`). |
 | `just concern-lint [base]` | The advisory hazard lint on the lines the diff against `base` (default `main`, plus uncommitted changes and new files) adds: sync file or process calls in async daemon code (concern 30), a literal `~/.hage` or `Path.home()` in a test (concern 6), a Herdr call in a core file that does not use Herdr today (concern 3). It prints `path:line: concern N: message` and always exits 0 (`scripts/concern_lint.py`). |
 | `just check` | `lint`, then `shellcheck`, then `test`, then `test-js-all`, then `scan`, then `concern-lint` (advisory: its hits print, they do not fail the run). |
-| `just check-docs` | For a change that touches only `.agents/`, `docs/` or Markdown files: `lint`, `shellcheck`, `scan`, the tests that read the docs and skills (`test_agent_docs.py`, `test_doc_map.py`, `test_concern_paths.py`, `test_concern_diff.py`, `test_verify_guard.py`, `test_agent_guards.py`), then `concern-lint`. CI still runs everything. |
+| `just check-docs` | For a change that touches only `.agents/`, `docs/` or Markdown files: `lint`, `shellcheck`, `scan`, the tests that read the docs and skills (`test_agent_docs.py`, `test_doc_map.py`, `test_concern_paths.py`, `test_concern_diff.py`, `test_verify_guard.py`, `test_verify_map.py`, `test_verify_fakes.py`, `test_agent_guards.py`), then `concern-lint`. CI still runs everything. |
 | `just release X.Y.Z` | Cuts a release on a clean, current `main`: the first run sets the version and drafts the `CHANGELOG.md` section; after you edit it, the second run commits "Release vX.Y.Z" and makes an annotated tag. Nothing is pushed. See `docs/agents/releasing.md`. |
 | `just toad-themes` | Rewrites `app/src/hage/toad_themes.json`, the colours of each Toad theme for the Conversation tab's recent text, with `scripts/toad-themes.py` in the Toad that `hage.toad.PACKAGE` pins. Run it, and commit the JSON, when that Toad version changes. |
 

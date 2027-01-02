@@ -28,6 +28,8 @@ user can list it and Keep it.
 - `toggle`: on the Conversation tab the new artifacts section is hidden until **Show artifacts**
   in the status row opens it. The button has a count badge, is disabled while closed at 0, and adds
   no height to the row. An open section stays open at 0, so its Undo stays.
+- `badges`: the session node and the task's hub show `kept/new`, soon after a page load too, with no
+  session change.
 
 ## How to get to it (user POV)
 
@@ -66,6 +68,9 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
 - **Page.** `node scripts/artifacts_hidden_shots.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE"`
   (`$PORT` is in `$HV_ROOT/instance.env`) shows the line, presses Show, then Keep on the hidden
   row, and saves three PNGs. Open them.
+- **Badges at load.** With an artifact on a session that is in a task, and no session change:
+  `node scripts/artifacts_badges_at_load.mjs "$PORT" "$HV_ROOT/chrome" "$EVIDENCE"` prints when the
+  node's and the hub's badge show (under 1 s), saves a PNG, and exits 1 when one is missing after 10 s.
 - **Tie.** After the Keep, `out/` has one kept and one dismissed file. Say `later.md` with
   `agy_say.py`: `--status all` shows it as `found`, not hidden.
 
@@ -111,7 +116,7 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
 ### Markdown images and relative links
 
 - **Seed.** In `$EVIDENCE/seed`: `out/report.md` with `![](img/shot.png)`, `![](../secret.png)`,
-  `![](link-out.png)` and links to `spec.md`, `missing.md` and an https page; `out/img/shot.png`
+  `![](link-out.png)` and links to `spec.md` (with the link text `the spec`, which `artifacts_markdown_shots.mjs` follows), `missing.md` and an https page; `out/img/shot.png`
   and `secret.png` (real PNGs), `out/spec.md`, and `out/link-out.png` a symlink to `secret.png`.
   Name `report.md` and `spec.md` in one `agy_say.py` message and `--look-back`.
 - **Read.** `"$VH" rpc artifacts.file '{"id":<report>}'` gives `sessionFiles` (spec.md) and `base`.

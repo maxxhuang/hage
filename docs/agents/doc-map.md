@@ -21,13 +21,13 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### .agents/skills/verify/SKILL.md
 
 - **Kind**: living
-- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/scripts/chrome.mjs`, `.agents/skills/verify/scripts/page_steps.mjs`, `.agents/skills/verify/scripts/page_steady.mjs`, `.agents/skills/verify/scripts/settings_open.mjs`, `app/src/hage/web/__init__.py`, `app/tests/fake_codex.py`, `app/tests/fake_agy.py`
+- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/scripts/chrome.mjs`, `.agents/skills/verify/scripts/page_steps.mjs`, `.agents/skills/verify/scripts/page_steady.mjs`, `.agents/skills/verify/scripts/settings_open.mjs`, `.agents/skills/verify/fakes/launchctl`, `app/src/hage/web/__init__.py`, `app/tests/fake_codex.py`, `app/tests/fake_agy.py`
 - **Checked by**: manual
 
 ### .agents/skills/verify/features/README.md
 
 - **Kind**: living
-- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/features/*.md`
+- **Describes**: `.agents/skills/verify/scripts/vh`, `.agents/skills/verify/scripts/vh_guard.py`, `.agents/skills/verify/features/*.md`, `app/tests/test_verify_map.py`
 - **Checked by**: manual
 
 ### .agents/skills/verify/features/agent-cli.md
@@ -69,7 +69,7 @@ An entry's heading is a doc path, or a glob for a group of records. Scripts, the
 ### .agents/skills/verify/features/daemon-control.md
 
 - **Kind**: living
-- **Describes**: `app/src/hage/control.py`, `app/src/hage/web_agent.py`, `app/src/hage/paths.py`, `app/src/hage/daemon.py`, `.agents/skills/verify/scripts/interrupted_continued_elsewhere.sh`, `.agents/skills/verify/scripts/silent_daemon_stop.sh`
+- **Describes**: `app/src/hage/control.py`, `app/src/hage/web_agent.py`, `app/src/hage/paths.py`, `app/src/hage/daemon.py`, `.agents/skills/verify/scripts/interrupted_continued_elsewhere.sh`, `.agents/skills/verify/scripts/silent_daemon_stop.sh`, `.agents/skills/verify/scripts/silent_daemon_status.sh`
 - **Checked by**: manual
 
 ### .agents/skills/verify/features/daemon-launchd.md

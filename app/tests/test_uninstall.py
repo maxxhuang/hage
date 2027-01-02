@@ -388,3 +388,26 @@ async def test_a_run_for_another_home_leaves_the_launch_agents_of_the_default_ho
     assert fake_launch_agent.calls() == []
     assert (fake_launch_agent.folder / "com.hage.web.plist").exists()
     assert (fake_launch_agent.folder / "com.hage.daemon.plist").exists()
+
+
+@pytest.mark.parametrize("refusal", ["no --yes and no terminal", "not installed by uv", "no uv"])
+async def test_a_refused_uninstall_starts_no_daemon_and_keeps_the_stop_mark(
+    paths, capsys, stubbed, monkeypatch, refusal
+):
+    from hage import control
+    from hage.client import AUTOSTART_ENV, ping
+
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    argv = ["--home", str(paths.home), "uninstall", "--yes"]
+    if refusal == "no --yes and no terminal":
+        argv.remove("--yes")
+    elif refusal == "not installed by uv":
+        monkeypatch.setattr(uninstall, "install_channel", lambda: InstallChannel("unmanaged", "0"))
+    else:
+        monkeypatch.setattr(uninstall, "uv_path", lambda: None)
+    control.mark_stopped(paths, None)
+    assert await _main(argv) == 1
+    assert capsys.readouterr().err.startswith("hage uninstall: ")
+    assert await ping(paths) is None
+    assert paths.stopped_marker.exists()
+    assert stubbed == {"stop": [], "uv": []}

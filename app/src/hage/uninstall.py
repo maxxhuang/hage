@@ -108,44 +108,50 @@ def _tool_line(channel: str, owned: bool) -> str:
     return f"tool    uv tool uninstall hage ({channel}){checkout}"
 
 
-async def run(
+def confirmed(
     paths: Paths,
-    call: Callable[..., Awaitable[Any]],
     *,
     dry_run: bool,
     purge: bool,
     yes: bool,
     ask: Callable[[str], bool] | None = None,
-) -> int:
+) -> bool:
+    """Whether the uninstall may go on; each refusal prints its line. It needs no daemon, so the
+    CLI asks before it starts one (#1281)."""
+    if dry_run:
+        return True
     channel = install_channel().channel
-    owned = owns_tool(paths.home)
-    needs_tool = owned and channel != "unmanaged"
-    ping = await call("daemon.ping", {})
-    plan = await call("uninstall.agents", {"dryRun": True})
-    if channel == "unmanaged" and not dry_run:
+    if channel == "unmanaged":
         print(
             "hage uninstall: this hage was not installed by uv, so hage cannot remove it."
             " Remove it with the tool that installed it.",
             file=sys.stderr,
         )
-        return 1
-    if needs_tool and not dry_run and uv_path() is None:
+        return False
+    if owns_tool(paths.home) and uv_path() is None:
         print("hage uninstall: uv is not on PATH, so the tool cannot be removed.", file=sys.stderr)
-        return 1
-    if not dry_run and not yes:
-        if ask is None:
-            print(
-                "hage uninstall: add --yes to run it, or --dry-run to see the plan.",
-                file=sys.stderr,
-            )
-            return 1
-        question = (
-            "Uninstall hage now" + (f" and remove {paths.home}" if purge else "") + "? [y/N] "
-        )
-        if not ask(question):
-            print("hage uninstall: nothing changed.", file=sys.stderr)
-            return 1
+        return False
+    if yes:
+        return True
+    if ask is None:
+        print("hage uninstall: add --yes to run it, or --dry-run to see the plan.", file=sys.stderr)
+        return False
+    question = "Uninstall hage now" + (f" and remove {paths.home}" if purge else "") + "? [y/N] "
+    if not ask(question):
+        print("hage uninstall: nothing changed.", file=sys.stderr)
+        return False
+    return True
 
+
+async def run(
+    paths: Paths, call: Callable[..., Awaitable[Any]], *, dry_run: bool, purge: bool
+) -> int:
+    """The uninstall, after `confirmed`."""
+    channel = install_channel().channel
+    owned = owns_tool(paths.home)
+    needs_tool = owned and channel != "unmanaged"
+    ping = await call("daemon.ping", {})
+    plan = await call("uninstall.agents", {"dryRun": True})
     webs = web_processes(paths.home)
     lines = [f"stop    hage web (pid {pid})" for _, pid in webs]
     lines.append(f"stop    the daemon (pid {ping['pid']})")

@@ -105,6 +105,7 @@ happen.
 | A test never runs a real npm, brew, xcode-select or the Homebrew installer; it puts fakes on its PATH | `test_no_real_installers.py` (the conftest guard `no_real_setup_tools`) |
 | No private data in tracked files | `scripts/check-private-paths.sh` |
 | Each per-agent place in `adding-a-coding-agent.md` | `test_agent_guards.py` |
+| A verify recipe uses only variables vh saves or the docs set, real paths, the contract headings and dated hage versions | `test_verify_map.py` |
 | Each concern has a Trigger, an Action and an Enforced by; doc line budgets | `test_agent_docs.py` |
 | A doc, README row or docstring says only what the code does or what was measured; mark the rest `not measured`, in the same change | review |
 | A fix covers the sibling paths and copies of the code it fixes, not only the case in the issue | review |

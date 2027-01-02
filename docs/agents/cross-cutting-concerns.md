@@ -155,8 +155,8 @@ do). Some concerns have their own checklist or map; the action then points to it
   clients). `hage daemon` and `hage web` start, stop, restart and status (and `install`,
   `uninstall`) are CLI verbs, not RPC methods: the daemon may be down, and a stop must not depend
   on it. Their caller checks are the methods `control.daemon`, `control.web` and `launchd.*`
-  (concern 27).
-- **Enforced by**: `app/tests/test_web.py`; partly manual
+  (concern 27). A refusal that needs no daemon starts none (#1274, #1281).
+- **Enforced by**: `app/tests/test_web.py`, `app/tests/test_cli_refusals.py`; partly manual
 - **Paths**: `app/src/hage/cli.py`, `app/src/hage/client.py`, `app/src/hage/web/**`, `app/src/hage/extensions/*/cli.py`, `app/src/hage/extensions/**/*.js`, `app/src/hage/extensions/**/*.css`
 
 ### 9. Agent versions and format changes
@@ -422,7 +422,7 @@ do). Some concerns have their own checklist or map; the action then points to it
   as needed and run `up`, `doctor` and `down`. Use synthetic inputs and fake agents by default;
   for agent-specific runtime claims use the opt-in suite or a real-agent walk in isolation.
   Report what the harness could not drive; an RPC reply alone is not proof of a page interaction.
-- **Enforced by**: manual
+- **Enforced by**: `app/tests/test_verify_map.py`; partly manual
 
 ### 20. Agents' question tools
 

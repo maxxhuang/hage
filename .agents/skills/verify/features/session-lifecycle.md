@@ -16,7 +16,7 @@ A user creates an agent session that hage drives. They prompt it and watch its t
 - `forget`: hage retains metadata outside the fleet; native files stay untouched.
 - `restore`: `hage unforget` restores the original id without starting an agent process.
 - `after a close` (#706): in the ⌘K Palette, Archived, Forgotten and On disk hits have
-  Unarchive, Restore and Adopt, and the panel does Resume and Archive; **Closed «name» · Undo**
+  Unarchive, Restore and **Adopt this one**, and the panel does Resume and Archive; **Closed «name» · Undo**
   in the header undoes a Close for 10 s.
 - `inventory`: an explicit all-date scan lists on-disk candidates without adopting them;
   adoption is a separate snapshot selection.
@@ -117,7 +117,7 @@ Preconditions: the baseline in `README.md`.
   `$VH hage` runs as that agent. `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --description x`
   exits 1 with `hage: a session an agent starts takes no description: ...`. The same call with
   `--task t758` and no description prints a new id, and `"$VH" hage task show t758` lists
-  `assigned <id> agent`.
+  `assigned <id>  agent` (two spaces before the detail).
 - **Drive prompt sender and hop (#757, #806).** Turn on Drive and set a low limit:
   `"$VH" rpc settings.set '{"agentAccess":{"drive":true}}'`, then `"$VH" rpc settings.set
   '{"maxHops":2}'`. Make two codex sessions `drv-a` and `drv-b`; keep their session ids as `A`

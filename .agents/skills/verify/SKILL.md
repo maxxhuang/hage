@@ -165,6 +165,15 @@ failed attempt too.
   the region tickets (#827 to #831) remove. It finds its targets by text, so the instance needs a
   codex session (`"$VH" hage new --agent codex …`) and, for `schedules`, a schedule with the row
   name; it creates neither.
+- `fakes/launchctl`: the one fake `launchctl` for every recipe that runs hage's LaunchAgent code.
+  Link it into a bin folder that goes first on `PATH`. It needs only `/bin` on `PATH`, so it
+  works under `env -i`. It appends each call to `launchctl.calls` next to the link, and keeps the
+  loaded jobs in `launchctl.jobs/` there. `bootstrap` loads the job that its plist names, `bootout`
+  unloads it, and `print` and `kickstart` exit 113 (launchd's "not loaded") for a job that is not
+  loaded, else 0. Each other call exits 0: a `bootstrap` of a loaded job and a `bootout` of an
+  unloaded job do not fail as on launchd, so the recipes do not drive those branches. A fake whose
+  `print` exits 0 after `bootout` makes each service fix wait 25 s and fail;
+  `app/tests/test_verify_fakes.py` drives it through `launch_agent`.
 - `scripts/upgrade_source_walk.sh <outdir> <step>...`: the source steps of `features/upgrade.md`
   and the drain steps of `features/update.md` on a scratch source install, with its own `up` and
   `down`. Run it from the worktree root. Its header lists the steps.
@@ -175,8 +184,10 @@ failed attempt too.
 - `scripts/vh_guard.py`: `vh` calls it before each `hage` and `rpc` call, in the doctor, and at
   `down`. You do not call it yourself. A `hage` call reads the sessions and asks from the daemon
   through the CLI (`hage ls --json`, `hage pending --json`), so it works with hage web stopped.
-  `hage daemon …` and `hage web …` name no session and get no reads, because a read starts a
-  daemon that is not running. An
+  The reads run with `HAGE_AUTOSTART=0`: they never start a daemon. With no daemon and no
+  `daemon.stopped` mark, the call is refused, since it would start a daemon the guard did not
+  read. To prove that a command starts no daemon, run it with `--home "$HV_ROOT/<new folder>"`
+  while the instance daemon runs. `hage daemon …` and `hage web …` get no reads. An
   `rpc` call reads them through hage web, as it must. It also refuses every call, and fails the
   doctor, when a process of the instance has an OpenCode folder (`XDG_CONFIG_HOME`,
   `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, or its default under `HOME`) outside the
