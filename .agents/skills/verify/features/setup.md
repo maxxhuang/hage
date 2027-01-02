@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `setup-hooks`: for each present agent, hage's hook and skill are installed as `hage hook install --agent <agent>` does; a rerun changes nothing. In a home that is not the default, with no `HAGE_<AGENT>_SKILLS`, setup installs only the hook (`installed hage's claude hook`), the doctor's `<agent>-hage-skill` row is `n/a`, and a rerun prints `nothing to set up` (#1270).
+- `setup-hooks`: for each present agent, hage's hook and skill are installed as `hage hook install --agent <agent>` does; a rerun changes nothing. In a home that is not the default, with no `HAGE_<AGENT>_SKILLS`, setup installs only the hook (`installed hage's claude hook`), the doctor row "The hage skill in <agent>" (feature `<agent>-hage-skill`, check `<agent>-skill-file`) is `n/a`, and a rerun prints `nothing to set up` (#1270).
 - `setup-npm`: with claude present and no `claude-agent-acp`, setup asks `Install the Claude adapter (claude-agent-acp) now with: npm install -g @agentclientprotocol/claude-agent-acp? [Y/n]` and runs it; pi gets `pi-acp@0.0.34` the same way.
 - `setup-node`: with no npm and Homebrew there (`brew` on `PATH`, else `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`; `HAGE_BREW_PATHS` replaces the two), setup asks to run `brew install node` first, once for all adapters. With no Homebrew on macOS, it asks to install Homebrew first. On Linux it never runs `sudo`; the step is a `Left for you:` line.
 - `setup-xcode`: on macOS, a missing `git` or `python3`, or a `/usr/bin` stub, offers `xcode-select --install`, and says to run `hage setup` again.

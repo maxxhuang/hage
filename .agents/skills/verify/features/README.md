@@ -42,6 +42,21 @@ A maintenance pass gives each source reader `../maintain-brief.md`.
 Each feature file has an H1 and one paragraph, then four H2s in this order: `Sub-features`,
 `How to get to it (user POV)`, `Driving it with vh`, `Gotchas`.
 
+## Checked rules
+
+`app/tests/test_verify_map.py` reads `../SKILL.md` and each feature file. It fails when:
+
+- An upper-case `$NAME` is not a key that `vh` saves to `instance.env`, not in the instance
+  environment (`inst_env` in `scripts/vh`), not a `HAGE_*` name in hage's code, and not set
+  (`NAME=`, `for NAME in`, `read NAME`, "as `NAME`", "take `NAME`", "`NAME` is") in the same
+  file, in `../SKILL.md`, in this README, or in a feature file that the file names.
+- A path under `scripts/`, `app/`, `docs/` or `tests/` (in `app/`) does not exist.
+- A feature file does not have exactly one H1 and the four H2s of the contract, in that order.
+- A version in hage's release range (from the first on PyPI to `version` in
+  `app/pyproject.toml`) is on a line with no date. This holds for any tool's version in that
+  range, too. Write `<version>` or `<PyPI's latest>`, or date the measured fact. A
+  scratch build takes a version that PyPI never has: major 9 or more, or below 0.1.
+
 ## Features
 
 - [Agent messages](./agent-messages.md): send an agent message; its wire and the card a wire opens.

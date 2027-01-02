@@ -70,7 +70,7 @@ Preconditions: the baseline in `README.md`.
   keeps it`; `--clear` and `session.name` (also with `dryRun`) give the same refusal. On the page,
   `node scripts/page_steps.mjs "$PORT" "$HV_ROOT/chrome-n" "$EVIDENCE" nm-fixed nav:/
   'read:pick:(pick("<id>"), true)' wait:1500 'read:buttons:[...document.querySelectorAll(".ch button")].map(b => b.textContent)'`:
-  the list has no `name` button; a plain session's panel has one.
+  the list has neither a `name` nor a `rename` button; a plain session's panel has one (`rename` when it has a name).
 
 - **Advice.** `S=$("$VH" hage new --agent codex --cwd "$HV_ROOT/work" --description "Please fix the login bug in the API" | tail -1)`,
   then `"$VH" record na-advice "$VH" hage name "$S"` prints
@@ -82,7 +82,7 @@ Preconditions: the baseline in `README.md`.
 - **Advice on the page.** `vh shot` cannot open a dialog: drive headless Chrome with
   `scripts/page_steps.mjs` (a `read:` step runs page code). Call `pick("<id>")`, click
   `.ch button.rename`, then read `#namer`: `.name-ghost b` holds the grey rest and `.name-why`
-  the source line. Send text with `Input.insertText` and keys with `Input.dispatchKeyEvent`. Tab
+  the source line. Send text with the `type:` step of `scripts/page_steps.mjs` (it sets the value and fires `input`) and keys with `key:`. Tab
   on an empty box takes the advice; Tab after other text moves the focus to **Save**. Esc saves
   nothing (`hage ls` shows `-`). A child named `<parent>-child-<n>` opens as **Rename**, with no
   ghost.

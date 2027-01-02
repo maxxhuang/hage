@@ -116,7 +116,7 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
 ### Markdown images and relative links
 
 - **Seed.** In `$EVIDENCE/seed`: `out/report.md` with `![](img/shot.png)`, `![](../secret.png)`,
-  `![](link-out.png)` and links to `spec.md`, `missing.md` and an https page; `out/img/shot.png`
+  `![](link-out.png)` and links to `spec.md` (with the link text `the spec`, which `artifacts_markdown_shots.mjs` follows), `missing.md` and an https page; `out/img/shot.png`
   and `secret.png` (real PNGs), `out/spec.md`, and `out/link-out.png` a symlink to `secret.png`.
   Name `report.md` and `spec.md` in one `agy_say.py` message and `--look-back`.
 - **Read.** `"$VH" rpc artifacts.file '{"id":<report>}'` gives `sessionFiles` (spec.md) and `base`.
