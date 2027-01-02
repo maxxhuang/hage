@@ -9,6 +9,7 @@ place.
 ## Sub-features
 
 - `search-help-nodaemon`: `hage search help` (and `-h`, `--help`) prints the usage from the extension's folder with no daemon: under a new `--home` it exits 0 and creates no home (#1261).
+- `search-separator`: after `--`, `-h` and `--help` are query words: `hage search -- -h` searches for `-h` (exit 0, "no hits for '-h'" when nothing matches), and `hage search index -- -h` takes `-h` as a target (exit 1 before a scan: "no On disk scan yet") (#1284).
 - `search-sections`: a query prints the hits in sections (sessions, tasks, messages, artifacts), one line per hit with its key.
 - `search-json`: `--json` prints the method's answer; `--session` searches one session's messages only.
 - `search-usage`: a bad `--since` exits 2 with the usage; `--help` prints it and exits 0.

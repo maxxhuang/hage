@@ -1,19 +1,21 @@
 # Source reader brief
 
 A maintenance pass of this skill gives this brief to each read-only source reader, one reader per
-feature file in `features/`. The reader compares its feature file with the hage source and returns
-the report below. The reader edits nothing and starts no `vh` instance. Run each command from the
-worktree root, and write each path from there.
+feature file in `.agents/skills/verify/features/`. The reader compares its feature file with the
+hage source and returns the report below. The reader edits nothing and starts no `vh` instance. Run
+each command from the worktree root, and write each path from there.
 
 ## The vh instance
 
 A feature file's recipes run in a `vh` instance. Judge each recipe against these facts.
-`scripts/vh` is their source: the `inst_env` function and the `save` calls. Where it differs from
-this list, `scripts/vh` is correct: report a drift item with `maintain-brief.md` as its doc line.
+`.agents/skills/verify/scripts/vh` is their source: the `inst_env` function and the `save` calls.
+Where it differs from this list, the script is correct: report a drift item with
+`.agents/skills/verify/maintain-brief.md` as its doc line.
 
 - The caller's shell has one variable: `eval "$("$VH" up)"` exports `HV_ROOT`. A recipe that
   reads any other `vh` value as a shell variable (for example `$HV_REPO` or a bare `$PORT`) reads
-  an empty value: report it as drift.
+  an empty value: report it as drift, unless an earlier step of the recipe (or its preconditions)
+  sources `$HV_ROOT/instance.env` and the value is one of the keys below.
 - `vh up` saves these keys in `$HV_ROOT/instance.env`: `REPO`, `AGENTS`, `HAGE_HOME_DIR`, `PY`,
   `EVIDENCE`, `RUN_ID`, `LIVE_DAEMON_PID_AT_UP`, `DAEMON_PID`, `WEB_PID`, `PORT`, `TOKEN`.
   `vh restart-web` appends a new `WEB_PID` and `TOKEN`. A `vh` command reads them; the caller's
@@ -29,7 +31,9 @@ this list, `scripts/vh` is correct: report a drift item with `maintain-brief.md`
     `HAGE_OMP_SKILLS`, all under `$HV_ROOT/home`;
   - with fake agents (the default): `HAGE_CODEX`, `HAGE_AGY`, `FAKE_CODEX_HOME`,
     `FAKE_CODEX_LOG`, `FAKE_AGY_HOME`, `FAKE_AGY_LOG`;
-  - each `NAME=VALUE` given to `vh up --env`.
+  - each `NAME=VALUE` line of `$HV_ROOT/extra.env`: the `vh up --env` values, and the lines that a
+    recipe appends (for example `CODEX_THREAD_ID`). Each `"$VH" hage` call reads the file again; a
+    daemon or a web that already runs keeps its old environment.
 
   Besides the tail of `PATH`, it keeps from the caller only `USER`, `LOGNAME`, `SHELL`, `LANG`
   and `TERM`.

@@ -1,6 +1,6 @@
 # Version mismatch
 
-When the installed hage differs from the running daemon (an update installed, the daemon not yet restarted), each CLI command that goes through `cli.py` `_cli_client` prints one stderr line (`hage ls` and `hage pending` do; `hage daemon …`, `hage web …`, `hage doctor`, `hage setup`, `hage update --check`, `hage acp-proxy` and `hage --version` print none, measured 2027-01-01 for `doctor`, `daemon status` and `web status`), and hage web lists a problem in Needs you. Neither restarts anything. The daemon's `daemon.ping` reply carries its `version`, and `session.list` carries `versionMismatch`.
+When the installed hage differs from the running daemon (an update installed, the daemon not yet restarted), each CLI command that goes through `cli.py` `_cli_client` prints one stderr line (`hage ls` and `hage pending` do; `hage daemon …`, `hage web …`, `hage doctor`, `hage setup`, `hage update --check`, `hage acp-proxy` and `hage --version` print none, measured 2027-01-01 for `doctor`, `daemon status` and `web status`; the two status commands say it in their `installed` line instead, see `daemon-status-mismatch` in [Daemon and web control](./daemon-control.md)), and hage web lists a problem in Needs you. Neither restarts anything. The daemon's `daemon.ping` reply carries its `version`, and `session.list` carries `versionMismatch`.
 
 ## Sub-features
 
