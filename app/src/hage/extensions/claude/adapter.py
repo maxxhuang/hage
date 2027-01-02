@@ -555,8 +555,10 @@ class ClaudeAdapter(AgentAdapter):
         report with `trigger: "idle"` (0.120.1, #1289)."""
         kind = update.get("sessionUpdate")
         raw = update.get("rawOutput")
+        tool = ((update.get("_meta") or {}).get("claudeCode") or {}).get("toolName")
         ended = (kind == "usage_update" and "cost" in update) or (
             kind in ("tool_call", "tool_call_update")
+            and tool == "compact"
             and isinstance(raw, dict)
             and raw.get("trigger") == "idle"
         )

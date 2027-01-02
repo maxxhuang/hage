@@ -420,20 +420,28 @@ def test_a_claude_turn_hage_did_not_prompt_ends_at_the_usage_update_of_its_resul
 
 
 @pytest.mark.parametrize(
-    ("kind", "raw", "ends"),
+    ("kind", "tool", "raw", "ends"),
     [
-        ("tool_call_update", {"trigger": "idle", "preTokens": 9, "postTokens": 1}, True),
-        ("tool_call", {"trigger": "idle", "preTokens": 9}, True),
-        ("tool_call_update", {"trigger": "automatic", "preTokens": 9}, False),
-        ("tool_call_update", {"trigger": "manual", "preTokens": 9}, False),
-        ("tool_call_update", {"error": "aborted"}, False),
-        ("tool_call_update", "idle", False),
+        ("tool_call_update", "compact", {"trigger": "idle", "preTokens": 9, "postTokens": 1}, True),
+        ("tool_call", "compact", {"trigger": "idle", "preTokens": 9}, True),
+        ("tool_call_update", "compact", {"trigger": "automatic", "preTokens": 9}, False),
+        ("tool_call_update", "compact", {"trigger": "manual", "preTokens": 9}, False),
+        ("tool_call_update", "compact", {"error": "aborted"}, False),
+        ("tool_call_update", "compact", "idle", False),
+        ("tool_call_update", "mcp__probe__status", {"trigger": "idle"}, False),
     ],
 )
-def test_a_claude_idle_compaction_ends_at_its_report_and_no_other_compaction_does(kind, raw, ends):
+def test_a_claude_idle_compaction_ends_at_its_report_and_no_other_compaction_does(
+    kind, tool, raw, ends
+):
     """claude-agent-acp 0.120.1 runs its idle `/compact` as a turn of its own with no cost
     (#1289); an automatic one runs inside a turn that goes on."""
-    update = {"sessionUpdate": kind, "toolCallId": "c", "rawOutput": raw}
+    update = {
+        "sessionUpdate": kind,
+        "toolCallId": "c",
+        "rawOutput": raw,
+        "_meta": {"claudeCode": {"toolName": tool}},
+    }
     assert ClaudeAdapter.unprompted_turn_end(update) == ("end_turn" if ends else None)
 
 
