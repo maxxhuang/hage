@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeAdapter, call, running_daemon
 from test_extension_load import host_for, statuses, write_ext
+from test_journal_watch import chunk, kinds, usage, watched
 from test_web import browser
 
 from hage import preflight
@@ -798,3 +799,39 @@ async def test_a_child_is_seeded_through_its_parents_records_reader(paths: Paths
         )
     text = (paths.handoffs / child["sessionId"] / "handoff.md").read_text()
     assert "[User]: Find the login bug" in text
+
+
+OLD_HOOK = (
+    "from conftest import LoopingAdapter\n"
+    "class Loop(LoopingAdapter):\n"
+    "    agent_type = 'loop'\n"
+    "    glyph, brand, icon = 'L', '#123456', 'shell.svg'\n"
+    "    hook = None\n"
+    "    @staticmethod\n"
+    "    def unprompted_turn_end(update):\n"
+    "        return 'end_turn' if 'cost' in update else None\n"
+    "def register(hage):\n"
+    "    hage.agents.register(Loop(), order=5)\n"
+)
+
+
+async def test_a_one_argument_turn_end_hook_below_its_level_still_ends_the_turn(
+    paths: Paths, tmp_path: Path
+):
+    """Before level 146 the hook took the update only (#1301)."""
+    root = tmp_path / "builtins"
+    (write_ext(root, "loop", api=30, agents=["loop"], daemon=OLD_HOOK) / "shell.svg").write_text(
+        "<svg/>"
+    )
+    async with daemon_with(paths, root) as d:
+        sid = (await call(paths, "session.new", {"agent": "loop", "cwd": "/tmp"}))["sessionId"]
+        session = d.adapters["loop"].created[0]
+        for update in (
+            chunk("hi", "m1"),
+            {**usage(9), "cost": {"amount": 0.01, "currency": "USD"}},
+        ):
+            session.emit(update)
+        await asyncio.sleep(0.05)
+        replay = await watched(paths, sid)
+    assert kinds(replay) == ["turn_started", "agent_message_chunk", "usage_update", "turn_ended"]
+    assert replay[-1]["update"]["stopReason"] == "end_turn"
