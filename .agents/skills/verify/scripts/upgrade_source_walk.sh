@@ -6,7 +6,8 @@
 #
 # usage, from the worktree root: upgrade_source_walk.sh <outdir> <step>...
 #   steps: Source (first; the others need it), UpdateDrain, SourceDependencies, NoDaemon,
-#   NoDaemonViaStop, SourceFailure (last: its broken commit stays on origin/main), Unmanaged.
+#   NoDaemonViaStop, StoppedHealthy, SourceFailure (last: its broken commit stays on origin/main),
+#   Unmanaged.
 # Each check prints PASS or FAIL and goes to <outdir>/results.txt. The first install needs PyPI for
 # the dependencies; every `hage update` runs with UV_NO_INDEX=1. It keeps the scratch folder
 # (/tmp/hv-upgrade.*) for a look; remove it after.
@@ -109,6 +110,17 @@ NoDaemonViaStop() {
   check "No daemon via stop: exit 1, installed, the daemon did not start" "$([ $rc = 1 ] && grep -q 'the new code is installed, but the daemon did not start' "$OUT/viastop-update.txt" && echo ok)"
   check "No daemon via stop: the stop mark stays" "$([ -e "$S/h/daemon.stopped" ] && echo ok)"
   run "$S/tbin/hage" daemon start > "$OUT/viastop-start.txt" 2>&1; echo "[daemon start exit $?]"; cat "$OUT/viastop-start.txt"
+}
+
+StoppedHealthy() {
+  step "Stopped with hage daemon stop, dependencies healthy"
+  (cd "$S/peer" && echo "stopped-healthy" >> README.md && G commit -qam "readme line" && git push -q origin main)
+  run "$S/tbin/hage" daemon stop > "$OUT/stopped-stop.txt" 2>&1; echo "[daemon stop exit $?]"; cat "$OUT/stopped-stop.txt"
+  run env UV_NO_INDEX=1 "$S/tbin/hage" update > "$OUT/stopped-update.txt" 2>&1; rc=$?; echo "[update exit $rc]"; cat "$OUT/stopped-update.txt"
+  check "Stopped, healthy: exit 1 with the stop text" "$([ $rc = 1 ] && grep -qF 'the daemon was stopped with `hage daemon stop`; run `hage daemon start`' "$OUT/stopped-update.txt" && echo ok)"
+  check "Stopped, healthy: nothing pulled" "$(grep -q 'pulled main' "$OUT/stopped-update.txt" || echo ok)"
+  check "Stopped, healthy: the stop mark stays" "$([ -e "$S/h/daemon.stopped" ] && echo ok)"
+  run "$S/tbin/hage" daemon start > "$OUT/stopped-start.txt" 2>&1; echo "[daemon start exit $?]"; cat "$OUT/stopped-start.txt"
 }
 
 UpdateDrain() {

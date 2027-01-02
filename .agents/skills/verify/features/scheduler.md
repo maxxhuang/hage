@@ -24,7 +24,7 @@ form checks with `preview` before it saves.
 - `sc-edit-session`: `hage schedule edit <schedule> --session <s>` moves a prompt or a message to another session; a missing session and a command schedule are refused, exit 1.
 - `sc-runs`: `hage schedule runs` lists a schedule's runs; `hage schedule run <run-id> --follow` shows one run, its reply or its command output.
 - `sc-follow-stream`: `hage schedule run <run-id> --follow` streams a command run's output as the command writes it, then prints the run's card.
-- `sc-cancel`: `hage schedule cancel <run-id>` stops the turn and says the session stays.
+- `sc-cancel`: `hage schedule cancel <run-id>` stops the turn and says the session stays; for a command run it prints `The command's process group is killed; its output so far stays.`
 - `sc-rename-pause`: `rename <schedule> <name>`, `pause <schedule> --reason R` and `resume <schedule>`; the inspector also has Duplicate.
 - `sc-delete`: `hage schedule delete` cancels a run in progress first, then deletes the schedule and its runs.
 - `sc-switch`: `hage schedule off` refuses a run now, and `on` allows it again.
@@ -73,7 +73,7 @@ Preconditions: the baseline in `README.md`.
 - `sc-add`: `"$VH" record sc-add "$VH" hage schedule add --name nightly --every 1h --prompt sched-target --text "echo:hello"`.
   The card has `state    active`.
   Then `"$VH" record sc-add-short "$VH" hage schedule add --every 30s --prompt sched-target --text x`
-  (exit 1, "an interval is at least one minute") and the same with `--name nightly` again (exit 1, "already").
+  (exit 1, "an interval is at least one minute"), and the `sc-add` command with `--name nightly` again, at `--every 1h` (exit 1, "already"; with `--every 30s` the interval error comes first).
 - `sc-ls`: `"$VH" record sc-ls "$VH" hage schedule ls`; `show nightly` for the card.
 - `sc-run-now`: `"$VH" record sc-run-now "$VH" hage schedule run now nightly`, then after a few
   seconds `"$VH" hage schedule runs nightly` for the run id, and `"$VH" record sc-run-follow "$VH" hage schedule run <run-id> --follow`.
@@ -87,7 +87,7 @@ Preconditions: the baseline in `README.md`.
   `"$VH" record sc-cancel "$VH" hage schedule cancel <run-id>`
   (`The turn stops and its open asks close. The session stays.`), and `runs slowjob` shows `<rid>  cancelled  runNow`.
 - `sc-delete`: run `slowjob` now, then `"$VH" record sc-delete "$VH" hage schedule delete slowjob`; the text says the turn stops and the session stays.
-- `sc-switch`: `"$VH" record sc-off "$VH" hage schedule off`, then `run now` is refused with "the Schedules switch is off"; `on` turns it back on.
+- `sc-switch`: `"$VH" record sc-off "$VH" hage schedule off` (`Schedules are off: no new firing starts; a run in progress keeps going.`), then `run now` is refused with "the Schedules switch is off"; `on` turns it back on.
 - `sc-doctor`: with `nightly` active, `"$VH" record sc-doctor "$VH" hage doctor --problems` shows the `scheduler` warning
   "Schedules fire while no hage command runs" (the daemon was started by hand). `"$VH" hage schedule pause nightly`
   then `doctor --problems` shows no scheduler row; `resume` brings the warning back. Start the instance with
@@ -103,8 +103,8 @@ Preconditions: the baseline in `README.md`.
   start an agy session in a folder outside `/tmp` (the evidence folder will do) and prompt it `own-cron`;
   `session.list {"ids":["<s>"],"schedules":true}` shows the row `active` and `cancellable: true`. Then
   `"$VH" record sc768-ask-cancel "$VH" hage schedule ask-cancel <s> <cid>/task-2` (or the inspector's
-  **Ask to cancel**): the fake agy writes the `manage_task` kill, and the row reads `ended`, `endState`
-  `cancelled`. After `hage stop` and `hage resume`, an ask for a cron of the old process is refused:
+  **Ask to cancel**) prints `Asked the agent of <s> to cancel its schedule <cid>/task-2.`; the fake agy writes the `manage_task` kill, and the row reads `ended`, `endState`
+  `cancelled`. After `"$VH" hage stop` and `"$VH" hage resume`, an ask for a cron of the old process is refused:
   "no open agent schedule". `own-cron held` writes a cron without `IsDaemon`: its row reads
   `cancellable: false`, and an ask to it exits 1 with "agy cannot cancel this schedule from hage".
 - `sc-verbs`: `"$VH" record sc-ext-methods "$VH" hage ext scheduler` lists the verb methods;
@@ -124,10 +124,11 @@ Preconditions: the baseline in `README.md`.
 - `sc-kept-gone`: `"$VH" hage stop <kept session>`, then `"$VH" hage forget <kept session>`, then `run now keeper`. The run reads
   `failed` with "the kept session is gone"; `show keeper` names the problem, and `ls` still lists the schedule `active`.
   `"$VH" hage schedule new-kept keeper` then `run now keeper` starts a new kept session.
-- `sc-end-retire`: `E` is the minute boundary in the minute after now + 60 s (`ENDS=$(date -r $E "+%Y-%m-%d %H:%M")`,
-  `E=$(( ($(date +%s)+119)/60*60 ))`). `"$VH" record sc-end-add "$VH" hage schedule add --name keeper --every 1m --kept-session codex
+- `sc-end-retire`: `E` is the minute boundary in the minute after now + 60 s: first `E=$(( ($(date +%s)+119)/60*60 ))`,
+  then `ENDS=$(date -r $E "+%Y-%m-%d %H:%M")`. The name `keeper` is taken after `sc-kept-reuse`, so use a new name (`ender`) in each
+  command of this step. `"$VH" record sc-end-add "$VH" hage schedule add --name ender --every 1m --kept-session codex
   --cwd "$HV_ROOT/work" --text echo:kept-one --end forget --ends "$ENDS"`. Wait past the first fire (about 70 s). The run reads
-  `succeeded`, `show keeper` reads `done`, and `hage ls --all --temp` has no session: `session.forgotten` lists the kept session.
+  `succeeded`, `show ender` reads `done`, and `"$VH" hage ls --all --temp` has no session: `session.forgotten` lists the kept session.
 - `sc-restart-settle`: `run now` a new-session schedule with `--text echo:ok --end forget` and wait for `succeeded`. Then check
   that `"$VH" rpc session.forgotten '{}'` does not list its session yet: the settle can run within 1 s of `succeeded`
   (measured 2026-12-19), and a kill after the settle does not show the restart path: say so in the evidence. Then `kill -KILL` the daemon's recorded pid (only after `lsof -t "$HV_ROOT/h/daemon.lock"`

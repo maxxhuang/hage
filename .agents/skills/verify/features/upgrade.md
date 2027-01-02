@@ -17,17 +17,19 @@
 ## How to get to it (user POV)
 
 - CLI: `hage update`, `hage update --no-restart`, `hage --version` (the channel and version).
-- A version mismatch after `--no-restart`: any hage command prints `hage is running X, installed is Y. Run \`hage update\` to finish.`
+- A version mismatch after `--no-restart`: any hage command prints `hage is running X, installed is Y. Run \`hage update\` to finish.` When the version is the same but the daemon's code changed on disk after it started, the line reads `hage is running X, but its code changed on disk since it started. Run \`hage update\` to finish.`
 
 ## Driving it with vh
 
 `scripts/upgrade_source_walk.sh <outdir> <step>...`, from the worktree root, runs the Source,
 Source dependencies, No daemon, Source failure and Unmanaged steps below with checks (as
 steps, pass the function names `Source`, `SourceDependencies`, `NoDaemon`, `SourceFailure`, `Unmanaged`), the
-`hage daemon stop` case of the Gotchas (`NoDaemonViaStop`: exit 1, `the new code is installed, but
-the daemon did not start`, the stop mark stays), and the drain steps of [Update](./update.md)
+`hage daemon stop` cases of the Gotchas (`NoDaemonViaStop`, with a broken dependency: exit 1,
+`the new code is installed, but the daemon did not start`, the stop mark stays; `StoppedHealthy`,
+with healthy dependencies: exit 1 with the stop text, nothing pulled, the stop mark stays), and
+the drain steps of [Update](./update.md)
 (`UpdateDrain`). It starts its own `vh up` and ends with `vh down`. Measured 2026-12-31: every
-check passes.
+check passes; `StoppedHealthy` measured 2027-01-02: every check passes.
 
 Preconditions: a vh instance (`"$VH" up`) for its fake agents and the unmanaged step; the baseline in `README.md` is not needed. Run each install in a scratch folder with `env -i` and this scratch env (the vh pattern):
 
@@ -53,7 +55,7 @@ The scratch `HOME` is required: it prevents a kickstart of the live `hage web` L
 - uv caches a local wheel by its file name. After a rebuild under the same name, run `uv cache clean hage` in the scratch cache, or the install keeps the old code.
 - The receipt keeps the find-links folder of the first install. The update needs `UV_FIND_LINKS` to see newer wheels.
 - `uv tool install hage==<old>` pins the receipt. `uv tool upgrade` then says "Nothing to upgrade". This is why the update uses `hage@latest` after a rollback.
-- Find a scratch daemon with `lsof -t <HAGE_HOME>/daemon.lock`, check it with `lsof -p <pid>` (its files are under the scratch folder), then stop it with `kill <pid>`. Do not use `hage daemon stop`: it writes the stopped mark, and a later `hage update` ends with `the daemon did not start`.
+- Find a scratch daemon with `lsof -t <HAGE_HOME>/daemon.lock`, check it with `lsof -p <pid>` (its files are under the scratch folder), then stop it with `kill <pid>`. Do not use `hage daemon stop`: it writes the stopped mark, and a later `hage update` exits 1. With healthy dependencies it prints ``hage: the daemon was stopped with `hage daemon stop`; run `hage daemon start` `` and pulls nothing; only when a dependency is broken (the stranded route) does it install and end with `the new code is installed, but the daemon did not start`.
 - A scratch daemon reads the process table, so it lists the user's live agent processes as unmatched (read only, as in vh).
 - PyPI has hage releases (0.1.0 to 0.1.3 on 2026-12-30). A scratch wheel at a version that PyPI has can lose to PyPI's wheel, and a scratch install at or above PyPI's latest reads "up to date". Use versions that PyPI does not have for the installed wheel, and serve the target (PyPI's latest) from a local wheel with `UV_NO_INDEX=1`.
 - The supervisor restart (launchd or systemd) is not proven here. Toad and pi-acp upgrades are not proven by a run either (the scratch install has none); `app/tests/test_upgrade.py` covers them.

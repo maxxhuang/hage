@@ -71,7 +71,7 @@ Preconditions: the baseline in `README.md`.
   `vh` runs with `HAGE_INFERENCE=off`, so each search with words prints
   `meaning search off: HAGE_INFERENCE=off` first.
 - Usage and help: `"$VH" record search-help "$VH" hage search --help`; `"$VH" record search-bad-since "$VH" hage search billing --since soon` (exit 2).
-- Scope: `"$VH" record search-session-scope "$VH" hage search billing --session <s_…> --json` (only the `messages` section).
+- Scope: `"$VH" record search-session-scope "$VH" hage search billing --session <s_…> --json` (the keys `messages` and `meaning`; no other section).
 - Disk: a foreign session needs a transcript the instance's agent home holds and hage does not.
   Write a codex rollout with a `session_meta` line (`id`, `cwd`) and a `turn_context` line under
   `$HV_ROOT/home/.codex/sessions/2026/10/31/`. Then set its mtime more than 7 days back, for

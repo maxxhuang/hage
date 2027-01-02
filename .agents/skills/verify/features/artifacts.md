@@ -55,8 +55,10 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
   finds the path at its next sweep (up to 60 s): wait until `session.list` gives the session a
   `transcript`.
 - **Find.** `python3 scripts/agy_say.py "$HV_ROOT" "Wrote $EVIDENCE/seed/out/old.md for you."` (with two or more agy sessions, add their `agentSessionId` as a third argument),
-  then `"$VH" hage artifacts "$S" --look-back` (the first read starts at the end of the file; the
-  command only starts it, so run `--status all` until `old.md` shows).
+  then `"$VH" hage artifacts "$S" --status all` until `old.md` shows. A session that started while
+  the finder was on is read from its first message (measured 2027-01-02: found in 75 s); one that
+  started before it is read from its end, so run `"$VH" hage artifacts "$S" --look-back` for it
+  (the command only starts the read).
   `"$VH" record am-found "$VH" hage artifacts "$S" --status all` shows `old.md` as `found`.
 - **Mark.** `"$VH" hage artifacts dismiss <id of old.md>`.
 - **Hide.** Say `Next I wrote $EVIDENCE/seed/out/new.md and $EVIDENCE/seed/doc/plan.html.` with
@@ -151,5 +153,6 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
 - `agy_say.py` writes to the one agy transcript in the instance. With more than one agy session,
   pass the session's `agentSessionId` as its third argument; without it the script exits 1 and says so.
 - A mark counts from the next batch: wait for the feed after each `agy_say.py`, or use
-  `--look-back` (it reads the whole file again, and a file found again never changes its status).
+  `--look-back` (it reads the whole file again). A file found again keeps its status, except a `hidden`
+  row that is found as `found`: it becomes `found` and counts as new.
 - The Chrome that the page script starts is killed by its own PID when the script ends.

@@ -14,7 +14,7 @@ hage reads the chats of `cursor-agent` (Cursor's CLI) from its chats and project
 - `cursor-cancel`: `hage cancel <id>` during a turn ends it `cancelled`. Prompts queued behind it come back as `notSent`, and each open tool call ends `stopped` (#780).
 - `cursor-stop-turn` (#1171): `hage stop <id>` during a running turn first cancels the turn and waits up to 10 s for it to end (`STOP_WAIT`), then ends the process tree. Walked 2026-12-26 (cursor-agent 2026.12.15): the turn ended `stopReason=cancelled`, and the stop returned in 3 s.
 - `cursor-resume`: after `hage stop <id>`, `hage resume <id>` loads the chat in a new process, and the transcript shows the earlier turns.
-- `cursor-gate`: `--mode default` gates a shell command: the page shows an ask with Allow and Deny only, with no "always allow". `--mode auto` runs it with no ask. A gated mode (`default`, `plan`) starts `cursor-agent --trust acp` (#1057), which writes a lasting trust marker in the Cursor data folder (`$CURSOR_DATA_DIR`, the instance's own in `vh`).
+- `cursor-gate`: `--mode default` gates a shell command: the page shows an ask with "Allow once" and "Deny" only, with no "always allow". `--mode auto` runs it with no ask. A gated mode (`default`, `plan`) starts `cursor-agent --trust acp` (#1057), which writes a lasting trust marker in the Cursor data folder (`$CURSOR_DATA_DIR`, the instance's own in `vh`).
 - `cursor-plan`: `--mode plan`, then a prompt that asks for a plan: the page shows the plan verbatim as a Question with Approve and Reject. Approve ends the turn `end_turn`; Reject tells the model it was not approved.
 - `cursor-hook-install`: `hage hook install --agent cursor` writes the hook file and its shim, and the hage skill in `~/.cursor/skills/hage/SKILL.md`; `hage hook status` says `available`; `hage doctor` row "The hage skill in cursor" is `ok`; uninstall removes exactly its entries and the skill.
 - `cursor-models`: `--model <id>` with an id that `cursor-agent --list-models` does not name is refused before the start (about 1.5 s, "has no model"). hage checks the id only at create. A resume sends `--model` as typed, and `cursor-agent` refuses an unknown model at `session/load` (#1061).
@@ -82,7 +82,7 @@ Real-turn sub-features use small prompts in a scratch folder under `$HV_ROOT`. R
 
 - `cursor-create` and `cursor-prompt`: `"$VH" hage new --agent cursor --cwd "$HV_ROOT/work" --mode auto`, then `"$VH" hage prompt <id> "Reply with the word ok."`: `end_turn`.
 - `cursor-resume`: `"$VH" hage stop <id>`, then `"$VH" hage resume <id>`: the reply to a new prompt is `end_turn`.
-- `cursor-gate`: the same with `--mode default` and a prompt that runs `touch gate.txt` in a shell: the ask shows Allow and Deny only.
+- `cursor-gate`: the same with `--mode default` and a prompt that runs `touch gate.txt` in a shell: the ask shows "Allow once" and "Deny" only (the options are `allow_once` and `reject_once`).
 - `cursor-plan`: `--mode plan`, prompt "Make a plan to create hello.txt containing hi. Only plan it; call the plan tool.", then answer the Question with Approve.
 - `cursor-cancel`: prompt a `sleep 20` command, then `"$VH" hage cancel <id>`: the turn ends `cancelled`.
 - `cursor-stop-turn`: prompt "Run the shell command sleep 20, then reply done.", then `"$VH" hage stop <id>` while it runs: the turn ends `stopReason=cancelled`, and the stop returns in a few seconds (3 s on 2026-12-26).

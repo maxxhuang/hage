@@ -90,7 +90,7 @@ doctor.
 
 | Surface | How |
 |---|---|
-| CLI | `"$VH" hage <args>`. The same arguments as `hage`. For example: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name demo` prints the new `s_…` id on its last line. |
+| CLI | `"$VH" hage <args>`. The same arguments as `hage`. For example: `"$VH" hage new --agent codex --cwd "$HV_ROOT/work" --name demo` prints the new `s_…` id as its only stdout line; the rest (name, agent, `agentSessionId`, gate) goes to stderr. |
 | Web API | `"$VH" rpc <method> '<json params>'`. This is the call the page makes, sent through hage web with the token. Allowed methods are `FORWARDED` in `app/src/hage/web/__init__.py`. List rows with `"$VH" rpc session.list '{"tempCwd":"show"}'`. |
 | Web page | `"$VH" shot <name> [path] [wait-ms]` makes a headless Chrome screenshot of `http://127.0.0.1:$PORT<path>` at `<evidence>/<name>.png`. Use a wait of 6000 ms for the fleet. Then read the PNG and look at it. |
 | Proof of a command | `"$VH" record <name> <cmd…>` saves the command, its output and its exit code at `<evidence>/<name>.txt`. It runs `<cmd…>` in your own environment, so a hage command goes in as `"$VH" record <name> "$VH" hage …`; a bare `hage` there reaches the live daemon. It runs `<cmd…>` as its own process, not in your shell: a shell function does not work there. Put the steps in a script file and record the script. |
