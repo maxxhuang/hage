@@ -712,6 +712,20 @@ def test_claude_is_the_built_in_claude_extension_with_the_lowest_order(paths: Pa
     }
 
 
+def test_the_registered_claude_adapter_ends_no_prompted_run_at_a_failed_compaction(paths: Paths):
+    """A claude extension below the level of `prompted` would get the one-argument form (#1301)."""
+    from hage.agents import registry
+
+    failed = {
+        "sessionUpdate": "tool_call_update",
+        "status": "failed",
+        "rawOutput": {"error": "refused"},
+        "_meta": {"claudeCode": {"toolName": "compact"}},
+    }
+    end = registry(paths)[0]["claude"].unprompted_turn_end
+    assert (end(failed, prompted=True), end(failed, prompted=False)) == (None, "end_turn")
+
+
 def test_core_has_no_agent_of_its_own(paths: Paths):
     import hage.agents
 

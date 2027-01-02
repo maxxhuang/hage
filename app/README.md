@@ -2061,6 +2061,9 @@ onto one, `docs/agents/extension-migration-checklist.md`.
   with no daemon (see below).
   Level 145 adds the page API `hage.redraw()`, and `hage.on("sessions", fn)` also gives a page half
   the poll that ended before the page halves loaded.
+  Level 146 gives `AgentAdapter.unprompted_turn_end` the keyword `prompted` (true while a hage
+  prompt is in flight). The host calls the hook of an adapter extension below level 146 with the
+  update only.
 - `needs` lists the extensions it needs and their lowest version. It loads after them, and it
   is skipped when one of them is off, failed, skipped, missing, or not in its version range
   (`oldestVersion` to `version`). Every member of a `needs` cycle is skipped.

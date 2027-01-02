@@ -72,7 +72,7 @@ __all__ = [
 
 # Each addition raises API_LEVEL; a break raises OLDEST_API_LEVEL. `"api": N` in
 # extension.json loads when OLDEST_API_LEVEL <= N <= API_LEVEL.
-API_LEVEL = 145
+API_LEVEL = 146
 OLDEST_API_LEVEL = 1
 # From this level an extension can register a coding agent (`hage.agents`), read one, and
 # declare doctor checks under their own ids (`hage.doctor.declare`).
@@ -95,6 +95,9 @@ SESSION_DATA = ("skills",)
 # From this level extension.json may declare `help`: the file of each command's help, which the
 # CLI prints for `-h`, `--help` and `help` without a daemon (#1261).
 HELP_LEVEL = 144
+# From this level `AgentAdapter.unprompted_turn_end` takes `prompted`; below it, the host calls a
+# registered adapter's hook with the update only (#1301).
+PROMPTED_TURN_END_LEVEL = 146
 # From this level `hage.on_stop` and `hage.daemon_status` exist, and `hage.agent_api`
 # exports the schedule time helpers (`cron_fire_times`, `parse_cron`, `local_zone`, `span`).
 STOP_LEVEL = 101

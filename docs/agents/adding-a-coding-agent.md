@@ -684,7 +684,8 @@ that explains the member.
 - **Turns hage did not prompt over ACP** (optional, #300): if ACP streams a turn that hage did
   not prompt (a scheduled prompt's, or one after a background task), add
   `unprompted_turn_end(update, prompted=...)`: the stop reason when this update ends such a
-  turn, else `None`; `prompted` is true while a prompt of hage's is in flight.
+  turn, else `None`; `prompted` is true while a prompt of hage's is in flight (API level 146;
+  below it the host calls the hook with the update only).
   Add `scheduled_prompt(record)` too: the prompt text when this transcript record is a scheduled
   prompt, else `None`; and `transcript_for(agent_session_id)` if a new session's row may not
   have its transcript path yet. Before the turn's first text, thought, tool call or plan, the
