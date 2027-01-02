@@ -171,6 +171,23 @@ test("a page load whose first poll ends before the page halves load draws both b
   assert.deepEqual(drawn, [{node: ["1/1"], hub: ["1/1"]}]);
 });
 
+test("a count read that fails is read again with no later poll, and the badge comes", async (t) => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const flush = () => new Promise((r) => setImmediate(r));
+  let down = true;
+  const {host, calls} = await page({
+    sessions: [form("f_1")], polledFirst: true,
+    answer: () => { if (down) throw new Error("timeout"); return {artifacts: [art(90, "f_1")], sessions: {}, gaps: []}; },
+  });
+  const texts = () => host.measureNode(form("f_1"), {sc: 1, width: 270}).host.d.badges.map((b) => b.text);
+  await flush();
+  assert.deepEqual([calls.length, texts()], [1, []]);
+  down = false;
+  t.mock.timers.tick(30000);
+  await flush();
+  assert.deepEqual([calls.length, texts()], [2, ["0/1"]]);
+});
+
 test("the artifacts.changed hint counts the badge again at once, and reads the open view and panel again", async () => {
   let found = [art(70, "h_1")];
   const {host, calls, polled, changed} = await page({
