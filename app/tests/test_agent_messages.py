@@ -1615,6 +1615,33 @@ async def test_a_failed_compaction_in_a_prompts_run_does_not_make_the_session_id
     assert (m["delivery"], m["why"]) == ("held", "in a turn")
 
 
+async def test_a_failed_compaction_in_a_run_claude_started_does_not_make_the_session_idle(
+    paths, adapter, capsys, monkeypatch, tmp_path
+):
+    """A run claude starts itself goes on after its automatic compaction failed (#1301)."""
+    claude = ClaudeAdapter(command=sys.executable, args=(str(FAKE_ACP),))
+    async with running_daemon(
+        paths, adapter, adapters={"fake": adapter, "claude": claude}
+    ) as daemon:
+        a = await new(paths, "build-api")
+        b = await call(
+            paths, "session.new", {"agent": "claude", "cwd": str(tmp_path), "name": "lead"}
+        )
+        await call(
+            paths,
+            "session.prompt",
+            {"sessionId": b["sessionId"], "text": "background compaction", "wait": True},
+        )
+        await journal_until(
+            daemon, b["sessionId"], lambda us: any(u.get("toolCallId") == "t-after" for u in us)
+        )
+        await run_as(paths, capsys, monkeypatch, a)("send", "lead", "status?")
+        (m,) = await settle(paths, daemon, lambda ms: ms[0]["delivery"] != "held" or ms[0]["why"])
+        updates = [e["update"] for e in daemon.journal.read(b["sessionId"]).entries]
+    marks = [u.get("from") or u.get("stopReason") for u in updates if "turn_" in u["sessionUpdate"]]
+    assert (marks[2:], m["delivery"], m["why"]) == (["agent"], "held", "in a turn")
+
+
 @pytest.mark.parametrize(
     ("after_turn", "seen"),
     [

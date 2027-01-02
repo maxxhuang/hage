@@ -13,7 +13,9 @@ sends a main-stream one, as a hand-back. The prompt `idle compaction` is answere
 after its end comes the adapter's own idle `/compact`, as claude-agent-acp 0.120.1 streams it
 (#1289): no `usage_update` with a cost. `failed idle compaction` sends that `/compact` with the
 failed report the real one sends when the API refuses the summary (#1295): no trigger, nothing
-after it. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
+after it. `background compaction` is answered, and 0.3 s after its end claude's own run
+starts: its automatic compaction fails (the bare error, no `/compact` prefix) and a tool call
+follows, with no run end. The prompt `helper` (only under the `verify` skill's own HOME, with `--cwd "$HV_ROOT/work"`) ends its turn
 after it writes a background `Agent` call and its subagent under `~/.claude/projects/-work/`,
 then sends one subagent step every 3 s until `~/helper-release` exists; then its task
 notification, and a 90 s hand-back turn, or none while `~/helper-quiet` exists.
@@ -116,7 +118,9 @@ def tool_call(session_id: str, parent: str | None) -> None:
 
 
 COMPACT = {"toolCallId": "t-compact", "_meta": {"claudeCode": {"toolName": "compact"}}}
-COMPACT_ERROR = "Error during compaction: API Error: 400 fake compaction failure"
+# The idle `/compact` reports its failure through the command; an automatic compaction does not.
+AUTOMATIC_ERROR = "API Error: 400 fake compaction failure"
+COMPACT_ERROR = f"Error during compaction: {AUTOMATIC_ERROR}"
 
 
 def compaction_start(session_id: str) -> None:
@@ -132,7 +136,7 @@ def compaction_start(session_id: str) -> None:
     )
 
 
-def compaction_failed(session_id: str) -> None:
+def compaction_failed(session_id: str, error: str = COMPACT_ERROR) -> None:
     compaction_start(session_id)
     update(
         session_id,
@@ -142,13 +146,19 @@ def compaction_failed(session_id: str) -> None:
             "content": [
                 {
                     "type": "content",
-                    "content": {"type": "text", "text": f"Compaction failed: {COMPACT_ERROR}"},
+                    "content": {"type": "text", "text": f"Compaction failed: {error}"},
                 }
             ],
-            "rawOutput": {"error": COMPACT_ERROR},
+            "rawOutput": {"error": error},
             **COMPACT,
         },
     )
+
+
+def failed_own_run(session_id: str) -> None:
+    """A run claude starts itself, whose automatic compaction fails: the run goes on (#1301)."""
+    compaction_failed(session_id, AUTOMATIC_ERROR)
+    tool_call(session_id, None)
 
 
 def idle_compaction(session_id: str) -> None:
@@ -430,13 +440,15 @@ async def handle(request: dict) -> dict | None:
             asyncio.get_running_loop().call_later(0.3, tool_call, session_id, parent)
         if words == "hold compaction":
             text(session_id, "working")
-            compaction_failed(session_id)
+            compaction_failed(session_id, AUTOMATIC_ERROR)
             holding[session_id] = words
             await asyncio.get_running_loop().create_future()
         if words == "idle compaction":
             asyncio.get_running_loop().call_later(0.3, idle_compaction, session_id)
         if words == "failed idle compaction":
             asyncio.get_running_loop().call_later(0.3, compaction_failed, session_id)
+        if words == "background compaction":
+            asyncio.get_running_loop().call_later(0.3, failed_own_run, session_id)
         if words == "helper":
             start_helper(session_id)
             text(session_id, "Started a background helper. My turn ends now.")

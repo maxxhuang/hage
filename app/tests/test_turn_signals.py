@@ -419,6 +419,9 @@ def test_a_claude_turn_hage_did_not_prompt_ends_at_the_usage_update_of_its_resul
     )
 
 
+IDLE_FAILURE = "Error during compaction: API Error: 400 refused"
+
+
 @pytest.mark.parametrize(
     ("kind", "tool", "status", "raw", "ends"),
     [
@@ -427,8 +430,11 @@ def test_a_claude_turn_hage_did_not_prompt_ends_at_the_usage_update_of_its_resul
         ("tool_call_update", "compact", None, {"trigger": "automatic", "preTokens": 9}, False),
         ("tool_call_update", "compact", None, {"trigger": "manual", "preTokens": 9}, False),
         ("tool_call_update", "compact", "completed", None, False),
-        ("tool_call_update", "compact", "failed", {"error": "aborted"}, True),
-        ("tool_call", "compact", "failed", {"error": "aborted"}, True),
+        ("tool_call_update", "compact", "failed", {"error": IDLE_FAILURE}, True),
+        ("tool_call", "compact", "failed", {"error": IDLE_FAILURE}, True),
+        ("tool_call_update", "compact", "failed", {"error": "aborted"}, False),
+        ("tool_call_update", "compact", "failed", {"error": "API Error: 400 refused"}, False),
+        ("tool_call_update", "compact", "failed", None, False),
         ("tool_call_update", "compact", None, "idle", False),
         ("tool_call_update", "mcp__probe__status", None, {"trigger": "idle"}, False),
         ("tool_call_update", "mcp__probe__status", "failed", {"error": "aborted"}, False),
