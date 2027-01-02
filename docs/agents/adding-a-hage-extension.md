@@ -975,6 +975,9 @@ Add the point to the host first, in its own commit, then build the extension on 
   prints with no daemon.
   Level 145 adds the page API `hage.redraw()`, and `hage.on("sessions", fn)` also gives a page half
   the poll that ended before the page halves loaded.
+  Level 146 gives `AgentAdapter.unprompted_turn_end` the keyword `prompted` (true while a hage
+  prompt is in flight). The host calls the hook of an adapter extension below level 146 with the
+  update only.
 - **Events**: new core events are notify-only and versioned by their pydantic model; extensions
   accept event names they do not know. A point that must change what core does (a gate, a chain)
   is a design decision: open a ticket before you build it.

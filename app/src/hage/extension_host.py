@@ -43,6 +43,7 @@ from .extension_api import (
     OLDEST_API_LEVEL,
     ORIGIN_ACTING_RULE,
     ORIGIN_PREPARED_REPLY,
+    PROMPTED_TURN_END_LEVEL,
     QUEUE_LEVEL,
     QUEUE_ONLY_LEVEL,
     SESSION_DATA,
@@ -889,6 +890,15 @@ class Backend:
         taken = self.host.agents(self.host._building)
         if name in taken:
             raise ValueError(f"agent {name!r} is registered by the extension {taken[name].ext}")
+        hook = getattr(adapter, "unprompted_turn_end", None)
+        if hook is not None and self.reg.manifest.api < PROMPTED_TURN_END_LEVEL:
+            try:
+                adapter.unprompted_turn_end = lambda update, *, prompted=False: hook(update)
+            except AttributeError as exc:
+                raise ValueError(
+                    f"agent {name!r}: hage cannot call its one-argument unprompted_turn_end"
+                    f" ({exc}); declare API level {PROMPTED_TURN_END_LEVEL} and take `prompted`"
+                ) from exc
         self.reg.agents[name] = RegisteredAgent(adapter, order, self.id)
 
     def agent(self, name: str) -> Any | None:
