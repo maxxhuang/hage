@@ -43,6 +43,14 @@ def web_pid_files(home: Path) -> list[Path]:
     return sorted(home.glob("web-*.pid"))
 
 
+def web_pid_names(home: Path, port: int, pid: int) -> bool:
+    """The pid file of the `hage web` on `port` names `pid`."""
+    try:
+        return int(web_pid_path(home, port).read_text()) == pid
+    except OSError, ValueError:
+        return False
+
+
 def web_info(home: Path, port: int) -> dict | None:
     try:
         return json.loads(web_info_path(home, port).read_text())

@@ -519,6 +519,9 @@ async def web(
         port = job_port
     if port is None:
         port = web_agent.DEFAULT_PORT
+    if action in ("start", "restart") and (refused := web_agent.held_refusal(paths, port)):
+        print(f"hage web {action}: {refused}", file=sys.stderr)
+        return 1
     if action == "start":
         return await _web_start(paths, port)
     return await _web_restart(paths, port, detached)
@@ -682,5 +685,6 @@ async def _web_restart(paths: Paths, port: int, detached: bool) -> int:
                 return 1
             print(f"hage web restart: launchd restarted hage web on port {port}.")
             return 0
-    _web_stop(paths)
+    if (stopped := _web_stop(paths)) != 0:
+        return stopped
     return await _web_start(paths, port)

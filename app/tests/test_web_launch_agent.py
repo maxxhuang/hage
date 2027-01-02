@@ -223,6 +223,28 @@ async def test_a_refused_web_install_starts_no_daemon(
     assert fake_launch_agent.calls() == []
 
 
+async def test_install_refuses_a_port_another_process_holds_before_it_writes_or_starts(
+    paths, fake_launch_agent, monkeypatch, capsys, taken_port
+):
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    code = await _main(["--home", str(paths.home), "web", "install", "--port", str(taken_port)])
+    assert code == 1
+    assert capsys.readouterr().err == (
+        f"hage web install: port {taken_port} is in use by another process\n"
+    )
+    assert not (fake_launch_agent.folder / f"{WEB}.plist").exists()
+    assert fake_launch_agent.calls() == []
+    assert await ping(paths) is None
+
+
+async def test_install_keeps_its_own_web_on_a_port_it_holds(
+    paths, adapter, fake_launch_agent, served, taken_port
+):
+    async with running(paths, adapter):
+        code = await _main(["--home", str(paths.home), "web", "install", "--port", str(taken_port)])
+    assert code == 0
+
+
 async def test_a_failed_unload_fails_the_install_and_keeps_the_plist(
     paths, adapter, fake_launch_agent, stops, served, capsys
 ):

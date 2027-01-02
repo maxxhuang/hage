@@ -6,7 +6,9 @@ the plist rules of `launch_agent`. The CLI passes its caller check; the daemon c
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
+import socket
 import sys
 
 from . import discovery, launch_agent, uninstall
@@ -15,10 +17,46 @@ from .paths import Paths
 
 START_WAIT = launch_agent.START_WAIT
 DEFAULT_PORT = 8765
+HOST = "127.0.0.1"
+BACKLOG = 2048
 
 
 def port_refusal(port: int) -> str | None:
     return None if 0 < port < 65536 else "port is a number from 1 to 65535"
+
+
+def listen(port: int) -> socket.socket:
+    """The socket that `hage web` serves on. It is not inheritable, so an exec or a child process
+    does not keep the port."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((HOST, port))
+        sock.listen(BACKLOG)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
+def refusal_text(port: int, error: OSError) -> str:
+    if error.errno == errno.EADDRINUSE:
+        return f"port {port} is in use by another process"
+    return f"cannot listen on port {port}: {error.strerror}"
+
+
+def listen_refusal(port: int) -> str | None:
+    """Why `hage web` cannot listen on the port, or None. It opens the socket and closes it."""
+    try:
+        listen(port).close()
+    except OSError as error:
+        return refusal_text(port, error)
+    return None
+
+
+def held_refusal(paths: Paths, port: int) -> str | None:
+    """Why a start on the port is refused, or None. This home's own web may keep its port."""
+    return None if serving(paths, port) else listen_refusal(port)
 
 
 def serving(paths: Paths, port: int) -> bool:
@@ -44,7 +82,12 @@ async def run(
     if action == "uninstall":
         return await _uninstall(paths, caller_facts)
     job = launch_agent.install_job(paths, port)
-    if refused := port_refusal(port) or launch_agent.install_refusal(paths, job, force=force):
+    refused = (
+        port_refusal(port)
+        or launch_agent.install_refusal(paths, job, force=force)
+        or held_refusal(paths, port)
+    )
+    if refused:
         print(f"hage web install: {refused}", file=sys.stderr)
         return 1
     client = await connect_or_start(paths)
