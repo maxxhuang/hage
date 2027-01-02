@@ -151,8 +151,17 @@ async def test_drive_prompts_another_session(paths, agent):
     assert await run(paths, "prompt", other["sessionId"], "hi") == 0
 
 
-async def test_uninstall_is_never_run_by_an_agent_and_stops_nothing(paths, agent, capsys):
-    assert await run(paths, "uninstall", "--yes") == 1
+@pytest.mark.parametrize("argv", [["--yes"], ["--yes", "unmanaged"], []])
+async def test_uninstall_is_never_run_by_an_agent_and_stops_nothing(
+    paths, agent, capsys, monkeypatch, argv
+):
+    from hage import uninstall
+    from hage.install import InstallChannel
+
+    if "unmanaged" in argv:
+        argv.remove("unmanaged")
+        monkeypatch.setattr(uninstall, "install_channel", lambda: InstallChannel("unmanaged", "0"))
+    assert await run(paths, "uninstall", *argv) == 1
     assert "never allowed for agent sessions" in capsys.readouterr().err
 
 

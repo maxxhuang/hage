@@ -462,7 +462,8 @@ It does these steps, in this order:
 It keeps `~/.hage`: the store, the logs and the settings. `--purge` removes that folder too. It
 keeps the cost ledger in `~/.local/state/hage`, which every home shares. A dry run starts the
 daemon when none runs, as any hage command does, because only the daemon knows the agents'
-files.
+files. A refused run (no `--yes` and no terminal, a hage that uv did not install, or no `uv` on
+`PATH`) starts no daemon and keeps the `daemon.stopped` mark.
 
 - An agent session cannot run `hage uninstall`; it is Never for agent sessions.
 - The LaunchAgent of the daemon (`hage daemon install`, see "Run the daemon under launchd") is
@@ -561,9 +562,11 @@ directory.
 prints the daemon's reply as JSON, for an agent or a script. `ls --json` prints
 `{"sessions": [...]}` after the same filters as the table (`--all`, `--task`, and the others).
 
-The daemon starts lazily on the first command. It does **not** auto-restart: a crash
-should be visible. Run it in the foreground with `uv run hage daemon`. Once its socket file
-is gone (its home was deleted, or the file was removed by hand), the daemon logs one line and
+The daemon starts lazily, at the first command that asks it something. A usage error that hage
+finds without the daemon, or a command word that no extension gives, starts none; `hage ext`
+asks the daemon's grant check first. It does **not** auto-restart: a crash should be visible.
+Run it in the foreground with `uv run hage daemon`. Once its socket file is gone (its home was
+deleted, or the file was removed by hand), the daemon logs one line and
 stops within a minute, since no client can reach it. Like any daemon stop, that ends the agents
 of the sessions it drives.
 

@@ -126,3 +126,23 @@ def test_a_manifest_names_a_help_file_for_its_commands(paths):
         with pytest.raises(BadManifest, match=why):
             read_manifest(folder, "local")
     assert read_manifest(ok, "local").help == {"greet": "h.txt"}
+
+
+@pytest.mark.parametrize("argv", [["assistant help"], ["asistant"], ["asistant", "queue"]])
+async def test_an_unknown_command_word_is_the_usual_usage_error_and_starts_no_daemon(
+    paths, monkeypatch, capsys, argv
+):
+    monkeypatch.setenv(AUTOSTART_ENV, "1")
+    with pytest.raises(SystemExit) as exc:
+        await run(paths, *argv)
+    assert exc.value.code == 2 and f"invalid choice: {argv[0]!r}" in capsys.readouterr().err
+    await no_daemon(paths)
+
+
+async def test_with_a_daemon_up_an_unknown_command_word_is_the_usual_usage_error(
+    paths, adapter, monkeypatch, capsys
+):
+    async with running_daemon(paths, adapter):
+        with pytest.raises(SystemExit) as exc:
+            await run(paths, "asistant")
+    assert exc.value.code == 2 and "invalid choice: 'asistant'" in capsys.readouterr().err
