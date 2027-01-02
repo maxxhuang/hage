@@ -42,7 +42,7 @@ run its own home. A fake newer release needs no network: write the check file by
   `script -q "$EVIDENCE/update-notice-cli.txt" "$VH" hage ls </dev/null`: the file has the
   `hage 99.0.0 is available` line once, and `h/update-check.json` now has `notifiedAt`. A second
   run within a day prints no line. The line is
-  `hage 99.0.0 is available (installed 0.1.0). Run: hage update`. `hage ls --json` shows none.
+  `hage 99.0.0 is available (installed <version>). Run: hage update` (`<version>` is `version` in `app/pyproject.toml`, 0.1.3 on 2026-12-30). `hage ls --json` shows none.
   `"$VH" record … script -q /dev/null …` gives no terminal, so it prints no line.
 - Page: `"$VH" rpc session.list` and check that `updateNotice` names `99.0.0` with a `url` that
   ends in `/releases/tag/v99.0.0`; take a `shot` of the Needs you list and look at it. Close the notice in the page, reload, and check

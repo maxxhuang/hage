@@ -6,6 +6,7 @@ count bead. A press on the bead opens a card with the pair's messages.
 
 ## Sub-features
 
+- `am-help`: `hage message help` (and `-h`, `--help`) prints the usage from the extension's folder with no daemon: under a new `--home` it exits 0 and creates no home (#1261).
 - `am-send`: `hage message send` as a session prints the new message id.
 - `am-wire`: the Constellation has one wire for the pair, with the count on its bead.
 - `am-wire-lanes`: the Lanes view has the same wire over the cards, from the sender's first card to

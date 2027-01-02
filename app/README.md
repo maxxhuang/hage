@@ -262,7 +262,8 @@ at its next start, while the agent's hook is installed. `hage hook status` shows
 `hage hook uninstall` removes it (other files in the `hage` folder stay). The skill root is one
 per user, so only the default home (`~/.hage`) writes it; another home writes only into a root
 that its `HAGE_<AGENT>_SKILLS` variable names. `hage doctor` shows the row `<agent>-hage-skill`;
-its fix is `hage hook install --agent <agent>`.
+its fix is `hage hook install --agent <agent>`. In another home with no such variable the row is
+`n/a`, and `hage setup` does not offer the fix.
 
 The omp and pi extension also gives the sessions hage drives the standing text of hage
 extensions (see "Standing text" under "hage extensions"), registers hage's question tool in
@@ -631,7 +632,9 @@ install refuses and names it (for example `EnvironmentVariables.CODEX_HOME`): ru
 `hage daemon uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 
 The install serves the default home (`~/.hage`) only, and so does `hage daemon uninstall`: for
-another home it refuses and changes nothing. The install stops a daemon that you started by hand,
+another home it refuses and changes nothing. A refused install (another home, or a plist with
+another body and no `--force`) starts no daemon, and a `hage daemon stop` stays in force. The
+install stops a daemon that you started by hand,
 and the sessions that daemon drives end, as at any daemon stop: run it when no turn runs. An
 agent session cannot run it.
 
@@ -645,7 +648,8 @@ earlier hage again). Its stdout and stderr go to `$HAGE_HOME/web.stderr`. The jo
 
 `hage web install` follows the rules of `hage daemon install`: an existing plist with another body
 is not replaced without `--force` (the old file is kept as `com.hage.web.plist.bak`), the install
-serves the default home only, and an agent session cannot run it. It unloads the job, stops a
+serves the default home only, a refused install starts no daemon, and an agent session cannot run
+it. It unloads the job, stops a
 `hage web` that you started by hand on the same port, loads the job, and waits until the web
 answers. `hage web uninstall` unloads the job and removes the plist, and `hage uninstall` does both.
 For another home, `hage web uninstall` refuses and changes nothing, and the `hage doctor` check of
@@ -6748,6 +6752,7 @@ Python recipe runs `uv run --directory app`.
 | `just concerns [base]` | The cross-cutting concerns that the diff against `base` (default `main`, plus uncommitted changes and untracked files) touches, with their trigger and action, the concerns to check by hand, and the doc-map entries whose code the diff touches, under "Docs to recheck" (`scripts/concerns.py`, `scripts/doc_map.py`; `docs/agents/cross-cutting-concerns.md`, `docs/agents/doc-map.md`). |
 | `just concern-lint [base]` | The advisory hazard lint on the lines the diff against `base` (default `main`, plus uncommitted changes and new files) adds: sync file or process calls in async daemon code (concern 30), a literal `~/.hage` or `Path.home()` in a test (concern 6), a Herdr call in a core file that does not use Herdr today (concern 3). It prints `path:line: concern N: message` and always exits 0 (`scripts/concern_lint.py`). |
 | `just check` | `lint`, then `shellcheck`, then `test`, then `test-js-all`, then `scan`, then `concern-lint` (advisory: its hits print, they do not fail the run). |
+| `just check-docs` | For a change that touches only `.agents/`, `docs/` or Markdown files: `lint`, `shellcheck`, `scan`, the tests that read the docs and skills (`test_agent_docs.py`, `test_doc_map.py`, `test_concern_paths.py`, `test_concern_diff.py`, `test_verify_guard.py`, `test_agent_guards.py`), then `concern-lint`. CI still runs everything. |
 | `just release X.Y.Z` | Cuts a release on a clean, current `main`: the first run sets the version and drafts the `CHANGELOG.md` section; after you edit it, the second run commits "Release vX.Y.Z" and makes an annotated tag. Nothing is pushed. See `docs/agents/releasing.md`. |
 | `just toad-themes` | Rewrites `app/src/hage/toad_themes.json`, the colours of each Toad theme for the Conversation tab's recent text, with `scripts/toad-themes.py` in the Toad that `hage.toad.PACKAGE` pins. Run it, and commit the JSON, when that Toad version changes. |
 

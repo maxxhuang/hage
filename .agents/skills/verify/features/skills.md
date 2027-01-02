@@ -41,7 +41,7 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   `tools:wayfinder` line. This does not prove `skills-once`: the fake codex writes one skill record
   per turn, so only the unit tests (`app/tests/test_*_skill_uses.py`) prove it.
 - **JSON and the page method.** `"$VH" record skills-json "$VH" hage skills sk-one --json` and
-  `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{readable, skills}`; the page method also has `sessionId`.
+  `"$VH" rpc session.skills "{\"sessionId\":\"$S\"}"` give the same `{sessionId, readable, skills}`.
 
 - **The page.** Make three codex sessions; prompt `skill:human:grilling`, then several `skill:model:/x/.codex/plugins/cache/mk/tools/1.0/skills/<n>/SKILL.md` turns on one, and none on another.
   `"$VH" shot skills-rail-all /` shows the Rail. Set the style or scope by writing `{"tempDirs":"show","skillNodes":"tab"}` or `{"tempDirs":"show","skillsTree":"recent"}` into `$HV_ROOT/h/web-settings.json` (the bridge reads it at each request), then `shot` again.
@@ -66,7 +66,7 @@ text `skill:human:<name>` or `skill:model:<path to a SKILL.md>`.
   `[{"pattern":"^s01$","icon":"A"}, … {"pattern":"^s12$","icon":"L"}]` (one `settings.set` call with the list as a JSON string): the corner shows
   eight beads and `+4`. With `VH` and `HV_ROOT` exported, `node .agents/skills/verify/scripts/skill_beads_fold_shots.mjs "$PORT" "$HV_ROOT/chrome-<n>" "$EVIDENCE" fold`
   hovers the corner, presses the last bead (it sits only in the expanded row) and moves the pointer away: the card stays at its bead and the row
-  stays open across four polls, while a prompt every ~3 s (`LIVE=off` skips them) makes the session change under the card; Esc closes the card and the row.
+  stays open across four polls, while two prompts about 6 s apart (`LIVE=off` skips them) makes the session change under the card; Esc closes the card and the row.
 
 ## Gotchas
 

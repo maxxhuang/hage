@@ -3,7 +3,7 @@
 // [{"pattern":"^s01$","icon":"A"}, .. {"pattern":"^s12$","icon":"L"}] (one bead for each skill), and the env VH and HV_ROOT
 // of the instance. With real mouse input: the row opens on hover, a press on a bead that sits only in the hidden part pins
 // its card, the pointer leaves, and the card stays at its bead (and its row stays open) across polls, also while the
-// session changes under it (a prompt every ~3 s makes one poll draw a changed node and the next an unchanged one).
+// session changes under it (a prompt on every second 3 s poll makes one poll draw a changed node and the next an unchanged one).
 // Esc closes the card and the row.
 import {launchChrome} from "./chrome.mjs";
 import {writeFileSync} from "node:fs";
@@ -80,7 +80,7 @@ try {
   // The pointer leaves the corner: the row stays open, because the card is anchored on a bead of it.
   await mouse("mouseMoved", last.x + 500, last.y + 400); await sleep(500);
   report.pointerAway = {popover: await popover(), bead: await rectOf(lastSel), corner: await state(many)};
-  // Polls, some with a changed node: a prompt each ~3 s while the card is pinned.
+  // Polls, some with a changed node: a prompt on polls 0 and 2 while the card is pinned.
   report.polls = [];
   for (let i = 0; i < 4; i++) {
     if (process.env.LIVE !== "off" && i % 2 === 0) prompt("skill:human:s12");

@@ -54,7 +54,7 @@ outside `/tmp`, which the finder never offers: make them in `$EVIDENCE/seed`.
   `"$VH" hage prompt "$S" "schedule it"`. This makes the fake agy write its transcript, and hage
   finds the path at its next sweep (up to 60 s): wait until `session.list` gives the session a
   `transcript`.
-- **Find.** `python3 scripts/agy_say.py "$HV_ROOT" "Wrote $EVIDENCE/seed/out/old.md for you."`,
+- **Find.** `python3 scripts/agy_say.py "$HV_ROOT" "Wrote $EVIDENCE/seed/out/old.md for you."` (with two or more agy sessions, add their `agentSessionId` as a third argument),
   then `"$VH" hage artifacts "$S" --look-back` (the first read starts at the end of the file; the
   command only starts it, so run `--status all` until `old.md` shows).
   `"$VH" record am-found "$VH" hage artifacts "$S" --status all` shows `old.md` as `found`.
